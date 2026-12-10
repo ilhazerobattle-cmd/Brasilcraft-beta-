@@ -1,0 +1,9 @@
+{
+  "appId": "com.brasilcraft.app",
+  "appName": "BrasilCraft",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}

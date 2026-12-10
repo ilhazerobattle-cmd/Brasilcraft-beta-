@@ -1,0 +1,563 @@
+import { BLOCK_IDS, ITEM_IDS, type VehicleType } from './types.ts';
+
+export interface CraftingIngredient {
+  blockId: number;
+  count: number;
+}
+
+export interface CraftingRecipe {
+  id: string;
+  name: string;
+  description: string;
+  category: 'equipamentos' | 'armaduras' | 'materiais' | 'especiais' | 'veiculos';
+  ingredients: CraftingIngredient[];
+  outputBlockId?: number;
+  outputCount?: number;
+  spawnVehicle?: VehicleType;
+  specialEffect?: 'turbo_boots';
+}
+
+// Empty starting inventory — gather wood, mine caves & craft armor/tools just like Minecraft!
+export const INITIAL_INVENTORY: Record<number, number> = {};
+
+export const CRAFTING_RECIPES: CraftingRecipe[] = [
+  // --- Materiais básicos ---
+  {
+    id: 'rec-madeira',
+    name: 'Madeira de Lei (x4)',
+    description: 'Tábuas serradas de Pau-Brasil para ferramentas, escudos e casas.',
+    category: 'materiais',
+    ingredients: [{ blockId: BLOCK_IDS.LOG_PAU_BRASIL, count: 1 }],
+    outputBlockId: BLOCK_IDS.WOOD_PLANKS,
+    outputCount: 4,
+  },
+  {
+    id: 'rec-madeira-coqueiro',
+    name: 'Madeira de Coqueiro (x4)',
+    description: 'Tábuas feitas com tronco de coqueiro da praia.',
+    category: 'materiais',
+    ingredients: [{ blockId: BLOCK_IDS.LOG_PALM, count: 1 }],
+    outputBlockId: BLOCK_IDS.WOOD_PLANKS,
+    outputCount: 4,
+  },
+  {
+    id: 'rec-graveto',
+    name: 'Gravetos (x4)',
+    description: 'Cabos de madeira essenciais para picaretas, machados e espadas.',
+    category: 'equipamentos',
+    ingredients: [{ blockId: BLOCK_IDS.WOOD_PLANKS, count: 2 }],
+    outputBlockId: ITEM_IDS.STICK,
+    outputCount: 4,
+  },
+
+  // --- Ferramentas & Armas (Madeira -> Pedra -> Ferro -> Ouro -> Diamante) ---
+  {
+    id: 'rec-picareta-madeira',
+    name: 'Picareta de Madeira',
+    description: 'Necessária para minerar Granito, Carvão e Ferro nas cavernas.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 3 },
+      { blockId: ITEM_IDS.STICK, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.WOOD_PICKAXE,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-picareta-pedra',
+    name: 'Picareta de Pedra',
+    description: 'Permite minerar Ouro, Diamante e Esmeralda nas cavernas profundas.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: BLOCK_IDS.STONE, count: 3 },
+      { blockId: ITEM_IDS.STICK, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.STONE_PICKAXE,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-picareta-ferro',
+    name: 'Picareta de Ferro',
+    description: 'Minera rochas e minérios profundos com alta durabilidade.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: ITEM_IDS.IRON_INGOT, count: 3 },
+      { blockId: ITEM_IDS.STICK, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.IRON_PICKAXE,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-picareta-diamante',
+    name: 'Picareta de Diamante',
+    description: 'A picareta mais veloz e resistente para cavernas profundas.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: ITEM_IDS.DIAMOND, count: 3 },
+      { blockId: ITEM_IDS.STICK, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.DIAMOND_PICKAXE,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-picareta-ouro',
+    name: 'Picareta Ouro & Esmeralda',
+    description: 'Ferramenta lendária brasileira com brilho especial.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: ITEM_IDS.GOLD_INGOT, count: 2 },
+      { blockId: ITEM_IDS.EMERALD, count: 1 },
+      { blockId: ITEM_IDS.STICK, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.GOLD_PICKAXE,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-machado-madeira',
+    name: 'Machado de Madeira',
+    description: 'Corta troncos de Pau-Brasil e coqueiros rapidamente.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 3 },
+      { blockId: ITEM_IDS.STICK, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.WOOD_AXE,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-pa-madeira',
+    name: 'Pá de Madeira',
+    description: 'Escava terra roxa, grama, neve e areia rapidamente.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 1 },
+      { blockId: ITEM_IDS.STICK, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.WOOD_SHOVEL,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-espada-madeira',
+    name: 'Espada de Madeira',
+    description: 'Arma inicial para enfrentar mobs noturnos.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 2 },
+      { blockId: ITEM_IDS.STICK, count: 1 },
+    ],
+    outputBlockId: ITEM_IDS.WOOD_SWORD,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-espada-pedra',
+    name: 'Espada de Pedra',
+    description: 'Lâmina firme de granito para combater Zumbis e Esqueletos.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: BLOCK_IDS.STONE, count: 2 },
+      { blockId: ITEM_IDS.STICK, count: 1 },
+    ],
+    outputBlockId: ITEM_IDS.STONE_SWORD,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-espada-ferro',
+    name: 'Espada de Ferro',
+    description: 'Espada forjada com ferro das cavernas (10 de dano).',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: ITEM_IDS.IRON_INGOT, count: 2 },
+      { blockId: ITEM_IDS.STICK, count: 1 },
+    ],
+    outputBlockId: ITEM_IDS.IRON_SWORD,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-espada-diamante',
+    name: 'Espada de Diamante',
+    description: 'Lâmina suprema de cristal azul das profundezas (15 de dano).',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: ITEM_IDS.DIAMOND, count: 2 },
+      { blockId: ITEM_IDS.STICK, count: 1 },
+    ],
+    outputBlockId: ITEM_IDS.DIAMOND_SWORD,
+    outputCount: 1,
+  },
+
+  // --- Escudos & Armaduras 3D ---
+  {
+    id: 'rec-escudo',
+    name: 'Escudo Colonial',
+    description: 'Equipe na mão esquerda para bloquear ataques noturnos.',
+    category: 'armaduras',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 4 },
+      { blockId: BLOCK_IDS.STONE, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.SHIELD,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-escudo-ferro',
+    name: 'Escudo de Ferro',
+    description: 'Escudo metálico reforçado que reduz muito o dano recebido.',
+    category: 'armaduras',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 2 },
+      { blockId: ITEM_IDS.IRON_INGOT, count: 3 },
+    ],
+    outputBlockId: ITEM_IDS.IRON_SHIELD,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-escudo-diamante',
+    name: 'Escudo de Diamante',
+    description: 'Escudo lendário de diamante com emblema esmeralda.',
+    category: 'armaduras',
+    ingredients: [
+      { blockId: ITEM_IDS.IRON_INGOT, count: 2 },
+      { blockId: ITEM_IDS.DIAMOND, count: 3 },
+    ],
+    outputBlockId: ITEM_IDS.DIAMOND_SHIELD,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-capacete',
+    name: 'Capacete Explorador',
+    description: 'Capacete leve inicial visível no personagem 3D.',
+    category: 'armaduras',
+    ingredients: [
+      { blockId: BLOCK_IDS.STONE, count: 3 },
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.HELMET_EXPLORER,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-peitoral-madeira',
+    name: 'Peitoral Reforçado',
+    description: 'Armadura inicial de madeira e pedra para o tronco.',
+    category: 'armaduras',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 5 },
+      { blockId: BLOCK_IDS.STONE, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.WOOD_CHESTPLATE,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-botas',
+    name: 'Botas do Explorador',
+    description: 'Concede +35% de velocidade e proteção extra nas pernas.',
+    category: 'armaduras',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 3 },
+      { blockId: BLOCK_IDS.LEAVES_IPE_YELLOW, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.BOOTS_TURBO,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-elmo-ferro',
+    name: 'Elmo de Ferro',
+    description: 'Capacete de aço forjado das cavernas (+3 Defesa).',
+    category: 'armaduras',
+    ingredients: [{ blockId: ITEM_IDS.IRON_INGOT, count: 5 }],
+    outputBlockId: ITEM_IDS.IRON_HELMET,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-peitoral-ferro',
+    name: 'Peitoral de Ferro',
+    description: 'Armadura peitoral de ferro completa (+5 Defesa).',
+    category: 'armaduras',
+    ingredients: [{ blockId: ITEM_IDS.IRON_INGOT, count: 8 }],
+    outputBlockId: ITEM_IDS.IRON_CHESTPLATE,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-botas-ferro',
+    name: 'Botas de Ferro',
+    description: 'Botas blindadas de ferro (+3 Defesa).',
+    category: 'armaduras',
+    ingredients: [{ blockId: ITEM_IDS.IRON_INGOT, count: 4 }],
+    outputBlockId: ITEM_IDS.IRON_BOOTS,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-elmo-ouro',
+    name: 'Elmo de Ouro',
+    description: 'Coroa protetora dourada (+3 Defesa).',
+    category: 'armaduras',
+    ingredients: [{ blockId: ITEM_IDS.GOLD_INGOT, count: 5 }],
+    outputBlockId: ITEM_IDS.GOLD_HELMET,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-peitoral-ouro',
+    name: 'Peitoral de Ouro',
+    description: 'Peitoral dourado de alta proteção (+5 Defesa).',
+    category: 'armaduras',
+    ingredients: [{ blockId: ITEM_IDS.GOLD_INGOT, count: 8 }],
+    outputBlockId: ITEM_IDS.GOLD_CHESTPLATE,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-elmo-diamante',
+    name: 'Elmo de Diamante',
+    description: 'Elmo cristalino de proteção máxima (+4 Defesa).',
+    category: 'armaduras',
+    ingredients: [{ blockId: ITEM_IDS.DIAMOND, count: 5 }],
+    outputBlockId: ITEM_IDS.DIAMOND_HELMET,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-peitoral-diamante',
+    name: 'Peitoral de Diamante',
+    description: 'A armadura mais forte do jogo (+7 Defesa).',
+    category: 'armaduras',
+    ingredients: [{ blockId: ITEM_IDS.DIAMOND, count: 8 }],
+    outputBlockId: ITEM_IDS.DIAMOND_CHESTPLATE,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-botas-diamante',
+    name: 'Botas de Diamante',
+    description: 'Botas de diamante com agilidade (+4 Defesa + Velocidade).',
+    category: 'armaduras',
+    ingredients: [{ blockId: ITEM_IDS.DIAMOND, count: 4 }],
+    outputBlockId: ITEM_IDS.DIAMOND_BOOTS,
+    outputCount: 1,
+  },
+
+  // --- Materiais de Construção ---
+  {
+    id: 'rec-tijolo',
+    name: 'Tijolo Baiano (x4)',
+    description: 'Combina Terra Roxa úmida com Areia da Praia.',
+    category: 'materiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.DIRT, count: 2 },
+      { blockId: BLOCK_IDS.SAND, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.BRICK_BAIANO,
+    outputCount: 4,
+  },
+  {
+    id: 'rec-telha',
+    name: 'Telha Colonial (x4)',
+    description: 'Telhas de barro tradicionais das vilas brasileiras.',
+    category: 'materiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.DIRT, count: 2 },
+      { blockId: BLOCK_IDS.BRICK_BAIANO, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.CLAY_TILE,
+    outputCount: 4,
+  },
+  {
+    id: 'rec-calcada',
+    name: 'Calçada Portuguesa (x4)',
+    description: 'Mosaico clássico preto e branco de Copacabana.',
+    category: 'materiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.STONE, count: 2 },
+      { blockId: BLOCK_IDS.SAND, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.CALCADA,
+    outputCount: 4,
+  },
+  {
+    id: 'rec-asfalto',
+    name: 'Asfalto de Rodovia (x4)',
+    description: 'Pavimento resistente para pistas e avenidas.',
+    category: 'materiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.STONE, count: 2 },
+      { blockId: BLOCK_IDS.DIRT, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.ASPHALT,
+    outputCount: 4,
+  },
+  {
+    id: 'rec-vidro',
+    name: 'Vidro Temperado (x2)',
+    description: 'Areia da praia fundida em painéis cristalinos.',
+    category: 'materiais',
+    ingredients: [{ blockId: BLOCK_IDS.SAND, count: 2 }],
+    outputBlockId: BLOCK_IDS.GLASS,
+    outputCount: 2,
+  },
+  {
+    id: 'rec-campo',
+    name: 'Linha de Campinho (x4)',
+    description: 'Grama marcada com cal para seu estádio.',
+    category: 'materiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.GRASS, count: 2 },
+      { blockId: BLOCK_IDS.SAND, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.CHALK_TURF,
+    outputCount: 4,
+  },
+
+  // --- Especiais ---
+  {
+    id: 'rec-fornalha',
+    name: 'Fornalha de Pedra',
+    description: 'Coloque no mundo ou use no menu para assar carnes, peixes e fundir minérios.',
+    category: 'especiais',
+    ingredients: [{ blockId: BLOCK_IDS.STONE, count: 8 }],
+    outputBlockId: BLOCK_IDS.FURNACE,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-pao-queijo',
+    name: 'Pão de Queijo (x2)',
+    description: 'Receita mineira rápida feita com Coco Verde e flores de Ipê para recuperar fome.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.COCO_VERDE, count: 1 },
+      { blockId: BLOCK_IDS.LEAVES_IPE_YELLOW, count: 1 },
+    ],
+    outputBlockId: ITEM_IDS.PAO_DE_QUEIJO,
+    outputCount: 2,
+  },
+  {
+    id: 'rec-lampiao',
+    name: 'Lampião das Cavernas (x4)',
+    description: 'Usa Carvão + Graveto para iluminar cavernas profundas e a noite.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.COAL, count: 1 },
+      { blockId: ITEM_IDS.STICK, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.LANTERN,
+    outputCount: 4,
+  },
+  {
+    id: 'rec-lampiao-madeira',
+    name: 'Lampião da Vila (x2)',
+    description: 'Alternativa sem carvão usando Madeira e Graveto.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 1 },
+      { blockId: ITEM_IDS.STICK, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.LANTERN,
+    outputCount: 2,
+  },
+  {
+    id: 'rec-ouro-esmeralda',
+    name: 'Bloco Ouro & Esmeralda (x2)',
+    description: 'Combina Ouro e Esmeralda das cavernas.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.GOLD_INGOT, count: 1 },
+      { blockId: ITEM_IDS.EMERALD, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.GOLD_EMERALD,
+    outputCount: 2,
+  },
+  {
+    id: 'rec-elixir',
+    name: 'Elixir do Explorador (Super Salto)',
+    description: 'Aumenta velocidade e impulso por 60 segundos.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.LEAVES_IPE_PURPLE, count: 2 },
+      { blockId: BLOCK_IDS.LEAVES_IPE_YELLOW, count: 2 },
+    ],
+    specialEffect: 'turbo_boots',
+  },
+
+  // --- Veículos ---
+  {
+    id: 'rec-fusca',
+    name: 'Montar Fusca Clássico',
+    description: 'Constrói um Fusca pronto para dirigir na sua frente.',
+    category: 'veiculos',
+    ingredients: [
+      { blockId: ITEM_IDS.IRON_INGOT, count: 2 },
+      { blockId: BLOCK_IDS.STONE, count: 3 },
+      { blockId: BLOCK_IDS.GLASS, count: 1 },
+    ],
+    spawnVehicle: 'fusca',
+  },
+  {
+    id: 'rec-fusca-tunado',
+    name: 'Montar Fusca Tunado Turbo',
+    description: 'Fusca rebaixado com aerofólio, motor turbo e super velocidade.',
+    category: 'veiculos',
+    ingredients: [
+      { blockId: ITEM_IDS.IRON_INGOT, count: 4 },
+      { blockId: ITEM_IDS.GOLD_INGOT, count: 2 },
+      { blockId: BLOCK_IDS.GLASS, count: 2 },
+    ],
+    spawnVehicle: 'fusca_tunado',
+  },
+  {
+    id: 'rec-lancha',
+    name: 'Montar Lancha Copacabana',
+    description: 'Constrói uma lancha esportiva para navegar pelos mares e rios.',
+    category: 'veiculos',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 4 },
+      { blockId: ITEM_IDS.IRON_INGOT, count: 2 },
+      { blockId: BLOCK_IDS.GLASS, count: 2 },
+    ],
+    spawnVehicle: 'lancha',
+  },
+  {
+    id: 'rec-navio-explorador',
+    name: 'Montar Navio Explorador',
+    description: 'Caravela brasileira resistente para expedições oceânicas e naufrágios.',
+    category: 'veiculos',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 10 },
+      { blockId: ITEM_IDS.IRON_INGOT, count: 3 },
+    ],
+    spawnVehicle: 'navio_explorador',
+  },
+  {
+    id: 'rec-tucano',
+    name: 'Montar Caça Tucano',
+    description: 'Constrói um avião Tucano na sua frente para voar.',
+    category: 'veiculos',
+    ingredients: [
+      { blockId: ITEM_IDS.IRON_INGOT, count: 4 },
+      { blockId: ITEM_IDS.DIAMOND, count: 1 },
+      { blockId: BLOCK_IDS.GLASS, count: 2 },
+    ],
+    spawnVehicle: 'tucano',
+  },
+];
+
+export interface FurnaceRecipe {
+  inputId: number;
+  outputId: number;
+  outputCount: number;
+  label: string;
+}
+
+export const FURNACE_SMELT_SECONDS = 4.5;
+
+export const FURNACE_RECIPES: FurnaceRecipe[] = [
+  { inputId: ITEM_IDS.RAW_FISH, outputId: ITEM_IDS.COOKED_FISH, outputCount: 1, label: 'Peixe Assado' },
+  { inputId: ITEM_IDS.RAW_MEAT, outputId: ITEM_IDS.COOKED_MEAT, outputCount: 1, label: 'Churrasco Assado' },
+  { inputId: BLOCK_IDS.IRON_ORE, outputId: ITEM_IDS.IRON_INGOT, outputCount: 1, label: 'Barra de Ferro' },
+  { inputId: BLOCK_IDS.GOLD_ORE, outputId: ITEM_IDS.GOLD_INGOT, outputCount: 1, label: 'Barra de Ouro' },
+  { inputId: BLOCK_IDS.SAND, outputId: BLOCK_IDS.GLASS, outputCount: 1, label: 'Vidro Temperado' },
+  { inputId: BLOCK_IDS.LOG_PAU_BRASIL, outputId: ITEM_IDS.COAL, outputCount: 1, label: 'Carvão Vegetal' },
+  { inputId: BLOCK_IDS.LOG_PALM, outputId: ITEM_IDS.COAL, outputCount: 1, label: 'Carvão Vegetal' },
+];
+
+export const FURNACE_FUELS: Record<number, number> = {
+  [ITEM_IDS.COAL]: 36,
+  [BLOCK_IDS.LOG_PAU_BRASIL]: 18,
+  [BLOCK_IDS.LOG_PALM]: 18,
+  [BLOCK_IDS.WOOD_PLANKS]: 13.5,
+  [ITEM_IDS.STICK]: 5,
+};
+

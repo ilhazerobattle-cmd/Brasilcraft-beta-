@@ -1,0 +1,6 @@
+{
+  "name": "BrasilCraft",
+  "description": "Jogo voxel multiplayer em mundo aberto brasileiro com biomas, árvores típicas, carros, aviões e personalização de personagens.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,415 @@
+import * as THREE from 'three';
+import { BLOCK_IDS } from '../shared/types.ts';
+
+// 16x16 grid of 16x16 pixel tiles = 256x256 texture atlas
+const TILE_PX = 16;
+const GRID_TILES = 16;
+const ATLAS_PX = TILE_PX * GRID_TILES;
+
+export const TILE_INDEX = {
+  GRASS_TOP: 0,
+  GRASS_SIDE: 1,
+  DIRT: 2,
+  STONE: 3,
+  SAND: 4,
+  LOG_PAU_SIDE: 5,
+  LOG_PAU_TOP: 6,
+  LEAVES_GREEN: 7,
+  LEAVES_IPE_YELLOW: 8,
+  LEAVES_IPE_PURPLE: 9,
+  LOG_PALM_SIDE: 10,
+  LOG_PALM_TOP: 11,
+  CLAY_TILE: 12,
+  BRICK_BAIANO: 13,
+  CALCADA: 14,
+  ASPHALT: 15,
+  WOOD_PLANKS: 16,
+  GOLD_EMERALD: 17,
+  LANTERN: 18,
+  CHALK_TURF: 19,
+  WATER: 20,
+  GLASS: 21,
+  COAL_ORE: 22,
+  IRON_ORE: 23,
+  GOLD_ORE: 24,
+  DIAMOND_ORE: 25,
+  EMERALD_ORE: 26,
+  SNOW_PEAK: 27,
+  FURNACE_FRONT: 28,
+  FURNACE_TOP: 29,
+  FURNACE_SIDE: 30,
+} as const;
+
+export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
+  switch (blockId) {
+    case BLOCK_IDS.GRASS:
+      if (faceDir === 'top') return TILE_INDEX.GRASS_TOP;
+      if (faceDir === 'bottom') return TILE_INDEX.DIRT;
+      return TILE_INDEX.GRASS_SIDE;
+    case BLOCK_IDS.DIRT:
+      return TILE_INDEX.DIRT;
+    case BLOCK_IDS.STONE:
+      return TILE_INDEX.STONE;
+    case BLOCK_IDS.SAND:
+      return TILE_INDEX.SAND;
+    case BLOCK_IDS.LOG_PAU_BRASIL:
+      return faceDir === 'side' ? TILE_INDEX.LOG_PAU_SIDE : TILE_INDEX.LOG_PAU_TOP;
+    case BLOCK_IDS.LEAVES_GREEN:
+      return TILE_INDEX.LEAVES_GREEN;
+    case BLOCK_IDS.LEAVES_IPE_YELLOW:
+      return TILE_INDEX.LEAVES_IPE_YELLOW;
+    case BLOCK_IDS.LEAVES_IPE_PURPLE:
+      return TILE_INDEX.LEAVES_IPE_PURPLE;
+    case BLOCK_IDS.LOG_PALM:
+      return faceDir === 'side' ? TILE_INDEX.LOG_PALM_SIDE : TILE_INDEX.LOG_PALM_TOP;
+    case BLOCK_IDS.CLAY_TILE:
+      return TILE_INDEX.CLAY_TILE;
+    case BLOCK_IDS.BRICK_BAIANO:
+      return TILE_INDEX.BRICK_BAIANO;
+    case BLOCK_IDS.CALCADA:
+      return TILE_INDEX.CALCADA;
+    case BLOCK_IDS.ASPHALT:
+      return TILE_INDEX.ASPHALT;
+    case BLOCK_IDS.WOOD_PLANKS:
+      return TILE_INDEX.WOOD_PLANKS;
+    case BLOCK_IDS.GOLD_EMERALD:
+      return TILE_INDEX.GOLD_EMERALD;
+    case BLOCK_IDS.LANTERN:
+      return TILE_INDEX.LANTERN;
+    case BLOCK_IDS.CHALK_TURF:
+      return faceDir === 'top' ? TILE_INDEX.CHALK_TURF : TILE_INDEX.GRASS_SIDE;
+    case BLOCK_IDS.WATER:
+      return TILE_INDEX.WATER;
+    case BLOCK_IDS.GLASS:
+      return TILE_INDEX.GLASS;
+    case BLOCK_IDS.COAL_ORE:
+      return TILE_INDEX.COAL_ORE;
+    case BLOCK_IDS.IRON_ORE:
+      return TILE_INDEX.IRON_ORE;
+    case BLOCK_IDS.GOLD_ORE:
+      return TILE_INDEX.GOLD_ORE;
+    case BLOCK_IDS.DIAMOND_ORE:
+      return TILE_INDEX.DIAMOND_ORE;
+    case BLOCK_IDS.EMERALD_ORE:
+      return TILE_INDEX.EMERALD_ORE;
+    case BLOCK_IDS.SNOW_PEAK:
+      return TILE_INDEX.SNOW_PEAK;
+    case BLOCK_IDS.FURNACE:
+      return faceDir === 'top' || faceDir === 'bottom' ? TILE_INDEX.FURNACE_TOP : TILE_INDEX.FURNACE_FRONT;
+    default:
+      return TILE_INDEX.STONE;
+  }
+}
+
+export function getTileUVRect(tileIdx: number): [number, number, number, number] {
+  const tx = tileIdx % GRID_TILES;
+  const ty = Math.floor(tileIdx / GRID_TILES);
+  const pad = 0.0015;
+  const u0 = tx / GRID_TILES + pad;
+  const u1 = (tx + 1) / GRID_TILES - pad;
+  const v1 = 1 - ty / GRID_TILES - pad;
+  const v0 = 1 - (ty + 1) / GRID_TILES + pad;
+  return [u0, v0, u1, v1];
+}
+
+function drawTile(
+  ctx: CanvasRenderingContext2D,
+  tileIdx: number,
+  painter: (px: number, py: number) => string,
+) {
+  const ox = (tileIdx % GRID_TILES) * TILE_PX;
+  const oy = Math.floor(tileIdx / GRID_TILES) * TILE_PX;
+  for (let py = 0; py < TILE_PX; py++) {
+    for (let px = 0; px < TILE_PX; px++) {
+      ctx.fillStyle = painter(px, py);
+      ctx.fillRect(ox + px, oy + py, 1, 1);
+    }
+  }
+}
+
+function noiseByte(x: number, y: number, seed = 1): number {
+  const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function drawOreTile(
+  ctx: CanvasRenderingContext2D,
+  tileIdx: number,
+  oreColor: string,
+  oreHighlight: string,
+  seedOffset: number,
+) {
+  drawTile(ctx, tileIdx, (x, y) => {
+    const r = noiseByte(x, y, 60 + seedOffset);
+    const vein =
+      ((x >= 2 && x <= 4 && y >= 3 && y <= 5) ||
+        (x >= 9 && x <= 12 && y >= 4 && y <= 6) ||
+        (x >= 5 && x <= 8 && y >= 9 && y <= 12) ||
+        (x >= 11 && x <= 13 && y >= 10 && y <= 13)) &&
+      noiseByte(x + seedOffset, y, 99) > 0.32;
+    if (vein) {
+      return noiseByte(x, y, 120 + seedOffset) > 0.55 ? oreHighlight : oreColor;
+    }
+    if (r > 0.82) return '#959ca3';
+    if (r < 0.22) return '#555b61';
+    return '#737a82';
+  });
+}
+
+export interface WorldMaterials {
+  atlasTexture: THREE.CanvasTexture;
+  opaqueMaterial: THREE.MeshStandardMaterial;
+  waterMaterial: THREE.MeshStandardMaterial;
+  glassMaterial: THREE.MeshStandardMaterial;
+}
+
+export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMaterials {
+  const canvas = document.createElement('canvas');
+  canvas.width = ATLAS_PX;
+  canvas.height = ATLAS_PX;
+  const ctx = canvas.getContext('2d')!;
+
+  drawTile(ctx, TILE_INDEX.GRASS_TOP, (x, y) => {
+    const r = noiseByte(x, y, 1);
+    if (r > 0.82) return '#4bb54e';
+    if (r < 0.2) return '#2d8231';
+    return '#3b9c3f';
+  });
+
+  drawTile(ctx, TILE_INDEX.GRASS_SIDE, (x, y) => {
+    const edge = 3 + Math.floor(noiseByte(x, 0, 2) * 2.5);
+    if (y < edge) {
+      return noiseByte(x, y, 3) > 0.65 ? '#48b04c' : '#358e39';
+    }
+    const r = noiseByte(x, y, 4);
+    if (r > 0.85) return '#a15636';
+    if (r < 0.18) return '#6f361f';
+    return '#8d482b';
+  });
+
+  drawTile(ctx, TILE_INDEX.DIRT, (x, y) => {
+    const r = noiseByte(x, y, 5);
+    if (r > 0.85) return '#a65938';
+    if (r < 0.2) return '#6b331d';
+    return '#8d482b';
+  });
+
+  drawTile(ctx, TILE_INDEX.STONE, (x, y) => {
+    const r = noiseByte(x, y, 6);
+    if (r > 0.82) return '#959ca3';
+    if (r < 0.22) return '#5c6268';
+    return '#7b8289';
+  });
+
+  drawTile(ctx, TILE_INDEX.SAND, (x, y) => {
+    const wave = Math.sin((x + y * 0.5) * 0.8) * 0.12;
+    const r = noiseByte(x, y, 7) + wave;
+    if (r > 0.78) return '#f2e1a7';
+    if (r < 0.25) return '#d6bd78';
+    return '#e8d493';
+  });
+
+  drawTile(ctx, TILE_INDEX.LOG_PAU_SIDE, (x, y) => {
+    const stripe = x % 3 === 0 ? 0.15 : 0;
+    const r = noiseByte(x, Math.floor(y / 2), 8) + stripe;
+    if (r > 0.7) return '#753927';
+    if (r < 0.25) return '#422016';
+    return '#5c3121';
+  });
+
+  drawTile(ctx, TILE_INDEX.LOG_PAU_TOP, (x, y) => {
+    const d = Math.hypot(x - 7.5, y - 7.5);
+    if (d > 6.5) return '#4a261a';
+    return Math.floor(d) % 2 === 0 ? '#a85a3a' : '#854229';
+  });
+
+  drawTile(ctx, TILE_INDEX.LEAVES_GREEN, (x, y) => {
+    const r = noiseByte(x, y, 9);
+    if (r > 0.8) return '#399e49';
+    if (r < 0.25) return '#195423';
+    return '#277935';
+  });
+
+  drawTile(ctx, TILE_INDEX.LEAVES_IPE_YELLOW, (x, y) => {
+    const r = noiseByte(x, y, 10);
+    if (r > 0.78) return '#fde047';
+    if (r < 0.16) return '#b45309';
+    if (r < 0.32) return '#d99a06';
+    return '#f6c314';
+  });
+
+  drawTile(ctx, TILE_INDEX.LEAVES_IPE_PURPLE, (x, y) => {
+    const r = noiseByte(x, y, 11);
+    if (r > 0.78) return '#f0abfc';
+    if (r < 0.2) return '#701a75';
+    return '#c026d3';
+  });
+
+  drawTile(ctx, TILE_INDEX.LOG_PALM_SIDE, (x, y) => {
+    const ring = y % 4 === 0;
+    const r = noiseByte(x, y, 12);
+    if (ring) return '#59422c';
+    return r > 0.6 ? '#9c7d5c' : '#826547';
+  });
+
+  drawTile(ctx, TILE_INDEX.LOG_PALM_TOP, (x, y) => {
+    const d = Math.hypot(x - 7.5, y - 7.5);
+    return d > 6 ? '#59422c' : '#a88867';
+  });
+
+  drawTile(ctx, TILE_INDEX.CLAY_TILE, (x, y) => {
+    const arch = x % 4 === 0 || y % 4 === 0;
+    if (arch) return '#8f3719';
+    return noiseByte(x, y, 13) > 0.6 ? '#d9693f' : '#c4542d';
+  });
+
+  drawTile(ctx, TILE_INDEX.BRICK_BAIANO, (x, y) => {
+    const mortar = y % 4 === 0 || (x + (Math.floor(y / 4) % 2) * 4) % 8 === 0;
+    if (mortar) return '#d6cfc7';
+    return noiseByte(x, y, 14) > 0.65 ? '#c7563a' : '#ad4228';
+  });
+
+  drawTile(ctx, TILE_INDEX.CALCADA, (x, y) => {
+    const wave = Math.sin((x / 16) * Math.PI * 2) * 2.5 + 8;
+    const isBlack = Math.abs(y - wave) < 2.2 || y < 2 || y > 13;
+    const r = noiseByte(x, y, 15);
+    if (isBlack) return r > 0.7 ? '#374151' : '#1f2937';
+    return r > 0.7 ? '#f8fafc' : '#e2e8f0';
+  });
+
+  drawTile(ctx, TILE_INDEX.ASPHALT, (x, y) => {
+    const r = noiseByte(x, y, 16);
+    if (r > 0.88) return '#4b5563';
+    if (r < 0.2) return '#1f2937';
+    return '#2b303a';
+  });
+
+  drawTile(ctx, TILE_INDEX.WOOD_PLANKS, (x, y) => {
+    if (y % 4 === 0) return '#593317';
+    if (x === 0 && Math.floor(y / 4) % 2 === 0) return '#593317';
+    if (x === 8 && Math.floor(y / 4) % 2 === 1) return '#593317';
+    return noiseByte(x, y, 17) > 0.65 ? '#b37544' : '#9c6234';
+  });
+
+  drawTile(ctx, TILE_INDEX.GOLD_EMERALD, (x, y) => {
+    const border = x === 0 || x === 15 || y === 0 || y === 15;
+    if (border) return '#eab308';
+    const d = Math.abs(x - 7.5) + Math.abs(y - 7.5);
+    if (d < 4.5) return '#10b981';
+    if (d < 6) return '#facc15';
+    return '#15803d';
+  });
+
+  drawTile(ctx, TILE_INDEX.LANTERN, (x, y) => {
+    const border = x < 2 || x > 13 || y < 2 || y > 13;
+    if (border) return '#27272a';
+    const d = Math.hypot(x - 7.5, y - 7.5);
+    if (d < 3.5) return '#fef9c3';
+    return '#facc15';
+  });
+
+  drawTile(ctx, TILE_INDEX.CHALK_TURF, (x, y) => {
+    if (x >= 6 && x <= 9) return '#f8fafc';
+    return noiseByte(x, y, 18) > 0.7 ? '#4bb54e' : '#3b9c3f';
+  });
+
+  drawTile(ctx, TILE_INDEX.WATER, (x, y) => {
+    const r = noiseByte(x, y, 19);
+    return r > 0.7 ? '#38bdf8' : '#0ea5e9';
+  });
+
+  drawTile(ctx, TILE_INDEX.GLASS, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#e0f2fe';
+    if (x + y === 4 || x + y === 5) return '#ffffff';
+    return '#bae6fd';
+  });
+
+  // Cave Ores & Mountain Snow Peak
+  drawOreTile(ctx, TILE_INDEX.COAL_ORE, '#18181b', '#3f3f46', 1);
+  drawOreTile(ctx, TILE_INDEX.IRON_ORE, '#d6b292', '#f5dec9', 2);
+  drawOreTile(ctx, TILE_INDEX.GOLD_ORE, '#eab308', '#fef08a', 3);
+  drawOreTile(ctx, TILE_INDEX.DIAMOND_ORE, '#0ea5e9', '#7dd3fc', 4);
+  drawOreTile(ctx, TILE_INDEX.EMERALD_ORE, '#10b981', '#6ee7b7', 5);
+
+  drawTile(ctx, TILE_INDEX.SNOW_PEAK, (x, y) => {
+    const r = noiseByte(x, y, 27);
+    if (r > 0.8) return '#ffffff';
+    if (r < 0.2) return '#dbeafe';
+    return '#f1f5f9';
+  });
+
+  // Stone Furnace front & top tiles
+  drawTile(ctx, TILE_INDEX.FURNACE_FRONT, (x, y) => {
+    // Upper smelting chamber opening
+    if (x >= 4 && x <= 11 && y >= 3 && y <= 6) {
+      return y === 4 && (x % 2 === 0) ? '#1e293b' : '#0f172a';
+    }
+    // Lower firebox with warm glowing embers
+    if (x >= 4 && x <= 11 && y >= 10 && y <= 13) {
+      if (y >= 11 && x >= 5 && x <= 10) {
+        return (x + y) % 2 === 0 ? '#f97316' : '#facc15';
+      }
+      return '#1e1b18';
+    }
+    // Cobblestone arch frame
+    if (y === 8 || y === 0 || y === 15 || x === 0 || x === 15) return '#475569';
+    const r = noiseByte(x, y, 28);
+    if (r > 0.78) return '#94a3b8';
+    if (r < 0.25) return '#52525b';
+    return '#64748b';
+  });
+
+  drawTile(ctx, TILE_INDEX.FURNACE_TOP, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#475569';
+    const r = noiseByte(x, y, 29);
+    if (r > 0.75) return '#94a3b8';
+    if (r < 0.25) return '#52525b';
+    return '#6b7280';
+  });
+
+  drawTile(ctx, TILE_INDEX.FURNACE_SIDE, (x, y) => {
+    if (y === 0 || y === 8 || y === 15) return '#475569';
+    const r = noiseByte(x, y, 30);
+    return r > 0.65 ? '#7c8591' : '#64748b';
+  });
+
+  const atlasTexture = new THREE.CanvasTexture(canvas);
+  atlasTexture.colorSpace = THREE.SRGBColorSpace;
+  atlasTexture.magFilter = THREE.NearestFilter;
+  atlasTexture.minFilter = THREE.NearestMipmapLinearFilter;
+  atlasTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  atlasTexture.needsUpdate = true;
+
+  const opaqueMaterial = new THREE.MeshStandardMaterial({
+    map: atlasTexture,
+    vertexColors: true,
+    roughness: 0.85,
+    metalness: 0.05,
+  });
+
+  const waterMaterial = new THREE.MeshStandardMaterial({
+    color: 0x189ad3,
+    roughness: 0.15,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const glassMaterial = new THREE.MeshStandardMaterial({
+    color: 0xbae6fd,
+    roughness: 0.1,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  });
+
+  return {
+    atlasTexture,
+    opaqueMaterial,
+    waterMaterial,
+    glassMaterial,
+  };
+}

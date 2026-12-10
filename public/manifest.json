@@ -1,0 +1,17 @@
+{
+  "name": "BrasilCraft",
+  "short_name": "BrasilCraft",
+  "description": "Jogo voxel multiplayer 3D em mundo aberto brasileiro com biomas, veículos, construção, fornalha e sobrevivência.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b1528",
+  "theme_color": "#059669",
+  "icons": [
+    {
+      "src": "./assets/aistudio/Screenshot_20261208-220342_d1d51375.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

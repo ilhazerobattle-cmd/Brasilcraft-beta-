@@ -1,0 +1,305 @@
+import * as THREE from 'three';
+import { BLOCK_IDS, getItemInfo, ITEM_IDS, type ItemKind } from '../shared/types.ts';
+
+/**
+ * Procedural 16x16 pixel-art item & equipment textures inspired by open-source
+ * Minecraft voxel texture atlases (16x16 sprites + 3D armor plates & shields).
+ */
+const iconDataUrlCache = new Map<number, string>();
+const textureCache = new Map<number, THREE.CanvasTexture>();
+const armorTexCache = new Map<string, THREE.CanvasTexture>();
+
+function shadeColor(hex: string, factor: number): string {
+  const clean = hex.replace('#', '');
+  const n = parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean, 16);
+  const r = Math.min(255, Math.max(0, Math.round(((n >> 16) & 255) * factor)));
+  const g = Math.min(255, Math.max(0, Math.round(((n >> 8) & 255) * factor)));
+  const b = Math.min(255, Math.max(0, Math.round((n & 255) * factor)));
+  return `rgb(${r},${g},${b})`;
+}
+
+function px(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, w = 1, h = 1) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+}
+
+function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
+  const info = getItemInfo(itemId);
+  if (!info) return;
+
+  const main = info.previewColor;
+  const hi = shadeColor(main, 1.25);
+  const lo = shadeColor(main, 0.68);
+  const accent = info.accentColor;
+  const wood = '#8b5a2b';
+  const woodDark = '#5c381b';
+
+  const kind: ItemKind = info.kind;
+
+  if (kind === 'pickaxe') {
+    // Diagonal wooden handle
+    for (let i = 2; i <= 11; i++) {
+      px(ctx, i, 15 - i, wood);
+      px(ctx, i, 14 - i, woodDark);
+    }
+    // Curved 16x16 pickaxe head
+    px(ctx, 5, 2, hi, 6, 1);
+    px(ctx, 4, 3, main, 8, 2);
+    px(ctx, 10, 4, hi, 2, 2);
+    px(ctx, 11, 5, main, 2, 4);
+    px(ctx, 12, 7, lo, 1, 3);
+    px(ctx, 3, 4, lo, 2, 2);
+    px(ctx, 10, 3, accent, 2, 1);
+  } else if (kind === 'axe') {
+    for (let i = 2; i <= 12; i++) {
+      px(ctx, i, 15 - i, wood);
+      px(ctx, i, 14 - i, woodDark);
+    }
+    px(ctx, 7, 2, hi, 4, 2);
+    px(ctx, 9, 3, main, 4, 5);
+    px(ctx, 12, 4, hi, 2, 4);
+    px(ctx, 10, 8, lo, 2, 2);
+    px(ctx, 8, 4, accent, 1, 2);
+  } else if (kind === 'shovel') {
+    for (let i = 2; i <= 10; i++) {
+      px(ctx, i, 15 - i, wood);
+    }
+    px(ctx, 9, 2, hi, 4, 4);
+    px(ctx, 10, 3, main, 3, 3);
+    px(ctx, 11, 2, accent, 2, 1);
+    px(ctx, 8, 5, lo, 2, 2);
+  } else if (kind === 'sword') {
+    // Handle + Crossguard + Diagonal Blade
+    px(ctx, 2, 13, woodDark, 2, 2);
+    px(ctx, 3, 12, wood, 2, 2);
+    px(ctx, 3, 9, accent, 2, 2);
+    px(ctx, 5, 11, accent, 2, 2);
+    px(ctx, 4, 10, lo, 2, 2);
+    for (let i = 5; i <= 12; i++) {
+      px(ctx, i, 15 - i, main, 2, 2);
+      px(ctx, i + 1, 14 - i, hi, 1, 1);
+    }
+    px(ctx, 13, 1, hi, 2, 2);
+  } else if (kind === 'shield') {
+    // Heraldic Kite / Heater Shield with rim and emblem
+    px(ctx, 3, 1, accent, 10, 1);
+    px(ctx, 2, 2, accent, 12, 9);
+    px(ctx, 3, 11, accent, 10, 2);
+    px(ctx, 5, 13, accent, 6, 2);
+    px(ctx, 7, 15, accent, 2, 1);
+
+    px(ctx, 4, 2, main, 8, 9);
+    px(ctx, 5, 11, main, 6, 2);
+    px(ctx, 6, 13, main, 4, 1);
+
+    // Highlight & central diamond boss
+    px(ctx, 4, 2, hi, 3, 4);
+    px(ctx, 6, 5, accent, 4, 4);
+    px(ctx, 7, 6, '#facc15', 2, 2);
+  } else if (kind === 'armor') {
+    if (info.armorSlot === 'helmet') {
+      px(ctx, 4, 2, hi, 8, 2);
+      px(ctx, 3, 4, main, 10, 7);
+      px(ctx, 2, 7, lo, 2, 5);
+      px(ctx, 12, 7, lo, 2, 5);
+      // Visor opening + brow trim
+      px(ctx, 5, 7, '#0f172a', 6, 4);
+      px(ctx, 7, 5, accent, 2, 3);
+      px(ctx, 4, 3, accent, 8, 1);
+    } else if (info.armorSlot === 'chestplate') {
+      // Pauldrons + Chestplate torso
+      px(ctx, 2, 2, hi, 4, 4);
+      px(ctx, 10, 2, hi, 4, 4);
+      px(ctx, 4, 3, main, 8, 10);
+      px(ctx, 5, 2, '#0f172a', 6, 2); // collar gap
+      px(ctx, 2, 6, lo, 2, 4);
+      px(ctx, 12, 6, lo, 2, 4);
+      // Chest emblem & belt trim
+      px(ctx, 6, 6, accent, 4, 3);
+      px(ctx, 4, 11, accent, 8, 2);
+    } else {
+      // Paired armored boots
+      px(ctx, 3, 5, main, 4, 7);
+      px(ctx, 9, 5, main, 4, 7);
+      px(ctx, 2, 10, lo, 5, 3);
+      px(ctx, 9, 10, lo, 5, 3);
+      px(ctx, 3, 5, accent, 4, 2);
+      px(ctx, 9, 5, accent, 4, 2);
+      px(ctx, 3, 7, hi, 2, 2);
+      px(ctx, 9, 7, hi, 2, 2);
+    }
+  } else if (itemId === ITEM_IDS.GOLD_COIN) {
+    px(ctx, 5, 2, lo, 6, 12);
+    px(ctx, 3, 4, lo, 10, 8);
+    px(ctx, 4, 3, main, 8, 10);
+    px(ctx, 5, 4, hi, 5, 3);
+    px(ctx, 7, 5, accent, 2, 6);
+    px(ctx, 6, 6, '#fef9c3', 1, 4);
+  } else if (kind === 'food') {
+    if (itemId === ITEM_IDS.RAW_FISH || itemId === ITEM_IDS.COOKED_FISH) {
+      // Fish tail & body
+      px(ctx, 2, 6, accent, 2, 4);
+      px(ctx, 4, 5, main, 7, 6);
+      px(ctx, 11, 6, main, 3, 4);
+      px(ctx, 6, 4, hi, 4, 2);
+      px(ctx, 5, 7, lo, 5, 2);
+      px(ctx, 12, 7, '#0f172a', 1, 1);
+      if (itemId === ITEM_IDS.COOKED_FISH) {
+        px(ctx, 6, 6, '#78350f', 1, 4);
+        px(ctx, 9, 6, '#78350f', 1, 4);
+      }
+    } else if (itemId === ITEM_IDS.RAW_MEAT || itemId === ITEM_IDS.COOKED_MEAT) {
+      // Steak / Churrasco cut
+      px(ctx, 3, 5, lo, 10, 7);
+      px(ctx, 4, 4, main, 8, 7);
+      px(ctx, 5, 5, hi, 5, 3);
+      px(ctx, 9, 7, '#f8fafc', 3, 2); // bone/marbling
+      if (itemId === ITEM_IDS.COOKED_MEAT) {
+        px(ctx, 5, 6, accent, 4, 1);
+        px(ctx, 5, 8, accent, 5, 1);
+      }
+    } else if (itemId === ITEM_IDS.PAO_DE_QUEIJO) {
+      // Golden baked bun
+      px(ctx, 4, 5, lo, 8, 7);
+      px(ctx, 3, 7, main, 10, 5);
+      px(ctx, 5, 4, hi, 6, 5);
+      px(ctx, 6, 5, '#fef3c7', 3, 2);
+    } else {
+      // Coco Verde with straw
+      px(ctx, 4, 5, lo, 8, 8);
+      px(ctx, 3, 6, main, 10, 6);
+      px(ctx, 5, 4, hi, 6, 3);
+      px(ctx, 7, 4, '#f8fafc', 2, 2);
+      px(ctx, 8, 1, '#facc15', 1, 4);
+      px(ctx, 9, 1, '#facc15', 2, 1);
+    }
+  } else if (itemId === BLOCK_IDS.FURNACE) {
+    px(ctx, 2, 2, '#64748b', 12, 12);
+    px(ctx, 2, 2, '#94a3b8', 12, 2);
+    px(ctx, 4, 4, '#0f172a', 8, 3);
+    px(ctx, 4, 9, '#1e1b18', 8, 4);
+    px(ctx, 5, 10, '#f97316', 6, 3);
+    px(ctx, 6, 11, '#facc15', 4, 2);
+  } else if (itemId === ITEM_IDS.STICK) {
+    for (let i = 3; i <= 12; i++) {
+      px(ctx, i, 15 - i, wood, 2, 2);
+    }
+  } else if (itemId === ITEM_IDS.COAL) {
+    px(ctx, 4, 4, '#18181b', 8, 8);
+    px(ctx, 5, 3, '#3f3f46', 6, 7);
+    px(ctx, 6, 5, '#52525b', 2, 2);
+  } else if (itemId === ITEM_IDS.IRON_INGOT || itemId === ITEM_IDS.GOLD_INGOT) {
+    px(ctx, 3, 6, lo, 10, 6);
+    px(ctx, 4, 5, main, 8, 5);
+    px(ctx, 5, 5, hi, 6, 2);
+  } else if (itemId === ITEM_IDS.DIAMOND || itemId === ITEM_IDS.EMERALD) {
+    px(ctx, 5, 2, accent, 6, 12);
+    px(ctx, 3, 4, main, 10, 8);
+    px(ctx, 5, 4, hi, 5, 5);
+    px(ctx, 6, 5, '#ffffff', 2, 2);
+  } else if (itemId === ITEM_IDS.BONE) {
+    px(ctx, 3, 10, accent, 3, 3);
+    px(ctx, 10, 3, accent, 3, 3);
+    for (let i = 4; i <= 11; i++) {
+      px(ctx, i, 15 - i, main, 2, 2);
+    }
+  } else if (itemId === ITEM_IDS.STRING) {
+    px(ctx, 5, 3, main, 6, 1);
+    px(ctx, 4, 5, hi, 8, 1);
+    px(ctx, 5, 7, main, 6, 2);
+    px(ctx, 4, 10, accent, 8, 2);
+  } else {
+    // 3D isometric-style block tile preview
+    px(ctx, 2, 2, hi, 12, 12);
+    px(ctx, 2, 6, main, 12, 8);
+    px(ctx, 2, 11, accent, 12, 3);
+    px(ctx, 3, 3, shadeColor(hi, 1.1), 4, 2);
+  }
+}
+
+export function getEquipmentIconUrl(itemId: number): string {
+  if (!itemId) return '';
+  const cached = iconDataUrlCache.get(itemId);
+  if (cached) return cached;
+
+  if (typeof document === 'undefined') return '';
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext('2d');
+  if (!ctx) return '';
+  drawEquipmentPixels(ctx, itemId);
+  const url = c.toDataURL();
+  iconDataUrlCache.set(itemId, url);
+  return url;
+}
+
+export function getEquipmentCanvasTexture(itemId: number): THREE.CanvasTexture {
+  const existing = textureCache.get(itemId);
+  if (existing) return existing;
+
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext('2d')!;
+  drawEquipmentPixels(ctx, itemId);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.needsUpdate = true;
+  textureCache.set(itemId, tex);
+  return tex;
+}
+
+export function createArmorPlateTexture(mainColor: string, accentColor: string, kind: 'helmet' | 'chest' | 'boots'): THREE.CanvasTexture {
+  const key = `${kind}:${mainColor}:${accentColor}`;
+  const cached = armorTexCache.get(key);
+  if (cached) return cached;
+
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 32;
+  const ctx = c.getContext('2d')!;
+  const hi = shadeColor(mainColor, 1.2);
+  const lo = shadeColor(mainColor, 0.7);
+
+  ctx.fillStyle = mainColor;
+  ctx.fillRect(0, 0, 32, 32);
+
+  // Rivets & plate seams (Minecraft armor layer style)
+  ctx.fillStyle = lo;
+  ctx.fillRect(0, 0, 32, 2);
+  ctx.fillRect(0, 30, 32, 2);
+  ctx.fillRect(0, 0, 2, 32);
+  ctx.fillRect(30, 0, 2, 32);
+
+  ctx.fillStyle = hi;
+  ctx.fillRect(3, 3, 26, 2);
+  ctx.fillRect(3, 3, 2, 26);
+
+  if (kind === 'chest') {
+    // Breastplate chevron & belt
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(10, 8, 12, 6);
+    ctx.fillRect(0, 22, 32, 4);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(13, 22, 6, 4);
+  } else if (kind === 'helmet') {
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(13, 2, 6, 18);
+    ctx.fillRect(2, 22, 28, 3);
+  } else {
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(2, 4, 28, 5);
+    ctx.fillStyle = lo;
+    ctx.fillRect(2, 24, 28, 6);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.needsUpdate = true;
+  armorTexCache.set(key, tex);
+  return tex;
+}
