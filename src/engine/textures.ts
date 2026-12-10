@@ -38,6 +38,7 @@ export const TILE_INDEX = {
   FURNACE_FRONT: 28,
   FURNACE_TOP: 29,
   FURNACE_SIDE: 30,
+  TOPAZ_ORE: 31,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -92,6 +93,8 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.DIAMOND_ORE;
     case BLOCK_IDS.EMERALD_ORE:
       return TILE_INDEX.EMERALD_ORE;
+    case BLOCK_IDS.TOPAZ_ORE:
+      return TILE_INDEX.TOPAZ_ORE;
     case BLOCK_IDS.SNOW_PEAK:
       return TILE_INDEX.SNOW_PEAK;
     case BLOCK_IDS.FURNACE:
@@ -330,6 +333,7 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   drawOreTile(ctx, TILE_INDEX.GOLD_ORE, '#eab308', '#fef08a', 3);
   drawOreTile(ctx, TILE_INDEX.DIAMOND_ORE, '#0ea5e9', '#7dd3fc', 4);
   drawOreTile(ctx, TILE_INDEX.EMERALD_ORE, '#10b981', '#6ee7b7', 5);
+  drawOreTile(ctx, TILE_INDEX.TOPAZ_ORE, '#f59e0b', '#fde68a', 6);
 
   drawTile(ctx, TILE_INDEX.SNOW_PEAK, (x, y) => {
     const r = noiseByte(x, y, 27);

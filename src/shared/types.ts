@@ -24,6 +24,7 @@ export const BLOCK_IDS = {
   GOLD_ORE: 22,
   DIAMOND_ORE: 23,
   EMERALD_ORE: 24,
+  TOPAZ_ORE: 27,
   SNOW_PEAK: 25,
   FURNACE: 26,
 } as const;
@@ -78,6 +79,7 @@ export const ITEM_IDS = {
   // Equipamento completo (capacete + peitoral + botas + escudo)
   ARMOR_SET_DIAMOND: 140,
   DIAMOND_LEGGINGS: 141,
+  TOPAZ: 142,
 } as const;
 
 export type ItemKind =
@@ -177,6 +179,17 @@ export const ITEM_DEFS: Record<number, ItemDef> = {
     placeable: false,
     previewColor: '#38bdf8',
     accentColor: '#0284c7',
+  },
+  [ITEM_IDS.TOPAZ]: {
+    id: ITEM_IDS.TOPAZ,
+    name: 'Topázio Bruto',
+    kind: 'material',
+    tier: 0,
+    materialTier: 'emerald',
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#f59e0b',
+    accentColor: '#b45309',
   },
   [ITEM_IDS.EMERALD]: {
     id: ITEM_IDS.EMERALD,
@@ -670,6 +683,7 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.GOLD_ORE]: { hardness: 2.35, preferredTool: 'pickaxe', minPickaxeTier: 2, dropItemId: ITEM_IDS.GOLD_INGOT },
   [BLOCK_IDS.DIAMOND_ORE]: { hardness: 2.8, preferredTool: 'pickaxe', minPickaxeTier: 2, dropItemId: ITEM_IDS.DIAMOND },
   [BLOCK_IDS.EMERALD_ORE]: { hardness: 2.6, preferredTool: 'pickaxe', minPickaxeTier: 2, dropItemId: ITEM_IDS.EMERALD },
+  [BLOCK_IDS.TOPAZ_ORE]: { hardness: 3.2, preferredTool: 'pickaxe', minPickaxeTier: 2, dropItemId: ITEM_IDS.TOPAZ },
   [BLOCK_IDS.GOLD_EMERALD]: { hardness: 2.3, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.FURNACE]: { hardness: 1.75, preferredTool: 'pickaxe', minPickaxeTier: 1 },
 };
@@ -931,6 +945,15 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
     previewColor: '#7b8289',
     accentColor: '#10b981',
   },
+  [BLOCK_IDS.TOPAZ_ORE]: {
+    id: 27,
+    name: 'Veio de Topázio',
+    category: 'minerio',
+    transparent: false,
+    solid: true,
+    previewColor: '#7b8289',
+    accentColor: '#f59e0b',
+  },
   [BLOCK_IDS.SNOW_PEAK]: {
     id: 25,
     name: 'Neve da Cordilheira',
@@ -971,6 +994,7 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.GOLD_ORE,
   BLOCK_IDS.DIAMOND_ORE,
   BLOCK_IDS.EMERALD_ORE,
+  BLOCK_IDS.TOPAZ_ORE,
   BLOCK_IDS.LOG_PAU_BRASIL,
   BLOCK_IDS.LEAVES_GREEN,
   BLOCK_IDS.LEAVES_IPE_YELLOW,

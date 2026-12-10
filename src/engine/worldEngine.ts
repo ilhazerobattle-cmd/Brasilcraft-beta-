@@ -3164,7 +3164,8 @@ export class BrasilWorldEngine {
     this.mobSpawnTimer -= dt;
     if (this.mobSpawnTimer <= 0) {
       this.mobSpawnTimer = 3.2;
-      if ((isNight || playerInCave) && this.mobs.length < 7) {
+      // Cavernas são mais perigosas: mais mobs ao mesmo tempo
+      if ((isNight || playerInCave) && this.mobs.length < (playerInCave ? 10 : 7)) {
         const angle = Math.random() * Math.PI * 2;
         const dist = 12 + Math.random() * 14;
         const sx = this.pos.x + Math.cos(angle) * dist;

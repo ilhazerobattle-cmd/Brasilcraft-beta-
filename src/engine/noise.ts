@@ -519,7 +519,12 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
           if (block === BLOCK_IDS.STONE && y >= 2 && y <= h - 3) {
             const oreCluster = valueNoise3D(wx * 0.24 + 17.5, y * 0.24 - 9.2, wz * 0.24 + 33.1);
             const oreRoll = hash3D(wx * 7, y * 13, wz * 11);
-            if (y <= 10 && oreCluster > 0.76 && oreRoll > 0.62) {
+            // Rare topaz veins: only in the deep cave band (y = 3..9)
+            const veinNoise = valueNoise3D(wx * 0.3 + 91.7, y * 0.3 + 12.3, wz * 0.3 - 40.2);
+            const veinRoll = hash3D(wx * 17, y * 19, wz * 23);
+            if (y >= 3 && y <= 9 && veinNoise > 0.88 && veinRoll > 0.5) {
+              block = BLOCK_IDS.TOPAZ_ORE;
+            } else if (y <= 10 && oreCluster > 0.76 && oreRoll > 0.62) {
               block = BLOCK_IDS.DIAMOND_ORE;
             } else if (y <= 15 && (biome === 'amazonia' || biome === 'serra') && oreCluster > 0.74 && oreRoll > 0.55) {
               block = BLOCK_IDS.EMERALD_ORE;
