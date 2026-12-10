@@ -47,6 +47,7 @@ import { ItemIcon } from './components/ItemIcon.tsx';
 import { Minimap } from './components/Minimap.tsx';
 import { SkinPreview } from './components/SkinPreview.tsx';
 import { TouchGamepadHud } from './components/TouchGamepadHud.tsx';
+import { ControlsPanel } from './components/ControlsPanel.tsx';
 import { LobbyRoom } from './components/LobbyRoom.tsx';
 import { buildLobbyWsUrl } from './engine/serverUrl.ts';
 import { claimNick } from './engine/lobbyClient.ts';
@@ -65,7 +66,6 @@ import {
   loadSkyDetails,
   type TimePreset,
 } from './engine/worldEngine.ts';
-import { getBindings } from './engine/controls.ts';
 import {
   type CraftingRecipe,
   FURNACE_FUELS,
@@ -144,6 +144,7 @@ export default function App() {
   const [nickOwnerKey, setNickOwnerKey] = useState('');
   const [nickError, setNickError] = useState('');
   const [nickBusy, setNickBusy] = useState(false);
+  const [nickPanelOpen, setNickPanelOpen] = useState(false);
   const [skin, setSkin] = useState<SkinConfig>(SKIN_PRESETS[0]);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [armor, setArmor] = useState<ArmorLoadout>({ helmet: 0, chestplate: 0, leggings: 0, boots: 0 });
@@ -209,7 +210,22 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [npcDialog, setNpcDialog] = useState<{ name: string; role: string; line: string } | null>(null);
   const [victoryDismissed, setVictoryDismissed] = useState(false);
-  const [touchHudMode, setTouchHudMode] = useState<'auto' | 'on' | 'off'>('auto');
+  const [touchHudMode, setTouchHudMode] = useState<'auto' | 'on' | 'off'>(() => {
+    try {
+      const v = window.localStorage.getItem('brasilcraft.touchHud');
+      if (v === 'on' || v === 'off' || v === 'auto') return v;
+    } catch {
+      /* armazenamento indisponível */
+    }
+    return 'auto';
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('brasilcraft.touchHud', touchHudMode);
+    } catch {
+      /* armazenamento indisponível */
+    }
+  }, [touchHudMode]);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
 
@@ -1586,13 +1602,76 @@ export default function App() {
           <div className="pointer-events-none absolute left-[8%] top-[10%] h-6 w-32 rounded-full bg-white/70 blur-[1px]" />
           <div className="pointer-events-none absolute right-[12%] top-[16%] h-5 w-24 rounded-full bg-white/60 blur-[1px]" />
 
-          {/* Topo: jogador */}
-          <div className="absolute left-3 top-3 flex items-center gap-2 border-2 border-black bg-[#2b2b2b]/85 px-2.5 py-1.5 text-sm font-bold shadow-[inset_2px_2px_0_#4a4a4a]">
-            <span className="flex h-7 w-7 items-center justify-center bg-[#3aa0ff] text-xs font-black">
-              {(playerName || 'B').charAt(0).toUpperCase()}
-            </span>
-            {lockedNick?.owner && (
-              <span className="bg-amber-400 px-1 text-[10px] font-black text-black">DONO</span>
+          {/* Topo: jogador. Toque no B para ver ou travar o nick. */}
+          <div className="absolute left-3 top-3 z-20">
+            <button
+              type="button"
+              onClick={() => setNickPanelOpen((v) => !v)}
+              aria-expanded={nickPanelOpen}
+              className="flex items-center gap-2 border-2 border-black bg-[#2b2b2b]/85 px-2.5 py-1.5 text-sm font-bold shadow-[inset_2px_2px_0_#4a4a4a]"
+            >
+              <span className="flex h-7 w-7 items-center justify-center bg-[#3aa0ff] text-xs font-black">
+                {(playerName || 'B').charAt(0).toUpperCase()}
+              </span>
+              <span className="max-w-[8rem] truncate text-white">{playerName}</span>
+              {lockedNick?.owner && (
+                <span className="bg-amber-400 px-1 text-[10px] font-black text-black">DONO</span>
+              )}
+            </button>
+            {nickPanelOpen && (
+              <div className="mt-2 w-[min(19rem,calc(100vw-2rem))] space-y-2 border-2 border-black bg-[#2b2b2b]/95 p-3 shadow-[inset_2px_2px_0_#4a4a4a]">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-300">Seu Nick</label>
+                      {lockedNick ? (
+                        <div className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm">
+                          <Lock className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                          <span className="truncate font-bold text-white">{lockedNick.nick}</span>
+                          {lockedNick.owner && (
+                            <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">DONO</span>
+                          )}
+                          <span className="ml-auto text-[11px] text-slate-400">travado</span>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              maxLength={16}
+                              value={nickDraft}
+                              onChange={(e) => {
+                                setNickDraft(e.target.value);
+                                setNickError('');
+                              }}
+                              className="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-emerald-500"
+                              placeholder="3 a 16 letras ou números"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleClaimNick}
+                              disabled={nickBusy || nickDraft.trim().length < 3}
+                              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+                            >
+                              <Lock className="h-3.5 w-3.5" />
+                              <span>{nickBusy ? 'Travando...' : 'Travar nick'}</span>
+                            </button>
+                          </div>
+                          {nickDraft.trim().toLowerCase() === 'iibertox' && (
+                            <input
+                              type="password"
+                              value={nickOwnerKey}
+                              onChange={(e) => setNickOwnerKey(e.target.value)}
+                              className="w-full rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-amber-300"
+                              placeholder="Chave do dono"
+                            />
+                          )}
+                          {nickError && <p className="text-xs text-amber-300">{nickError}</p>}
+                          <p className="text-[11px] text-slate-400">
+                            Depois de travado, o nick não pode ser trocado neste aparelho.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+              </div>
             )}
           </div>
 
@@ -1853,58 +1932,6 @@ export default function App() {
                   <SkinPreview skin={skin} name={playerName} armor={armor} compact />
                   <div className="space-y-3">
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-300">Seu Nick</label>
-                      {lockedNick ? (
-                        <div className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm">
-                          <Lock className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                          <span className="truncate font-bold text-white">{lockedNick.nick}</span>
-                          {lockedNick.owner && (
-                            <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">DONO</span>
-                          )}
-                          <span className="ml-auto text-[11px] text-slate-400">travado</span>
-                        </div>
-                      ) : (
-                        <div className="space-y-2">
-                          <div className="flex gap-2">
-                            <input
-                              type="text"
-                              maxLength={16}
-                              value={nickDraft}
-                              onChange={(e) => {
-                                setNickDraft(e.target.value);
-                                setNickError('');
-                              }}
-                              className="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-emerald-500"
-                              placeholder="3 a 16 letras ou números"
-                            />
-                            <button
-                              type="button"
-                              onClick={handleClaimNick}
-                              disabled={nickBusy || nickDraft.trim().length < 3}
-                              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
-                            >
-                              <Lock className="h-3.5 w-3.5" />
-                              <span>{nickBusy ? 'Travando...' : 'Travar nick'}</span>
-                            </button>
-                          </div>
-                          {nickDraft.trim().toLowerCase() === 'iibertox' && (
-                            <input
-                              type="password"
-                              value={nickOwnerKey}
-                              onChange={(e) => setNickOwnerKey(e.target.value)}
-                              className="w-full rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-amber-300"
-                              placeholder="Chave do dono"
-                            />
-                          )}
-                          {nickError && <p className="text-xs text-amber-300">{nickError}</p>}
-                          <p className="text-[11px] text-slate-400">
-                            Depois de travado, o nick não pode ser trocado neste aparelho.
-                          </p>
-                        </div>
-                      )}
-                    </div>
-
-                    <div>
                       <div className="mb-1 text-xs font-semibold text-slate-300">Skins Prontas</div>
                       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                         {SKIN_PRESETS.map((preset) => (
@@ -2093,12 +2120,6 @@ export default function App() {
                           {r === 3 ? 'Curta' : r === 5 ? 'Média' : 'Longa'}
                         </button>
                       ))}
-                      <button
-                        onClick={cycleTouchHud}
-                        className="rounded border border-white/15 bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-sky-200"
-                      >
-                        Touch: {touchHudMode === 'auto' ? 'Auto' : touchHudMode === 'on' ? 'On' : 'Off'}
-                      </button>
                     </div>
                   </div>
 
@@ -2151,35 +2172,43 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Teclado (somente leitura) */}
-                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
-                    <div className="text-xs font-bold text-white">Teclado</div>
-                    <p className="mt-0.5 text-[11px] text-slate-400">Teclas atuais do jogo.</p>
-                    <ul className="mt-2 space-y-1">
-                      {Object.entries(getBindings().keys).map(([action, codes]) => (
-                        <li key={action} className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="text-slate-300">{action}</span>
-                          <span className="font-mono-hud text-sky-200">
-                            {(codes as string[]).map((c) => c.replace(/^Key/, '').replace(/^Digit/, '')).join(', ') ||
-                              '—'}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
+                  {/* Teclado, controle Bluetooth e ações rápidas */}
+                  <div className="sm:col-span-2">
+                    <ControlsPanel
+                      gamepadConnected={hud.gamepadConnected}
+                      gamepadName={hud.gamepadName}
+                      touchHudOn={showTouchHud}
+                      onCycleTouchHud={cycleTouchHud}
+                      onFullscreen={requestLandscapeFullscreen}
+                    />
                   </div>
 
-                  {/* Controle Bluetooth */}
+                  {/* HUD do celular */}
                   <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
-                    <div className="text-xs font-bold text-white">Controle Bluetooth</div>
+                    <div className="text-xs font-bold text-white">HUD do celular</div>
                     <p className="mt-0.5 text-[11px] text-slate-400">
-                      Pareie o controle pelo Bluetooth do aparelho e pressione qualquer botão nele.
+                      Botões na tela para jogar pelo toque. No automático, aparecem só em celular e tablet.
                     </p>
-                    <div className="mt-2 text-[11px] font-semibold">
-                      {hud.gamepadConnected ? (
-                        <span className="text-emerald-300">Conectado: {hud.gamepadName || 'Controle'}</span>
-                      ) : (
-                        <span className="text-slate-400">Nenhum controle detectado</span>
-                      )}
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {(
+                        [
+                          ['auto', 'Automático'],
+                          ['on', 'Ligado'],
+                          ['off', 'Desligado'],
+                        ] as ['auto' | 'on' | 'off', string][]
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          onClick={() => setTouchHudMode(id)}
+                          className={`rounded border px-2 py-1 text-[10px] font-semibold ${
+                            touchHudMode === id
+                              ? 'border-emerald-400 bg-emerald-500/20 text-white'
+                              : 'border-white/10 bg-slate-900 text-slate-300'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>

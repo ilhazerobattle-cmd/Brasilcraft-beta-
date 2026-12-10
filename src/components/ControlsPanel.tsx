@@ -15,12 +15,12 @@ import {
 interface ControlsPanelProps {
   gamepadConnected: boolean;
   gamepadName: string | null;
-  cameraLabel: string;
+  cameraLabel?: string;
   touchHudOn: boolean;
-  onToggleCamera: () => void;
+  onToggleCamera?: () => void;
   onCycleTouchHud: () => void;
   onFullscreen: () => void;
-  onUnstuck: () => void;
+  onUnstuck?: () => void;
 }
 
 type Capture = { action: ControlAction; kind: 'key' | 'pad' } | null;
@@ -118,13 +118,15 @@ export function ControlsPanel({
       <div className="rounded-xl border border-white/10 bg-slate-950/75 p-3.5">
         <h3 className="font-display text-sm font-bold text-white">Ações rápidas</h3>
         <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <button
-            onClick={onToggleCamera}
-            className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-xs font-semibold text-slate-100 hover:border-sky-400/60"
-          >
-            <Camera className="h-3.5 w-3.5 text-sky-400" />
-            <span>{cameraLabel}</span>
-          </button>
+          {onToggleCamera && cameraLabel && (
+            <button
+              onClick={onToggleCamera}
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-xs font-semibold text-slate-100 hover:border-sky-400/60"
+            >
+              <Camera className="h-3.5 w-3.5 text-sky-400" />
+              <span>{cameraLabel}</span>
+            </button>
+          )}
           <button
             onClick={onCycleTouchHud}
             className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-semibold ${
@@ -143,13 +145,15 @@ export function ControlsPanel({
             <Maximize2 className="h-3.5 w-3.5 text-sky-300" />
             <span>Tela cheia</span>
           </button>
-          <button
-            onClick={onUnstuck}
-            className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-xs font-semibold text-slate-100 hover:border-amber-400/60"
-          >
-            <RotateCcw className="h-3.5 w-3.5 text-amber-300" />
-            <span>Destravar</span>
-          </button>
+          {onUnstuck && (
+            <button
+              onClick={onUnstuck}
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-xs font-semibold text-slate-100 hover:border-amber-400/60"
+            >
+              <RotateCcw className="h-3.5 w-3.5 text-amber-300" />
+              <span>Destravar</span>
+            </button>
+          )}
         </div>
       </div>
 
