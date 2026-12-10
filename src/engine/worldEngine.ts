@@ -152,6 +152,72 @@ const _rainCol = new THREE.Color(0x475569);
 const _stormCol = new THREE.Color(0x1e293b);
 const _flashCol = new THREE.Color(0xdbeafe);
 const _skyCol = new THREE.Color();
+const _skyTop = new THREE.Color();
+const _skyBot = new THREE.Color();
+const _sunDir = new THREE.Vector3();
+const _sunWhite = new THREE.Color(0xfffbe8);
+
+// ---------- Gráficos: qualidade e céu ----------
+export type GraphicsQuality = 'baixo' | 'medio' | 'alto';
+const QUALITY_KEY = 'universo.graphicsQuality';
+const SKY_KEY = 'universo.skyDetails';
+const SKY_RADIUS = 380;
+
+export function loadGraphicsQuality(): GraphicsQuality {
+  try {
+    const v = window.localStorage.getItem(QUALITY_KEY);
+    if (v === 'baixo' || v === 'medio' || v === 'alto') return v;
+  } catch {
+    /* armazenamento indisponível: usa o padrão */
+  }
+  return 'alto';
+}
+
+export function loadSkyDetails(): boolean {
+  try {
+    return window.localStorage.getItem(SKY_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+const SKY_VERT = /* glsl */ `
+  varying vec3 vDir;
+  void main() {
+    vDir = normalize(position);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+// Degradê do céu: topo mais saturado, horizonte igual à cor da névoa (emenda sem costura).
+const SKY_FRAG = /* glsl */ `
+  uniform vec3 uTop;
+  uniform vec3 uHorizon;
+  uniform vec3 uBottom;
+  varying vec3 vDir;
+  void main() {
+    float h = clamp(vDir.y, -1.0, 1.0);
+    vec3 col = h >= 0.0
+      ? mix(uHorizon, uTop, pow(h, 0.5))
+      : mix(uHorizon, uBottom, pow(-h, 0.6));
+    gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+
+function makeGlowTexture(stops: [number, string][], size = 128): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const g = c.getContext('2d')!;
+  const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  for (const [at, color] of stops) grd.addColorStop(at, color);
+  g.fillStyle = grd;
+  g.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 interface SmokeParticle {
   mesh: THREE.Mesh;
@@ -237,6 +303,14 @@ export class BrasilWorldEngine {
   private camera!: THREE.PerspectiveCamera;
   private materials!: WorldMaterials;
   private sunLight!: THREE.DirectionalLight;
+  private skyDome!: THREE.Mesh;
+  private skyMat!: THREE.ShaderMaterial;
+  private starField!: THREE.Points;
+  private starMat!: THREE.PointsMaterial;
+  private sunSprite!: THREE.Sprite;
+  private moonSprite!: THREE.Sprite;
+  private graphicsQuality: GraphicsQuality = loadGraphicsQuality();
+  private skyDetails: boolean = loadSkyDetails();
   private hemiLight!: THREE.HemisphereLight;
   private isSoftwareGl = false;
   private frameId = 0;
@@ -533,6 +607,9 @@ export class BrasilWorldEngine {
     this.sunLight.shadow.normalBias = 0.02;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
+
+    this.initSky();
+    this.applyGraphicsQuality();
 
     this.materials = createWorldMaterials(this.renderer);
 
@@ -3019,6 +3096,7 @@ export class BrasilWorldEngine {
     this.sunLight.intensity = (0.2 + daylight * 1.45) * weatherDim * caveDim + flashBoost;
     this.hemiLight.intensity = (0.3 + daylight * 0.62) * weatherDim * Math.max(0.35, caveDim) + flashBoost * 0.4;
     this.sunLight.position.set(this.pos.x + sunX * 55, Math.max(14, sunY * 75), this.pos.z + 25);
+    this.updateSky(sunX, sunY);
 
     // Update 3D Rain streaks anchored around camera
     if (this.weather === 'sol') {
@@ -3060,6 +3138,179 @@ export class BrasilWorldEngine {
     }
 
     return daylight;
+  }
+
+  // Cúpula de céu + estrelas + sol e lua, sempre centrados na câmera.
+  private initSky() {
+    this.skyMat = new THREE.ShaderMaterial({
+      vertexShader: SKY_VERT,
+      fragmentShader: SKY_FRAG,
+      uniforms: {
+        uTop: { value: new THREE.Color(0x2d7fd9) },
+        uHorizon: { value: new THREE.Color(0x7ccbff) },
+        uBottom: { value: new THREE.Color(0x9bd8ff) },
+      },
+      side: THREE.BackSide,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(SKY_RADIUS, 32, 16), this.skyMat);
+    this.skyDome.renderOrder = -10;
+    this.skyDome.frustumCulled = false;
+    this.scene.add(this.skyDome);
+
+    // Estrelas espalhadas no hemisfério de cima (mais densas perto do zênite).
+    const count = 900;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const u = Math.random() * 2 - 1;
+      const phi = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(1 - u * u);
+      const y = Math.abs(u) * 0.95 + 0.02;
+      const dir = new THREE.Vector3(r * Math.cos(phi), y, r * Math.sin(phi)).normalize();
+      pos[i * 3] = dir.x * SKY_RADIUS * 0.98;
+      pos[i * 3 + 1] = dir.y * SKY_RADIUS * 0.98;
+      pos[i * 3 + 2] = dir.z * SKY_RADIUS * 0.98;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.starMat = new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 2,
+      sizeAttenuation: false,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      fog: false,
+    });
+    this.starField = new THREE.Points(starGeo, this.starMat);
+    this.starField.frustumCulled = false;
+    this.starField.renderOrder = -9;
+    this.scene.add(this.starField);
+
+    const sunTex = makeGlowTexture([
+      [0, 'rgba(255,255,245,1)'],
+      [0.2, 'rgba(255,250,210,1)'],
+      [0.28, 'rgba(255,228,140,0.85)'],
+      [0.45, 'rgba(255,200,90,0.22)'],
+      [1, 'rgba(255,190,80,0)'],
+    ]);
+    this.sunSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: sunTex, transparent: true, depthWrite: false, fog: false }),
+    );
+    this.sunSprite.scale.set(70, 70, 1);
+    this.sunSprite.renderOrder = -8;
+    this.scene.add(this.sunSprite);
+
+    const moonTex = makeGlowTexture([
+      [0, 'rgba(255,255,255,1)'],
+      [0.3, 'rgba(241,245,249,1)'],
+      [0.36, 'rgba(203,213,225,0.7)'],
+      [0.46, 'rgba(180,200,240,0.18)'],
+      [1, 'rgba(160,190,255,0)'],
+    ]);
+    this.moonSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: moonTex, transparent: true, depthWrite: false, fog: false }),
+    );
+    this.moonSprite.scale.set(46, 46, 1);
+    this.moonSprite.renderOrder = -8;
+    this.scene.add(this.moonSprite);
+  }
+
+  private updateSky(sunX: number, sunY: number) {
+    const cam = this.camera.position;
+    this.skyDome.position.copy(cam);
+    this.starField.position.copy(cam);
+
+    // Cores do degradê: horizonte = cor da névoa; topo mais escuro e azulado.
+    _skyTop.copy(_skyCol).multiplyScalar(0.7);
+    _skyTop.b = Math.min(1, _skyTop.b + 0.08);
+    _skyBot.copy(_skyCol).multiplyScalar(0.9);
+    this.skyMat.uniforms.uTop.value.copy(_skyTop);
+    this.skyMat.uniforms.uHorizon.value.copy(_skyCol);
+    this.skyMat.uniforms.uBottom.value.copy(_skyBot);
+
+    const weatherMul = this.weather === 'sol' ? 1 : this.weather === 'chuva' ? 0.35 : 0.12;
+    const show = this.skyDetails;
+
+    // Direção real do sol no céu (independe da posição de iluminação, que é elevada à noite).
+    _sunDir.set(sunX, sunY, 0.35).normalize();
+
+    const sunOpacity = THREE.MathUtils.clamp((sunY + 0.12) * 4, 0, 1) * weatherMul;
+    this.sunSprite.visible = show && sunOpacity > 0.01;
+    this.sunSprite.position.copy(cam).addScaledVector(_sunDir, SKY_RADIUS - 20);
+    const sunMat = this.sunSprite.material as THREE.SpriteMaterial;
+    sunMat.opacity = sunOpacity;
+    // Sol fica alaranjado perto do horizonte.
+    sunMat.color.copy(_sunWhite).lerp(_sunsetCol, THREE.MathUtils.clamp(1 - Math.abs(sunY) * 3, 0, 0.7));
+
+    const moonOpacity = THREE.MathUtils.clamp((-sunY + 0.05) * 4, 0, 1) * weatherMul * 0.95;
+    this.moonSprite.visible = show && moonOpacity > 0.01;
+    this.moonSprite.position.copy(cam).addScaledVector(_sunDir, -(SKY_RADIUS - 20));
+    (this.moonSprite.material as THREE.SpriteMaterial).opacity = moonOpacity;
+
+    const nightK = THREE.MathUtils.clamp(-sunY * 3.2 - 0.1, 0, 1) * weatherMul;
+    this.starField.visible = show && nightK > 0.01;
+    this.starMat.opacity = nightK * 0.9;
+  }
+
+  private applyGraphicsQuality() {
+    if (!this.renderer) return;
+    const q = this.graphicsQuality;
+    const dpr = window.devicePixelRatio || 1;
+    const ratio = this.isSoftwareGl ? 1 : q === 'baixo' ? 1 : q === 'medio' ? Math.min(dpr, 1.25) : Math.min(dpr, 1.5);
+    this.renderer.setPixelRatio(ratio);
+
+    const shadows = !this.isSoftwareGl && q !== 'baixo';
+    this.renderer.shadowMap.enabled = shadows;
+    if (this.sunLight) {
+      this.sunLight.castShadow = shadows;
+      const size = q === 'alto' ? 2048 : 1024;
+      if (this.sunLight.shadow.mapSize.x !== size) {
+        this.sunLight.shadow.mapSize.set(size, size);
+        this.sunLight.shadow.map?.dispose();
+        this.sunLight.shadow.map = null;
+      }
+    }
+    if (this.scene) {
+      this.scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        if (m && !Array.isArray(m)) m.needsUpdate = true;
+      });
+    }
+    if (this.container && this.camera) {
+      const w = this.container.clientWidth || window.innerWidth;
+      const h = this.container.clientHeight || window.innerHeight;
+      this.renderer.setSize(w, h);
+    }
+  }
+
+  public setGraphicsQuality(q: GraphicsQuality) {
+    if (q === this.graphicsQuality) return;
+    this.graphicsQuality = q;
+    try {
+      window.localStorage.setItem(QUALITY_KEY, q);
+    } catch {
+      /* ignora */
+    }
+    this.applyGraphicsQuality();
+  }
+
+  public getGraphicsQuality(): GraphicsQuality {
+    return this.graphicsQuality;
+  }
+
+  public setSkyDetails(on: boolean) {
+    this.skyDetails = on;
+    try {
+      window.localStorage.setItem(SKY_KEY, on ? 'on' : 'off');
+    } catch {
+      /* ignora */
+    }
+  }
+
+  public getSkyDetails(): boolean {
+    return this.skyDetails;
   }
 
   private updateSunTracking() {

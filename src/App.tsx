@@ -56,7 +56,16 @@ const CAMERA_NAMES: Record<CameraMode, string> = { first: '1ª pessoa', second: 
 const CAMERA_SHORT: Record<CameraMode, string> = { first: '1ª', second: '2ª', third: '3ª' };
 import { soundEngine } from './engine/audio.ts';
 import { BIOME_CATALOG, generateRandomSeed } from './engine/noise.ts';
-import { BrasilWorldEngine, type CameraMode, type HudSnapshot, type TimePreset } from './engine/worldEngine.ts';
+import {
+  BrasilWorldEngine,
+  type CameraMode,
+  type GraphicsQuality,
+  type HudSnapshot,
+  loadGraphicsQuality,
+  loadSkyDetails,
+  type TimePreset,
+} from './engine/worldEngine.ts';
+import { getBindings } from './engine/controls.ts';
 import {
   type CraftingRecipe,
   FURNACE_FUELS,
@@ -154,6 +163,8 @@ export default function App() {
   const [autoWeather, setAutoWeather] = useState(true);
   const [renderDistance, setRenderDistance] = useState(5);
   const [landscapeLock, setLandscapeLock] = useState(true);
+  const [graphicsQuality, setGraphicsQualityState] = useState<GraphicsQuality>(() => loadGraphicsQuality());
+  const [skyDetails, setSkyDetailsState] = useState<boolean>(() => loadSkyDetails());
 
   const [hotbar, setHotbar] = useState<number[]>(INITIAL_HOTBAR);
   const hotbarRef = useRef(hotbar);
@@ -897,6 +908,17 @@ export default function App() {
     });
   }, []);
 
+  const handleChangeGraphicsQuality = useCallback((q: GraphicsQuality) => {
+    setGraphicsQualityState(q);
+    engineRef.current?.setGraphicsQuality(q);
+  }, []);
+
+  const handleToggleSkyDetails = useCallback(() => {
+    const next = !skyDetails;
+    setSkyDetailsState(next);
+    engineRef.current?.setSkyDetails(next);
+  }, [skyDetails]);
+
   const handleChangeRenderDistance = useCallback((r: number) => {
     setRenderDistance(r);
     engineRef.current?.setRenderDistance(r);
@@ -1599,9 +1621,12 @@ export default function App() {
             >
               Jogar Agora
             </button>
-            <div className="grid grid-cols-2 gap-2.5 [&_button]:text-xs sm:[&_button]:text-base">
+            <div className="grid grid-cols-3 gap-2.5 [&_button]:text-xs sm:[&_button]:text-base">
               <button onClick={() => setLobbyView('skin')} className={mcButton}>
                 Skin
+              </button>
+              <button onClick={() => setLobbyView('skin')} className={mcButton} title="Escolher ou travar seu nick">
+                Nick
               </button>
               <button onClick={() => setLobbyView('settings')} className={mcButton}>
                 Configurações
@@ -2074,6 +2099,87 @@ export default function App() {
                       >
                         Touch: {touchHudMode === 'auto' ? 'Auto' : touchHudMode === 'on' ? 'On' : 'Off'}
                       </button>
+                    </div>
+                  </div>
+
+                  {/* Gráficos: céu, sol e lua */}
+                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
+                    <div className="text-xs font-bold text-white">Gráficos: Céu, Sol & Lua</div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      Céu em degradê, sol de dia, lua e estrelas à noite.
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        onClick={handleToggleSkyDetails}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+                          skyDetails
+                            ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                            : 'border-white/10 bg-slate-900 text-slate-300'
+                        }`}
+                      >
+                        {skyDetails ? 'Céu Detalhado: On' : 'Céu Detalhado: Off'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Renderização: qualidade */}
+                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
+                    <div className="text-xs font-bold text-white">Renderização</div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      Qualidade das sombras e da nitidez. Use Baixa se o aparelho travar.
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {(
+                        [
+                          ['baixo', 'Baixa'],
+                          ['medio', 'Média'],
+                          ['alto', 'Alta'],
+                        ] as [GraphicsQuality, string][]
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          onClick={() => handleChangeGraphicsQuality(id)}
+                          className={`rounded border px-2 py-1 text-[10px] font-semibold ${
+                            graphicsQuality === id
+                              ? 'border-emerald-400 bg-emerald-500/20 text-white'
+                              : 'border-white/10 bg-slate-900 text-slate-300'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Teclado (somente leitura) */}
+                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
+                    <div className="text-xs font-bold text-white">Teclado</div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">Teclas atuais do jogo.</p>
+                    <ul className="mt-2 space-y-1">
+                      {Object.entries(getBindings().keys).map(([action, codes]) => (
+                        <li key={action} className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-slate-300">{action}</span>
+                          <span className="font-mono-hud text-sky-200">
+                            {(codes as string[]).map((c) => c.replace(/^Key/, '').replace(/^Digit/, '')).join(', ') ||
+                              '—'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  {/* Controle Bluetooth */}
+                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
+                    <div className="text-xs font-bold text-white">Controle Bluetooth</div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      Pareie o controle pelo Bluetooth do aparelho e pressione qualquer botão nele.
+                    </p>
+                    <div className="mt-2 text-[11px] font-semibold">
+                      {hud.gamepadConnected ? (
+                        <span className="text-emerald-300">Conectado: {hud.gamepadName || 'Controle'}</span>
+                      ) : (
+                        <span className="text-slate-400">Nenhum controle detectado</span>
+                      )}
                     </div>
                   </div>
                 </div>
