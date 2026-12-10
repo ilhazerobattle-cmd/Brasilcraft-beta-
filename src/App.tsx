@@ -56,7 +56,7 @@ import { getDeviceToken, loadLockedNick, type LockedNick, saveLockedNick } from 
 const CAMERA_NAMES: Record<CameraMode, string> = { first: '1ª pessoa', second: '2ª pessoa', third: '3ª pessoa' };
 const CAMERA_SHORT: Record<CameraMode, string> = { first: '1ª', second: '2ª', third: '3ª' };
 import { soundEngine } from './engine/audio.ts';
-import { BIOME_CATALOG, generateRandomSeed } from './engine/noise.ts';
+import { BIOME_CATALOG, generateRandomSeed, PLAYER_SPAWN } from './engine/noise.ts';
 import {
   BrasilWorldEngine,
   type CameraMode,
@@ -241,9 +241,9 @@ export default function App() {
   });
 
   const [hud, setHud] = useState<HudSnapshot>({
-    x: 2,
-    y: 19,
-    z: 2,
+    x: PLAYER_SPAWN.x + 0.5,
+    y: 78,
+    z: PLAYER_SPAWN.z + 0.5,
     yaw: 0,
     biome: BIOME_CATALOG.vila,
     cameraMode: 'third',

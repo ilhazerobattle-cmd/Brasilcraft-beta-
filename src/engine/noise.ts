@@ -488,6 +488,19 @@ function stampTree(
   }
 }
 
+/** Plantações da vila: milho, mandioca e feijão na roça da praça; café e cana na roça do oeste. */
+function cropAt(wx: number, wz: number): BlockId | null {
+  if (wx >= 3 && wx <= 10 && wz >= -19 && wz <= -14) {
+    if (wz <= -18) return BLOCK_IDS.CROP_MILHO;
+    if (wz <= -16) return BLOCK_IDS.CROP_MANDIOCA;
+    return BLOCK_IDS.CROP_FEIJAO;
+  }
+  if (wx >= -22 && wx <= -19 && wz >= 10 && wz <= 19) {
+    return wz <= 13 ? BLOCK_IDS.CROP_CAFE : BLOCK_IDS.CROP_CANA;
+  }
+  return null;
+}
+
 function stampHouse(
   blocks: Uint8Array,
   cx: number,
@@ -674,6 +687,9 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
           }
         }
 
+        const crop = cropAt(wx, wz);
+        if (crop !== null) setLocal(blocks, cx, cz, wx, BASE_GROUND_Y, wz, crop);
+
         if (wx >= -18 && wx <= -6 && wz >= -15 && wz <= -5) {
           const isBorder = wx === -18 || wx === -6 || wz === -15 || wz === -5 || wx === -12;
           setLocal(blocks, cx, cz, wx, BASE_GROUND_Y, wz, isBorder ? BLOCK_IDS.CHALK_TURF : BLOCK_IDS.GRASS);
@@ -705,6 +721,25 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
     stampHouse(blocks, cx, cz, -16, 12, 6, 5, BLOCK_IDS.BRICK_BAIANO, BASE_GROUND_Y + 1);
     stampHouse(blocks, cx, cz, -7, 12, 6, 5, BLOCK_IDS.WOOD_PLANKS, BASE_GROUND_Y + 1);
     stampHouse(blocks, cx, cz, 6, -12, 6, 6, BLOCK_IDS.BRICK_BAIANO, BASE_GROUND_Y + 1);
+
+    // Mobília das casas: biblioteca com estantes e Mesa dos Saberes; casas com cama, baú e fornalha
+    const mob = BASE_GROUND_Y + 1;
+    const furniture: [number, number, number, BlockId][] = [
+      [-15, mob, 13, BLOCK_IDS.BOOKSHELF],
+      [-14, mob, 13, BLOCK_IDS.BOOKSHELF],
+      [-13, mob, 13, BLOCK_IDS.BOOKSHELF],
+      [-12, mob, 13, BLOCK_IDS.BOOKSHELF],
+      [-14, mob, 15, BLOCK_IDS.ENCHANT_TABLE],
+      [-6, mob, 13, BLOCK_IDS.BED],
+      [-3, mob, 13, BLOCK_IDS.CHEST],
+      [-6, mob, 15, BLOCK_IDS.CHEST],
+      [-3, mob, 15, BLOCK_IDS.FURNACE],
+      [7, mob, -11, BLOCK_IDS.BED],
+      [7, mob, -8, BLOCK_IDS.CHEST],
+      [10, mob, -8, BLOCK_IDS.CHEST],
+      [10, mob, -11, BLOCK_IDS.FURNACE],
+    ];
+    for (const [fx, fy, fz, fb] of furniture) setLocal(blocks, cx, cz, fx, fy, fz, fb);
 
     // Decorative Ipê-Amarelo trees at Praça entrance
     stampTree(blocks, cx, cz, -8, BASE_GROUND_Y, 2, 'ipe_yellow');
@@ -899,6 +934,9 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
 function xIslandGrass(wx: number, _wz: number, h: number): boolean {
   return wx > 85 && h >= WATER_LEVEL + 4;
 }
+
+/** Onde o jogador nasce: na Amazônia, longe da Vila Brasilis (cerca de 230 blocos). */
+export const PLAYER_SPAWN = { x: -224, z: -56 };
 
 export const TELEPORT_LOCATIONS = [
   { name: 'Vila Brasilis', x: 2, z: 2, desc: 'Praça central e casinhas' },

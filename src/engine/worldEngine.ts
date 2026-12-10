@@ -46,6 +46,7 @@ import {
 import {
   BASE_GROUND_Y,
   BIOME_CATALOG,
+  PLAYER_SPAWN,
   type BiomeInfo,
   CHUNK_SIZE,
   generateChunkVoxels,
@@ -1331,7 +1332,7 @@ export class BrasilWorldEngine {
       this.connectWebSocket();
     }
 
-    this.pos.set(2, BASE_GROUND_Y + 2, 2);
+    this.pos.set(PLAYER_SPAWN.x + 0.5, BASE_GROUND_Y + 2, PLAYER_SPAWN.z + 0.5);
     this.vel.set(0, 0, 0);
     this.updateChunksAround(this.pos.x, this.pos.z, true);
     this.pos.y = this.getSurfaceY(this.pos.x, this.pos.z) + 0.2;

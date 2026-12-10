@@ -45,6 +45,18 @@ export const TILE_INDEX = {
   AMETISTA_ORE: 35,
   TURMALINA_ORE: 36,
   AGUA_MARINHA_ORE: 37,
+  BED_TOP: 38,
+  BED_SIDE: 39,
+  CHEST_SIDE: 40,
+  CHEST_TOP: 41,
+  BOOKSHELF_SIDE: 42,
+  ENCHANT_TOP: 43,
+  ENCHANT_SIDE: 44,
+  CROP_MILHO: 45,
+  CROP_MANDIOCA: 46,
+  CROP_FEIJAO: 47,
+  CROP_CAFE: 48,
+  CROP_CANA: 49,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -119,6 +131,24 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.SNOW_PEAK;
     case BLOCK_IDS.FURNACE:
       return faceDir === 'top' || faceDir === 'bottom' ? TILE_INDEX.FURNACE_TOP : TILE_INDEX.FURNACE_FRONT;
+    case BLOCK_IDS.BED:
+      return faceDir === 'top' ? TILE_INDEX.BED_TOP : TILE_INDEX.BED_SIDE;
+    case BLOCK_IDS.CHEST:
+      return faceDir === 'top' ? TILE_INDEX.CHEST_TOP : TILE_INDEX.CHEST_SIDE;
+    case BLOCK_IDS.BOOKSHELF:
+      return faceDir === 'top' ? TILE_INDEX.WOOD_PLANKS : TILE_INDEX.BOOKSHELF_SIDE;
+    case BLOCK_IDS.ENCHANT_TABLE:
+      return faceDir === 'top' ? TILE_INDEX.ENCHANT_TOP : TILE_INDEX.ENCHANT_SIDE;
+    case BLOCK_IDS.CROP_MILHO:
+      return faceDir === 'top' ? TILE_INDEX.CROP_MILHO : TILE_INDEX.DIRT;
+    case BLOCK_IDS.CROP_MANDIOCA:
+      return faceDir === 'top' ? TILE_INDEX.CROP_MANDIOCA : TILE_INDEX.DIRT;
+    case BLOCK_IDS.CROP_FEIJAO:
+      return faceDir === 'top' ? TILE_INDEX.CROP_FEIJAO : TILE_INDEX.DIRT;
+    case BLOCK_IDS.CROP_CAFE:
+      return faceDir === 'top' ? TILE_INDEX.CROP_CAFE : TILE_INDEX.DIRT;
+    case BLOCK_IDS.CROP_CANA:
+      return faceDir === 'top' ? TILE_INDEX.CROP_CANA : TILE_INDEX.DIRT;
     default:
       return TILE_INDEX.STONE;
   }
@@ -393,6 +423,29 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   });
 
   // Stone Furnace front & top tiles
+  // Cama: cobertor vermelho em cima, madeira nas laterais
+  drawTile(ctx, TILE_INDEX.BED_TOP, (x, y) => (y < 6 ? '#f8fafc' : (x + y) % 5 === 0 ? '#dc2626' : '#b91c1c'));
+  drawTile(ctx, TILE_INDEX.BED_SIDE, (x, y) => (y < 8 ? '#b91c1c' : (x % 4 === 0 ? '#7c4a1e' : '#92602a')));
+  // Baú: madeira com fecho dourado
+  drawTile(ctx, TILE_INDEX.CHEST_SIDE, (x, y) => (x === 7 || x === 8 ? '#facc15' : y % 4 === 0 ? '#6b3a16' : '#9a5a22'));
+  drawTile(ctx, TILE_INDEX.CHEST_TOP, (x, y) => (x === 0 || x === 15 || y === 0 || y === 15 ? '#5a2e10' : '#9a5a22'));
+  // Estante de livros: lombadas coloridas
+  drawTile(ctx, TILE_INDEX.BOOKSHELF_SIDE, (x, y) => {
+    if (y === 0 || y === 7 || y === 15) return '#78350f';
+    const book = ['#dc2626', '#16a34a', '#2563eb', '#facc15', '#7c3aed'][x % 5];
+    return x % 3 === 2 ? '#78350f' : book;
+  });
+  // Mesa dos Saberes: tampo roxo com runas douradas e lateral de pedra
+  drawTile(ctx, TILE_INDEX.ENCHANT_TOP, (x, y) => ((x + y) % 7 === 0 && x > 3 && x < 12 ? '#facc15' : '#4c1d95'));
+  drawTile(ctx, TILE_INDEX.ENCHANT_SIDE, (x, y) => (y < 4 ? '#4c1d95' : x % 6 === 0 ? '#facc15' : '#3b2d1f'));
+  // Plantações: sulcos de terra com a folhagem de cada cultura
+  const furrow = (x: number, y: number, leaf: string, leaf2: string) =>
+    y % 4 === 0 ? '#5b3a1e' : (x + y) % 3 === 0 ? leaf2 : (y % 4 === 2 ? leaf : '#4a2f18');
+  drawTile(ctx, TILE_INDEX.CROP_MILHO, (x, y) => (x % 4 === 1 ? '#facc15' : furrow(x, y, '#65a30d', '#15803d')));
+  drawTile(ctx, TILE_INDEX.CROP_MANDIOCA, (x, y) => furrow(x, y, '#84cc16', '#4d7c0f'));
+  drawTile(ctx, TILE_INDEX.CROP_FEIJAO, (x, y) => (x % 3 === 0 && y % 4 === 2 ? '#7f1d1d' : furrow(x, y, '#22c55e', '#166534')));
+  drawTile(ctx, TILE_INDEX.CROP_CAFE, (x, y) => (y % 4 === 2 && x % 3 === 0 ? '#ef4444' : furrow(x, y, '#15803d', '#166534')));
+  drawTile(ctx, TILE_INDEX.CROP_CANA, (x, y) => (x % 5 === 0 ? '#bef264' : furrow(x, y, '#84cc16', '#65a30d')));
   drawTile(ctx, TILE_INDEX.FURNACE_FRONT, (x, y) => {
     // Upper smelting chamber opening
     if (x >= 4 && x <= 11 && y >= 3 && y <= 6) {
