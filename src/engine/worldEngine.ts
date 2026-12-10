@@ -3211,7 +3211,8 @@ export class BrasilWorldEngine {
 
       // Daylight burn when exposed outside caves
       const terrainY = getTerrainHeight(Math.floor(m.x), Math.floor(m.z));
-      if (daylight > 0.5 && m.y >= terrainY - 1) {
+      // Zumbis e esqueletos queimam ao sol; a aranha não
+      if (m.kind !== 'spider' && daylight > 0.5 && m.y >= terrainY - 1) {
         m.burnTimer += dt;
         m.hitFlashUntil = nowMs + 120;
         if (m.burnTimer > 3.2) {
