@@ -431,6 +431,33 @@ export default function App() {
     [showToast],
   );
 
+  const handleEquipArmorSet = useCallback(
+    (setId: number, on: boolean) => {
+      const def = getItemInfo(setId);
+      const set = def?.armorSet;
+      if (!set) return;
+      setArmor((prev) => {
+        const next: ArmorLoadout = on
+          ? { helmet: set.helmet, chestplate: set.chestplate, boots: set.boots }
+          : {
+              helmet: prev.helmet === set.helmet ? 0 : prev.helmet,
+              chestplate: prev.chestplate === set.chestplate ? 0 : prev.chestplate,
+              boots: prev.boots === set.boots ? 0 : prev.boots,
+            };
+        engineRef.current?.setArmor(next);
+        return next;
+      });
+      if (on) {
+        setOffhandItem(set.shield);
+        showToast(`Armadura completa vestida: ${def?.name}`);
+      } else {
+        setOffhandItem((prev) => (prev === set.shield ? 0 : prev));
+        showToast('Armadura completa removida');
+      }
+    },
+    [showToast],
+  );
+
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
@@ -788,7 +815,9 @@ export default function App() {
 
       if (recipe.outputBlockId) {
         const info = getItemInfo(recipe.outputBlockId);
-        if (info?.kind === 'armor' && info.armorSlot) {
+        if (info?.armorSet) {
+          handleEquipArmorSet(recipe.outputBlockId, true);
+        } else if (info?.kind === 'armor' && info.armorSlot) {
           handleEquipArmor(info.armorSlot, recipe.outputBlockId);
         } else {
           ensureInHotbar(recipe.outputBlockId);
@@ -805,7 +834,7 @@ export default function App() {
         showToast(`Fabricado: ${recipe.name}`);
       }
     },
-    [ensureInHotbar, handleEquipArmor, showToast],
+    [ensureInHotbar, handleEquipArmor, handleEquipArmorSet, showToast],
   );
 
   const handleSpawnVehicle = useCallback((type: VehicleType, color: string) => {
@@ -2109,6 +2138,7 @@ export default function App() {
         inventory={inventory}
         armor={armor}
         onEquipArmor={handleEquipArmor}
+        onEquipArmorSet={handleEquipArmorSet}
         creativeMode={creativeMode}
         onToggleCreative={() => setCreativeMode((c) => !c)}
         onCraft={handleCraft}

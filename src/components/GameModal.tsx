@@ -76,6 +76,7 @@ interface GameModalProps {
   inventory: Record<number, number>;
   armor: ArmorLoadout;
   onEquipArmor: (slot: ArmorSlotType, itemId: number) => void;
+  onEquipArmorSet: (setId: number, on: boolean) => void;
   creativeMode: boolean;
   onToggleCreative: () => void;
   onCraft: (recipe: CraftingRecipe) => void;
@@ -139,6 +140,7 @@ export function GameModal({
   inventory,
   armor,
   onEquipArmor,
+  onEquipArmorSet,
   creativeMode,
   onToggleCreative,
   onCraft,
@@ -426,7 +428,9 @@ export function GameModal({
                             setCraftMessage(`Fabricado: ${rec.name}!`);
                             if (rec.outputBlockId) {
                               const info = getItemInfo(rec.outputBlockId);
-                              if (info?.kind === 'armor' && info.armorSlot) {
+                              if (info?.armorSet) {
+                                onEquipArmorSet(rec.outputBlockId, true);
+                              } else if (info?.kind === 'armor' && info.armorSlot) {
                                 onEquipArmor(info.armorSlot, rec.outputBlockId);
                               } else {
                                 onAssignHotbarSlot(activeSlot, rec.outputBlockId);
@@ -734,13 +738,20 @@ export function GameModal({
                   const inOffhand = offhandItem === bid;
                   const isArmor = info.kind === 'armor' && info.armorSlot;
                   const armorEquipped = isArmor && armor[info.armorSlot!] === bid;
+                  const armorSet = info.armorSet;
+                  const setEquipped =
+                    Boolean(armorSet) &&
+                    armor.helmet === armorSet!.helmet &&
+                    armor.chestplate === armorSet!.chestplate &&
+                    armor.boots === armorSet!.boots &&
+                    offhandItem === armorSet!.shield;
                   const qty = inventory[bid] || 0;
                   const hasItem = creativeMode || qty > 0;
                   return (
                     <div
                       key={bid}
                       className={`flex items-center justify-between gap-2 rounded-lg border p-2 transition-colors ${
-                        inSlot || armorEquipped
+                        inSlot || armorEquipped || setEquipped
                           ? 'border-emerald-500 bg-emerald-500/15'
                           : 'border-white/10 bg-slate-950/70'
                       } ${!hasItem ? 'opacity-50' : ''}`}
@@ -748,7 +759,9 @@ export function GameModal({
                       <button
                         onClick={() => {
                           if (!hasItem) return;
-                          if (isArmor && info.armorSlot) {
+                          if (armorSet) {
+                            onEquipArmorSet(bid, !setEquipped);
+                          } else if (isArmor && info.armorSlot) {
                             onEquipArmor(info.armorSlot, armorEquipped ? 0 : bid);
                           } else {
                             onAssignHotbarSlot(activeSlot, bid);
@@ -770,19 +783,23 @@ export function GameModal({
                         </div>
                       </button>
 
-                      {isArmor && info.armorSlot ? (
+                      {armorSet || (isArmor && info.armorSlot) ? (
                         <button
                           disabled={!hasItem}
-                          onClick={() => onEquipArmor(info.armorSlot!, armorEquipped ? 0 : bid)}
+                          onClick={() =>
+                            armorSet
+                              ? onEquipArmorSet(bid, !setEquipped)
+                              : onEquipArmor(info.armorSlot!, armorEquipped ? 0 : bid)
+                          }
                           className={`flex h-7 items-center gap-1 rounded border px-2 text-[10px] font-semibold whitespace-nowrap shrink-0 ${
-                            armorEquipped
+                            armorEquipped || setEquipped
                               ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
                               : hasItem
                                 ? 'border-sky-400/40 bg-slate-900 text-sky-200 hover:bg-sky-500/20'
                                 : 'cursor-not-allowed border-white/5 bg-slate-900/40 text-slate-600'
                           }`}
                         >
-                          <span>{armorEquipped ? 'Vestida' : 'Vestir'}</span>
+                          <span>{armorEquipped || setEquipped ? 'Vestida' : 'Vestir'}</span>
                         </button>
                       ) : (
                         <button

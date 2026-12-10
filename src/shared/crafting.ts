@@ -330,6 +330,18 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputBlockId: ITEM_IDS.DIAMOND_BOOTS,
     outputCount: 1,
   },
+  {
+    id: 'rec-armadura-completa-diamante',
+    name: 'Armadura Completa de Diamante',
+    description: 'Capacete, peitoral, botas e escudo num item só. Veste tudo de uma vez (+23 Defesa).',
+    category: 'armaduras',
+    ingredients: [
+      { blockId: ITEM_IDS.DIAMOND, count: 20 },
+      { blockId: ITEM_IDS.IRON_INGOT, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.ARMOR_SET_DIAMOND,
+    outputCount: 1,
+  },
 
   // --- Materiais de Construção ---
   {

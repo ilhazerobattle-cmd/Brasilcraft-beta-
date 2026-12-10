@@ -75,6 +75,8 @@ export const ITEM_IDS = {
   COOKED_MEAT: 137,
   PAO_DE_QUEIJO: 138,
   COCO_VERDE: 139,
+  // Equipamento completo (capacete + peitoral + botas + escudo)
+  ARMOR_SET_DIAMOND: 140,
 } as const;
 
 export type ItemKind =
@@ -99,6 +101,7 @@ export interface ItemDef {
   materialTier?: EquipmentTier;
   armorSlot?: ArmorSlotType;
   defense?: number;
+  armorSet?: { helmet: number; chestplate: number; boots: number; shield: number };
   damage?: number;
   hungerRestore?: number;
   saturationRestore?: number;
@@ -521,6 +524,25 @@ export const ITEM_DEFS: Record<number, ItemDef> = {
     materialTier: 'diamond',
     armorSlot: 'boots',
     defense: 4,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#38bdf8',
+    accentColor: '#075985',
+  },
+
+  [ITEM_IDS.ARMOR_SET_DIAMOND]: {
+    id: ITEM_IDS.ARMOR_SET_DIAMOND,
+    name: 'Armadura Completa de Diamante',
+    kind: 'armor',
+    tier: 4,
+    materialTier: 'diamond',
+    defense: 23,
+    armorSet: {
+      helmet: ITEM_IDS.DIAMOND_HELMET,
+      chestplate: ITEM_IDS.DIAMOND_CHESTPLATE,
+      boots: ITEM_IDS.DIAMOND_BOOTS,
+      shield: ITEM_IDS.DIAMOND_SHIELD,
+    },
     miningSpeed: 1,
     placeable: false,
     previewColor: '#38bdf8',
