@@ -1518,7 +1518,6 @@ export default function App() {
             <span className="flex h-7 w-7 items-center justify-center bg-[#3aa0ff] text-xs font-black">
               {(playerName || 'B').charAt(0).toUpperCase()}
             </span>
-            <span>{playerName || 'Brasuca10'}</span>
             {lockedNick?.owner && (
               <span className="bg-amber-400 px-1 text-[10px] font-black text-black">DONO</span>
             )}
