@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Crown, LogOut, Play, Users } from 'lucide-react';
 import { LobbyClient, type LobbyGame } from '../engine/lobbyClient.ts';
+import { getDeviceToken } from '../engine/nick.ts';
 
 interface LobbyRoomProps {
   url: string;
@@ -72,7 +73,7 @@ export function LobbyRoom({ url, playerName, avatar, onStart }: LobbyRoomProps) 
             disabled={!connected}
             onClick={() => {
               setError('');
-              clientRef.current?.send({ type: 'create', name: playerName, avatar });
+              clientRef.current?.send({ type: 'create', name: playerName, avatar, token: getDeviceToken() });
             }}
             className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
           >
@@ -86,7 +87,7 @@ export function LobbyRoom({ url, playerName, avatar, onStart }: LobbyRoomProps) 
               const code = codeDraft.trim().toUpperCase();
               if (!code) return;
               setError('');
-              clientRef.current?.send({ type: 'join', gameCode: code, name: playerName, avatar });
+              clientRef.current?.send({ type: 'join', gameCode: code, name: playerName, avatar, token: getDeviceToken() });
             }}
           >
             <input
@@ -142,8 +143,11 @@ export function LobbyRoom({ url, playerName, avatar, onStart }: LobbyRoomProps) 
             key={p.playerId}
             className="flex items-center justify-between rounded-lg border border-white/10 bg-slate-950/70 px-3 py-1.5"
           >
-            <span className="text-sm font-semibold text-white">
+            <span className="flex items-center gap-1.5 text-sm font-semibold text-white">
               {p.name}
+              {p.owner && (
+                <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-300">DONO</span>
+              )}
               {p.playerId === you && <span className="ml-1.5 text-[11px] text-slate-400">(você)</span>}
             </span>
             {p.playerId === game.hostId && (

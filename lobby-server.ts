@@ -1,21 +1,37 @@
-// Salas (lobby) do BrasilCraft: criar sala com código, entrar, ver quem está na sala,
-// iniciar e sair. Lógica adaptada de "websocket-game-lobby" (MIT, © 2022 Scott Doxey,
-// https://github.com/neogeek/websocket-game-lobby). Ver THIRD_PARTY_LICENSES.md.
+// Salas (lobby) e nicks do BrasilCraft: criar sala com código, entrar, iniciar e sair,
+// e travar um nick por aparelho. Lógica de salas adaptada de "websocket-game-lobby"
+// (MIT, © 2022 Scott Doxey, https://github.com/neogeek/websocket-game-lobby).
+// Ver THIRD_PARTY_LICENSES.md.
 //
-// Roda no mesmo servidor HTTP do jogo, no caminho /lobby. Tudo fica em memória:
-// as salas somem quando o servidor reinicia.
+// Roda no mesmo servidor HTTP do jogo, no caminho /lobby. As salas ficam em memória;
+// os nicks travados ficam em data/nicks.json.
 
 import { randomUUID } from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import { WebSocket, WebSocketServer } from 'ws';
 
 const MAX_PLAYERS = 8;
-const MAX_NAME = 16;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const NICK_RE = /^[\p{L}\p{N}_]{3,16}$/u;
+
+/** Nick reservado ao dono do jogo. Só é travado com a chave OWNER_KEY (variável de ambiente). */
+export const OWNER_NICK = 'IIBERTOX';
+const OWNER_KEY = (process.env.OWNER_KEY || '').trim();
+
+const DATA_DIR = path.join(process.cwd(), 'data');
+const NICK_FILE = path.join(DATA_DIR, 'nicks.json');
+
+interface NickRecord {
+  nick: string;
+  token: string;
+  owner: boolean;
+}
 
 interface LobbyPlayer {
   playerId: string;
   name: string;
-  avatar: string;
+  owner: boolean;
 }
 
 interface LobbyGame {
@@ -35,6 +51,35 @@ interface Session {
 const games = new Map<string, LobbyGame>();
 const sessions = new Map<WebSocket, Session>();
 
+// Registro de nicks: por nick (sem diferenciar maiúsculas) e por aparelho (token).
+const nicksByLower = new Map<string, NickRecord>();
+const nicksByToken = new Map<string, NickRecord>();
+
+function loadNicks() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(NICK_FILE, 'utf-8'));
+    if (!Array.isArray(raw)) return;
+    for (const rec of raw as NickRecord[]) {
+      if (!rec || typeof rec.nick !== 'string' || typeof rec.token !== 'string') continue;
+      nicksByLower.set(rec.nick.toLowerCase(), rec);
+      nicksByToken.set(rec.token, rec);
+    }
+  } catch {
+    // Primeira vez ou arquivo inexistente: começa vazio.
+  }
+}
+
+function saveNicks() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(NICK_FILE, JSON.stringify([...nicksByToken.values()], null, 2));
+  } catch (err) {
+    console.error('Não foi possível salvar nicks.json:', err);
+  }
+}
+
+loadNicks();
+
 function makeCode(): string {
   for (let attempt = 0; attempt < 100; attempt++) {
     let code = '';
@@ -44,13 +89,8 @@ function makeCode(): string {
   return randomUUID().slice(0, 5).toUpperCase();
 }
 
-function cleanName(raw: unknown): string {
-  const name = typeof raw === 'string' ? raw.trim().slice(0, MAX_NAME) : '';
-  return name || 'Brasuca';
-}
-
-function cleanAvatar(raw: unknown): string {
-  return typeof raw === 'string' ? raw.slice(0, 60) : '';
+function text(raw: unknown, max: number): string {
+  return typeof raw === 'string' ? raw.trim().slice(0, max) : '';
 }
 
 function send(ws: WebSocket, payload: Record<string, unknown>) {
@@ -92,17 +132,64 @@ function removePlayer(session: Session) {
   session.playerId = undefined;
 }
 
+/** Nome que aparece na sala: o nick travado do aparelho, ou o nome digitado se não houver. */
+function displayName(token: string, typed: unknown): { name: string; owner: boolean } {
+  const rec = nicksByToken.get(token);
+  if (rec) return { name: rec.nick, owner: rec.owner };
+  return { name: text(typed, 16) || 'Brasuca', owner: false };
+}
+
+function handleClaim(ws: WebSocket, msg: Record<string, unknown>) {
+  const token = text(msg.token, 80);
+  const nick = text(msg.nick, 16);
+  if (!token) return send(ws, { type: 'claim-error', message: 'Aparelho não identificado.' });
+
+  const existing = nicksByToken.get(token);
+  if (existing) {
+    if (existing.nick.toLowerCase() === nick.toLowerCase()) {
+      return send(ws, { type: 'claimed', nick: existing.nick, owner: existing.owner });
+    }
+    return send(ws, { type: 'claim-error', message: `Seu nick está travado como ${existing.nick}.` });
+  }
+
+  if (!NICK_RE.test(nick)) {
+    return send(ws, { type: 'claim-error', message: 'Use de 3 a 16 letras, números ou _.' });
+  }
+
+  const key = nick.toLowerCase();
+  if (nicksByLower.has(key)) {
+    return send(ws, { type: 'claim-error', message: 'Esse nick já está em uso.' });
+  }
+
+  const isOwnerNick = key === OWNER_NICK.toLowerCase();
+  if (isOwnerNick && (!OWNER_KEY || text(msg.ownerKey, 120) !== OWNER_KEY)) {
+    return send(ws, { type: 'claim-error', message: 'Esse nick é reservado.' });
+  }
+
+  const record: NickRecord = { nick, token, owner: isOwnerNick };
+  nicksByLower.set(key, record);
+  nicksByToken.set(token, record);
+  saveNicks();
+  send(ws, { type: 'claimed', nick, owner: isOwnerNick });
+}
+
 function handleMessage(ws: WebSocket, session: Session, msg: Record<string, unknown>) {
   const type = msg.type;
+
+  if (type === 'claim') {
+    return handleClaim(ws, msg);
+  }
 
   if (type === 'create') {
     removePlayer(session);
     const playerId = randomUUID();
+    const token = text(msg.token, 80);
+    const me = displayName(token, msg.name);
     const game: LobbyGame = {
       gameId: randomUUID(),
       gameCode: makeCode(),
       hostId: playerId,
-      players: [{ playerId, name: cleanName(msg.name), avatar: cleanAvatar(msg.avatar) }],
+      players: [{ playerId, name: me.name, owner: me.owner }],
       started: false,
       ended: false,
     };
@@ -114,7 +201,7 @@ function handleMessage(ws: WebSocket, session: Session, msg: Record<string, unkn
   }
 
   if (type === 'join') {
-    const code = typeof msg.gameCode === 'string' ? msg.gameCode.trim().toUpperCase() : '';
+    const code = text(msg.gameCode, 5).toUpperCase();
     const game = [...games.values()].find((g) => g.gameCode === code && !g.ended);
     if (!game) return send(ws, { type: 'error', message: 'Sala não encontrada.' });
     if (game.started) return send(ws, { type: 'error', message: 'Essa sala já começou.' });
@@ -122,7 +209,8 @@ function handleMessage(ws: WebSocket, session: Session, msg: Record<string, unkn
 
     removePlayer(session);
     const playerId = randomUUID();
-    game.players.push({ playerId, name: cleanName(msg.name), avatar: cleanAvatar(msg.avatar) });
+    const me = displayName(text(msg.token, 80), msg.name);
+    game.players.push({ playerId, name: me.name, owner: me.owner });
     session.gameId = game.gameId;
     session.playerId = playerId;
     broadcast(game);

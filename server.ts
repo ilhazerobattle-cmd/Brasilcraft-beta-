@@ -1,7 +1,6 @@
 import express from 'express';
 import fs from 'fs';
 import http from 'http';
-import JSZip from 'jszip';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -28,53 +27,6 @@ app.use(express.json());
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, players: players.size, vehicles: vehicles.size, edits: blockEdits.size });
-});
-
-const ZIP_SKIP_DIRS = new Set(['node_modules', '.git', '.aistudio', '.vite', 'tmp']);
-
-function addAllWorkspaceFilesToZip(zip: JSZip, dirPath: string, zipFolder: string) {
-  if (!fs.existsSync(dirPath)) return;
-  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
-  for (const entry of entries) {
-    if (ZIP_SKIP_DIRS.has(entry.name)) continue;
-    const full = path.join(dirPath, entry.name);
-    const rel = zipFolder ? `${zipFolder}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      addAllWorkspaceFilesToZip(zip, full, rel);
-    } else if (!entry.name.endsWith('.zip')) {
-      zip.file(rel, fs.readFileSync(full));
-    }
-  }
-}
-
-export async function buildCompleteProjectZip(): Promise<{ buffer: Buffer; fileCount: number }> {
-  const zip = new JSZip();
-  // Walk the entire workspace preserving every original folder, subfolder, and file
-  addAllWorkspaceFilesToZip(zip, __dirname, '');
-
-  // Also mirror compiled dist/ into android/app/src/main/assets/public/ if not already copied on disk
-  const distDir = path.join(__dirname, 'dist');
-  if (fs.existsSync(distDir)) {
-    addAllWorkspaceFilesToZip(zip, distDir, 'android/app/src/main/assets/public');
-  }
-
-  const fileCount = Object.values(zip.files).filter((f) => !f.dir).length;
-  const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
-  return { buffer, fileCount };
-}
-
-app.get('/api/download-zip', async (_req, res) => {
-  try {
-    const { buffer, fileCount } = await buildCompleteProjectZip();
-    res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', 'attachment; filename="BRASIL_CRAFT_COMPLETO.zip"');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('X-Zip-File-Count', String(fileCount));
-    res.send(buffer);
-  } catch {
-    res.status(500).json({ error: 'Falha ao gerar arquivo ZIP do jogo.' });
-  }
 });
 
 const server = http.createServer(app);

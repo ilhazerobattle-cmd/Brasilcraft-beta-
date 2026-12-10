@@ -54,7 +54,6 @@ import { ItemIcon } from './ItemIcon.tsx';
 import { SkinPreview } from './SkinPreview.tsx';
 import { ControlsPanel } from './ControlsPanel.tsx';
 import { FriendsPanel } from './FriendsPanel.tsx';
-import { downloadBrasilCraftZip } from '../utils/zipExporter.ts';
 
 export type MenuTab =
   | 'crafting'
@@ -101,6 +100,7 @@ interface GameModalProps {
   worldMode: 'offline' | 'online';
   worldSeed: string;
   collectedTrophies: string[];
+  nameLocked: boolean;
   savedWorlds: SavedWorldMeta[];
   activeWorldId: string | null;
   onDeleteWorld: (id: string) => void;
@@ -163,6 +163,7 @@ export function GameModal({
   worldMode,
   worldSeed,
   collectedTrophies,
+  nameLocked,
   savedWorlds,
   activeWorldId,
   onDeleteWorld,
@@ -181,18 +182,8 @@ export function GameModal({
     'all' | 'equipamentos' | 'armaduras' | 'materiais' | 'especiais' | 'veiculos'
   >('all');
   const [selectedColor, setSelectedColor] = useState('#eab308');
-  const [downloadingZip, setDownloadingZip] = useState(false);
   const [draftName, setDraftName] = useState(playerName);
 
-  const handleZipClick = async () => {
-    if (downloadingZip) return;
-    setDownloadingZip(true);
-    try {
-      await downloadBrasilCraftZip();
-    } finally {
-      setDownloadingZip(false);
-    }
-  };
   const [draftSkin, setDraftSkin] = useState<SkinConfig>(skin);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [craftMessage, setCraftMessage] = useState<string | null>(null);
@@ -278,16 +269,6 @@ export function GameModal({
               }`}
             >
               {creativeMode ? 'Criativo (Voar)' : 'Sobrevivência'}
-            </button>
-            <button
-              type="button"
-              onClick={handleZipClick}
-              disabled={downloadingZip}
-              title="Baixar backup completo (BRASIL_CRAFT_COMPLETO.zip)"
-              className="flex items-center gap-1 rounded-lg border border-sky-400/40 bg-sky-600/20 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-600/35 disabled:opacity-60 whitespace-nowrap shrink-0 sm:text-xs"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{downloadingZip ? 'Gerando...' : 'ZIP Completo'}</span>
             </button>
             <button
               onClick={onClose}
@@ -919,13 +900,16 @@ export function GameModal({
 
               <div className="space-y-4">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-300">Nome do Jogador</label>
+                  <label className="mb-1 block text-xs font-semibold text-slate-300">
+                    {nameLocked ? 'Nick (travado neste aparelho)' : 'Nome do Jogador'}
+                  </label>
                   <input
                     type="text"
                     maxLength={18}
                     value={draftName}
+                    disabled={nameLocked}
                     onChange={(e) => setDraftName(e.target.value)}
-                    className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-emerald-500"
+                    className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-emerald-500 disabled:opacity-70"
                     placeholder="Seu apelido"
                   />
                 </div>
@@ -1266,25 +1250,6 @@ export function GameModal({
                     </button>
                   ))}
                 </div>
-              </div>
-
-              {/* Controls & ZIP */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-400/35 bg-sky-950/35 p-3.5">
-                <div>
-                  <h3 className="font-display text-sm font-bold text-white">Baixar BRASIL_CRAFT_COMPLETO.zip</h3>
-                  <p className="text-xs text-slate-300">
-                    Backup completo preservando todas as pastas, códigos, modelos 3D, texturas, sons, servidor, build compilado e projeto Android APK.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleZipClick}
-                  disabled={downloadingZip}
-                  className="flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-500 disabled:opacity-60 whitespace-nowrap shrink-0"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>{downloadingZip ? 'Gerando ZIP...' : 'Baixar Backup (.zip)'}</span>
-                </button>
               </div>
             </div>
           )}

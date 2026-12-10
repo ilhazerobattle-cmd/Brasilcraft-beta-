@@ -3,7 +3,7 @@
 export interface LobbyPlayer {
   playerId: string;
   name: string;
-  avatar: string;
+  owner: boolean;
 }
 
 export interface LobbyGame {
@@ -77,4 +77,48 @@ export class LobbyClient {
     this.ws?.close();
     this.ws = null;
   }
+}
+
+/** Pede a trava do nick ao servidor. Abre uma conexão, espera a resposta e fecha. */
+export function claimNick(
+  url: string,
+  token: string,
+  nick: string,
+  ownerKey?: string,
+): Promise<{ nick: string; owner: boolean }> {
+  return new Promise((resolve, reject) => {
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(url);
+    } catch {
+      reject(new Error('Não foi possível conectar ao servidor.'));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      ws.close();
+      reject(new Error('O servidor não respondeu. Tente de novo.'));
+    }, 8000);
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'claim', token, nick, ownerKey: ownerKey || '' }));
+    ws.onmessage = (ev) => {
+      let msg: any;
+      try {
+        msg = JSON.parse(String(ev.data));
+      } catch {
+        return;
+      }
+      if (msg.type === 'claimed') {
+        window.clearTimeout(timer);
+        ws.close();
+        resolve({ nick: String(msg.nick), owner: Boolean(msg.owner) });
+      } else if (msg.type === 'claim-error') {
+        window.clearTimeout(timer);
+        ws.close();
+        reject(new Error(String(msg.message || 'Não foi possível travar o nick.')));
+      }
+    };
+    ws.onerror = () => {
+      window.clearTimeout(timer);
+      reject(new Error('Sem conexão com o servidor no momento.'));
+    };
+  });
 }

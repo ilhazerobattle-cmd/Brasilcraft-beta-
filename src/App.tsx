@@ -40,6 +40,7 @@ import {
   VolumeX,
   X,
   Crown,
+  Lock,
 } from 'lucide-react';
 import { GameModal, type MenuTab } from './components/GameModal.tsx';
 import { ItemIcon } from './components/ItemIcon.tsx';
@@ -48,13 +49,14 @@ import { SkinPreview } from './components/SkinPreview.tsx';
 import { TouchGamepadHud } from './components/TouchGamepadHud.tsx';
 import { LobbyRoom } from './components/LobbyRoom.tsx';
 import { buildLobbyWsUrl } from './engine/serverUrl.ts';
+import { claimNick } from './engine/lobbyClient.ts';
+import { getDeviceToken, loadLockedNick, type LockedNick, saveLockedNick } from './engine/nick.ts';
 
 const CAMERA_NAMES: Record<CameraMode, string> = { first: '1ª pessoa', second: '2ª pessoa', third: '3ª pessoa' };
 const CAMERA_SHORT: Record<CameraMode, string> = { first: '1ª', second: '2ª', third: '3ª' };
 import { soundEngine } from './engine/audio.ts';
 import { BIOME_CATALOG, generateRandomSeed } from './engine/noise.ts';
 import { BrasilWorldEngine, type CameraMode, type HudSnapshot, type TimePreset } from './engine/worldEngine.ts';
-import { downloadBrasilCraftZip } from './utils/zipExporter.ts';
 import {
   type CraftingRecipe,
   FURNACE_FUELS,
@@ -113,7 +115,12 @@ export default function App() {
 
   const [entered, setEntered] = useState(false);
   const [lobbyView, setLobbyView] = useState<'home' | 'worlds' | 'skin' | 'settings'>('home');
-  const [playerName, setPlayerName] = useState('Brasuca10');
+  const [lockedNick, setLockedNick] = useState<LockedNick | null>(loadLockedNick);
+  const [playerName, setPlayerName] = useState(() => loadLockedNick()?.nick ?? 'Brasuca10');
+  const [nickDraft, setNickDraft] = useState('');
+  const [nickOwnerKey, setNickOwnerKey] = useState('');
+  const [nickError, setNickError] = useState('');
+  const [nickBusy, setNickBusy] = useState(false);
   const [skin, setSkin] = useState<SkinConfig>(SKIN_PRESETS[0]);
   const [armor, setArmor] = useState<ArmorLoadout>({ helmet: 0, chestplate: 0, boots: 0 });
   const [localPlayerId, setLocalPlayerId] = useState<string | null>(null);
@@ -179,7 +186,6 @@ export default function App() {
   const [touchHudMode, setTouchHudMode] = useState<'auto' | 'on' | 'off'>('auto');
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
-  const [downloadingZip, setDownloadingZip] = useState(false);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatOpen, setChatOpen] = useState(false);
@@ -354,19 +360,6 @@ export default function App() {
     }, 3200);
   }, []);
 
-  const handleDownloadZip = useCallback(async () => {
-    if (downloadingZip) return;
-    setDownloadingZip(true);
-    try {
-      const info = await downloadBrasilCraftZip();
-      const filesLabel = info.fileCount ? `${info.fileCount} arquivos, ` : '';
-      showToast(`Backup BRASIL_CRAFT_COMPLETO.zip pronto (${filesLabel}${info.sizeKb} KB)!`);
-    } catch {
-      showToast('Erro ao montar BRASIL_CRAFT_COMPLETO.zip.');
-    } finally {
-      setDownloadingZip(false);
-    }
-  }, [downloadingZip, showToast]);
 
   const requestLandscapeFullscreen = useCallback(() => {
     try {
@@ -803,12 +796,37 @@ export default function App() {
     engineRef.current?.spawnVehicleAhead(type, color);
   }, []);
 
-  const handleSaveLook = useCallback((newName: string, newSkin: SkinConfig) => {
-    const clean = newName.trim() || 'Brasuca10';
-    setPlayerName(clean);
-    setSkin(newSkin);
-    engineRef.current?.updateLocalLook(clean, newSkin);
-  }, []);
+  const handleSaveLook = useCallback(
+    (newName: string, newSkin: SkinConfig) => {
+      // Com nick travado, o nome é sempre o travado.
+      const clean = lockedNick ? lockedNick.nick : newName.trim() || 'Brasuca10';
+      setPlayerName(clean);
+      setSkin(newSkin);
+      engineRef.current?.updateLocalLook(clean, newSkin);
+    },
+    [lockedNick],
+  );
+
+  const handleClaimNick = useCallback(async () => {
+    const nick = nickDraft.trim();
+    if (nick.length < 3 || nickBusy) return;
+    setNickBusy(true);
+    setNickError('');
+    try {
+      const res = await claimNick(buildLobbyWsUrl(serverUrl), getDeviceToken(), nick, nickOwnerKey.trim());
+      saveLockedNick(res);
+      setLockedNick(res);
+      setPlayerName(res.nick);
+      setNickDraft('');
+      setNickOwnerKey('');
+      engineRef.current?.updateLocalLook(res.nick, skin);
+      showToast(`Nick travado: ${res.nick}`);
+    } catch (err) {
+      setNickError(err instanceof Error ? err.message : 'Não foi possível travar o nick.');
+    } finally {
+      setNickBusy(false);
+    }
+  }, [nickDraft, nickOwnerKey, nickBusy, serverUrl, skin, showToast]);
 
   const handleTeleport = useCallback((x: number, z: number) => {
     engineRef.current?.teleportTo(x, z);
@@ -1510,7 +1528,12 @@ export default function App() {
               {(playerName || 'B').charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
-              <div className="truncate text-lg font-extrabold leading-tight">{playerName || 'Brasuca10'}</div>
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-lg font-extrabold leading-tight">{playerName || 'Brasuca10'}</span>
+                {lockedNick?.owner && (
+                  <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">DONO</span>
+                )}
+              </div>
               <div className="truncate text-xs font-semibold text-cyan-300">{skin.presetName}</div>
             </div>
             <Crown className="h-6 w-6 shrink-0 fill-amber-300 text-amber-400" />
@@ -1554,7 +1577,7 @@ export default function App() {
             <div className="mt-1 text-lg font-bold">Divirta-se!</div>
           </div>
 
-          {/* Barra inferior: mundo padrão, online e ZIP */}
+          {/* Barra inferior: mundo padrão e online */}
           <div className="absolute inset-x-3 bottom-3 flex flex-wrap items-center gap-3 rounded-2xl border border-cyan-400/50 bg-slate-950/85 p-3 shadow-2xl sm:inset-x-8 sm:bottom-6">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-cyan-300 bg-gradient-to-br from-sky-400 to-emerald-600">
               <Globe className="h-6 w-6 text-white" />
@@ -1582,16 +1605,6 @@ export default function App() {
                 <span className="h-4 w-1 rounded-sm bg-emerald-400/50" />
               </span>
             </div>
-            <button
-              type="button"
-              onClick={handleDownloadZip}
-              disabled={downloadingZip}
-              title="Baixar backup completo do BrasilCraft"
-              className="flex items-center gap-1.5 rounded-xl border border-sky-400/50 bg-sky-600/25 px-3 py-2 text-xs font-bold text-sky-100 hover:bg-sky-600/40 disabled:opacity-60"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>{downloadingZip ? 'Gerando...' : 'ZIP'}</span>
-            </button>
           </div>
         </div>
       )}
@@ -1622,16 +1635,6 @@ export default function App() {
                 <span className="hidden rounded-md border border-white/10 bg-slate-950 px-2 py-1 font-mono-hud text-[11px] text-slate-300 sm:inline">
                   {playerName || 'Brasuca10'}
                 </span>
-                <button
-                  type="button"
-                  onClick={handleDownloadZip}
-                  disabled={downloadingZip}
-                  title="Baixar backup completo do BrasilCraft (BRASIL_CRAFT_COMPLETO.zip)"
-                  className="flex items-center gap-1 rounded-lg border border-sky-400/40 bg-sky-600/20 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-600/35 disabled:opacity-60"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>{downloadingZip ? 'Gerando ZIP...' : 'ZIP Completo'}</span>
-                </button>
               </div>
             </div>
 
@@ -1812,15 +1815,55 @@ export default function App() {
                   <SkinPreview skin={skin} name={playerName} armor={armor} compact />
                   <div className="space-y-3">
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-300">Seu Apelido</label>
-                      <input
-                        type="text"
-                        maxLength={18}
-                        value={playerName}
-                        onChange={(e) => setPlayerName(e.target.value)}
-                        className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-emerald-500"
-                        placeholder="Seu nome no jogo"
-                      />
+                      <label className="mb-1 block text-xs font-semibold text-slate-300">Seu Nick</label>
+                      {lockedNick ? (
+                        <div className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm">
+                          <Lock className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                          <span className="truncate font-bold text-white">{lockedNick.nick}</span>
+                          {lockedNick.owner && (
+                            <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">DONO</span>
+                          )}
+                          <span className="ml-auto text-[11px] text-slate-400">travado</span>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              maxLength={16}
+                              value={nickDraft}
+                              onChange={(e) => {
+                                setNickDraft(e.target.value);
+                                setNickError('');
+                              }}
+                              className="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-emerald-500"
+                              placeholder="3 a 16 letras ou números"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleClaimNick}
+                              disabled={nickBusy || nickDraft.trim().length < 3}
+                              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+                            >
+                              <Lock className="h-3.5 w-3.5" />
+                              <span>{nickBusy ? 'Travando...' : 'Travar nick'}</span>
+                            </button>
+                          </div>
+                          {nickDraft.trim().toLowerCase() === 'iibertox' && (
+                            <input
+                              type="password"
+                              value={nickOwnerKey}
+                              onChange={(e) => setNickOwnerKey(e.target.value)}
+                              className="w-full rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-amber-300"
+                              placeholder="Chave do dono"
+                            />
+                          )}
+                          {nickError && <p className="text-xs text-amber-300">{nickError}</p>}
+                          <p className="text-[11px] text-slate-400">
+                            Depois de travado, o nick não pode ser trocado neste aparelho.
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     <div>
@@ -2128,6 +2171,7 @@ export default function App() {
         worldMode={hud.worldMode}
         worldSeed={hud.worldSeed}
         collectedTrophies={hud.collectedTrophies}
+        nameLocked={Boolean(lockedNick)}
         savedWorlds={savedWorlds}
         activeWorldId={activeWorldId}
         onDeleteWorld={handleDeleteWorld}
