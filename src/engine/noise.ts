@@ -524,7 +524,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
             const veinRoll = hash3D(wx * 17, y * 19, wz * 23);
             if (y >= 3 && y <= 9 && veinNoise > 0.88 && veinRoll > 0.5) {
               block = BLOCK_IDS.TOPAZ_ORE;
-            } else if (y <= 10 && oreCluster > 0.76 && oreRoll > 0.62) {
+            } else if (y >= 2 && y <= 5 && oreCluster > 0.76 && oreRoll > 0.62) {
               block = BLOCK_IDS.DIAMOND_ORE;
             } else if (y <= 15 && (biome === 'amazonia' || biome === 'serra') && oreCluster > 0.74 && oreRoll > 0.55) {
               block = BLOCK_IDS.EMERALD_ORE;
