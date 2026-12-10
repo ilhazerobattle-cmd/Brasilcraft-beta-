@@ -31,6 +31,7 @@ import {
   createCharacterModel,
   createDroppedItemMesh,
   createFirstPersonHand,
+  createCurupiraModel,
   createNightMobModel,
   createShipwreckModel,
   createSoccerBallModel,
@@ -1598,7 +1599,7 @@ export class BrasilWorldEngine {
     const x = 12.5;
     const y = 23;
     const z = 0.5;
-    const rig = createNightMobModel('boss');
+    const rig = createCurupiraModel();
     rig.group.scale.setScalar(2.4);
     rig.group.position.set(x, y, z);
     this.scene.add(rig.group);

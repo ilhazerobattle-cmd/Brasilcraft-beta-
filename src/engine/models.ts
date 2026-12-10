@@ -1682,3 +1682,58 @@ export function createShipwreckModel(): ShipwreckRig {
 }
 
 
+
+/** Curupira: guardião da mata, de cabelo vermelho, boné e pés virados para trás. */
+export function createCurupiraModel(): NightMobRig {
+  const group = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#8a5a33', roughness: 0.8 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.6 });
+  const capMat = new THREE.MeshStandardMaterial({ color: '#7f1d1d', roughness: 0.7 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.8 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: '#3f2a14', roughness: 0.85 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: '#fde047', emissive: '#facc15', emissiveIntensity: 1.2 });
+
+  const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    group.add(m);
+    return m;
+  };
+
+  box(0.5, 0.6, 0.3, shirtMat, 0, 0.95, 0);
+  box(0.46, 0.46, 0.42, skinMat, 0, 1.5, 0);
+  const hair = box(0.56, 0.34, 0.5, hairMat, 0, 1.8, -0.02);
+  box(0.5, 0.62, 0.12, hairMat, 0, 1.45, -0.26);
+  box(0.5, 0.1, 0.5, capMat, 0, 1.78, 0.02);
+  box(0.09, 0.06, 0.04, eyeMat, -0.11, 1.53, 0.22);
+  box(0.09, 0.06, 0.04, eyeMat, 0.11, 1.53, 0.22);
+  const armL = box(0.14, 0.55, 0.14, skinMat, -0.34, 0.95, 0);
+  const armR = box(0.14, 0.55, 0.14, skinMat, 0.34, 0.95, 0);
+  const legL = box(0.18, 0.5, 0.18, pantsMat, -0.13, 0.35, 0);
+  const legR = box(0.18, 0.5, 0.18, pantsMat, 0.13, 0.35, 0);
+  // Pés virados: o calcanhar fica na frente e os dedos apontam para trás
+  box(0.22, 0.1, 0.3, skinMat, -0.13, 0.05, -0.08);
+  box(0.22, 0.1, 0.3, skinMat, 0.13, 0.05, -0.08);
+  box(0.2, 0.08, 0.1, skinMat, -0.13, 0.05, 0.12);
+  box(0.2, 0.08, 0.1, skinMat, 0.13, 0.05, 0.12);
+
+  return {
+    group,
+    kind: 'boss',
+    setBurning: (on: boolean) => {
+      shirtMat.emissive.setHex(on ? 0xf97316 : 0x000000);
+      shirtMat.emissiveIntensity = on ? 0.6 : 0;
+    },
+    animate: (elapsed, walking, hitFlash) => {
+      shirtMat.emissive.setHex(hitFlash ? 0xef4444 : 0x000000);
+      shirtMat.emissiveIntensity = hitFlash ? 0.65 : 0;
+      const swing = Math.sin(elapsed * (walking ? 14 : 3.5));
+      legL.rotation.x = swing * (walking ? 0.5 : 0.08);
+      legR.rotation.x = -swing * (walking ? 0.5 : 0.08);
+      armL.rotation.x = -swing * 0.4;
+      armR.rotation.x = swing * 0.4;
+      hair.rotation.z = Math.sin(elapsed * 1.4) * 0.06;
+      eyeMat.emissiveIntensity = 1.1 + Math.sin(elapsed * 3) * 0.35;
+    },
+  };
+}

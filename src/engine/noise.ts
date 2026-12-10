@@ -19,7 +19,10 @@ export type BiomeId =
   | 'pampa'
   | 'cerrado'
   | 'mata-atlantica'
-  | 'caatinga';
+  | 'caatinga'
+  | 'manguezal'
+  | 'restinga'
+  | 'campos-rupestres';
 
 export interface BiomeInfo {
   id: BiomeId;
@@ -88,6 +91,24 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     name: 'Caatinga',
     subtitle: 'Sertão nordestino de terra seca',
     accent: '#b45309',
+  },
+  manguezal: {
+    id: 'manguezal',
+    name: 'Manguezal',
+    subtitle: 'Lama, raízes e canais de água salgada',
+    accent: '#65a30d',
+  },
+  restinga: {
+    id: 'restinga',
+    name: 'Restinga',
+    subtitle: 'Dunas, vegetação baixa e vento do mar',
+    accent: '#fbbf24',
+  },
+  'campos-rupestres': {
+    id: 'campos-rupestres',
+    name: 'Campos Rupestres',
+    subtitle: 'Rochas, flores pequenas e platôs de altitude',
+    accent: '#c084fc',
   },
 };
 
@@ -224,6 +245,15 @@ export function getBiomeAt(x: number, z: number): BiomeId {
   else if (x - warp < -28) base = 'sertao';
   else if (z - warp > 26) base = 'serra';
 
+  // Costa: restinga nas dunas e manguezal nas margens baixas
+  if (base === 'praia') {
+    const coast = fbm2D(x * 0.03 + 70, z * 0.03 - 40, 2);
+    if (coast > 0.62) return 'restinga';
+    if (coast < 0.3) return 'manguezal';
+  }
+  // Serra: campos rupestres nas áreas de rocha
+  if (base === 'serra' && fbm2D(x * 0.02 - 90, z * 0.02 + 60, 2) < 0.35) return 'campos-rupestres';
+
   // Longe do spawn, manchas de biomas brasileiros cortam as regiões externas (costa fica como praia)
   if (distCore > 150 && base !== 'praia') {
     const patch = fbm2D((x + seedOffsetX) * 0.012 + 500, (z + seedOffsetZ) * 0.012 - 300, 2);
@@ -322,6 +352,12 @@ export function getTerrainHeight(x: number, z: number): number {
   } else if (biome === 'pantanal') {
     // Planície quase no nível da água: o alagamento acontece naturalmente abaixo de WATER_LEVEL
     targetH = WATER_LEVEL + 0.6 + (n1 - 0.5) * 2.6 + (macro - 0.5) * 1.5;
+  } else if (biome === 'manguezal') {
+    targetH = WATER_LEVEL + 1.2 + (n1 - 0.5) * 1.4;
+  } else if (biome === 'restinga') {
+    targetH = BASE_GROUND_Y - 2 + Math.sin(x * 0.25) * 1.5 + (n1 - 0.5) * 4;
+  } else if (biome === 'campos-rupestres') {
+    targetH = BASE_GROUND_Y + 6 + (n1 - 0.5) * 10 + Math.abs(n2 - 0.5) * 12;
   } else if (biome === 'pampa') {
     // Coxilhas suaves de campo aberto
     targetH = BASE_GROUND_Y + (n1 - 0.5) * 4 + (n2 - 0.5) * 1.5;
@@ -349,6 +385,15 @@ export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): 'ip
   }
   if (biome === 'praia') {
     return r < 0.86 ? 'coqueiro' : 'ipe_yellow';
+  }
+  if (biome === 'manguezal') {
+    return r < 0.55 ? 'coqueiro' : null;
+  }
+  if (biome === 'restinga') {
+    return r < 0.12 ? 'coqueiro' : null;
+  }
+  if (biome === 'campos-rupestres') {
+    return r < 0.08 ? 'araucaria' : null;
   }
   if (biome === 'amazonia') {
     if (r < 0.22) return 'ipe_yellow';
@@ -591,6 +636,12 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
             block = xIslandGrass(wx, wz, h) ? BLOCK_IDS.GRASS : BLOCK_IDS.SAND;
           } else if (biome === 'pantanal' && h < WATER_LEVEL) {
             block = BLOCK_IDS.DIRT;
+          } else if (biome === 'manguezal') {
+            block = BLOCK_IDS.DIRT;
+          } else if (biome === 'restinga') {
+            block = BLOCK_IDS.SAND;
+          } else if (biome === 'campos-rupestres') {
+            block = BLOCK_IDS.CHALK_TURF;
           } else if (biome === 'sertao' || biome === 'caatinga') {
             block = hash2D(wx, wz) > 0.72 ? BLOCK_IDS.SAND : BLOCK_IDS.DIRT;
           } else {
