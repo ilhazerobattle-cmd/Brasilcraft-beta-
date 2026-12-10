@@ -46,6 +46,8 @@ import { ItemIcon } from './components/ItemIcon.tsx';
 import { Minimap } from './components/Minimap.tsx';
 import { SkinPreview } from './components/SkinPreview.tsx';
 import { TouchGamepadHud } from './components/TouchGamepadHud.tsx';
+import { LobbyRoom } from './components/LobbyRoom.tsx';
+import { buildLobbyWsUrl } from './engine/serverUrl.ts';
 
 const CAMERA_NAMES: Record<CameraMode, string> = { first: '1ª pessoa', second: '2ª pessoa', third: '3ª pessoa' };
 const CAMERA_SHORT: Record<CameraMode, string> = { first: '1ª', second: '2ª', third: '3ª' };
@@ -1662,6 +1664,23 @@ export default function App() {
                       <span>Jogar Online ({hud.connected ? `${hud.playerCount} online` : 'Multiplayer'})</span>
                     </button>
                   </div>
+
+                  {playMode === 'online' && (
+                    <LobbyRoom
+                      url={buildLobbyWsUrl(serverUrl)}
+                      playerName={playerName || 'Brasuca10'}
+                      avatar={skin.presetName}
+                      onStart={(g) =>
+                        enterWorld({
+                          mode: 'online',
+                          seed: 'BRASIL2026',
+                          id: `sala-${g.gameCode}`,
+                          name: `Sala ${g.gameCode}`,
+                          gameMode: draftGameMode,
+                        })
+                      }
+                    />
+                  )}
 
                   {/* Create New World + Random Seed + Survival/Creative Mode */}
                   <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3.5">

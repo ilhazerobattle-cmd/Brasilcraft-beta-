@@ -5,6 +5,7 @@ import JSZip from 'jszip';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
+import { createLobbyServer } from './lobby-server.ts';
 import {
   type BlockEdit,
   type ChatMessage,
@@ -77,7 +78,19 @@ app.get('/api/download-zip', async (_req, res) => {
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+// Um único tratador de upgrade: o ws não aceita dois servidores no mesmo HTTP sem caminho próprio.
+const wss = new WebSocketServer({ noServer: true });
+const lobbyWss = createLobbyServer();
+server.on('upgrade', (req, socket, head) => {
+  const pathname = new URL(req.url || '/', 'http://localhost').pathname;
+  if (pathname === '/ws') {
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  } else if (pathname === '/lobby') {
+    lobbyWss.handleUpgrade(req, socket, head, (ws) => lobbyWss.emit('connection', ws, req));
+  } else {
+    socket.destroy();
+  }
+});
 
 const players = new Map<string, PlayerState>();
 const sockets = new Map<string, WebSocket>();
