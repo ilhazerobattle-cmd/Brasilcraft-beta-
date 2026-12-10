@@ -558,7 +558,8 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
           block = BLOCK_IDS.STONE;
         } else if (y < h) {
           if (h >= 37 || steepCliff) {
-            block = BLOCK_IDS.STONE;
+            // Três camadas de terra sob a grama; o miolo continua de pedra
+            block = y >= h - 3 ? BLOCK_IDS.DIRT : BLOCK_IDS.STONE;
           } else {
             block = biome === 'praia' ? BLOCK_IDS.SAND : BLOCK_IDS.DIRT;
           }
@@ -566,7 +567,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
           if (h >= 41) {
             block = BLOCK_IDS.SNOW_PEAK;
           } else if (h >= 35 && steepCliff) {
-            block = BLOCK_IDS.STONE;
+            block = BLOCK_IDS.GRASS;
           } else if (h <= WATER_LEVEL + 1 && biome === 'praia') {
             block = BLOCK_IDS.SAND;
           } else if (biome === 'praia') {
