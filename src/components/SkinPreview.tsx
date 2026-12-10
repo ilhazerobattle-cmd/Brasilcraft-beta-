@@ -8,9 +8,11 @@ interface SkinPreviewProps {
   name: string;
   armor?: ArmorLoadout;
   compact?: boolean;
+  /** Só o personagem, sem caixa, nome nem botões (uso em cenas). */
+  bare?: boolean;
 }
 
-export function SkinPreview({ skin, name, armor, compact = false }: SkinPreviewProps) {
+export function SkinPreview({ skin, name, armor, compact = false, bare = false }: SkinPreviewProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const rigRef = useRef<CharacterRig | null>(null);
   const walkingRef = useRef(false);
@@ -111,6 +113,10 @@ export function SkinPreview({ skin, name, armor, compact = false }: SkinPreviewP
   useEffect(() => {
     rigRef.current?.setArmor(armor);
   }, [armor]);
+
+  if (bare) {
+    return <div ref={mountRef} style={{ width: w, height: h }} />;
+  }
 
   return (
     <div className="flex flex-col items-center justify-center rounded-xl border border-white/10 bg-slate-950/90 p-2.5">
