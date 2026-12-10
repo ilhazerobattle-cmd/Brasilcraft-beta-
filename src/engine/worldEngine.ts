@@ -63,13 +63,15 @@ import { getBindings, type ControlAction } from './controls.ts';
 
 export type TimePreset = 'auto' | 'amanhecer' | 'manha' | 'meio-dia' | 'tarde' | 'noite' | 'meia-noite';
 
+export type CameraMode = 'first' | 'second' | 'third';
+
 export interface HudSnapshot {
   x: number;
   y: number;
   z: number;
   yaw: number;
   biome: BiomeInfo;
-  cameraMode: 'first' | 'third';
+  cameraMode: CameraMode;
   inVehicle: VehicleState | null;
   nearbyVehicle: VehicleState | null;
   nearbyNpc: { id: string; name: string; role: string } | null;
@@ -288,7 +290,7 @@ export class BrasilWorldEngine {
   private yaw = 0;
   private pitch = -0.06;
   private onGround = false;
-  private cameraMode: 'first' | 'third' = 'third';
+  private cameraMode: CameraMode = 'third';
   private boostUntil = 0;
   private localCharRig!: CharacterRig;
   private fpHand!: ReturnType<typeof createFirstPersonHand>;
@@ -1264,8 +1266,10 @@ export class BrasilWorldEngine {
   }
 
   public toggleCameraMode() {
-    this.cameraMode = this.cameraMode === 'first' ? 'third' : 'first';
-    this.localCharRig.group.visible = this.cameraMode === 'third' && !this.activeVehicleId;
+    // Ciclo: 1ª pessoa → 2ª pessoa (de frente) → 3ª pessoa (atrás) → 1ª pessoa
+    const order: CameraMode[] = ['first', 'second', 'third'];
+    this.cameraMode = order[(order.indexOf(this.cameraMode) + 1) % order.length];
+    this.localCharRig.group.visible = this.cameraMode !== 'first' && !this.activeVehicleId;
     this.fpHand.group.visible = this.cameraMode === 'first' && !this.activeVehicleId;
     this.pushHudSnapshot(true);
   }
@@ -2321,7 +2325,7 @@ export class BrasilWorldEngine {
     this.pos.set(exitX, exitY + 0.35, exitZ);
     this.fallPeakY = this.pos.y;
     this.vel.set(0, 0, 0);
-    this.localCharRig.group.visible = this.cameraMode === 'third';
+    this.localCharRig.group.visible = this.cameraMode !== 'first';
     this.fpHand.group.visible = this.cameraMode === 'first';
     this.pushHudSnapshot(true);
   }
@@ -3624,8 +3628,10 @@ export class BrasilWorldEngine {
     } else {
       const dist = 4.5;
       const cp = Math.cos(this.pitch);
-      const camX = eyeX + Math.sin(this.yaw) * cp * dist;
-      const camZ = eyeZ + Math.cos(this.yaw) * cp * dist;
+      // 3ª pessoa: câmera atrás do personagem. 2ª pessoa: câmera na frente, vendo o rosto.
+      const side = this.cameraMode === 'second' ? -1 : 1;
+      const camX = eyeX + side * Math.sin(this.yaw) * cp * dist;
+      const camZ = eyeZ + side * Math.cos(this.yaw) * cp * dist;
       const camY = Math.max(this.getSurfaceY(camX, camZ) + 0.4, eyeY - Math.sin(this.pitch) * dist + 0.55);
       this.camera.position.lerp(_v1.set(camX, camY, camZ), 1 - Math.exp(-15 * dt));
       this.camera.lookAt(eyeX, eyeY - 0.22, eyeZ);

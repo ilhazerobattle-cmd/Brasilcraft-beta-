@@ -46,9 +46,12 @@ import { ItemIcon } from './components/ItemIcon.tsx';
 import { Minimap } from './components/Minimap.tsx';
 import { SkinPreview } from './components/SkinPreview.tsx';
 import { TouchGamepadHud } from './components/TouchGamepadHud.tsx';
+
+const CAMERA_NAMES: Record<CameraMode, string> = { first: '1ª pessoa', second: '2ª pessoa', third: '3ª pessoa' };
+const CAMERA_SHORT: Record<CameraMode, string> = { first: '1ª', second: '2ª', third: '3ª' };
 import { soundEngine } from './engine/audio.ts';
 import { BIOME_CATALOG, generateRandomSeed } from './engine/noise.ts';
-import { BrasilWorldEngine, type HudSnapshot, type TimePreset } from './engine/worldEngine.ts';
+import { BrasilWorldEngine, type CameraMode, type HudSnapshot, type TimePreset } from './engine/worldEngine.ts';
 import { downloadBrasilCraftZip } from './utils/zipExporter.ts';
 import {
   type CraftingRecipe,
@@ -1005,11 +1008,12 @@ export default function App() {
               </button>
               <button
                 onClick={() => engineRef.current?.toggleCameraMode()}
-                title={hud.cameraMode === 'first' ? 'Trocar para 3ª pessoa' : 'Trocar para 1ª pessoa'}
-                aria-label={hud.cameraMode === 'first' ? 'Trocar para 3ª pessoa' : 'Trocar para 1ª pessoa'}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 sm:h-8 sm:w-8"
+                title={`Câmera: ${CAMERA_NAMES[hud.cameraMode]} (trocar)`}
+                aria-label={`Câmera: ${CAMERA_NAMES[hud.cameraMode]} (trocar)`}
+                className="flex h-7 items-center gap-0.5 rounded-lg border border-white/15 bg-slate-950/88 px-1.5 text-slate-200 hover:bg-slate-900 sm:h-8"
               >
                 <Camera className="h-3.5 w-3.5 text-sky-400" />
+                <span className="font-mono-hud text-[10px] font-bold text-sky-200">{CAMERA_SHORT[hud.cameraMode]}</span>
               </button>
               <button
                 onClick={handleToggleVoice}
@@ -2111,7 +2115,7 @@ export default function App() {
         onlineNames={hud.players.map((p) => p.name)}
         gamepadConnected={hud.gamepadConnected}
         gamepadName={hud.gamepadName}
-        cameraLabel={hud.cameraMode === 'first' ? 'Câmera: 1ª pessoa' : 'Câmera: 3ª pessoa'}
+        cameraLabel={`Câmera: ${CAMERA_NAMES[hud.cameraMode]}`}
         touchHudOn={showTouchHud}
         onToggleCamera={() => engineRef.current?.toggleCameraMode()}
         onCycleTouchHud={cycleTouchHud}
