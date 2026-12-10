@@ -2050,7 +2050,7 @@ export class BrasilWorldEngine {
     const tool = getItemInfo(this.heldBlock);
     if (!this.creativeMode && spec.minPickaxeTier > 0 && (!tool || tool.kind !== 'pickaxe' || tool.tier < spec.minPickaxeTier)) {
       soundEngine.playMiningHit();
-      const neededLabel = spec.minPickaxeTier >= 2 ? 'Picareta de Pedra ou Ferro' : 'Picareta de Madeira';
+      const neededLabel = spec.minPickaxeTier >= 4 ? 'Picareta de Diamante' : spec.minPickaxeTier >= 3 ? 'Picareta de Ferro' : spec.minPickaxeTier >= 2 ? 'Picareta de Pedra' : 'Picareta de Madeira';
       this.callbacks.onMiningBlocked?.(`Este bloco exige ${neededLabel}! Crie no Crafting (Tab).`);
       return;
     }
@@ -2099,7 +2099,7 @@ export class BrasilWorldEngine {
           const now = performance.now();
           if (now - this.blockedToastAt > 2400) {
             this.blockedToastAt = now;
-            const neededLabel = spec.minPickaxeTier >= 2 ? 'Picareta de Pedra ou Ferro' : 'Picareta de Madeira';
+            const neededLabel = spec.minPickaxeTier >= 4 ? 'Picareta de Diamante' : spec.minPickaxeTier >= 3 ? 'Picareta de Ferro' : spec.minPickaxeTier >= 2 ? 'Picareta de Pedra' : 'Picareta de Madeira';
             this.callbacks.onMiningBlocked?.(`Este bloco exige ${neededLabel}! Crie no Crafting (Tab).`);
           }
         }

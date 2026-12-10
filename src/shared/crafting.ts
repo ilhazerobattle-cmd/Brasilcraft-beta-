@@ -66,7 +66,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-picareta-pedra',
     name: 'Picareta de Pedra',
-    description: 'Permite minerar Ouro, Diamante e Esmeralda nas cavernas profundas.',
+    description: 'Quebra pedra, carvão e ferro nas cavernas.',
     category: 'equipamentos',
     ingredients: [
       { blockId: BLOCK_IDS.STONE, count: 3 },
@@ -78,7 +78,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-picareta-ferro',
     name: 'Picareta de Ferro',
-    description: 'Minera rochas e minérios profundos com alta durabilidade.',
+    description: 'Quebra ouro, diamante e esmeralda nas cavernas profundas.',
     category: 'equipamentos',
     ingredients: [
       { blockId: ITEM_IDS.IRON_INGOT, count: 3 },
@@ -90,7 +90,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-picareta-diamante',
     name: 'Picareta de Diamante',
-    description: 'A picareta mais veloz e resistente para cavernas profundas.',
+    description: 'Quebra o topázio e os minérios raros das cavernas mais fundas.',
     category: 'equipamentos',
     ingredients: [
       { blockId: ITEM_IDS.DIAMOND, count: 3 },
