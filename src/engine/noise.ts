@@ -1,9 +1,13 @@
 import { BLOCK_IDS, type BlockId } from '../shared/types.ts';
 
 export const CHUNK_SIZE = 16;
-export const WORLD_HEIGHT = 64;
-export const WATER_LEVEL = 14;
-export const BASE_GROUND_Y = 18;
+/** Quanto o mundo foi afundado: a superfície sobe 48 blocos e sobra espaço para minérios e cavernas fundas. */
+const DEEP = 48;
+export const WORLD_HEIGHT = 64 + DEEP;
+export const WATER_LEVEL = 14 + DEEP;
+export const BASE_GROUND_Y = 18 + DEEP;
+/** Minérios só aparecem até esta altura: 50 blocos ou mais abaixo da superfície nas planícies. */
+const ORE_TOP = 12;
 
 export type BiomeId =
   | 'vila'
@@ -333,7 +337,7 @@ export function getTerrainHeight(x: number, z: number): number {
     targetH = BASE_GROUND_Y + 1 + (n1 - 0.4) * 9 + ridgeSignal * 5;
   }
 
-  return Math.max(7, Math.min(WORLD_HEIGHT - 8, Math.round(lerp(BASE_GROUND_Y, targetH, blend))));
+  return Math.max(BASE_GROUND_Y - 11, Math.min(WORLD_HEIGHT - 8, Math.round(lerp(BASE_GROUND_Y, targetH, blend))));
 }
 
 export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | null {
@@ -557,16 +561,16 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
         } else if (y < h - 3) {
           block = BLOCK_IDS.STONE;
         } else if (y < h) {
-          if (h >= 37 || steepCliff) {
+          if (h >= BASE_GROUND_Y + 19 || steepCliff) {
             // Três camadas de terra sob a grama; o miolo continua de pedra
             block = y >= h - 3 ? BLOCK_IDS.DIRT : BLOCK_IDS.STONE;
           } else {
             block = biome === 'praia' ? BLOCK_IDS.SAND : BLOCK_IDS.DIRT;
           }
         } else if (y === h) {
-          if (h >= 41) {
+          if (h >= BASE_GROUND_Y + 23) {
             block = BLOCK_IDS.SNOW_PEAK;
-          } else if (h >= 35 && steepCliff) {
+          } else if (h >= BASE_GROUND_Y + 17 && steepCliff) {
             block = BLOCK_IDS.GRASS;
           } else if (h <= WATER_LEVEL + 1 && biome === 'praia') {
             block = BLOCK_IDS.SAND;
@@ -586,12 +590,12 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
         // Deep 3D Caves & Underground Minerals (y = 2..h-2)
         if (block === BLOCK_IDS.STONE || block === BLOCK_IDS.DIRT) {
           const canCarveDepth = protectedZone ? y >= 2 && y <= 11 : y >= 2 && y <= h - 1;
-          const avoidOceanFlood = biome === 'praia' && y > 9 && y >= h - 4;
+          const avoidOceanFlood = biome === 'praia' && y > WATER_LEVEL - 5 && y >= h - 4;
           if (canCarveDepth && !avoidOceanFlood) {
             const c1 = Math.abs(fbm3D(wx * 0.058, y * 0.088, wz * 0.058) - 0.5);
             const c2 = Math.abs(fbm3D(wx * 0.042 + 71.3, y * 0.072 - 19.1, wz * 0.042 + 12.7) - 0.5);
-            // Tunnel ridges + deeper chambers at y = 3..13
-            const cavernBoost = y >= 3 && y <= 13 ? 0.018 : 0;
+            // Túneis e câmaras fundas, de y = 3 até y = 30
+            const cavernBoost = y >= 3 && y <= 30 ? 0.018 : 0;
             const carveSurface = !protectedZone && y >= h - 3 && Math.abs(wx) > 26 && Math.abs(wz) > 26;
             if ((c1 < 0.055 + cavernBoost && c2 < 0.14) || (carveSurface && c1 < 0.045 && c2 < 0.08)) {
               block = BLOCK_IDS.AIR;
@@ -609,22 +613,22 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
               block = BLOCK_IDS.TOPAZ_ORE;
             } else if (y >= 2 && y <= 5 && oreCluster > 0.76 && oreRoll > 0.62) {
               block = BLOCK_IDS.DIAMOND_ORE;
-            } else if (y <= 15 && (biome === 'amazonia' || biome === 'serra') && oreCluster > 0.74 && oreRoll > 0.55) {
+            } else if (y >= 4 && y <= ORE_TOP && (biome === 'amazonia' || biome === 'serra') && oreCluster > 0.74 && oreRoll > 0.55) {
               block = BLOCK_IDS.EMERALD_ORE;
-            } else if (y <= 17 && oreCluster > 0.71 && oreRoll > 0.52) {
+            } else if (y >= 6 && y <= ORE_TOP && oreCluster > 0.71 && oreRoll > 0.52) {
               block = BLOCK_IDS.GOLD_ORE;
-            } else if (y <= 28 && oreCluster > 0.66 && oreRoll > 0.48) {
+            } else if (y >= 6 && y <= ORE_TOP && oreCluster > 0.66 && oreRoll > 0.48) {
               block = BLOCK_IDS.IRON_ORE;
-            } else if (y <= 38 && oreCluster > 0.61 && oreRoll > 0.42) {
+            } else if (y >= 8 && y <= ORE_TOP && oreCluster > 0.61 && oreRoll > 0.42) {
               block = BLOCK_IDS.COAL_ORE;
             }
             // Novos veios raros, cada um em uma faixa de profundidade própria
             if (block === BLOCK_IDS.STONE) {
               if (y >= 2 && y <= 12 && valueNoise3D(wx * 0.3 + 51.2, y * 0.3 - 77.9, wz * 0.3 - 14.6) > 0.87 && hash3D(wx * 29, y * 31, wz * 37) > 0.5) {
                 block = BLOCK_IDS.AMETISTA_ORE;
-              } else if (y >= 5 && y <= 16 && valueNoise3D(wx * 0.3 + 203.4, y * 0.3 - 61.7, wz * 0.3 + 88.8) > 0.87 && hash3D(wx * 41, y * 43, wz * 47) > 0.5) {
+              } else if (y >= 5 && y <= ORE_TOP && valueNoise3D(wx * 0.3 + 203.4, y * 0.3 - 61.7, wz * 0.3 + 88.8) > 0.87 && hash3D(wx * 41, y * 43, wz * 47) > 0.5) {
                 block = BLOCK_IDS.TURMALINA_ORE;
-              } else if (y >= 8 && y <= 22 && valueNoise3D(wx * 0.3 - 130.5, y * 0.3 + 40.1, wz * 0.3 + 217.3) > 0.88 && hash3D(wx * 53, y * 59, wz * 61) > 0.5) {
+              } else if (y >= 8 && y <= ORE_TOP && valueNoise3D(wx * 0.3 - 130.5, y * 0.3 + 40.1, wz * 0.3 + 217.3) > 0.88 && hash3D(wx * 53, y * 59, wz * 61) > 0.5) {
                 block = BLOCK_IDS.AGUA_MARINHA_ORE;
               }
             }
@@ -767,14 +771,14 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
       for (let lz = 0; lz < CHUNK_SIZE; lz++) {
         const wz = startZ + lz;
         if (wx >= 127 && wx <= 131 && wz >= 2 && wz <= 6) {
-          setLocal(blocks, cx, cz, wx, 17, wz, BLOCK_IDS.CALCADA);
+          setLocal(blocks, cx, cz, wx, BASE_GROUND_Y - 1, wz, BLOCK_IDS.CALCADA);
         }
         if (wx >= 128 && wx <= 130 && wz >= 3 && wz <= 5) {
-          for (let y = 18; y <= 30; y++) {
-            const isBand = Math.floor((y - 18) / 3) % 2 === 0;
-            const isTop = y >= 28;
+          for (let y = BASE_GROUND_Y; y <= BASE_GROUND_Y + 12; y++) {
+            const isBand = Math.floor((y - BASE_GROUND_Y) / 3) % 2 === 0;
+            const isTop = y >= BASE_GROUND_Y + 10;
             const bId = isTop
-              ? y === 29
+              ? y === BASE_GROUND_Y + 11
                 ? BLOCK_IDS.LANTERN
                 : BLOCK_IDS.GOLD_EMERALD
               : isBand
@@ -785,8 +789,8 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
         }
       }
     }
-    stampTree(blocks, cx, cz, 123, 17, 0, 'coqueiro');
-    stampTree(blocks, cx, cz, 134, 17, 9, 'coqueiro');
+    stampTree(blocks, cx, cz, 123, BASE_GROUND_Y - 1, 0, 'coqueiro');
+    stampTree(blocks, cx, cz, 134, BASE_GROUND_Y - 1, 9, 'coqueiro');
   }
 
   // North Road & Ponte do Rio Amazonas (x = -2..1, z = -112..-5)
@@ -842,14 +846,14 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
           }
         }
         if (wx >= -8 && wx <= 8 && wz >= 122 && wz <= 136) {
-          setLocal(blocks, cx, cz, wx, 34, wz, BLOCK_IDS.CALCADA);
+          setLocal(blocks, cx, cz, wx, BASE_GROUND_Y + 16, wz, BLOCK_IDS.CALCADA);
         }
       }
     }
-    setLocal(blocks, cx, cz, 2, 35, 134, BLOCK_IDS.STONE);
-    setLocal(blocks, cx, cz, 2, 36, 134, BLOCK_IDS.GOLD_EMERALD);
-    setLocal(blocks, cx, cz, 2, 37, 134, BLOCK_IDS.LANTERN);
-    stampHouse(blocks, cx, cz, -8, 126, 6, 5, BLOCK_IDS.WOOD_PLANKS, 35);
+    setLocal(blocks, cx, cz, 2, BASE_GROUND_Y + 17, 134, BLOCK_IDS.STONE);
+    setLocal(blocks, cx, cz, 2, BASE_GROUND_Y + 18, 134, BLOCK_IDS.GOLD_EMERALD);
+    setLocal(blocks, cx, cz, 2, BASE_GROUND_Y + 19, 134, BLOCK_IDS.LANTERN);
+    stampHouse(blocks, cx, cz, -8, 126, 6, 5, BLOCK_IDS.WOOD_PLANKS, BASE_GROUND_Y + 17);
   }
 
   // 3. Procedural Trees across chunks (skip snowy peaks above y = 39)
@@ -880,7 +884,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
       const jx = wx + Math.floor((hash2D(wx, wz + 1) - 0.5) * 3);
       const jz = wz + Math.floor((hash2D(wx + 1, wz) - 0.5) * 3);
       const h = getTerrainHeight(jx, jz);
-      if (h <= WATER_LEVEL + 1 || h >= 39) continue;
+      if (h <= WATER_LEVEL + 1 || h >= BASE_GROUND_Y + 21) continue;
 
       const treeType = getTreeTypeForBiome(biome, jx, jz);
       if (treeType) {
