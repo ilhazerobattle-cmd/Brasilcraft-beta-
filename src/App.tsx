@@ -1034,8 +1034,8 @@ export default function App() {
               </button>
               <button
                 onClick={cycleTouchHud}
-                title="Alternar HUD Mobile / Touch"
-                aria-label="Alternar HUD Mobile / Touch"
+                title={`Botões na tela: ${touchHudMode === 'auto' ? 'automático' : touchHudMode === 'on' ? 'ligados' : 'desligados'} (trocar)`}
+                aria-label={`Botões na tela: ${touchHudMode === 'auto' ? 'automático' : touchHudMode === 'on' ? 'ligados' : 'desligados'} (trocar)`}
                 className={`flex h-7 w-7 items-center justify-center rounded-lg border sm:h-8 sm:w-8 ${
                   showTouchHud
                     ? 'border-emerald-400/60 bg-emerald-600/25 text-emerald-200'
@@ -1072,7 +1072,7 @@ export default function App() {
                 )}
               </button>
             </div>
-            <div className="hidden sm:block">
+            <div className={showTouchHud ? 'hidden' : 'hidden sm:block'}>
               <Minimap
                 playerX={hud.x}
                 playerZ={hud.z}
