@@ -1004,6 +1004,14 @@ export default function App() {
                 <span>Menu</span>
               </button>
               <button
+                onClick={() => engineRef.current?.toggleCameraMode()}
+                title={hud.cameraMode === 'first' ? 'Trocar para 3ª pessoa' : 'Trocar para 1ª pessoa'}
+                aria-label={hud.cameraMode === 'first' ? 'Trocar para 3ª pessoa' : 'Trocar para 1ª pessoa'}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 sm:h-8 sm:w-8"
+              >
+                <Camera className="h-3.5 w-3.5 text-sky-400" />
+              </button>
+              <button
                 onClick={handleToggleVoice}
                 title="Chat de Voz por Aproximação"
                 className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap shrink-0 sm:text-xs ${
