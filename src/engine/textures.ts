@@ -42,6 +42,9 @@ export const TILE_INDEX = {
   PORTAL_TO_OVERWORLD: 32,
   PORTAL_TO_TESOURO: 33,
   PORTAL_TO_SOMBRIA: 34,
+  AMETISTA_ORE: 35,
+  TURMALINA_ORE: 36,
+  AGUA_MARINHA_ORE: 37,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -104,6 +107,12 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.PORTAL_TO_TESOURO;
     case BLOCK_IDS.PORTAL_TO_SOMBRIA:
       return TILE_INDEX.PORTAL_TO_SOMBRIA;
+    case BLOCK_IDS.AMETISTA_ORE:
+      return TILE_INDEX.AMETISTA_ORE;
+    case BLOCK_IDS.TURMALINA_ORE:
+      return TILE_INDEX.TURMALINA_ORE;
+    case BLOCK_IDS.AGUA_MARINHA_ORE:
+      return TILE_INDEX.AGUA_MARINHA_ORE;
     case BLOCK_IDS.ALTAR_TESOURO:
       return TILE_INDEX.GOLD_EMERALD;
     case BLOCK_IDS.SNOW_PEAK:
@@ -346,6 +355,22 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   drawOreTile(ctx, TILE_INDEX.EMERALD_ORE, '#10b981', '#6ee7b7', 5);
   drawOreTile(ctx, TILE_INDEX.TOPAZ_ORE, '#f59e0b', '#fde68a', 6);
 
+  // Novos minérios: cada um com padrão próprio sobre pedra
+  drawTile(ctx, TILE_INDEX.AMETISTA_ORE, (x, y) => {
+    // Cristal em forma de losango, com faces listradas
+    if (Math.abs(x - 8) + Math.abs(y - 8) <= 5) return (x + y) % 3 === 0 ? '#e9d5ff' : '#a855f7';
+    return noiseByte(x, y, 61) > 0.5 ? '#7b8289' : '#6b7280';
+  });
+  drawTile(ctx, TILE_INDEX.TURMALINA_ORE, (x, y) => {
+    // Prismas verticais preto e rosa
+    if (Math.abs(x - 8) <= 4 && y >= 3 && y <= 13) return x % 3 === 0 ? '#0f172a' : '#f472b6';
+    return noiseByte(x, y, 63) > 0.5 ? '#7b8289' : '#6b7280';
+  });
+  drawTile(ctx, TILE_INDEX.AGUA_MARINHA_ORE, (x, y) => {
+    // Pontilhado azul-claro em forma de gota
+    if ((x - 8) ** 2 + (y - 8) ** 2 <= 22) return x % 2 === 0 && y % 2 === 0 ? '#e0f7ff' : '#38bdf8';
+    return noiseByte(x, y, 67) > 0.5 ? '#7b8289' : '#6b7280';
+  });
   // Portal tiles: swirling colored energy
   drawTile(ctx, TILE_INDEX.PORTAL_TO_OVERWORLD, (x, y) => {
     if ((x + y) % 5 === 0) return '#e0f2fe';

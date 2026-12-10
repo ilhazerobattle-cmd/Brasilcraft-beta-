@@ -535,6 +535,16 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
             } else if (y <= 38 && oreCluster > 0.61 && oreRoll > 0.42) {
               block = BLOCK_IDS.COAL_ORE;
             }
+            // Novos veios raros, cada um em uma faixa de profundidade própria
+            if (block === BLOCK_IDS.STONE) {
+              if (y >= 2 && y <= 12 && valueNoise3D(wx * 0.3 + 51.2, y * 0.3 - 77.9, wz * 0.3 - 14.6) > 0.87 && hash3D(wx * 29, y * 31, wz * 37) > 0.5) {
+                block = BLOCK_IDS.AMETISTA_ORE;
+              } else if (y >= 5 && y <= 16 && valueNoise3D(wx * 0.3 + 203.4, y * 0.3 - 61.7, wz * 0.3 + 88.8) > 0.87 && hash3D(wx * 41, y * 43, wz * 47) > 0.5) {
+                block = BLOCK_IDS.TURMALINA_ORE;
+              } else if (y >= 8 && y <= 22 && valueNoise3D(wx * 0.3 - 130.5, y * 0.3 + 40.1, wz * 0.3 + 217.3) > 0.88 && hash3D(wx * 53, y * 59, wz * 61) > 0.5) {
+                block = BLOCK_IDS.AGUA_MARINHA_ORE;
+              }
+            }
           }
         }
 
