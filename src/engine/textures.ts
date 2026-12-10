@@ -39,6 +39,9 @@ export const TILE_INDEX = {
   FURNACE_TOP: 29,
   FURNACE_SIDE: 30,
   TOPAZ_ORE: 31,
+  PORTAL_TO_OVERWORLD: 32,
+  PORTAL_TO_TESOURO: 33,
+  PORTAL_TO_SOMBRIA: 34,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -95,6 +98,14 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.EMERALD_ORE;
     case BLOCK_IDS.TOPAZ_ORE:
       return TILE_INDEX.TOPAZ_ORE;
+    case BLOCK_IDS.PORTAL_TO_OVERWORLD:
+      return TILE_INDEX.PORTAL_TO_OVERWORLD;
+    case BLOCK_IDS.PORTAL_TO_TESOURO:
+      return TILE_INDEX.PORTAL_TO_TESOURO;
+    case BLOCK_IDS.PORTAL_TO_SOMBRIA:
+      return TILE_INDEX.PORTAL_TO_SOMBRIA;
+    case BLOCK_IDS.ALTAR_TESOURO:
+      return TILE_INDEX.GOLD_EMERALD;
     case BLOCK_IDS.SNOW_PEAK:
       return TILE_INDEX.SNOW_PEAK;
     case BLOCK_IDS.FURNACE:
@@ -334,6 +345,20 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   drawOreTile(ctx, TILE_INDEX.DIAMOND_ORE, '#0ea5e9', '#7dd3fc', 4);
   drawOreTile(ctx, TILE_INDEX.EMERALD_ORE, '#10b981', '#6ee7b7', 5);
   drawOreTile(ctx, TILE_INDEX.TOPAZ_ORE, '#f59e0b', '#fde68a', 6);
+
+  // Portal tiles: swirling colored energy
+  drawTile(ctx, TILE_INDEX.PORTAL_TO_OVERWORLD, (x, y) => {
+    if ((x + y) % 5 === 0) return '#e0f2fe';
+    return noiseByte(x, y, 41) > 0.5 ? '#0ea5e9' : '#0369a1';
+  });
+  drawTile(ctx, TILE_INDEX.PORTAL_TO_TESOURO, (x, y) => {
+    if ((x + y) % 5 === 0) return '#facc15';
+    return noiseByte(x, y, 43) > 0.5 ? '#22c55e' : '#15803d';
+  });
+  drawTile(ctx, TILE_INDEX.PORTAL_TO_SOMBRIA, (x, y) => {
+    if ((x - y) % 5 === 0) return '#f87171';
+    return noiseByte(x, y, 47) > 0.5 ? '#7e22ce' : '#3b0764';
+  });
 
   drawTile(ctx, TILE_INDEX.SNOW_PEAK, (x, y) => {
     const r = noiseByte(x, y, 27);

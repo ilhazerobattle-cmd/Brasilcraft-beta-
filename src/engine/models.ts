@@ -1410,7 +1410,7 @@ export function createCapybaraModel() {
   return { group, legs };
 }
 
-export type NightMobKind = 'zombie' | 'skeleton' | 'spider';
+export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss';
 
 export interface NightMobRig {
   group: THREE.Group;

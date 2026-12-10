@@ -44,3 +44,9 @@
     repeating-linear-gradient(90deg, rgba(0,0,0,0.14) 0 2px, transparent 2px 64px),
     repeating-linear-gradient(0deg, rgba(0,0,0,0.14) 0 2px, transparent 2px 64px);
 }
+
+@keyframes credits-roll {
+  from { transform: translateY(100vh); }
+  to { transform: translateY(-170%); }
+}
+.credits-roll { animation: credits-roll 28s linear forwards; }

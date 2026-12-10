@@ -351,6 +351,30 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputBlockId: ITEM_IDS.ARMOR_SET_DIAMOND,
     outputCount: 1,
   },
+  {
+    id: 'rec-portal-tesouro',
+    name: 'Portal do Tesouro',
+    description: 'Leva à Dimensão do Tesouro, cheia de ilhas, minérios e perigos. Coloque no chão para entrar.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.TOPAZ, count: 4 },
+      { blockId: ITEM_IDS.GOLD_INGOT, count: 4 },
+    ],
+    outputBlockId: BLOCK_IDS.PORTAL_TO_TESOURO,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-portal-sombria',
+    name: 'Portal Sombrio',
+    description: 'Feito com a Chave Sombria do altar. Leva à Dimensão Sombria, com o Boitatá.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.CHAVE_SOMBRIA, count: 1 },
+      { blockId: ITEM_IDS.TOPAZ, count: 8 },
+    ],
+    outputBlockId: BLOCK_IDS.PORTAL_TO_SOMBRIA,
+    outputCount: 1,
+  },
 
   // --- Materiais de Construção ---
   {

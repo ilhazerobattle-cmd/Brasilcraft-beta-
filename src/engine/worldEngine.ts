@@ -49,6 +49,11 @@ import {
   type BiomeInfo,
   CHUNK_SIZE,
   generateChunkVoxels,
+  generateDimensionChunk,
+  DIM_NAMES,
+  DIM_SPAWN,
+  PORTAL_TARGETS,
+  type DimensionId,
   getBiomeAt,
   getTerrainHeight,
   getWorldSeed,
@@ -124,6 +129,7 @@ export interface WorldCallbacks {
   onBlockPlaced: (blockId: number, source: 'main' | 'offhand') => boolean;
   onSwapOffhand: () => void;
   onMiningBlocked?: (reason: string) => void;
+  onBossDefeated?: () => void;
   onTrophyCollected: (trophyId: string, name: string) => void;
   onVehicleUsed: (category: 'carro' | 'barco' | 'aviao') => void;
   onNpcTalk: (name: string, role: string, line: string) => void;
@@ -235,6 +241,11 @@ export class BrasilWorldEngine {
   private chunkMeshes = new Map<string, ChunkMeshGroup>();
   private chunkQueue: { cx: number; cz: number }[] = [];
   private blockEdits = new Map<string, number>();
+  private dimension: DimensionId = 'overworld';
+  private blockEditsByDim = new Map<DimensionId, Map<string, number>>();
+  private portalCooldown = 0;
+  private overworldReturn: { x: number; z: number } | null = null;
+  private bossDefeated = false;
   private lastCenterCx = 9999;
   private lastCenterCz = 9999;
 
@@ -1438,6 +1449,100 @@ export class BrasilWorldEngine {
     }
   }
 
+  // --- Dimensões: portais, troca de mundo e boss ---
+  private updatePortals(dt: number) {
+    this.portalCooldown = Math.max(0, this.portalCooldown - dt);
+    if (this.portalCooldown > 0 || this.menuOpen || this.activeVehicleId) return;
+    // Portais ainda não sincronizam com o servidor multiplayer
+    if (this.playMode === 'online') return;
+    const bx = Math.floor(this.pos.x);
+    const bz = Math.floor(this.pos.z);
+    for (const by of [Math.floor(this.pos.y), Math.floor(this.pos.y + 1)]) {
+      const target = PORTAL_TARGETS[this.getBlockAt(bx, by, bz)];
+      if (target && target !== this.dimension) {
+        this.portalCooldown = 2.5;
+        this.enterDimension(target, bx, bz);
+        return;
+      }
+    }
+  }
+
+  private enterDimension(target: DimensionId, bx: number, bz: number) {
+    let arrival: { x: number; z: number };
+    if (target === 'overworld') {
+      arrival = this.overworldReturn ?? { x: 0.5, z: 0.5 };
+    } else {
+      if (this.dimension === 'overworld') {
+        this.overworldReturn = { x: bx + 0.5, z: bz + 2.5 };
+      }
+      arrival = DIM_SPAWN[target];
+    }
+
+    // Cada dimensão guarda suas próprias edições de bloco
+    this.blockEditsByDim.set(this.dimension, this.blockEdits);
+    this.blockEdits = this.blockEditsByDim.get(target) ?? new Map<string, number>();
+    this.blockEditsByDim.set(target, this.blockEdits);
+    this.dimension = target;
+
+    for (const mesh of this.chunkMeshes.values()) {
+      this.scene.remove(mesh.group);
+      disposeChunkMesh(mesh);
+    }
+    this.chunkMeshes.clear();
+    this.chunkData.clear();
+    this.chunkQueue = [];
+    for (const m of this.mobs) this.scene.remove(m.rig.group);
+    this.mobs = [];
+    for (const ent of this.droppedItems.values()) this.scene.remove(ent.mesh);
+    this.droppedItems.clear();
+    this.lastCenterCx = Number.NaN;
+    this.lastCenterCz = Number.NaN;
+
+    this.updateChunksAround(arrival.x, arrival.z, true);
+    this.pos.set(arrival.x, this.getSurfaceY(arrival.x, arrival.z) + 0.5, arrival.z);
+    this.vel.set(0, 0, 0);
+    this.fallPeakY = this.pos.y;
+    if (target === 'sombria') this.spawnBossIfNeeded();
+    this.callbacks.onPlayerStatusMsg?.(`Você entrou: ${DIM_NAMES[target]}`);
+    this.pushHudSnapshot(true);
+  }
+
+  private spawnBossIfNeeded() {
+    if (this.bossDefeated || this.mobs.some((m) => m.kind === 'boss')) return;
+    const x = 12.5;
+    const y = 23;
+    const z = 0.5;
+    const rig = createNightMobModel('boss');
+    rig.group.scale.setScalar(2.4);
+    rig.group.position.set(x, y, z);
+    this.scene.add(rig.group);
+    this.mobs.push({
+      id: `boss-${Date.now().toString(36)}`,
+      kind: 'boss',
+      rig,
+      x,
+      y,
+      z,
+      yaw: 0,
+      hp: 150,
+      maxHp: 150,
+      vx: 0,
+      vz: 0,
+      attackCd: 0,
+      hitFlashUntil: 0,
+      burnTimer: 0,
+    });
+    this.callbacks.onPlayerStatusMsg?.('O Boitatá, guardião da Dimensão Sombria, apareceu!');
+  }
+
+  private handleBossDefeated(x: number, y: number, z: number) {
+    if (this.bossDefeated) return;
+    this.bossDefeated = true;
+    this.spawnDroppedItem(ITEM_IDS.TOPAZ, 12, x, y + 0.8, z, 0, 3.6, 0, true);
+    this.callbacks.onPlayerStatusMsg?.('Boitatá derrotado! Você zerou o BrasilCraft!');
+    this.callbacks.onBossDefeated?.();
+  }
+
   // --- Chunk & Voxel Helpers ---
   private chunkKey(cx: number, cz: number): string {
     return `${cx},${cz}`;
@@ -1447,7 +1552,7 @@ export class BrasilWorldEngine {
     const key = this.chunkKey(cx, cz);
     let data = this.chunkData.get(key);
     if (!data) {
-      data = generateChunkVoxels(cx, cz);
+      data = generateDimensionChunk(cx, cz, this.dimension);
       const startX = cx * CHUNK_SIZE;
       const startZ = cz * CHUNK_SIZE;
       for (const [ekey, bid] of this.blockEdits.entries()) {
@@ -1884,6 +1989,7 @@ export class BrasilWorldEngine {
     hitMob.vz = (kz / klen) * kbForce;
 
     if (hitMob.hp <= 0) {
+      if (hitMob.kind === 'boss') this.handleBossDefeated(hitMob.x, hitMob.y, hitMob.z);
       this.scene.remove(hitMob.rig.group);
       this.mobs = this.mobs.filter((m) => m.id !== hitMob!.id);
       const dropId =
@@ -2594,6 +2700,7 @@ export class BrasilWorldEngine {
       }
 
       const daylight = this.updateDayNightAndWeather(dt, elapsed);
+      this.updatePortals(dt);
       const sprintingNow = !this.menuOpen && !this.chatFocused && (this.keyHeld('boost') || this.gpBoost);
 
       this.shieldBlocking =
@@ -3158,21 +3265,24 @@ export class BrasilWorldEngine {
 
   private updateNightMobs(dt: number, elapsed: number, daylight: number) {
     if (this.menuOpen) return;
-    const isNight = daylight < 0.32;
+    // Dimensões não têm sol: mobs da noite agem sempre
+    const dayLight = this.dimension === 'overworld' ? daylight : 0;
+    const isNight = dayLight < 0.32;
     const playerInCave = this.pos.y < getTerrainHeight(Math.floor(this.pos.x), Math.floor(this.pos.z)) - 4;
 
     this.mobSpawnTimer -= dt;
     if (this.mobSpawnTimer <= 0) {
       this.mobSpawnTimer = 3.2;
       // Cavernas são mais perigosas: mais mobs ao mesmo tempo
-      if ((isNight || playerInCave) && this.mobs.length < (playerInCave ? 10 : 7)) {
+      if (this.dimension !== 'sombria' && (isNight || playerInCave) && this.mobs.length < (playerInCave ? 10 : 7)) {
         const angle = Math.random() * Math.PI * 2;
         const dist = 12 + Math.random() * 14;
         const sx = this.pos.x + Math.cos(angle) * dist;
         const sz = this.pos.z + Math.sin(angle) * dist;
         const surfY = this.getWalkableGroundY(sx, sz, this.pos.y);
         const insideCave = surfY < getTerrainHeight(Math.floor(sx), Math.floor(sz)) - 3;
-        if (surfY > WATER_LEVEL && (isNight || insideCave)) {
+        const hasFloor = this.isSolidAt(Math.floor(sx), Math.floor(surfY) - 1, Math.floor(sz));
+        if (hasFloor && surfY > WATER_LEVEL && (isNight || insideCave)) {
           const roll = Math.random();
           const kind: NightMobKind = roll < 0.45 ? 'zombie' : roll < 0.78 ? 'skeleton' : 'spider';
           const maxHp = kind === 'spider' ? 14 : kind === 'skeleton' ? 16 : 20;
@@ -3204,7 +3314,7 @@ export class BrasilWorldEngine {
     for (let i = this.mobs.length - 1; i >= 0; i--) {
       const m = this.mobs[i];
       const distPlayer = Math.hypot(this.pos.x - m.x, this.pos.z - m.z);
-      if (distPlayer > 48) {
+      if (distPlayer > 48 && m.kind !== 'boss') {
         this.scene.remove(m.rig.group);
         this.mobs.splice(i, 1);
         continue;
@@ -3213,7 +3323,7 @@ export class BrasilWorldEngine {
       // Daylight burn when exposed outside caves
       const terrainY = getTerrainHeight(Math.floor(m.x), Math.floor(m.z));
       // Zumbis e esqueletos queimam ao sol; a aranha não
-      if (m.kind !== 'spider' && daylight > 0.5 && m.y >= terrainY - 1) {
+      if (m.kind !== 'spider' && dayLight > 0.5 && m.y >= terrainY - 1) {
         m.burnTimer += dt;
         m.hitFlashUntil = nowMs + 120;
         if (m.burnTimer > 3.2) {
@@ -3236,7 +3346,7 @@ export class BrasilWorldEngine {
         const dz = this.pos.z - m.z;
         m.yaw = Math.atan2(dx, dz);
         if (distPlayer > 1.35) {
-          const speed = m.kind === 'spider' ? 3.8 : m.kind === 'skeleton' ? 2.6 : 2.9;
+          const speed = m.kind === 'spider' ? 3.8 : m.kind === 'skeleton' ? 2.6 : m.kind === 'boss' ? 2.2 : 2.9;
           moveX += (dx / Math.max(0.1, distPlayer)) * speed * stepDt;
           moveZ += (dz / Math.max(0.1, distPlayer)) * speed * stepDt;
           walking = true;
@@ -3265,10 +3375,10 @@ export class BrasilWorldEngine {
       }
 
       // Melee attack against player (mitigated by Shield Blocking + equipped Armor)
-      if (!this.activeVehicleId && !this.creativeMode && distPlayer < 1.65 && Math.abs(this.pos.y - m.y) < 1.6 && m.attackCd <= 0 && this.damageCooldown <= 0) {
+      if (!this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 2.6 : 1.65) && Math.abs(this.pos.y - m.y) < 2.2 && m.attackCd <= 0 && this.damageCooldown <= 0) {
         m.attackCd = 1.25;
         this.damageCooldown = 0.65;
-        const rawDmg = m.kind === 'zombie' ? 3 : m.kind === 'skeleton' ? 3 : 2;
+        const rawDmg = m.kind === 'boss' ? 7 : m.kind === 'zombie' ? 3 : m.kind === 'skeleton' ? 3 : 2;
         if (this.shieldBlocking) {
           const blockedDmg = Math.max(0, Math.floor(rawDmg * 0.2));
           soundEngine.playShieldBlock();
@@ -3580,7 +3690,14 @@ export class BrasilWorldEngine {
       this.vel.y = 0;
     }
 
-    if (this.pos.y < 1.5) {
+    if (this.pos.y < 1.5 && this.dimension !== 'overworld') {
+      // Queda no vazio de uma dimensão: dano e volta ao início dela
+      this.applyPlayerDamage(6, 'Você caiu no vazio e foi derrotado nesta dimensão.');
+      const spawn = DIM_SPAWN[this.dimension];
+      this.pos.set(spawn.x, this.getSurfaceY(spawn.x, spawn.z) + 0.5, spawn.z);
+      this.vel.set(0, 0, 0);
+      this.fallPeakY = this.pos.y;
+    } else if (this.pos.y < 1.5) {
       this.pos.y = this.getSurfaceY(this.pos.x, this.pos.z) + 0.5;
       this.fallPeakY = this.pos.y;
       this.vel.y = 0;
@@ -3854,6 +3971,7 @@ export class BrasilWorldEngine {
             mob.attackCd = 0.55;
             this.triggerVehicleBumpSound(veh.speed);
             if (mob.hp <= 0) {
+              if (mob.kind === 'boss') this.handleBossDefeated(mob.x, mob.y, mob.z);
               this.scene.remove(mob.rig.group);
               this.mobs.splice(i, 1);
               this.spawnDroppedItem(

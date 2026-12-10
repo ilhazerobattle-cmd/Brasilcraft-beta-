@@ -136,6 +136,7 @@ export default function App() {
   const [nickError, setNickError] = useState('');
   const [nickBusy, setNickBusy] = useState(false);
   const [skin, setSkin] = useState<SkinConfig>(SKIN_PRESETS[0]);
+  const [creditsOpen, setCreditsOpen] = useState(false);
   const [armor, setArmor] = useState<ArmorLoadout>({ helmet: 0, chestplate: 0, leggings: 0, boots: 0 });
   const [localPlayerId, setLocalPlayerId] = useState<string | null>(null);
 
@@ -465,6 +466,7 @@ export default function App() {
 
     const engine = new BrasilWorldEngine(el, 'Brasuca10', SKIN_PRESETS[0], {
       onHudUpdate: (snap) => setHud(snap),
+      onBossDefeated: () => setCreditsOpen(true),
       onChatMessage: (msg) => setChatMessages((prev) => [...prev.slice(-45), msg]),
       onChatHistory: (msgs) => setChatMessages(msgs),
       onPlayerId: (id) => setLocalPlayerId(id),
@@ -990,6 +992,25 @@ export default function App() {
         </div>
       )}
 
+      {creditsOpen && (
+        <div className="fixed inset-0 z-[120] overflow-hidden bg-black text-center text-white">
+          <div className="credits-roll absolute inset-x-0 bottom-0 px-6 font-display">
+            <div className="mb-16 text-4xl font-black text-emerald-300">BrasilCraft</div>
+            <div className="mb-10 text-xl">Você zerou o BrasilCraft!</div>
+            <div className="mb-3 text-sm text-slate-400">Criado por</div>
+            <div className="mb-10 text-2xl font-bold">IIBERTOX</div>
+            <div className="mb-3 text-sm text-slate-400">Dimensões, portais e o Boitatá</div>
+            <div className="mb-10 text-lg">Obrigado por explorar cada canto</div>
+            <div className="mb-16 text-xl">Obrigado por jogar!</div>
+          </div>
+          <button
+            onClick={() => setCreditsOpen(false)}
+            className="absolute bottom-4 right-4 rounded-lg border border-white/20 bg-slate-900/80 px-4 py-2 text-sm font-semibold"
+          >
+            Voltar ao jogo
+          </button>
+        </div>
+      )}
       {/* Landscape Prompt when held vertically on Mobile */}
       {isTouchDevice && isPortrait && landscapeLock && (
         <button
