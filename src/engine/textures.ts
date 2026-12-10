@@ -57,6 +57,8 @@ export const TILE_INDEX = {
   CROP_FEIJAO: 47,
   CROP_CAFE: 48,
   CROP_CANA: 49,
+  MATA_CRISTAL_ORE: 50,
+  ALTAR_MATA: 51,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -127,6 +129,10 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.AGUA_MARINHA_ORE;
     case BLOCK_IDS.ALTAR_TESOURO:
       return TILE_INDEX.GOLD_EMERALD;
+    case BLOCK_IDS.MATA_CRISTAL_ORE:
+      return TILE_INDEX.MATA_CRISTAL_ORE;
+    case BLOCK_IDS.ALTAR_MATA:
+      return TILE_INDEX.ALTAR_MATA;
     case BLOCK_IDS.SNOW_PEAK:
       return TILE_INDEX.SNOW_PEAK;
     case BLOCK_IDS.FURNACE:
@@ -378,6 +384,8 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   });
 
   // Cave Ores & Mountain Snow Peak
+  drawOreTile(ctx, TILE_INDEX.MATA_CRISTAL_ORE, '#0e7490', '#a5f3fc', 3);
+  drawTile(ctx, TILE_INDEX.ALTAR_MATA, (x, y) => (x === 7 || x === 8 || y === 7 || y === 8 ? '#facc15' : '#4c1d95'));
   drawOreTile(ctx, TILE_INDEX.COAL_ORE, '#18181b', '#3f3f46', 1);
   drawOreTile(ctx, TILE_INDEX.IRON_ORE, '#d6b292', '#f5dec9', 2);
   drawOreTile(ctx, TILE_INDEX.GOLD_ORE, '#eab308', '#fef08a', 3);

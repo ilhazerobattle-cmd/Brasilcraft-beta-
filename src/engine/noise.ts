@@ -655,6 +655,14 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
     }
   }
 
+  // Altar Antigo: raro, escondido na pedra funda; ao quebrar, solta o Fogo Fátuo
+  if (hash2D(cx * 3.7 + 11, cz * 5.3 - 7) > 0.9) {
+    const ax = 4 + Math.floor(hash2D(cx, cz + 2) * 8);
+    const az = 4 + Math.floor(hash2D(cx + 2, cz) * 8);
+    const idx = (9 * CHUNK_SIZE + az) * CHUNK_SIZE + ax;
+    if (blocks[idx] === BLOCK_IDS.STONE) blocks[idx] = BLOCK_IDS.ALTAR_TESOURO;
+  }
+
   // 2. Vila Brasilis, Campinho, Roads, and Airstrip (y = BASE_GROUND_Y = 18)
   if (startX + CHUNK_SIZE >= -24 && startX <= 56 && startZ + CHUNK_SIZE >= -38 && startZ <= 24) {
     for (let lx = 0; lx < CHUNK_SIZE; lx++) {
@@ -949,29 +957,47 @@ export const TELEPORT_LOCATIONS = [
 ];
 
 
-// ---------- Dimensões (Tesouro e Sombria) ----------
-export type DimensionId = 'overworld' | 'tesouro' | 'sombria';
+// ---------- Dimensões: Mata Encantada e Arena do Curupira ----------
+export type DimensionId = 'overworld' | 'mata' | 'arena';
 
 export const DIM_NAMES: Record<DimensionId, string> = {
   overworld: 'Mundo Aberto',
-  tesouro: 'Dimensão do Tesouro',
-  sombria: 'Dimensão Sombria',
+  mata: 'Mata Encantada',
+  arena: 'Arena do Curupira',
 };
 
 export const DIM_SPAWN: Record<DimensionId, { x: number; z: number }> = {
   overworld: { x: 0, z: 0 },
-  tesouro: { x: -1.5, z: 0.5 },
-  sombria: { x: -15.5, z: 0.5 },
+  mata: { x: -1.5, z: 0.5 },
+  arena: { x: -15.5, z: 0.5 },
 };
 
 export const PORTAL_TARGETS: Record<number, DimensionId> = {
   [BLOCK_IDS.PORTAL_TO_OVERWORLD]: 'overworld',
-  [BLOCK_IDS.PORTAL_TO_TESOURO]: 'tesouro',
-  [BLOCK_IDS.PORTAL_TO_SOMBRIA]: 'sombria',
+  [BLOCK_IDS.PORTAL_TO_TESOURO]: 'mata',
+  [BLOCK_IDS.PORTAL_TO_SOMBRIA]: 'arena',
 };
 
-export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId): Uint8Array {
-  if (dim === 'overworld') return generateChunkVoxels(cx, cz);
+/** Totem da Mata: onde a Pegada Invertida aparece, longe do portal de entrada. */
+export const MATA_TOTEM = { x: 40, z: 40 };
+
+type MataZone = 'pantano' | 'cerrado' | 'caatinga' | 'floresta';
+
+/** Quatro biomas da Mata Encantada: cada um com terreno e árvores próprios. */
+function mataZone(wx: number, wz: number): MataZone {
+  const n = fbm2D(wx * 0.024 + 900, wz * 0.024 - 400, 2);
+  // Limites nos quartis do ruído: cada bioma ocupa cerca de um quarto da Mata
+  if (n < 0.371) return 'pantano';
+  if (n < 0.489) return 'cerrado';
+  if (n < 0.601) return 'caatinga';
+  return 'floresta';
+}
+
+function mataHeight(wx: number, wz: number): number {
+  return BASE_GROUND_Y + Math.round((fbm2D(wx * 0.035 + 130, wz * 0.035 - 70, 3) - 0.5) * 18);
+}
+
+function generateMataChunk(cx: number, cz: number): Uint8Array {
   const blocks = new Uint8Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
@@ -984,42 +1010,87 @@ export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId)
     const wx = startX + lx;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = startZ + lz;
+      const zone = mataZone(wx, wz);
+      const nearSpawn = Math.hypot(wx + 1.5, wz - 0.5) < 14;
+      const nearTotem = Math.hypot(wx - MATA_TOTEM.x, wz - MATA_TOTEM.z) < 6;
 
-      if (dim === 'tesouro') {
-        // Ilhas flutuantes com minérios; o vazio entre elas é perigoso
-        const spawnDist = Math.hypot(wx + 1.5, wz - 0.5);
-        let topY = 0;
-        if (spawnDist <= 8.5) {
-          topY = 30;
-        } else if (fbm2D(wx * 0.045 + 300, wz * 0.045 - 120, 3) > 0.5) {
-          topY = 24 + Math.round(fbm2D(wx * 0.09 + 7, wz * 0.09 + 5, 2) * 10);
+      // Poços sem fundo: o perigo da Mata. Longe do ponto de entrada e do totem.
+      const pit = !nearSpawn && !nearTotem && fbm2D(wx * 0.09 - 50, wz * 0.09 + 80, 2) > 0.74;
+      const h = pit ? BASE_GROUND_Y - 14 : mataHeight(wx, wz);
+      const top =
+        zone === 'pantano' ? BLOCK_IDS.DIRT :
+        zone === 'cerrado' ? BLOCK_IDS.SAND :
+        zone === 'caatinga' ? BLOCK_IDS.CHALK_TURF :
+        BLOCK_IDS.GRASS;
+
+      for (let y = 1; y <= h; y++) {
+        let block: number = BLOCK_IDS.STONE;
+        if (y === h) block = top;
+        else if (y >= h - 3) block = zone === 'cerrado' ? BLOCK_IDS.SAND : BLOCK_IDS.DIRT;
+
+        // Cavernas fundas (sem tocar a superfície)
+        if (block === BLOCK_IDS.STONE && y >= 2 && y <= h - 4) {
+          const c1 = Math.abs(fbm3D(wx * 0.06 + 33, y * 0.09, wz * 0.06 - 21) - 0.5);
+          if (c1 < 0.06) block = BLOCK_IDS.AIR;
         }
-        if (topY > 0) {
-          for (let y = topY - 6; y <= topY; y++) {
-            let block: number = y === topY ? BLOCK_IDS.GOLD_EMERALD : BLOCK_IDS.STONE;
-            if (block === BLOCK_IDS.STONE && y <= topY - 2) {
-              const roll = hash3D(wx * 7, y * 13, wz * 11);
-              if (roll > 0.93) block = BLOCK_IDS.TOPAZ_ORE;
-              else if (roll > 0.88) block = BLOCK_IDS.DIAMOND_ORE;
-              else if (roll > 0.84) block = BLOCK_IDS.GOLD_ORE;
-            }
-            put(lx, y, lz, block);
-          }
+        // Cristais: minério da Mata, espalhado pela pedra funda
+        if (block === BLOCK_IDS.STONE && y >= 2 && y <= 30) {
+          const cluster = valueNoise3D(wx * 0.25 + 11, y * 0.25 + 5, wz * 0.25 - 9);
+          if (cluster > 0.8 && hash3D(wx * 31, y * 37, wz * 41) > 0.45) block = BLOCK_IDS.MATA_CRISTAL_ORE;
         }
-        if (wx === 3 && wz === 0) put(lx, 31, lz, BLOCK_IDS.PORTAL_TO_OVERWORLD);
-        if (wx === -3 && wz === 0) put(lx, 31, lz, BLOCK_IDS.ALTAR_TESOURO);
-      } else {
-        // Arena fechada com piso acima da água; o Boitatá fica lá dentro
-        const ring = Math.max(Math.abs(wx), Math.abs(wz));
-        if (ring <= 20) {
-          for (let y = 1; y <= 21; y++) put(lx, y, lz, BLOCK_IDS.STONE);
-          put(lx, 22, lz, BLOCK_IDS.ASPHALT);
-        } else if (ring <= 22) {
-          for (let y = 1; y <= 30; y++) put(lx, y, lz, BLOCK_IDS.STONE);
-        }
-        if (wx === -18 && wz === 0) put(lx, 23, lz, BLOCK_IDS.PORTAL_TO_TESOURO);
+        put(lx, y, lz, block);
+      }
+
+      // Pântano: poças d'água escura nos pontos baixos
+      if (zone === 'pantano' && !pit && h < BASE_GROUND_Y - 2) {
+        for (let y = h + 1; y <= BASE_GROUND_Y - 3; y++) put(lx, y, lz, BLOCK_IDS.WATER);
+      }
+
+      // Árvores do biome floresta
+      if (zone === 'floresta' && !pit && !nearSpawn && hash2D(wx * 7, wz * 13) > 0.93) {
+        stampTree(blocks, cx, cz, wx, h, wz, 'ipe_purple');
+      }
+
+      // Portal de retorno ao Mundo Aberto e o Totem da Mata
+      if (wx === -3 && wz === 0) put(lx, h + 1, lz, BLOCK_IDS.PORTAL_TO_OVERWORLD);
+      if (wx === MATA_TOTEM.x && wz === MATA_TOTEM.z) {
+        put(lx, h, lz, BLOCK_IDS.STONE);
+        put(lx, h + 1, lz, BLOCK_IDS.ALTAR_MATA);
       }
     }
   }
   return blocks;
+}
+
+function generateArenaChunk(cx: number, cz: number): Uint8Array {
+  const blocks = new Uint8Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);
+  const startX = cx * CHUNK_SIZE;
+  const startZ = cz * CHUNK_SIZE;
+  const put = (lx: number, y: number, lz: number, block: number) => {
+    if (y < 1 || y >= WORLD_HEIGHT) return;
+    blocks[(y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = block;
+  };
+  for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    const wx = startX + lx;
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      const wz = startZ + lz;
+      // Arena fechada com piso acima da água; o Curupira fica lá dentro
+      const ring = Math.max(Math.abs(wx), Math.abs(wz));
+      if (ring <= 20) {
+        for (let y = 1; y <= 21; y++) put(lx, y, lz, BLOCK_IDS.STONE);
+        put(lx, 22, lz, BLOCK_IDS.ASPHALT);
+      } else if (ring <= 22) {
+        for (let y = 1; y <= 30; y++) put(lx, y, lz, BLOCK_IDS.STONE);
+      }
+      // Portal de retorno ao Mundo Aberto, perto de onde se nasce na arena
+      if (wx === -18 && wz === 0) put(lx, 23, lz, BLOCK_IDS.PORTAL_TO_OVERWORLD);
+    }
+  }
+  return blocks;
+}
+
+export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId): Uint8Array {
+  if (dim === 'overworld') return generateChunkVoxels(cx, cz);
+  if (dim === 'mata') return generateMataChunk(cx, cz);
+  return generateArenaChunk(cx, cz);
 }

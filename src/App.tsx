@@ -1037,7 +1037,7 @@ export default function App() {
             <div className="mb-10 text-xl">Você zerou o BrasilCraft!</div>
             <div className="mb-3 text-sm text-slate-400">Criado por</div>
             <div className="mb-10 text-2xl font-bold">IIBERTOX</div>
-            <div className="mb-3 text-sm text-slate-400">Dimensões, portais e o Boitatá</div>
+            <div className="mb-3 text-sm text-slate-400">Dimensões, portais e o Curupira</div>
             <div className="mb-10 text-lg">Obrigado por explorar cada canto</div>
             <div className="mb-16 text-xl">Obrigado por jogar!</div>
           </div>

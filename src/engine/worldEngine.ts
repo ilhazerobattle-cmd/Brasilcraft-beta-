@@ -1588,7 +1588,7 @@ export class BrasilWorldEngine {
     this.pos.set(arrival.x, this.getSurfaceY(arrival.x, arrival.z) + 0.5, arrival.z);
     this.vel.set(0, 0, 0);
     this.fallPeakY = this.pos.y;
-    if (target === 'sombria') this.spawnBossIfNeeded();
+    if (target === 'arena') this.spawnBossIfNeeded();
     this.callbacks.onPlayerStatusMsg?.(`Você entrou: ${DIM_NAMES[target]}`);
     this.pushHudSnapshot(true);
   }
@@ -1610,22 +1610,22 @@ export class BrasilWorldEngine {
       y,
       z,
       yaw: 0,
-      hp: 150,
-      maxHp: 150,
+      hp: 420,
+      maxHp: 420,
       vx: 0,
       vz: 0,
       attackCd: 0,
       hitFlashUntil: 0,
       burnTimer: 0,
     });
-    this.callbacks.onPlayerStatusMsg?.('O Boitatá, guardião da Dimensão Sombria, apareceu!');
+    this.callbacks.onPlayerStatusMsg?.('O Curupira, guardião da Arena, apareceu! Ele não perdoa quem pisa na mata.');
   }
 
   private handleBossDefeated(x: number, y: number, z: number) {
     if (this.bossDefeated) return;
     this.bossDefeated = true;
     this.spawnDroppedItem(ITEM_IDS.TOPAZ, 12, x, y + 0.8, z, 0, 3.6, 0, true);
-    this.callbacks.onPlayerStatusMsg?.('Boitatá derrotado! Você zerou o BrasilCraft!');
+    this.callbacks.onPlayerStatusMsg?.('Curupira derrotado! Você zerou o BrasilCraft!');
     this.callbacks.onBossDefeated?.();
   }
 
@@ -3552,7 +3552,7 @@ export class BrasilWorldEngine {
     if (this.mobSpawnTimer <= 0) {
       this.mobSpawnTimer = 3.2;
       // Cavernas são mais perigosas: mais mobs ao mesmo tempo
-      if (this.dimension !== 'sombria' && (isNight || playerInCave) && this.mobs.length < (playerInCave ? 10 : 7)) {
+      if (this.dimension !== 'arena' && (isNight || playerInCave) && this.mobs.length < (playerInCave ? 10 : 7)) {
         const angle = Math.random() * Math.PI * 2;
         const dist = 12 + Math.random() * 14;
         const sx = this.pos.x + Math.cos(angle) * dist;
@@ -3636,7 +3636,7 @@ export class BrasilWorldEngine {
         const dz = this.pos.z - m.z;
         m.yaw = Math.atan2(dx, dz);
         if (distPlayer > 1.35) {
-          const speed = m.kind === 'spider' ? 3.8 : m.kind === 'skeleton' ? 2.6 : m.kind === 'boss' ? 2.2 : 2.9;
+          const speed = m.kind === 'spider' ? 3.8 : m.kind === 'skeleton' ? 2.6 : m.kind === 'boss' ? (m.hp <= m.maxHp / 2 ? 3.4 : 2.2) : 2.9;
           moveX += (dx / Math.max(0.1, distPlayer)) * speed * stepDt;
           moveZ += (dz / Math.max(0.1, distPlayer)) * speed * stepDt;
           walking = true;
@@ -3668,7 +3668,7 @@ export class BrasilWorldEngine {
       if (!this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 2.6 : 1.65) && Math.abs(this.pos.y - m.y) < 2.2 && m.attackCd <= 0 && this.damageCooldown <= 0) {
         m.attackCd = 1.25;
         this.damageCooldown = 0.65;
-        const rawDmg = m.kind === 'boss' ? 7 : m.kind === 'zombie' ? 3 : m.kind === 'skeleton' ? 3 : 2;
+        const rawDmg = m.kind === 'boss' ? (m.hp <= m.maxHp / 2 ? 10 : 7) : m.kind === 'zombie' ? 3 : m.kind === 'skeleton' ? 3 : 2;
         if (this.shieldBlocking) {
           const blockedDmg = Math.max(0, Math.floor(rawDmg * 0.2));
           soundEngine.playShieldBlock();
