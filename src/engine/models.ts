@@ -430,6 +430,10 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   leftLeg.add(leftBootGroup);
   const rightBootGroup = new THREE.Group();
   rightLeg.add(rightBootGroup);
+  const leftLegArmorGroup = new THREE.Group();
+  leftLeg.add(leftLegArmorGroup);
+  const rightLegArmorGroup = new THREE.Group();
+  rightLeg.add(rightLegArmorGroup);
 
   let nameSprite: THREE.Sprite | null = null;
   if (showNameplate) {
@@ -444,8 +448,9 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   const rebuildArmor = (armor?: ArmorLoadout) => {
     const hId = armor?.helmet || 0;
     const cId = armor?.chestplate || 0;
+    const lgId = armor?.leggings || 0;
     const bId = armor?.boots || 0;
-    const nextKey = `${hId}:${cId}:${bId}`;
+    const nextKey = `${hId}:${cId}:${lgId}:${bId}`;
     if (nextKey === currentArmorKey) return;
     currentArmorKey = nextKey;
 
@@ -455,6 +460,8 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
     disposeObjectGroup(rightPauldronGroup);
     disposeObjectGroup(leftBootGroup);
     disposeObjectGroup(rightBootGroup);
+    disposeObjectGroup(leftLegArmorGroup);
+    disposeObjectGroup(rightLegArmorGroup);
 
     const hInfo = getItemInfo(hId);
     if (hInfo) {
@@ -498,6 +505,23 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       const pR = new THREE.Mesh(pGeo, mat);
       pR.position.set(0, -0.07, 0);
       rightPauldronGroup.add(pR);
+    }
+
+    const lgInfo = getItemInfo(lgId);
+    if (lgInfo) {
+      const tex = createArmorPlateTexture(lgInfo.previewColor, lgInfo.accentColor, 'chest');
+      const mat = new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: lgInfo.tier >= 3 ? 0.3 : 0.6,
+        metalness: lgInfo.tier >= 3 ? 0.6 : 0.15,
+      });
+      const legGeo = new THREE.BoxGeometry(0.27, 0.5, 0.27);
+      const legPlateL = new THREE.Mesh(legGeo, mat);
+      legPlateL.position.set(0, -0.25, 0);
+      leftLegArmorGroup.add(legPlateL);
+      const legPlateR = new THREE.Mesh(legGeo, mat);
+      legPlateR.position.set(0, -0.25, 0);
+      rightLegArmorGroup.add(legPlateR);
     }
 
     const bInfo = getItemInfo(bId);

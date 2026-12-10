@@ -260,7 +260,7 @@ wss.on('connection', (ws) => {
         swimming: false,
         heldBlock: 0,
         offhandItem: 0,
-        armor: { helmet: 0, chestplate: 0, boots: 0 },
+        armor: { helmet: 0, chestplate: 0, leggings: 0, boots: 0 },
         voiceActive: false,
         speaking: false,
       };

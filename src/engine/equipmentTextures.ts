@@ -117,6 +117,13 @@ function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
       // Chest emblem & belt trim
       px(ctx, 6, 6, accent, 4, 3);
       px(ctx, 4, 11, accent, 8, 2);
+    } else if (info.armorSlot === 'leggings') {
+      // Leg plates with a belt band
+      px(ctx, 3, 3, accent, 10, 3);
+      px(ctx, 3, 6, main, 4, 9);
+      px(ctx, 9, 6, main, 4, 9);
+      px(ctx, 2, 6, lo, 1, 9);
+      px(ctx, 13, 6, lo, 1, 9);
     } else {
       // Paired armored boots
       px(ctx, 3, 5, main, 4, 7);

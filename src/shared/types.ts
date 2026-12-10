@@ -77,6 +77,7 @@ export const ITEM_IDS = {
   COCO_VERDE: 139,
   // Equipamento completo (capacete + peitoral + botas + escudo)
   ARMOR_SET_DIAMOND: 140,
+  DIAMOND_LEGGINGS: 141,
 } as const;
 
 export type ItemKind =
@@ -89,7 +90,7 @@ export type ItemKind =
   | 'shield'
   | 'armor'
   | 'food';
-export type ArmorSlotType = 'helmet' | 'chestplate' | 'boots';
+export type ArmorSlotType = 'helmet' | 'chestplate' | 'leggings' | 'boots';
 export type EquipmentTier = 'wood' | 'stone' | 'iron' | 'gold' | 'diamond' | 'emerald' | 'explorer';
 export type GameMode = 'survival' | 'creative';
 
@@ -101,7 +102,7 @@ export interface ItemDef {
   materialTier?: EquipmentTier;
   armorSlot?: ArmorSlotType;
   defense?: number;
-  armorSet?: { helmet: number; chestplate: number; boots: number; shield: number };
+  armorSet?: { helmet: number; chestplate: number; leggings: number; boots: number; shield: number };
   damage?: number;
   hungerRestore?: number;
   saturationRestore?: number;
@@ -530,16 +531,30 @@ export const ITEM_DEFS: Record<number, ItemDef> = {
     accentColor: '#075985',
   },
 
+  [ITEM_IDS.DIAMOND_LEGGINGS]: {
+    id: ITEM_IDS.DIAMOND_LEGGINGS,
+    name: 'Calça de Diamante',
+    kind: 'armor',
+    tier: 4,
+    materialTier: 'diamond',
+    armorSlot: 'leggings',
+    defense: 6,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#38bdf8',
+    accentColor: '#075985',
+  },
   [ITEM_IDS.ARMOR_SET_DIAMOND]: {
     id: ITEM_IDS.ARMOR_SET_DIAMOND,
     name: 'Armadura Completa de Diamante',
     kind: 'armor',
     tier: 4,
     materialTier: 'diamond',
-    defense: 23,
+    defense: 29,
     armorSet: {
       helmet: ITEM_IDS.DIAMOND_HELMET,
       chestplate: ITEM_IDS.DIAMOND_CHESTPLATE,
+      leggings: ITEM_IDS.DIAMOND_LEGGINGS,
       boots: ITEM_IDS.DIAMOND_BOOTS,
       shield: ITEM_IDS.DIAMOND_SHIELD,
     },
@@ -969,6 +984,7 @@ export type WeatherKind = 'sol' | 'chuva' | 'tempestade';
 export interface ArmorLoadout {
   helmet: number;
   chestplate: number;
+  leggings: number;
   boots: number;
 }
 

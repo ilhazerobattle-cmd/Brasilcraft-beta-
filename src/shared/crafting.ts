@@ -331,12 +331,21 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 1,
   },
   {
+    id: 'rec-calca-diamante',
+    name: 'Calça de Diamante',
+    description: 'Calça de diamante reforçada (+6 Defesa).',
+    category: 'armaduras',
+    ingredients: [{ blockId: ITEM_IDS.DIAMOND, count: 7 }],
+    outputBlockId: ITEM_IDS.DIAMOND_LEGGINGS,
+    outputCount: 1,
+  },
+  {
     id: 'rec-armadura-completa-diamante',
     name: 'Armadura Completa de Diamante',
-    description: 'Capacete, peitoral, botas e escudo num item só. Veste tudo de uma vez (+23 Defesa).',
+    description: 'Capacete, peitoral, calça, botas e escudo num item só. Veste tudo de uma vez (+29 Defesa).',
     category: 'armaduras',
     ingredients: [
-      { blockId: ITEM_IDS.DIAMOND, count: 20 },
+      { blockId: ITEM_IDS.DIAMOND, count: 27 },
       { blockId: ITEM_IDS.IRON_INGOT, count: 2 },
     ],
     outputBlockId: ITEM_IDS.ARMOR_SET_DIAMOND,

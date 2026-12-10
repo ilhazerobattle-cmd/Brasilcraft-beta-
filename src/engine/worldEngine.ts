@@ -262,7 +262,7 @@ export class BrasilWorldEngine {
   public skin: SkinConfig;
   public heldBlock = 0;
   public offhandItem = 0;
-  public armor: ArmorLoadout = { helmet: 0, chestplate: 0, boots: 0 };
+  public armor: ArmorLoadout = { helmet: 0, chestplate: 0, leggings: 0, boots: 0 };
   public gameMode: GameMode = 'survival';
   public creativeMode = false;
   public isFlying = false;
@@ -1073,7 +1073,7 @@ export class BrasilWorldEngine {
 
   public getTotalDefense(): number {
     let def = 0;
-    for (const id of [this.armor.helmet, this.armor.chestplate, this.armor.boots]) {
+    for (const id of [this.armor.helmet, this.armor.chestplate, this.armor.leggings, this.armor.boots]) {
       const info = getItemInfo(id);
       if (info?.defense) def += info.defense;
     }

@@ -136,7 +136,7 @@ export default function App() {
   const [nickError, setNickError] = useState('');
   const [nickBusy, setNickBusy] = useState(false);
   const [skin, setSkin] = useState<SkinConfig>(SKIN_PRESETS[0]);
-  const [armor, setArmor] = useState<ArmorLoadout>({ helmet: 0, chestplate: 0, boots: 0 });
+  const [armor, setArmor] = useState<ArmorLoadout>({ helmet: 0, chestplate: 0, leggings: 0, boots: 0 });
   const [localPlayerId, setLocalPlayerId] = useState<string | null>(null);
 
   // Worlds & Seed State
@@ -243,7 +243,7 @@ export default function App() {
     hp: 20,
     maxHp: 20,
     defense: 0,
-    armor: { helmet: 0, chestplate: 0, boots: 0 },
+    armor: { helmet: 0, chestplate: 0, leggings: 0, boots: 0 },
     gameMode: 'survival',
     isFlying: false,
     hunger: 20,
@@ -438,10 +438,11 @@ export default function App() {
       if (!set) return;
       setArmor((prev) => {
         const next: ArmorLoadout = on
-          ? { helmet: set.helmet, chestplate: set.chestplate, boots: set.boots }
+          ? { helmet: set.helmet, chestplate: set.chestplate, leggings: set.leggings, boots: set.boots }
           : {
               helmet: prev.helmet === set.helmet ? 0 : prev.helmet,
               chestplate: prev.chestplate === set.chestplate ? 0 : prev.chestplate,
+              leggings: prev.leggings === set.leggings ? 0 : prev.leggings,
               boots: prev.boots === set.boots ? 0 : prev.boots,
             };
         engineRef.current?.setArmor(next);

@@ -229,6 +229,7 @@ export function GameModal({
   const totalDefense =
     (getItemInfo(armor.helmet)?.defense || 0) +
     (getItemInfo(armor.chestplate)?.defense || 0) +
+    (getItemInfo(armor.leggings)?.defense || 0) +
     (getItemInfo(armor.boots)?.defense || 0) +
     (getItemInfo(offhandItem)?.kind === 'shield' ? getItemInfo(offhandItem)?.defense || 0 : 0);
 
@@ -680,6 +681,7 @@ export function GameModal({
                     [
                       ['helmet', 'Capacete', armor.helmet],
                       ['chestplate', 'Peitoral', armor.chestplate],
+                      ['leggings', 'Calça', armor.leggings],
                       ['boots', 'Botas', armor.boots],
                     ] as [ArmorSlotType, string, number][]
                   ).map(([slot, label, itemId]) => {
@@ -743,6 +745,7 @@ export function GameModal({
                     Boolean(armorSet) &&
                     armor.helmet === armorSet!.helmet &&
                     armor.chestplate === armorSet!.chestplate &&
+                    armor.leggings === armorSet!.leggings &&
                     armor.boots === armorSet!.boots &&
                     offhandItem === armorSet!.shield;
                   const qty = inventory[bid] || 0;
