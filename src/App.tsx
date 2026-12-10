@@ -108,6 +108,19 @@ function loadSavedWorlds(): SavedWorldMeta[] {
   }
 }
 
+const MENU_SPLASHES = [
+  'Brasil de verdade!',
+  'Jogue com amigos!',
+  'Camisa 10!',
+  'Construa o Brasil!',
+  'Explore a Amazônia!',
+  'Feito com amor!',
+  'Tem praia também!',
+];
+
+const mcButton =
+  'flex h-11 w-full items-center justify-center border-2 border-black bg-[#7a7a7a] px-3 text-base font-black uppercase tracking-wide text-white [text-shadow:2px_2px_0_#3a3a3a] shadow-[inset_2px_2px_0_#b5b5b5,inset_-3px_-3px_0_#4a4a4a] transition-colors hover:bg-[#8f8f8f] hover:[text-shadow:2px_2px_0_#3a3a3a,0_0_6px_#ffffff] active:translate-y-px active:shadow-[inset_2px_2px_0_#4a4a4a,inset_-2px_-2px_0_#b5b5b5] disabled:opacity-50 sm:h-12';
+
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<BrasilWorldEngine | null>(null);
@@ -117,6 +130,7 @@ export default function App() {
   const [lobbyView, setLobbyView] = useState<'home' | 'worlds' | 'skin' | 'settings'>('home');
   const [lockedNick, setLockedNick] = useState<LockedNick | null>(loadLockedNick);
   const [playerName, setPlayerName] = useState(() => loadLockedNick()?.nick ?? 'Brasuca10');
+  const [splash] = useState(() => MENU_SPLASHES[Math.floor(Math.random() * MENU_SPLASHES.length)]);
   const [nickDraft, setNickDraft] = useState('');
   const [nickOwnerKey, setNickOwnerKey] = useState('');
   const [nickError, setNickError] = useState('');
@@ -639,6 +653,8 @@ export default function App() {
       return next.length > 0 ? next : DEFAULT_WORLDS;
     });
   }, []);
+
+  const enterDefaultWorld = useCallback(() => enterWorld(savedWorlds[0]), [enterWorld, savedWorlds]);
 
   const openMenuTab = useCallback((tab: MenuTab) => {
     setMenuDefaultTab(tab);
@@ -1490,121 +1506,68 @@ export default function App() {
       )}
 
       {/* Compact, Spacious Landscape Lobby Overlay */}
-      {/* Lobby principal em cena cheia */}
+      {/* Menu principal estilo Minecraft */}
       {!entered && lobbyView === 'home' && (
-        <div className="fixed inset-0 z-30 select-none overflow-hidden font-display text-white">
-          {/* Céu, nuvens e chão */}
-          <div className="absolute inset-0 bg-[linear-gradient(to_bottom,#1e6fe0_0%,#38bdf8_42%,#bae6fd_62%,#86efac_72%,#16a34a_100%)]" />
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_70%,rgba(168,85,247,0.35),transparent_45%)]" />
-          <div className="absolute left-[38%] top-[10%] h-6 w-28 rounded-full bg-white/85" />
-          <div className="absolute left-[47%] top-[17%] h-5 w-16 rounded-full bg-white/75" />
-          <div className="absolute right-[30%] top-[9%] h-7 w-36 rounded-full bg-white/80" />
-          <div className="absolute inset-x-0 bottom-0 h-[34%] bg-[linear-gradient(to_bottom,#4ade80,#15803d)]" />
-          <div className="absolute inset-x-0 bottom-0 h-[14%] bg-[repeating-linear-gradient(90deg,#64748b_0_56px,#475569_56px_60px),repeating-linear-gradient(0deg,#64748b_0_28px,#475569_28px_32px)] opacity-60" />
+        <div className="fixed inset-0 z-30 flex select-none flex-col items-center justify-center overflow-y-auto font-display text-white mc-panorama">
+          <div className="pointer-events-none absolute inset-0 mc-blocks opacity-40" />
+          <div className="pointer-events-none absolute left-[8%] top-[10%] h-6 w-32 rounded-full bg-white/70 blur-[1px]" />
+          <div className="pointer-events-none absolute right-[12%] top-[16%] h-5 w-24 rounded-full bg-white/60 blur-[1px]" />
 
-          {/* Portal e palco do personagem */}
-          <div className="absolute left-1/2 top-[22%] h-[46%] w-[min(40vw,360px)] -translate-x-1/2 rounded-t-full bg-[linear-gradient(to_bottom,#a855f7,#6d28d9)] opacity-80 shadow-[0_0_60px_rgba(168,85,247,0.8)] [mask-image:linear-gradient(to_bottom,black_70%,transparent)] hidden sm:block" />
-          <div className="absolute bottom-[12%] left-1/2 h-20 w-[min(70vw,520px)] -translate-x-1/2 rounded-[50%] border-[10px] border-lime-300 bg-slate-800/70 shadow-[0_0_40px_rgba(190,242,100,0.8)]" />
-          <div className="pointer-events-none absolute bottom-[16%] left-1/2 hidden -translate-x-1/2 origin-bottom scale-[1.7] md:block [@media(max-height:559px)]:hidden">
-            <SkinPreview skin={skin} name={playerName} armor={armor} bare />
-          </div>
-
-          {/* Logo */}
-          <div className="absolute left-4 top-3 sm:left-8 sm:top-5">
-            <div className="flex items-center gap-2">
-              <Crown className="h-7 w-7 fill-amber-300 text-amber-400 [@media(min-height:560px)_and_(min-width:640px)]:h-12 [@media(min-height:560px)_and_(min-width:640px)]:w-12" />
-            </div>
-            <h1 className="text-4xl font-extrabold leading-none tracking-tight text-white [@media(min-height:560px)_and_(min-width:640px)]:text-7xl [text-shadow:0_4px_0_#1e293b,0_7px_0_#0f172a]">
-              Brasil<span className="text-lime-400">Craft</span>
-            </h1>
-            <p className="mt-1 text-sm font-extrabold text-amber-300 sm:text-xl [text-shadow:0_2px_0_#1e293b]">
-              Jogue • Construa • Explore
-            </p>
-          </div>
-
-          {/* Perfil */}
-          <div className="absolute right-3 top-[17%] flex items-center gap-3 rounded-xl border-2 border-cyan-400 bg-slate-950/85 px-3 py-2 shadow-xl sm:top-5 sm:right-8">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-amber-300/50 bg-gradient-to-br from-yellow-300 to-green-600 text-lg font-extrabold text-white">
+          {/* Topo: jogador */}
+          <div className="absolute left-3 top-3 flex items-center gap-2 border-2 border-black bg-[#2b2b2b]/85 px-2.5 py-1.5 text-sm font-bold shadow-[inset_2px_2px_0_#4a4a4a]">
+            <span className="flex h-7 w-7 items-center justify-center bg-[#3aa0ff] text-xs font-black">
               {(playerName || 'B').charAt(0).toUpperCase()}
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="truncate text-lg font-extrabold leading-tight">{playerName || 'Brasuca10'}</span>
-                {lockedNick?.owner && (
-                  <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">DONO</span>
-                )}
-              </div>
-              <div className="truncate text-xs font-semibold text-cyan-300">{skin.presetName}</div>
-            </div>
-            <Crown className="h-6 w-6 shrink-0 fill-amber-300 text-amber-400" />
+            </span>
+            <span>{playerName || 'Brasuca10'}</span>
+            {lockedNick?.owner && (
+              <span className="bg-amber-400 px-1 text-[10px] font-black text-black">DONO</span>
+            )}
           </div>
 
-          {/* Menu principal */}
-          <div className="absolute left-4 top-[31%] flex w-[min(60vw,300px)] flex-col gap-2.5 sm:left-8 [@media(min-height:560px)]:top-[34%] sm:w-80 sm:gap-3">
+          {/* Logo e frase */}
+          <div className="relative mb-6 text-center sm:mb-8">
+            <h1 className="text-5xl font-black uppercase leading-none tracking-wider [text-shadow:4px_4px_0_#2a2a2a,0_0_24px_rgba(0,0,0,0.35)] sm:text-7xl [@media(max-height:500px)]:text-4xl">
+              <span className="text-white">Brasil</span>
+              <span className="text-[#7cd33a]">Craft</span>
+            </h1>
+            <div className="mc-splash absolute right-0 -top-4 whitespace-nowrap text-sm font-black text-[#ffff00] [text-shadow:2px_2px_0_#3f3f00] sm:-right-10 sm:text-xl">
+              {splash}
+            </div>
+          </div>
+
+          {/* Botões */}
+          <div className="flex w-[min(80vw,320px)] flex-col gap-2.5 sm:w-[340px] [@media(max-height:500px)]:gap-1.5">
             <button
               onClick={() => setLobbyView('worlds')}
-              className="flex h-12 items-center gap-3 rounded-2xl border-2 [@media(min-height:560px)]:h-16 border-green-300 bg-gradient-to-b from-lime-400 to-green-600 px-4 text-left text-lg font-extrabold [@media(min-height:560px)]:text-2xl shadow-[0_6px_0_#14532d] transition hover:brightness-110 active:translate-y-1 active:shadow-[0_2px_0_#14532d]"
+              className={mcButton}
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/25 sm:h-10 sm:w-10">
-                <Play className="h-5 w-5 fill-white" />
-              </span>
-              <span className="[text-shadow:0_2px_0_rgba(0,0,0,0.35)]">Jogar</span>
+              Jogar
             </button>
             <button
-              onClick={() => setLobbyView('skin')}
-              className="flex h-12 items-center gap-3 rounded-2xl border-2 [@media(min-height:560px)]:h-16 border-sky-300 bg-gradient-to-b from-sky-400 to-blue-700 px-4 text-left text-lg font-extrabold [@media(min-height:560px)]:text-2xl shadow-[0_6px_0_#1e3a8a] transition hover:brightness-110 active:translate-y-1 active:shadow-[0_2px_0_#1e3a8a]"
+              onClick={enterDefaultWorld}
+              className={mcButton}
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/25 sm:h-10 sm:w-10">
-                <User className="h-5 w-5" />
-              </span>
-              <span className="[text-shadow:0_2px_0_rgba(0,0,0,0.35)]">Skin</span>
+              Jogar Agora
             </button>
-            <button
-              onClick={() => setLobbyView('settings')}
-              className="flex h-12 items-center gap-3 rounded-2xl border-2 [@media(min-height:560px)]:h-16 border-fuchsia-300 bg-gradient-to-b from-fuchsia-500 to-purple-700 px-4 text-left text-lg font-extrabold [@media(min-height:560px)]:text-2xl shadow-[0_6px_0_#581c87] transition hover:brightness-110 active:translate-y-1 active:shadow-[0_2px_0_#581c87]"
-            >
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/25 sm:h-10 sm:w-10">
-                <Settings className="h-5 w-5" />
-              </span>
-              <span className="[text-shadow:0_2px_0_rgba(0,0,0,0.35)]">Configurações</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2.5 [&_button]:text-xs sm:[&_button]:text-base">
+              <button onClick={() => setLobbyView('skin')} className={mcButton}>
+                Skin
+              </button>
+              <button onClick={() => setLobbyView('settings')} className={mcButton}>
+                Configurações
+              </button>
+            </div>
           </div>
 
-          {/* Placa de boas-vindas */}
-          <div className="absolute right-8 top-[40%] hidden w-64 -rotate-2 rounded-xl border-4 border-amber-900 bg-[repeating-linear-gradient(0deg,#b45309_0_22px,#92400e_22px_24px)] p-4 text-center shadow-2xl lg:block">
-            <div className="text-xl font-extrabold leading-tight [text-shadow:0_2px_0_#451a03]">Bem-vindo ao</div>
-            <div className="text-3xl font-extrabold text-lime-300 [text-shadow:0_3px_0_#14532d]">BrasilCraft!</div>
-            <div className="mt-1 text-lg font-bold">Divirta-se!</div>
-          </div>
-
-          {/* Barra inferior: mundo padrão e online */}
-          <div className="absolute inset-x-3 bottom-3 flex flex-wrap items-center gap-3 rounded-2xl border border-cyan-400/50 bg-slate-950/85 p-3 shadow-2xl sm:inset-x-8 sm:bottom-6">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-cyan-300 bg-gradient-to-br from-sky-400 to-emerald-600">
-              <Globe className="h-6 w-6 text-white" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-slate-300">Mundo padrão</div>
-              <div className="truncate text-base font-extrabold">
-                {savedWorlds[0].name}{' '}
-                <span className="font-mono-hud text-sm text-lime-400">({savedWorlds[0].seed})</span>
-              </div>
-            </div>
-            <button
-              onClick={() => enterWorld(savedWorlds[0])}
-              className="flex items-center gap-2 rounded-xl border-b-4 border-green-800 bg-gradient-to-b from-lime-400 to-green-600 px-5 py-2.5 text-base font-extrabold shadow-lg transition hover:brightness-110 active:translate-y-0.5"
-            >
-              <Play className="h-4 w-4 fill-white" />
-              <span>Jogar Agora</span>
-            </button>
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-slate-900 px-3 py-2 text-sm font-bold">
-              <span className={`h-2.5 w-2.5 rounded-full ${hud.connected ? 'bg-emerald-400' : 'bg-slate-500'}`} />
-              <span>{hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}</span>
-              <span className="flex items-end gap-0.5" aria-hidden="true">
-                <span className="h-2 w-1 rounded-sm bg-emerald-400" />
-                <span className="h-3 w-1 rounded-sm bg-emerald-400" />
-                <span className="h-4 w-1 rounded-sm bg-emerald-400/50" />
-              </span>
-            </div>
+          {/* Rodapé: mundo padrão e status */}
+          <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold [text-shadow:1px_1px_0_#000]">
+            <span className="text-white/90">
+              Mundo padrão: <span className="text-[#ffff55]">{savedWorlds[0].name}</span>{' '}
+              <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
+            </span>
+            <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
+              {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
+            </span>
           </div>
         </div>
       )}

@@ -24,3 +24,23 @@
   font-family: "JetBrains Mono", monospace;
   font-variant-numeric: tabular-nums;
 }
+
+/* Menu principal estilo Minecraft */
+@keyframes mc-splash-pulse {
+  0%, 100% { transform: rotate(-14deg) scale(1); }
+  50% { transform: rotate(-14deg) scale(1.08); }
+}
+.mc-splash {
+  animation: mc-splash-pulse 1.4s ease-in-out infinite;
+  transform-origin: center;
+}
+.mc-panorama {
+  background:
+    linear-gradient(to bottom, #1d4ea6 0%, #3b86d8 38%, #8ccdf2 62%, #c9ecff 70%, transparent 70%),
+    linear-gradient(to bottom, transparent 66%, #5fae3a 66%, #5fae3a 72%, #7a5230 72%, #5b3a22 100%);
+}
+.mc-blocks {
+  background-image:
+    repeating-linear-gradient(90deg, rgba(0,0,0,0.14) 0 2px, transparent 2px 64px),
+    repeating-linear-gradient(0deg, rgba(0,0,0,0.14) 0 2px, transparent 2px 64px);
+}
