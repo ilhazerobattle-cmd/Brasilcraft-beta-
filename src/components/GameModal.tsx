@@ -10,7 +10,9 @@ import {
   Compass,
   Download,
   Flame,
+  Globe,
   Hammer,
+  Keyboard,
   MapPin,
   Palette,
   Plane,
@@ -18,6 +20,7 @@ import {
   Shield,
   Sun,
   Trophy,
+  Users,
   Wrench,
   X,
 } from 'lucide-react';
@@ -39,6 +42,7 @@ import {
   ITEM_DEFS,
   type HatStyle,
   PLACEABLE_BLOCKS,
+  type SavedWorldMeta,
   type ShirtStyle,
   SKIN_PRESETS,
   type SkinConfig,
@@ -48,9 +52,20 @@ import {
 } from '../shared/types.ts';
 import { ItemIcon } from './ItemIcon.tsx';
 import { SkinPreview } from './SkinPreview.tsx';
+import { ControlsPanel } from './ControlsPanel.tsx';
+import { FriendsPanel } from './FriendsPanel.tsx';
 import { downloadBrasilCraftZip } from '../utils/zipExporter.ts';
 
-export type MenuTab = 'crafting' | 'fornalha' | 'blocos' | 'veiculos' | 'personagem' | 'mapa';
+export type MenuTab =
+  | 'crafting'
+  | 'fornalha'
+  | 'blocos'
+  | 'veiculos'
+  | 'personagem'
+  | 'mapa'
+  | 'controles'
+  | 'amigos'
+  | 'mundos';
 
 interface GameModalProps {
   open: boolean;
@@ -86,6 +101,18 @@ interface GameModalProps {
   worldMode: 'offline' | 'online';
   worldSeed: string;
   collectedTrophies: string[];
+  savedWorlds: SavedWorldMeta[];
+  activeWorldId: string | null;
+  onDeleteWorld: (id: string) => void;
+  onlineNames: string[];
+  gamepadConnected: boolean;
+  gamepadName: string | null;
+  cameraLabel: string;
+  touchHudOn: boolean;
+  onToggleCamera: () => void;
+  onCycleTouchHud: () => void;
+  onFullscreen: () => void;
+  onUnstuck: () => void;
 }
 
 const VEHICLE_COLORS = ['#eab308', '#16a34a', '#0284c7', '#ea580c', '#dc2626', '#f8fafc', '#1e293b'];
@@ -136,6 +163,18 @@ export function GameModal({
   worldMode,
   worldSeed,
   collectedTrophies,
+  savedWorlds,
+  activeWorldId,
+  onDeleteWorld,
+  onlineNames,
+  gamepadConnected,
+  gamepadName,
+  cameraLabel,
+  touchHudOn,
+  onToggleCamera,
+  onCycleTouchHud,
+  onFullscreen,
+  onUnstuck,
 }: GameModalProps) {
   const [tab, setTab] = useState<MenuTab>(initialTab);
   const [craftFilter, setCraftFilter] = useState<
@@ -155,6 +194,7 @@ export function GameModal({
     }
   };
   const [draftSkin, setDraftSkin] = useState<SkinConfig>(skin);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [craftMessage, setCraftMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -174,6 +214,9 @@ export function GameModal({
     { id: 'veiculos', label: 'Garagem', icon: Car },
     { id: 'personagem', label: 'Skin', icon: Palette },
     { id: 'mapa', label: 'Mundo & Clima', icon: Compass },
+    { id: 'controles', label: 'Teclado & Controle', icon: Keyboard },
+    { id: 'amigos', label: 'Amigos', icon: Users },
+    { id: 'mundos', label: 'Mundos', icon: Globe },
   ];
 
   const allEquipableIds = [
@@ -205,7 +248,7 @@ export function GameModal({
             <h2 className="font-display text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0 sm:text-lg">
               BrasilCraft
             </h2>
-            <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-950 p-1">
+            <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-lg bg-slate-950 p-1">
               {tabs.map((t) => {
                 const Icon = t.icon;
                 const active = tab === t.id;
@@ -995,6 +1038,89 @@ export function GameModal({
                     </div>
                   </div>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'controles' && (
+            <ControlsPanel
+              gamepadConnected={gamepadConnected}
+              gamepadName={gamepadName}
+              cameraLabel={cameraLabel}
+              touchHudOn={touchHudOn}
+              onToggleCamera={onToggleCamera}
+              onCycleTouchHud={onCycleTouchHud}
+              onFullscreen={onFullscreen}
+              onUnstuck={onUnstuck}
+            />
+          )}
+
+          {tab === 'amigos' && <FriendsPanel playerName={playerName} onlineNames={onlineNames} />}
+
+          {tab === 'mundos' && (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-white/10 bg-slate-950/75 p-3.5">
+                <h3 className="font-display text-sm font-bold text-white">Meus mundos</h3>
+                <p className="mt-1 text-xs text-slate-400">
+                  Cada mundo tem a sua semente. Excluir apaga as edições e os baús salvos nele. O mundo em que você
+                  está jogando agora não pode ser excluído.
+                </p>
+              </div>
+              <div className="space-y-2">
+                {savedWorlds.map((w) => {
+                  const isActive = w.id === activeWorldId;
+                  const confirming = confirmDeleteId === w.id;
+                  return (
+                    <div
+                      key={w.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-white">{w.name}</span>
+                          {isActive && (
+                            <span className="rounded bg-emerald-600/30 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200">
+                              Jogando
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-mono-hud text-[11px] text-slate-400">
+                          {w.gameMode === 'creative' ? 'Criativo' : 'Sobrevivência'} ·{' '}
+                          {w.mode === 'offline' ? 'Offline' : 'Online'} · Semente {w.seed}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {confirming ? (
+                          <>
+                            <button
+                              onClick={() => {
+                                onDeleteWorld(w.id);
+                                setConfirmDeleteId(null);
+                              }}
+                              className="rounded border border-rose-400 bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-500"
+                            >
+                              Confirmar exclusão
+                            </button>
+                            <button
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded border border-white/15 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-white/10"
+                            >
+                              Cancelar
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            disabled={isActive}
+                            onClick={() => setConfirmDeleteId(w.id)}
+                            className="rounded border border-white/15 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-rose-500/20 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            Excluir
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

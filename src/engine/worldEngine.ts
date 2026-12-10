@@ -59,6 +59,7 @@ import {
 import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, type NpcProfile } from './npcs.ts';
 import { createWorldMaterials, type WorldMaterials } from './textures.ts';
 import { ProximityVoiceManager } from './voiceChat.ts';
+import { getBindings, type ControlAction } from './controls.ts';
 
 export type TimePreset = 'auto' | 'amanhecer' | 'manha' | 'meio-dia' | 'tarde' | 'noite' | 'meia-noite';
 
@@ -386,6 +387,8 @@ export class BrasilWorldEngine {
   private gpDown = false;
   private gpBoost = false;
   private prevGpButtons: boolean[] = [];
+  private gpRaw: boolean[] = [];
+  private touchAct: Partial<Record<ControlAction, boolean>> = {};
 
   // Mode, Seed & Networking
   private playMode: 'offline' | 'online' = 'offline';
@@ -928,13 +931,13 @@ export class BrasilWorldEngine {
       return;
     }
 
-    if (e.code === 'Tab' || e.code === 'KeyI') {
+    if (this.codeIs(e.code, 'menu')) {
       e.preventDefault();
       this.callbacks.onToggleMenu();
       return;
     }
 
-    if (e.code === 'KeyT' || e.code === 'Enter') {
+    if (this.codeIs(e.code, 'chat')) {
       if (!this.menuOpen) {
         e.preventDefault();
         this.exitPointerLock();
@@ -946,7 +949,7 @@ export class BrasilWorldEngine {
     if (this.menuOpen) return;
     this.keys[e.code] = true;
 
-    if (e.code === 'Space' && !e.repeat && this.creativeMode && !this.activeVehicleId) {
+    if (this.codeIs(e.code, 'jump') && !e.repeat && this.creativeMode && !this.activeVehicleId) {
       const now = performance.now();
       if (now - this.lastSpaceTapAt < 280) {
         this.toggleFly();
@@ -956,19 +959,19 @@ export class BrasilWorldEngine {
       }
     }
 
-    if (e.code === 'KeyV') {
+    if (this.codeIs(e.code, 'camera')) {
       this.toggleCameraMode();
-    } else if (e.code === 'KeyE') {
+    } else if (this.codeIs(e.code, 'interact')) {
       this.toggleVehicleInteraction();
-    } else if (e.code === 'KeyR') {
+    } else if (this.codeIs(e.code, 'unstuck')) {
       this.unstuck();
-    } else if (e.code === 'KeyF' && !this.activeVehicleId) {
+    } else if (this.codeIs(e.code, 'swap') && !this.activeVehicleId) {
       this.callbacks.onSwapOffhand();
-    } else if (e.code === 'KeyG' && !this.activeVehicleId) {
+    } else if (this.codeIs(e.code, 'drop') && !this.activeVehicleId) {
       this.dropHeldItem();
-    } else if (e.code === 'KeyB' && this.activeVehicleId) {
+    } else if (this.codeIs(e.code, 'horn') && this.activeVehicleId) {
       soundEngine.playHorn();
-    } else if (e.code === 'KeyQ' && !this.activeVehicleId) {
+    } else if (this.codeIs(e.code, 'place') && !this.activeVehicleId) {
       if (this.hasFoodInHands()) this.eatHeldFood();
       else this.placeBlockAtTarget();
     }
@@ -1347,9 +1350,35 @@ export class BrasilWorldEngine {
     this.touchMove.y = my;
   }
 
-  public setVirtualKey(code: string, pressed: boolean) {
+  public setVirtualKey(action: string, pressed: boolean) {
     soundEngine.unlockAudio();
-    this.keys[code] = pressed;
+    this.touchAct[action as ControlAction] = pressed;
+  }
+
+  // Controles configuráveis: uma ação está pressionada se qualquer tecla/botão ligado a ela estiver.
+  private keyHeld(a: ControlAction): boolean {
+    if (this.touchAct[a]) return true;
+    for (const k of getBindings().keys[a]) if (this.keys[k]) return true;
+    return false;
+  }
+
+  private codeIs(code: string, a: ControlAction): boolean {
+    return getBindings().keys[a].includes(code);
+  }
+
+  private padHeld(a: ControlAction): boolean {
+    for (const i of getBindings().pad[a]) if (this.gpRaw[i]) return true;
+    return false;
+  }
+
+  private padJust(a: ControlAction): boolean {
+    for (const i of getBindings().pad[a]) if (this.gpRaw[i] && !this.prevGpButtons[i]) return true;
+    return false;
+  }
+
+  private padReleased(a: ControlAction): boolean {
+    for (const i of getBindings().pad[a]) if (!this.gpRaw[i] && this.prevGpButtons[i]) return true;
+    return false;
   }
 
   public rotateCameraDelta(dx: number, dy: number) {
@@ -2580,7 +2609,7 @@ export class BrasilWorldEngine {
       }
 
       const daylight = this.updateDayNightAndWeather(dt, elapsed);
-      const sprintingNow = !this.menuOpen && !this.chatFocused && (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.gpBoost);
+      const sprintingNow = !this.menuOpen && !this.chatFocused && (this.keyHeld('boost') || this.gpBoost);
 
       this.shieldBlocking =
         !this.menuOpen &&
@@ -3352,10 +3381,9 @@ export class BrasilWorldEngine {
       if (Math.abs(v) < dead) return 0;
       return Math.sign(v) * ((Math.abs(v) - dead) / (1 - dead));
     };
-    const pressed = (idx: number) => Boolean(gp.buttons[idx]?.pressed);
-    const justPressed = (idx: number) => pressed(idx) && !this.prevGpButtons[idx];
+    this.gpRaw = gp.buttons.map((b) => Boolean(b.pressed));
 
-    if (justPressed(9)) {
+    if (this.padJust('menu')) {
       this.callbacks.onToggleMenu();
     }
 
@@ -3363,10 +3391,10 @@ export class BrasilWorldEngine {
       // Left Stick + D-pad
       let lx = dz(gp.axes[0] || 0);
       let ly = dz(gp.axes[1] || 0);
-      if (pressed(14)) lx -= 1;
-      if (pressed(15)) lx += 1;
-      if (pressed(12)) ly -= 1;
-      if (pressed(13)) ly += 1;
+      if (this.gpRaw[14]) lx -= 1;
+      if (this.gpRaw[15]) lx += 1;
+      if (this.gpRaw[12]) ly -= 1;
+      if (this.gpRaw[13]) ly += 1;
       this.gpMoveX = THREE.MathUtils.clamp(lx, -1, 1);
       this.gpMoveY = THREE.MathUtils.clamp(ly, -1, 1);
 
@@ -3382,24 +3410,24 @@ export class BrasilWorldEngine {
         );
       }
 
-      this.gpJump = pressed(0);
-      this.gpDown = pressed(1);
-      this.gpBoost = pressed(7) || pressed(10);
+      this.gpJump = this.padHeld('jump');
+      this.gpDown = this.padHeld('down');
+      this.gpBoost = this.padHeld('boost');
 
       if (gp.buttons.some((b) => b.pressed)) {
         soundEngine.unlockAudio();
       }
-      if (justPressed(2)) this.toggleVehicleInteraction();
-      if (justPressed(3)) this.toggleCameraMode();
-      if (justPressed(4)) this.callbacks.onCycleHotbar?.(-1);
-      if (justPressed(5)) this.callbacks.onCycleHotbar?.(1);
-      if (justPressed(8)) this.unstuck();
+      if (this.padJust('interact')) this.toggleVehicleInteraction();
+      if (this.padJust('camera')) this.toggleCameraMode();
+      if (this.padJust('hotbarPrev')) this.callbacks.onCycleHotbar?.(-1);
+      if (this.padJust('hotbarNext')) this.callbacks.onCycleHotbar?.(1);
+      if (this.padJust('unstuck')) this.unstuck();
 
       if (!this.activeVehicleId) {
-        if (justPressed(7)) this.setMiningHeld(true);
-        if (!pressed(7) && this.prevGpButtons[7]) this.setMiningHeld(false);
-        if (justPressed(6)) this.placeBlockAtTarget();
-      } else if (justPressed(1)) {
+        if (this.padJust('mine')) this.setMiningHeld(true);
+        if (this.padReleased('mine')) this.setMiningHeld(false);
+        if (this.padJust('place')) this.placeBlockAtTarget();
+      } else if (this.padJust('horn')) {
         soundEngine.playHorn();
       }
     } else {
@@ -3418,10 +3446,10 @@ export class BrasilWorldEngine {
     let moveF = 0;
     let moveR = 0;
     if (activeInput) {
-      if (this.keys['KeyW'] || this.keys['ArrowUp']) moveF += 1;
-      if (this.keys['KeyS'] || this.keys['ArrowDown']) moveF -= 1;
-      if (this.keys['KeyD'] || this.keys['ArrowRight']) moveR += 1;
-      if (this.keys['KeyA'] || this.keys['ArrowLeft']) moveR -= 1;
+      if (this.keyHeld('forward')) moveF += 1;
+      if (this.keyHeld('back')) moveF -= 1;
+      if (this.keyHeld('right')) moveR += 1;
+      if (this.keyHeld('left')) moveR -= 1;
       if (Math.abs(this.touchMove.x) > 0.05 || Math.abs(this.touchMove.y) > 0.05) {
         moveR += this.touchMove.x;
         moveF -= this.touchMove.y;
@@ -3468,7 +3496,7 @@ export class BrasilWorldEngine {
     }
     this.wasInWater = inWater;
 
-    const sprinting = activeInput && (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.gpBoost) && (this.creativeMode || this.hunger > 6);
+    const sprinting = activeInput && (this.keyHeld('boost') || this.gpBoost) && (this.creativeMode || this.hunger > 6);
     const baseSpd = this.isFlying ? (sprinting ? 17.0 : 11.2) : inWater ? (sprinting ? 7.2 : 5.2) : sprinting ? 10.6 : 7.0;
     const maxSpeed = (boosted ? baseSpd * 1.45 : baseSpd) * bootsBonus;
 
@@ -3486,8 +3514,8 @@ export class BrasilWorldEngine {
       else if (sprinting) this.addExhaustion(0.14 * dt);
     }
 
-    const wantUp = activeInput && (this.keys['Space'] || this.gpJump);
-    const wantDown = activeInput && (this.keys['KeyC'] || this.keys['ControlLeft'] || this.gpDown);
+    const wantUp = activeInput && (this.keyHeld('jump') || this.gpJump);
+    const wantDown = activeInput && (this.keyHeld('down') || this.gpDown);
 
     if (this.isFlying && this.creativeMode) {
       this.vel.y = THREE.MathUtils.damp(this.vel.y, (wantUp ? 9.0 : 0) - (wantDown ? 9.0 : 0), 12, dt);
@@ -3868,11 +3896,11 @@ export class BrasilWorldEngine {
     const meta = VEHICLE_CATALOG[veh.type];
     const activeInput = !this.menuOpen && !this.chatFocused;
     let fwdInput =
-      (activeInput && (this.keys['KeyW'] || this.keys['ArrowUp']) ? 1 : 0) -
-      (activeInput && (this.keys['KeyS'] || this.keys['ArrowDown']) ? 1 : 0);
+      (activeInput && (this.keyHeld('forward')) ? 1 : 0) -
+      (activeInput && (this.keyHeld('back')) ? 1 : 0);
     let steerInput =
-      (activeInput && (this.keys['KeyA'] || this.keys['ArrowLeft']) ? 1 : 0) -
-      (activeInput && (this.keys['KeyD'] || this.keys['ArrowRight']) ? 1 : 0);
+      (activeInput && (this.keyHeld('left')) ? 1 : 0) -
+      (activeInput && (this.keyHeld('right')) ? 1 : 0);
 
     if (activeInput) {
       if (Math.abs(this.touchMove.y) > 0.08) fwdInput -= this.touchMove.y;
@@ -3883,7 +3911,7 @@ export class BrasilWorldEngine {
     fwdInput = THREE.MathUtils.clamp(fwdInput, -1, 1);
     steerInput = THREE.MathUtils.clamp(steerInput, -1, 1);
 
-    const boost = activeInput && (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.gpBoost);
+    const boost = activeInput && (this.keyHeld('boost') || this.gpBoost);
 
     if (meta.category === 'carro') {
       const topSpeed = boost ? meta.maxSpeed * 1.25 : meta.maxSpeed;
@@ -4011,16 +4039,16 @@ export class BrasilWorldEngine {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 72 + Math.abs(veh.speed) * 0.3, 6, dt);
       this.camera.updateProjectionMatrix();
     } else {
-      if (activeInput && (this.keys['KeyW'] || this.keys['ArrowUp'] || this.touchMove.y < -0.25 || this.gpMoveY < -0.25)) {
+      if (activeInput && (this.keyHeld('forward') || this.touchMove.y < -0.25 || this.gpMoveY < -0.25)) {
         this.airplaneThrottle = Math.min(1, this.airplaneThrottle + 0.55 * dt);
-      } else if (activeInput && (this.keys['KeyS'] || this.keys['ArrowDown'] || this.touchMove.y > 0.25 || this.gpMoveY > 0.25)) {
+      } else if (activeInput && (this.keyHeld('back') || this.touchMove.y > 0.25 || this.gpMoveY > 0.25)) {
         this.airplaneThrottle = Math.max(0, this.airplaneThrottle - 0.65 * dt);
       }
       const targetSpeed = this.airplaneThrottle * meta.maxSpeed;
       veh.speed = THREE.MathUtils.damp(veh.speed, targetSpeed, 2.2, dt);
 
-      const pitchUp = activeInput && (this.keys['Space'] || this.keys['KeyQ'] || this.gpJump) ? 1 : 0;
-      const pitchDown = activeInput && (this.keys['KeyC'] || this.keys['ControlLeft'] || this.gpDown) ? 1 : 0;
+      const pitchUp = activeInput && (this.keyHeld('jump') || this.keyHeld('place') || this.gpJump) ? 1 : 0;
+      const pitchDown = activeInput && (this.keyHeld('down') || this.gpDown) ? 1 : 0;
       const pitchCmd = pitchUp - pitchDown;
 
       const groundY = Math.max(WATER_LEVEL + 0.1, this.getSurfaceY(veh.x, veh.z));

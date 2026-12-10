@@ -122,18 +122,18 @@ export function TouchGamepadHud({
           isPlane ? (
             <>
               <button
-                onPointerDown={() => onVirtualKey('Space', true)}
-                onPointerUp={() => onVirtualKey('Space', false)}
-                onPointerCancel={() => onVirtualKey('Space', false)}
+                onPointerDown={() => onVirtualKey('jump', true)}
+                onPointerUp={() => onVirtualKey('jump', false)}
+                onPointerCancel={() => onVirtualKey('jump', false)}
                 className="flex h-9 min-w-[60px] items-center justify-center gap-1 rounded-xl border border-sky-400/50 bg-sky-600/85 px-2 text-[11px] font-bold text-white active:scale-95 sm:h-11 sm:min-w-[66px] sm:text-xs"
               >
                 <ArrowUp className="h-3.5 w-3.5" />
                 <span>Subir</span>
               </button>
               <button
-                onPointerDown={() => onVirtualKey('KeyC', true)}
-                onPointerUp={() => onVirtualKey('KeyC', false)}
-                onPointerCancel={() => onVirtualKey('KeyC', false)}
+                onPointerDown={() => onVirtualKey('down', true)}
+                onPointerUp={() => onVirtualKey('down', false)}
+                onPointerCancel={() => onVirtualKey('down', false)}
                 className="flex h-9 min-w-[60px] items-center justify-center gap-1 rounded-xl border border-white/20 bg-slate-900/90 px-2 text-[11px] font-bold text-slate-100 active:scale-95 sm:h-11 sm:min-w-[66px] sm:text-xs"
               >
                 <ArrowDown className="h-3.5 w-3.5" />
@@ -143,9 +143,9 @@ export function TouchGamepadHud({
           ) : (
             <>
               <button
-                onPointerDown={() => onVirtualKey('ShiftLeft', true)}
-                onPointerUp={() => onVirtualKey('ShiftLeft', false)}
-                onPointerCancel={() => onVirtualKey('ShiftLeft', false)}
+                onPointerDown={() => onVirtualKey('boost', true)}
+                onPointerUp={() => onVirtualKey('boost', false)}
+                onPointerCancel={() => onVirtualKey('boost', false)}
                 className="flex h-9 min-w-[60px] items-center justify-center gap-1 rounded-xl border border-amber-400/50 bg-amber-600/85 px-2 text-[11px] font-bold text-white active:scale-95 sm:h-11 sm:min-w-[66px] sm:text-xs"
               >
                 <Zap className="h-3.5 w-3.5" />
@@ -235,10 +235,10 @@ export function TouchGamepadHud({
             <button
               onPointerDown={(e) => {
                 e.preventDefault();
-                onVirtualKey('ShiftLeft', true);
+                onVirtualKey('boost', true);
               }}
-              onPointerUp={() => onVirtualKey('ShiftLeft', false)}
-              onPointerCancel={() => onVirtualKey('ShiftLeft', false)}
+              onPointerUp={() => onVirtualKey('boost', false)}
+              onPointerCancel={() => onVirtualKey('boost', false)}
               className="flex h-9 min-w-[60px] items-center justify-center gap-1 rounded-xl border border-white/20 bg-slate-950/90 px-2 text-[11px] font-bold text-slate-200 active:scale-95 sm:h-11 sm:min-w-[66px] sm:text-xs"
             >
               <Zap className="h-3.5 w-3.5 text-amber-300" />
@@ -248,13 +248,13 @@ export function TouchGamepadHud({
               onPointerDown={(e) => {
                 e.preventDefault();
                 if (isFlying || underwater) {
-                  onVirtualKey('Space', true);
+                  onVirtualKey('jump', true);
                 } else {
                   onAction('jump');
                 }
               }}
-              onPointerUp={() => onVirtualKey('Space', false)}
-              onPointerCancel={() => onVirtualKey('Space', false)}
+              onPointerUp={() => onVirtualKey('jump', false)}
+              onPointerCancel={() => onVirtualKey('jump', false)}
               className="flex h-9 min-w-[60px] items-center justify-center gap-1 rounded-xl border border-sky-400/50 bg-sky-600/85 px-2 text-[11px] font-bold text-white active:scale-95 sm:h-11 sm:min-w-[66px] sm:text-xs"
             >
               <ArrowUp className="h-3.5 w-3.5" />
@@ -280,10 +280,10 @@ export function TouchGamepadHud({
               <button
                 onPointerDown={(e) => {
                   e.preventDefault();
-                  onVirtualKey('KeyC', true);
+                  onVirtualKey('down', true);
                 }}
-                onPointerUp={() => onVirtualKey('KeyC', false)}
-                onPointerCancel={() => onVirtualKey('KeyC', false)}
+                onPointerUp={() => onVirtualKey('down', false)}
+                onPointerCancel={() => onVirtualKey('down', false)}
                 className="flex h-8 min-w-[60px] items-center justify-center gap-1 rounded-xl border border-white/20 bg-slate-950/90 px-2 text-[10px] font-bold text-slate-200 active:scale-95 sm:h-9"
               >
                 <ArrowDown className="h-3 w-3 text-cyan-300" />

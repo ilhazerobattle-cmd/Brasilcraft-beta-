@@ -1,0 +1,215 @@
+// Mapeamento de controles (teclado e controle Bluetooth/USB) configurável pelo jogador.
+// Só guarda as trocas feitas pelo jogador; o que não foi trocado usa o padrão abaixo.
+
+export type ControlAction =
+  | 'forward'
+  | 'back'
+  | 'left'
+  | 'right'
+  | 'jump'
+  | 'down'
+  | 'boost'
+  | 'interact'
+  | 'place'
+  | 'swap'
+  | 'drop'
+  | 'horn'
+  | 'camera'
+  | 'unstuck'
+  | 'menu'
+  | 'chat'
+  | 'mine'
+  | 'hotbarPrev'
+  | 'hotbarNext';
+
+export interface ControlDef {
+  id: ControlAction;
+  label: string;
+  /** Pode ser trocada no teclado. */
+  kb: boolean;
+  /** Pode ser trocada no controle. */
+  pad: boolean;
+  keysDefault: string[];
+  padDefault: number[];
+}
+
+export const CONTROL_DEFS: ControlDef[] = [
+  { id: 'forward', label: 'Andar para frente', kb: true, pad: false, keysDefault: ['KeyW', 'ArrowUp'], padDefault: [] },
+  { id: 'back', label: 'Andar para trás', kb: true, pad: false, keysDefault: ['KeyS', 'ArrowDown'], padDefault: [] },
+  { id: 'left', label: 'Andar para esquerda', kb: true, pad: false, keysDefault: ['KeyA', 'ArrowLeft'], padDefault: [] },
+  { id: 'right', label: 'Andar para direita', kb: true, pad: false, keysDefault: ['KeyD', 'ArrowRight'], padDefault: [] },
+  { id: 'jump', label: 'Pular / Subir', kb: true, pad: true, keysDefault: ['Space'], padDefault: [0] },
+  { id: 'down', label: 'Agachar / Descer', kb: true, pad: true, keysDefault: ['KeyC', 'ControlLeft'], padDefault: [1] },
+  { id: 'boost', label: 'Correr / Turbo', kb: true, pad: true, keysDefault: ['ShiftLeft', 'ShiftRight'], padDefault: [7, 10] },
+  { id: 'interact', label: 'Entrar / Usar', kb: true, pad: true, keysDefault: ['KeyE'], padDefault: [2] },
+  { id: 'place', label: 'Colocar bloco / Comer', kb: true, pad: true, keysDefault: ['KeyQ'], padDefault: [6] },
+  { id: 'mine', label: 'Quebrar bloco', kb: false, pad: true, keysDefault: [], padDefault: [7] },
+  { id: 'swap', label: 'Trocar mão secundária', kb: true, pad: false, keysDefault: ['KeyF'], padDefault: [] },
+  { id: 'drop', label: 'Largar item', kb: true, pad: false, keysDefault: ['KeyG'], padDefault: [] },
+  { id: 'horn', label: 'Buzina (veículo)', kb: true, pad: true, keysDefault: ['KeyB'], padDefault: [1] },
+  { id: 'camera', label: 'Trocar câmera', kb: true, pad: true, keysDefault: ['KeyV'], padDefault: [3] },
+  { id: 'unstuck', label: 'Destravar personagem', kb: true, pad: true, keysDefault: ['KeyR'], padDefault: [8] },
+  { id: 'hotbarPrev', label: 'Slot anterior da barra', kb: false, pad: true, keysDefault: [], padDefault: [4] },
+  { id: 'hotbarNext', label: 'Próximo slot da barra', kb: false, pad: true, keysDefault: [], padDefault: [5] },
+  { id: 'menu', label: 'Abrir menu', kb: true, pad: true, keysDefault: ['Tab', 'KeyI'], padDefault: [9] },
+  { id: 'chat', label: 'Abrir chat', kb: true, pad: false, keysDefault: ['KeyT', 'Enter'], padDefault: [] },
+];
+
+export interface ControlBindings {
+  keys: Record<ControlAction, string[]>;
+  pad: Record<ControlAction, number[]>;
+}
+
+const STORAGE_KEY = 'brasilcraft.controls.v1';
+
+const DEFAULT_BINDINGS: ControlBindings = (() => {
+  const keys = {} as Record<ControlAction, string[]>;
+  const pad = {} as Record<ControlAction, number[]>;
+  for (const d of CONTROL_DEFS) {
+    keys[d.id] = [...d.keysDefault];
+    pad[d.id] = [...d.padDefault];
+  }
+  return { keys, pad };
+})();
+
+interface StoredOverrides {
+  keys?: Partial<Record<ControlAction, string[]>>;
+  pad?: Partial<Record<ControlAction, number[]>>;
+}
+
+function readStored(): StoredOverrides {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as StoredOverrides;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeStored(data: StoredOverrides) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Armazenamento indisponível (modo privado): a troca vale só nesta sessão.
+  }
+}
+
+let overrides: StoredOverrides = readStored();
+let current: ControlBindings = buildBindings(overrides);
+
+function buildBindings(o: StoredOverrides): ControlBindings {
+  const keys = {} as Record<ControlAction, string[]>;
+  const pad = {} as Record<ControlAction, number[]>;
+  for (const d of CONTROL_DEFS) {
+    keys[d.id] = o.keys?.[d.id] ? [...o.keys[d.id]!] : [...DEFAULT_BINDINGS.keys[d.id]];
+    pad[d.id] = o.pad?.[d.id] ? [...o.pad[d.id]!] : [...DEFAULT_BINDINGS.pad[d.id]];
+  }
+  return { keys, pad };
+}
+
+/** Mapa atual de controles. O motor lê isso a cada quadro. */
+export function getBindings(): ControlBindings {
+  return current;
+}
+
+export function getControlDef(id: ControlAction): ControlDef {
+  return CONTROL_DEFS.find((d) => d.id === id)!;
+}
+
+/** Nome legível de uma tecla (e.code) para mostrar na tela. */
+export function keyLabel(code: string): string {
+  if (!code) return '—';
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  const names: Record<string, string> = {
+    Space: 'Espaço',
+    ShiftLeft: 'Shift esq.',
+    ShiftRight: 'Shift dir.',
+    ControlLeft: 'Ctrl esq.',
+    ControlRight: 'Ctrl dir.',
+    AltLeft: 'Alt esq.',
+    AltRight: 'Alt dir.',
+    ArrowUp: 'Seta cima',
+    ArrowDown: 'Seta baixo',
+    ArrowLeft: 'Seta esq.',
+    ArrowRight: 'Seta dir.',
+    Tab: 'Tab',
+    Enter: 'Enter',
+    Escape: 'Esc',
+    Backspace: 'Backspace',
+  };
+  return names[code] || code;
+}
+
+/** Nome legível de um botão do controle (índice padrão do Gamepad API). */
+export function padLabel(index: number): string {
+  const names = [
+    'A',
+    'B',
+    'X',
+    'Y',
+    'LB',
+    'RB',
+    'LT',
+    'RT',
+    'Select',
+    'Start',
+    'L3',
+    'R3',
+    'Cima',
+    'Baixo',
+    'Esq.',
+    'Dir.',
+  ];
+  return names[index] ?? `Botão ${index}`;
+}
+
+/**
+ * Define uma tecla ou botão para uma ação. Se essa tecla/botão já estava em outra
+ * ação do mesmo tipo, ela é removida de lá para não disparar duas ações ao mesmo tempo.
+ */
+export function setKeyBinding(action: ControlAction, code: string) {
+  const next: StoredOverrides = {
+    keys: { ...(overrides.keys || {}) },
+    pad: { ...(overrides.pad || {}) },
+  };
+  for (const d of CONTROL_DEFS) {
+    if (!d.kb || d.id === action) continue;
+    const list = next.keys![d.id] ?? current.keys[d.id];
+    if (list.includes(code)) next.keys![d.id] = list.filter((c) => c !== code);
+  }
+  next.keys![action] = [code];
+  commit(next);
+}
+
+export function setPadBinding(action: ControlAction, index: number) {
+  const next: StoredOverrides = {
+    keys: { ...(overrides.keys || {}) },
+    pad: { ...(overrides.pad || {}) },
+  };
+  for (const d of CONTROL_DEFS) {
+    if (!d.pad || d.id === action) continue;
+    const list = next.pad![d.id] ?? current.pad[d.id];
+    if (list.includes(index)) next.pad![d.id] = list.filter((i) => i !== index);
+  }
+  next.pad![action] = [index];
+  commit(next);
+}
+
+/** Volta todos os controles ao padrão. */
+export function resetBindings() {
+  commit({});
+}
+
+function commit(next: StoredOverrides) {
+  overrides = next;
+  current = buildBindings(overrides);
+  writeStored(overrides);
+  try {
+    window.dispatchEvent(new Event('brasilcraft-controls-changed'));
+  } catch {
+    // ignore
+  }
+}

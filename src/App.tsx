@@ -119,6 +119,7 @@ export default function App() {
   const [draftWorldName, setDraftWorldName] = useState('Nova Aventura');
   const [draftSeed, setDraftSeed] = useState(() => generateRandomSeed());
   const [activeWorldName, setActiveWorldName] = useState('Meu Mundo Brasil');
+  const [activeWorldId, setActiveWorldId] = useState<string | null>(null);
 
   // Settings State
   const [timePreset, setTimePreset] = useState<TimePreset>('auto');
@@ -573,6 +574,7 @@ export default function App() {
       const targetMode: GameMode = world.gameMode || draftGameMode;
       setPlayerName(clean);
       setActiveWorldName(world.name);
+      setActiveWorldId(world.id);
       setCreativeMode(targetMode === 'creative');
       setActiveChest(null);
       setEntered(true);
@@ -950,21 +952,11 @@ export default function App() {
               <span className="font-mono-hud text-amber-200">
                 {timeLabel} ({hud.timePhase})
               </span>
-              <span className="text-slate-500">·</span>
-              <button
-                onClick={cycleWeather}
-                title="Alternar clima"
-                className="flex items-center gap-1 text-sky-300 hover:text-sky-200"
-              >
-                <WeatherIcon className="h-3.5 w-3.5" />
-                <span>{weatherLabel}</span>
-              </button>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400 sm:text-xs">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] text-slate-400 sm:text-xs">
               <span className="font-mono-hud text-slate-200">
                 X {hud.x} · Y {hud.y} · Z {hud.z}
               </span>
-              <span className="text-slate-600">·</span>
               <button
                 onClick={() => openMenuTab('mapa')}
                 className="flex items-center gap-1 font-mono-hud text-amber-300 hover:text-amber-200"
@@ -972,32 +964,17 @@ export default function App() {
                 <Trophy className="h-3 w-3" />
                 <span>{hud.collectedTrophies.length}/5</span>
               </button>
-              <span className="text-slate-600">·</span>
-              {hud.worldMode === 'offline' ? (
-                <span className="text-sky-300">Offline · {hud.worldSeed}</span>
-              ) : (
+              {hud.worldMode === 'online' && (
                 <span className={hud.connected ? 'text-emerald-400' : 'text-amber-400'}>
                   {hud.connected ? `${hud.playerCount} online` : 'Reconectando'}
                 </span>
               )}
               {hud.gamepadConnected && (
-                <>
-                  <span className="text-slate-600">·</span>
-                  <span
-                    className="flex items-center gap-1 font-semibold text-sky-300"
-                    title={hud.gamepadName || 'Controle Bluetooth'}
-                  >
-                    <Gamepad2 className="h-3 w-3" />
-                    <span>BT</span>
-                  </span>
-                </>
+                <span title={hud.gamepadName || 'Controle Bluetooth'} className="text-sky-300">
+                  <Gamepad2 className="h-3 w-3" />
+                </span>
               )}
-              {hud.boostActive && (
-                <>
-                  <span className="text-slate-600">·</span>
-                  <span className="font-semibold text-fuchsia-300">Turbo</span>
-                </>
-              )}
+              {hud.boostActive && <span className="font-semibold text-fuchsia-300">Turbo</span>}
             </div>
 
             {hud.nearbySpeakers.length > 0 && (
@@ -1026,14 +1003,6 @@ export default function App() {
                 <span>Menu</span>
               </button>
               <button
-                onClick={() => engineRef.current?.toggleCameraMode()}
-                className="flex items-center gap-1 rounded-lg border border-white/15 bg-slate-950/88 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 sm:px-2.5 sm:text-xs"
-              >
-                <Camera className="h-3.5 w-3.5 text-sky-400" />
-                <span className="hidden sm:inline">{hud.cameraMode === 'first' ? '1ª Pessoa' : '3ª Pessoa'}</span>
-                <span className="sm:hidden">{hud.cameraMode === 'first' ? '1ª' : '3ª'}</span>
-              </button>
-              <button
                 onClick={handleToggleVoice}
                 title="Chat de Voz por Aproximação"
                 className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap shrink-0 sm:text-xs ${
@@ -1049,31 +1018,6 @@ export default function App() {
                 ) : (
                   <MicOff className="h-3.5 w-3.5 text-slate-400" />
                 )}
-              </button>
-              <button
-                onClick={cycleTouchHud}
-                title="Alternar HUD Mobile / Touch"
-                className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap shrink-0 sm:text-xs ${
-                  showTouchHud
-                    ? 'border-emerald-400/60 bg-emerald-600/25 text-emerald-200'
-                    : 'border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900'
-                }`}
-              >
-                <Smartphone className="h-3.5 w-3.5" />
-              </button>
-              <button
-                onClick={requestLandscapeFullscreen}
-                title="Tela Cheia Paisagem"
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 sm:h-8 sm:w-8"
-              >
-                <Maximize2 className="h-3.5 w-3.5 text-sky-300" />
-              </button>
-              <button
-                onClick={() => engineRef.current?.unstuck()}
-                title="Destravar personagem (R)"
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 sm:h-8 sm:w-8"
-              >
-                <RotateCcw className="h-3.5 w-3.5 text-amber-300" />
               </button>
               <button
                 onClick={toggleMute}
@@ -2067,6 +2011,18 @@ export default function App() {
         worldMode={hud.worldMode}
         worldSeed={hud.worldSeed}
         collectedTrophies={hud.collectedTrophies}
+        savedWorlds={savedWorlds}
+        activeWorldId={activeWorldId}
+        onDeleteWorld={handleDeleteWorld}
+        onlineNames={hud.players.map((p) => p.name)}
+        gamepadConnected={hud.gamepadConnected}
+        gamepadName={hud.gamepadName}
+        cameraLabel={hud.cameraMode === 'first' ? 'Câmera: 1ª pessoa' : 'Câmera: 3ª pessoa'}
+        touchHudOn={showTouchHud}
+        onToggleCamera={() => engineRef.current?.toggleCameraMode()}
+        onCycleTouchHud={cycleTouchHud}
+        onFullscreen={requestLandscapeFullscreen}
+        onUnstuck={() => engineRef.current?.unstuck()}
       />
     </div>
   );
