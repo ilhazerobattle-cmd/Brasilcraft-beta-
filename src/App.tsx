@@ -1029,6 +1029,34 @@ export default function App() {
                 )}
               </button>
               <button
+                onClick={cycleTouchHud}
+                title="Alternar HUD Mobile / Touch"
+                aria-label="Alternar HUD Mobile / Touch"
+                className={`flex h-7 w-7 items-center justify-center rounded-lg border sm:h-8 sm:w-8 ${
+                  showTouchHud
+                    ? 'border-emerald-400/60 bg-emerald-600/25 text-emerald-200'
+                    : 'border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900'
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={requestLandscapeFullscreen}
+                title="Tela Cheia Paisagem"
+                aria-label="Tela Cheia Paisagem"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 sm:h-8 sm:w-8"
+              >
+                <Maximize2 className="h-3.5 w-3.5 text-sky-300" />
+              </button>
+              <button
+                onClick={() => engineRef.current?.unstuck()}
+                title="Destravar personagem (R)"
+                aria-label="Destravar personagem"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 sm:h-8 sm:w-8"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-amber-300" />
+              </button>
+              <button
                 onClick={toggleMute}
                 aria-label={muted ? 'Ativar som' : 'Silenciar som'}
                 className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 sm:h-8 sm:w-8"
