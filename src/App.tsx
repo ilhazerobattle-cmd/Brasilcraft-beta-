@@ -1087,6 +1087,13 @@ export default function App() {
     engineRef.current?.setCreativeMode(creativeMode);
   }, [creativeMode]);
 
+  // Voltou ao jogo (fechou menu/chat/bau/livro): o mouse refixa
+  // sozinho na visao, sem precisar clicar na tela — igual Minecraft.
+  useEffect(() => {
+    if (!entered || menuOpen || chatOpen || activeChest || activeBau || livroPagina !== null) return;
+    engineRef.current?.fixarMouseAutomatico();
+  }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!entered || menuOpen || chatOpen) return;
@@ -2583,7 +2590,7 @@ export default function App() {
       {entered && !menuOpen && !chatOpen && !hud.mouseCaptured &&
         (hud.inputSource === 'mouse' || hud.inputSource === 'teclado') && (
           <div className="pointer-events-none fixed left-1/2 top-[62%] z-20 -translate-x-1/2 rounded-lg border border-white/15 bg-slate-950/80 px-3 py-1.5 text-center text-[11px] font-semibold text-slate-100">
-            🖱️ Clica na tela pra prender o mouse — depois é só mover pra virar a visão, sem segurar clique. WASD anda · Esc solta
+            🖱️ Mexeu o mouse, a visão vira sozinha — esquerdo quebra · direito coloca · WASD anda · Esc abre o menu
           </div>
         )}
       {entered && hud.inputSource === 'controle' && hud.gamepadConnected && (
@@ -3132,7 +3139,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">texturas-lava · 11/12</span>
+              Versão: <span className="text-[#55ffff]">mouse-fixo-minecraft · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}

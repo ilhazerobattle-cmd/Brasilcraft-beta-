@@ -127,12 +127,11 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             webView.setOnCapturedPointerListener((view, event) -> {
                 synchronized (mouseEventos) {
+                    // So o movimento relativo: usar getX/getY como
+                    // delta quando o relativo vem zerado fazia a
+                    // visao pular para um lado so.
                     float dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X);
                     float dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y);
-                    if (dx == 0 && dy == 0 && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                        dx = event.getX();
-                        dy = event.getY();
-                    }
                     mouseDxAcumulado += dx;
                     mouseDyAcumulado += dy;
                     int acao = event.getActionMasked();

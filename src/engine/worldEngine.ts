@@ -739,6 +739,13 @@ export class BrasilWorldEngine {
   private nativeMouseWanted = false;
   private nativeMousePedidoEm = 0;
   private mouseFreeActive = false;
+  // Mouse fixo igual ao Minecraft: detectou o mouse uma vez, entrou no
+  // mundo ele ja fixa sozinho (sem precisar clicar) e so solta no
+  // Esc/menu/chat/lobby. Voltar ao jogo refixa sozinho.
+  private mouseDetectado = false;
+  private mouseFixoDesejado = false;
+  private ultimaTentativaFixarMouse = 0;
+  private saidaMouseProgramaticaAte = 0;
   private cursorEscondidoAplicado = false;
   private frameMsEma = 16;
   private framesLentosSeguidos = 0;
@@ -776,6 +783,52 @@ export class BrasilWorldEngine {
     if (!on) this.exitPointerLock();
     this.atualizarCursorMouse();
     this.pushHudSnapshot(true);
+    // Entrou no mundo com mouse/teclado ja detectado: fixa sozinho,
+    // sem precisar clicar (igual ao Minecraft).
+    if (on) this.fixarMouseAutomatico();
+  }
+
+  /** Fixa o mouse na visao sozinho: captura nativa no APK, pointer
+   *  lock no PC/emulador, mouse livre onde nao houver trava. Chamado
+   *  ao entrar no mundo, ao fechar menu/chat/bau e no primeiro
+   *  movimento/tecla — nunca pede clique para comecar a virar. */
+  public fixarMouseAutomatico() {
+    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto) return;
+    if (!this.mouseDetectado && this.inputSource !== 'mouse' && this.inputSource !== 'teclado') return;
+    this.mouseFixoDesejado = true;
+    if (!this.mousePreso) this.requestPointerLock();
+  }
+
+  /** No frame: se o Android ainda nao capturou, tenta de novo sozinho
+   *  (a captura pode falhar se a janela nao tinha foco na hora). O
+   *  mouse livre vira a visao enquanto isso, sem aviso preso. */
+  private tentarFixarMouseNoFrame() {
+    if (!this.mouseFixoDesejado || this.mousePreso) return;
+    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto) return;
+    if (this.inputSource === 'toque' || this.inputSource === 'controle') return;
+    const ponte = this.ponteAndroid();
+    if (!ponte) {
+      if (this.pointerLockIndisponivel && !this.mouseFreeActive) {
+        this.mouseFreeActive = true;
+        this.atualizarCursorMouse();
+        this.pushHudSnapshot(true);
+      }
+      return;
+    }
+    const agora = performance.now();
+    if (agora - this.ultimaTentativaFixarMouse < 700) return;
+    this.ultimaTentativaFixarMouse = agora;
+    try {
+      if (ponte.setMouseCapture(true)) {
+        this.nativeMouseWanted = true;
+        this.nativeMousePedidoEm = agora;
+        if (!this.mouseFreeActive) {
+          this.mouseFreeActive = true; // visao ja vira enquanto captura
+          this.atualizarCursorMouse();
+          this.pushHudSnapshot(true);
+        }
+      }
+    } catch { /* tenta de novo no proximo ciclo */ }
   }
 
   /** Cursor some so jogando com mouse preso/livre; menu/chat/lobby mostram. */
@@ -808,20 +861,23 @@ export class BrasilWorldEngine {
       this.atualizarCursorMouse();
       this.pushHudSnapshot(true);
     }
-    // Pediu captura e o Android nao capturou (aparelho antigo): cai
-    // para o mouse livre escondendo o cursor, sem aviso preso na tela.
+    // Pediu captura e o Android ainda nao capturou: o mouse livre vira
+    // a visao enquanto isso e tentarFixarMouseNoFrame continua tentando
+    // capturar sozinho — nunca fica preso no livre batendo na borda.
     if (this.nativeMouseWanted && !capturado && performance.now() - this.nativeMousePedidoEm > 700) {
-      this.nativeMouseWanted = false;
-      this.pointerLockIndisponivel = true;
-      this.mouseFreeActive = true;
-      this.atualizarCursorMouse();
-      this.pushHudSnapshot(true);
+      if (!this.mouseFreeActive) {
+        this.mouseFreeActive = true;
+        this.atualizarCursorMouse();
+        this.pushHudSnapshot(true);
+      }
     }
     if (!capturado || this.menuOpen || this.chatFocused || !this.enteredWorld) return;
-    const dx = THREE.MathUtils.clamp(Number(dxTxt) || 0, -220, 220);
-    const dy = THREE.MathUtils.clamp(Number(dyTxt) || 0, -220, 220);
+    // Clamp alto: com lag o delta acumula entre frames e o clamp antigo
+    // (220) comia o giro — a visao parecia travada/lenta.
+    const dx = THREE.MathUtils.clamp(Number(dxTxt) || 0, -900, 900);
+    const dy = THREE.MathUtils.clamp(Number(dyTxt) || 0, -900, 900);
     if (dx || dy) {
-      const sens = 0.0024;
+      const sens = 0.003;
       this.yaw -= dx * sens;
       this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sens, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
     }
@@ -1396,8 +1452,8 @@ export class BrasilWorldEngine {
     }
     if (e.clientX || e.clientY) this.ultimoMouseClient = { x: e.clientX, y: e.clientY };
     return {
-      dx: THREE.MathUtils.clamp(dx, -90, 90),
-      dy: THREE.MathUtils.clamp(dy, -90, 90),
+      dx: THREE.MathUtils.clamp(dx, -300, 300),
+      dy: THREE.MathUtils.clamp(dy, -300, 300),
     };
   }
 
@@ -1406,6 +1462,7 @@ export class BrasilWorldEngine {
    *  canvas prendia, e o HUD por cima engolia o clique. */
   private onWindowMouseDownDetect = (e: MouseEvent) => {
     if (performance.now() - this.lastTouchAt < 700) return;
+    this.mouseDetectado = true;
     this.setInputSource('mouse');
     this.ultimoMouseClient = { x: e.clientX, y: e.clientY };
     if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.mousePreso) return;
@@ -1421,7 +1478,6 @@ export class BrasilWorldEngine {
     this.miningHeld = false;
     this.rightMouseDown = false;
     this.isDraggingLook = false;
-    this.mouseFreeActive = false;
     this.atualizarCursorMouse();
   };
 
@@ -1505,6 +1561,7 @@ export class BrasilWorldEngine {
   private setInputSource(src: 'toque' | 'mouse' | 'teclado' | 'controle') {
     if (src !== 'toque') this.isTouch = false;
     if (src === 'toque' || src === 'controle') {
+      this.mouseFixoDesejado = false;
       this.mouseFreeActive = false;
       if (this.nativeMouseWanted || this.nativeMouseCaptured) this.exitPointerLock();
       this.atualizarCursorMouse();
@@ -1519,29 +1576,34 @@ export class BrasilWorldEngine {
   private onPointerMoveDetect = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
     if (performance.now() - this.lastTouchAt < 700) return;
+    this.mouseDetectado = true;
     this.setInputSource('mouse');
+    if (this.nativeMouseCaptured) return; // quem gira e a captura nativa
     const { dx, dy } = this.deltaMouse(e);
-    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.mousePreso) return;
+    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto || this.pointerLocked) return;
+    // Primeiro movimento ja fixa sozinho (captura nativa no APK /
+    // pointer lock no PC), sem precisar clicar — igual ao Minecraft.
+    if (!this.mouseFixoDesejado) this.fixarMouseAutomatico();
     // Celular/tablet (pointer coarse) com mouse Bluetooth: o pointer lock
     // do Android/WebView não prende de verdade — mouse livre direto,
     // mover vira a visão sem clicar nem segurar nada, igual Minecraft.
-    if (!this.pointerLockIndisponivel &&
+    if (!this.pointerLockIndisponivel && !this.ponteAndroid() &&
         typeof window !== 'undefined' &&
         window.matchMedia?.('(pointer: coarse)').matches) {
       this.pointerLockIndisponivel = true;
     }
-    if (!this.pointerLockIndisponivel) return;
-    if (e.buttons !== 0) return; // segurando botão: quem gira é o arrastar
-    if (e.target !== this.renderer.domElement) return; // só sobre o mundo, não no HUD
+    if (!this.pointerLockIndisponivel && !this.ponteAndroid()) return;
     if (!dx && !dy) return;
     // Ja esta virando a visao: aviso some e cursor some (CSS global +
     // icone nulo no Android), mesmo sem pointer lock no aparelho.
+    // Vira tambem segurando o esquerdo/direito (quebrar/colocar
+    // virando a visao) e mesmo sobre o HUD.
     if (!this.mouseFreeActive) {
       this.mouseFreeActive = true;
       this.atualizarCursorMouse();
       this.pushHudSnapshot(true);
     }
-    const sens = 0.0024;
+    const sens = 0.003;
     this.yaw -= dx * sens;
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sens, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
   };
@@ -1549,6 +1611,7 @@ export class BrasilWorldEngine {
   private onMouseWheel = (e: WheelEvent) => {
     if (this.menuOpen || this.chatFocused) return;
     e.preventDefault();
+    this.mouseDetectado = true;
     this.setInputSource('mouse');
     if (Math.abs(e.deltaY) < 4) return;
     this.callbacks.onCycleHotbar?.(e.deltaY > 0 ? 1 : -1);
@@ -1587,13 +1650,29 @@ export class BrasilWorldEngine {
     // ponte nao existir (web/emulador), segue o pointer lock normal.
     const ponte = this.ponteAndroid();
     if (ponte) {
+      if (performance.now() - this.ultimaTentativaFixarMouse < 700 && this.nativeMouseWanted) return;
       try {
         if (ponte.setMouseCapture(true)) {
           this.nativeMouseWanted = true;
           this.nativeMousePedidoEm = performance.now();
+          this.ultimaTentativaFixarMouse = this.nativeMousePedidoEm;
+          // Visao ja vira no mouse livre enquanto a captura nao pega.
+          if (!this.mouseFreeActive) {
+            this.mouseFreeActive = true;
+            this.atualizarCursorMouse();
+            this.pushHudSnapshot(true);
+          }
           return;
         }
       } catch { /* cai para o caminho web abaixo */ }
+    }
+    if (this.pointerLockIndisponivel) {
+      if (!this.mouseFreeActive) {
+        this.mouseFreeActive = true;
+        this.atualizarCursorMouse();
+        this.pushHudSnapshot(true);
+      }
+      return;
     }
     const el = this.renderer.domElement as HTMLCanvasElement & {
       requestPointerLock: (opts?: { unadjustedMovement?: boolean }) => Promise<void> | void;
@@ -1641,6 +1720,8 @@ export class BrasilWorldEngine {
   }
 
   public exitPointerLock() {
+    this.mouseFixoDesejado = false;
+    this.saidaMouseProgramaticaAte = performance.now() + 600;
     this.nativeMouseWanted = false;
     this.mouseFreeActive = false;
     if (this.nativeMouseCaptured) {
@@ -1663,9 +1744,12 @@ export class BrasilWorldEngine {
       this.setInputSource('mouse');
     }
     this.atualizarCursorMouse();
-    if (!this.pointerLocked && estava && !this.menuOpen && !this.chatFocused && !this.morto) {
-      // Esc soltou o mouse: avisa como voltar, sem abrir menu à força.
-      this.callbacks.onPlayerStatusMsg?.('🖱️ Mouse solto — clica na tela pra voltar a virar a visão com o mouse.');
+    if (!this.pointerLocked && estava && this.enteredWorld && !this.menuOpen && !this.chatFocused && !this.morto &&
+        performance.now() > this.saidaMouseProgramaticaAte) {
+      // Esc soltou o mouse no navegador: abre o menu igual ao
+      // Minecraft. Fechar o menu (Jogar) refixa o mouse sozinho.
+      this.mouseFixoDesejado = false;
+      this.callbacks.onToggleMenu();
     }
     this.pushHudSnapshot(true);
   };
@@ -1679,10 +1763,12 @@ export class BrasilWorldEngine {
 
   private onMouseMove = (e: MouseEvent) => {
     if (performance.now() - this.lastTouchAt < 700) return;
+    this.mouseDetectado = true;
     this.setInputSource('mouse');
     if (this.menuOpen || this.chatFocused) return;
-    const sens = 0.0024;
-    if (this.mousePreso) {
+    if (this.nativeMouseCaptured) return; // delta vem da captura nativa
+    const sens = 0.003;
+    if (this.pointerLocked) {
       // Delta limitado: sem pulo de visão quando o navegador manda um
       // movementX gigante ao prender/soltar o mouse. Sem movementX
       // (mouse Bluetooth), vale a diferença do clientX/Y.
@@ -1693,7 +1779,7 @@ export class BrasilWorldEngine {
         -Math.PI / 2 + 0.05,
         Math.PI / 2 - 0.05,
       );
-    } else if (this.isDraggingLook) {
+    } else if (this.isDraggingLook && !this.mouseFreeActive) {
       const dx = e.clientX - this.lastMouseX;
       const dy = e.clientY - this.lastMouseY;
       if (Math.hypot(e.clientX - this.downMouseX, e.clientY - this.downMouseY) > 6) {
@@ -1834,11 +1920,16 @@ export class BrasilWorldEngine {
       return;
     }
 
-    if (codigo === 'Escape' && !this.menuOpen && (this.mousePreso || this.mouseFreeActive)) {
+    if (codigo === 'Escape' && this.enteredWorld && !this.menuOpen && !this.morto) {
+      // Esc abre o menu igual ao Minecraft e solta o mouse para os
+      // botoes; fechar o menu refixa sozinho, sem clicar na tela.
       e.preventDefault();
       this.exitPointerLock();
-      this.callbacks.onPlayerStatusMsg?.('🖱️ Mouse solto — clica na tela pra voltar a virar a visão com o mouse.');
+      this.callbacks.onToggleMenu();
       return;
+    }
+    if (this.enteredWorld && !this.menuOpen && !this.morto && !this.mousePreso) {
+      this.fixarMouseAutomatico();
     }
     if (this.codeIs(codigo, 'menu')) {
       e.preventDefault();
@@ -3127,7 +3218,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🖱️ Versão texturas-lava: baú, mesa de trabalho e fornalha com textura nova e bonita (fechadura e boca de fogo só na frente), lava sempre visível brilhando e sem teleportar ninguém para terra firme — dentro da lava você queima e sai nadando/pulando, igual ao Minecraft.',
+        : '🖱️ Versão mouse-fixo-minecraft: entrou no mundo, o mouse já fixa sozinho sem precisar clicar — só mover vira a visão para cima, baixo, esquerda e direita, esquerdo quebra e direito coloca bloco com a visão fixa, igual ao Minecraft. Esc abre o menu e voltar refixa sozinho.',
     );
     this.pushHudSnapshot(true);
   }
@@ -6817,6 +6908,7 @@ export class BrasilWorldEngine {
       this.ultimoFrameRealMs = agoraRealMs;
       this.monitorarFps(Math.min(dtReal, 0.5));
       this.sincronizarMouseNativo();
+      this.tentarFixarMouseNoFrame();
       this.atualizarCursorMouse();
 
       this.pollGamepad(dt);
