@@ -376,6 +376,23 @@ function desenharItemProprio(
     px(ctx, 5, 11, accent, 7, 1); // faixa dourada do título
     return true;
   }
+  if (itemId === I.ARCO) {
+    // Arco: madeira curvada com corda e flecha encaixada.
+    const arco: [number, number][] = [[6,1],[4,2],[3,4],[2,6],[2,9],[3,11],[4,13],[6,14]];
+    for (const [x,y] of arco) { px(ctx,x,y,'#8b5a2b',2,2); px(ctx,x,y,'#b07a45',1,1); }
+    for (let y=2;y<=13;y++) px(ctx,7,y,'#f8fafc');
+    for (let x=1;x<=13;x++) px(ctx,x,7,'#d6c7a8');
+    px(ctx,13,6,'#94a3b8',2,3); // ponta
+    px(ctx,1,5,'#f8fafc',2,2); px(ctx,1,9,'#f8fafc',2,2); // penas
+    return true;
+  }
+  if (itemId === I.FLECHA) {
+    // Flecha diagonal: ponta de pedra, haste e penas brancas.
+    for (let i=0;i<=11;i++) px(ctx,2+i,13-i,'#a97c50',2,1);
+    px(ctx,12,1,'#94a3b8',3,3); px(ctx,13,2,'#e2e8f0');
+    px(ctx,1,11,'#f8fafc',3,2); px(ctx,2,13,'#e2e8f0',2,3);
+    return true;
+  }
   if (itemId === I.ENXADA) {
     // Enxada: cabo comprido e lâmina virada para baixo.
     for (let i = 0; i <= 10; i++) {

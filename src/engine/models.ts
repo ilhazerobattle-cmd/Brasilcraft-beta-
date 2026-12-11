@@ -387,6 +387,36 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     const lombada = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.34, 0.075), accentMat);
     lombada.position.set(-0.125, 0.18, 0);
     g.add(paginas, capa, lombada);
+  } else if (itemId === ITEM_IDS.ARCO) {
+    // Arco na mão: madeira curvada, corda e flecha encaixada.
+    const madeira = new THREE.MeshStandardMaterial({ color: '#7c4d29', roughness: 0.75 });
+    const punho = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.05), madeira);
+    punho.position.y = 0.2;
+    g.add(punho);
+    for (const lado of [-1, 1]) {
+      const seg1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.04), madeira);
+      seg1.position.set(0.045, 0.2 + lado * 0.18, 0);
+      seg1.rotation.z = lado * -0.35;
+      const seg2 = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.2, 0.035), madeira);
+      seg2.position.set(0.13, 0.2 + lado * 0.36, 0);
+      seg2.rotation.z = lado * -0.8;
+      g.add(seg1, seg2);
+    }
+    const corda = new THREE.Mesh(
+      new THREE.BoxGeometry(0.012, 0.82, 0.012),
+      new THREE.MeshBasicMaterial({ color: '#f8fafc' }),
+    );
+    corda.position.set(0.19, 0.2, 0);
+    const haste = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.022, 0.022), accentMat);
+    haste.position.set(0.02, 0.2, 0.02);
+    const ponta = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.1, 4), accentMat);
+    ponta.rotation.z = Math.PI / 2;
+    ponta.position.set(-0.24, 0.2, 0.02);
+    g.add(corda, haste, ponta);
+  } else if (itemId === ITEM_IDS.FLECHA) {
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), iconMat);
+    plate.position.y = 0.18;
+    g.add(plate);
   } else if (info.kind === 'food' || info.kind === 'potion' || info.kind === 'material') {
     // Comida, poção e material na mão com a TEXTURA PRÓPRIA de cada um
     // (desenho pixel a pixel em equipmentTextures.ts), igual ao item do
@@ -2509,7 +2539,7 @@ export interface NightMobRig {
   group: THREE.Group;
   kind: NightMobKind;
   setBurning: (on: boolean) => void;
-  animate: (elapsed: number, walking: boolean, hitFlash: boolean) => void;
+  animate: (elapsed: number, walking: boolean, hitFlash: boolean, aim?: number) => void;
 }
 
 export function createNightMobModel(kind: NightMobKind): NightMobRig {
@@ -2578,9 +2608,9 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   // Guardião Dourado: cavaleiro de ouro da Dimensão do Tesouro.
   const isGoldBoss = kind === 'goldboss';
   // Rei Boitatá: dourado e vermelho, com coroa — o boss final do Brasil Quest
-  const skinCol = isGoldBoss ? '#fbbf24' : isFinalBoss ? '#d97706' : isSkeleton ? '#e2e8f0' : '#3f7d3a';
-  const shirtCol = isGoldBoss ? '#f59e0b' : isFinalBoss ? '#7f1d1d' : isSkeleton ? '#cbd5e1' : '#1e3a5f';
-  const pantsCol = isGoldBoss ? '#b45309' : isFinalBoss ? '#450a0a' : isSkeleton ? '#94a3b8' : '#312e81';
+  const skinCol = isGoldBoss ? '#fbbf24' : isFinalBoss ? '#d97706' : isSkeleton ? '#f3ecd9' : '#3f7d3a';
+  const shirtCol = isGoldBoss ? '#f59e0b' : isFinalBoss ? '#7f1d1d' : isSkeleton ? '#23202b' : '#1e3a5f'; // esqueleto: fundo escuro p/ costelas destacarem
+  const pantsCol = isGoldBoss ? '#b45309' : isFinalBoss ? '#450a0a' : isSkeleton ? '#e7dec8' : '#312e81';
 
   const skinMat = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.78 });
   const torsoMat = new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.8 });
@@ -2592,7 +2622,7 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   });
   flashMaterials.push(skinMat, torsoMat, pantsMat);
 
-  const limbW = isSkeleton ? 0.13 : 0.22;
+  const limbW = isSkeleton ? 0.105 : 0.22; // osso fino de verdade
   const leftLeg = new THREE.Group();
   leftLeg.position.set(-0.14, 0.74, 0);
   const lLegMesh = new THREE.Mesh(new THREE.BoxGeometry(limbW, 0.74, limbW), pantsMat);
@@ -2608,7 +2638,7 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   rightLeg.add(rLegMesh);
 
   const torso = new THREE.Mesh(
-    new THREE.BoxGeometry(isSkeleton ? 0.44 : 0.52, 0.68, isSkeleton ? 0.22 : 0.28),
+    new THREE.BoxGeometry(isSkeleton ? 0.36 : 0.52, 0.68, isSkeleton ? 0.17 : 0.28),
     torsoMat,
   );
   torso.position.set(0, 1.08, 0);
@@ -2619,9 +2649,9 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   const skull = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), skinMat);
   skull.position.y = 0.24;
   skull.castShadow = true;
-  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.04), eyeMat);
+  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(isSkeleton ? 0.13 : 0.09, isSkeleton ? 0.15 : 0.07, 0.04), eyeMat);
   eyeL.position.set(-0.11, 0.26, 0.24);
-  const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.04), eyeMat);
+  const eyeR = new THREE.Mesh(new THREE.BoxGeometry(isSkeleton ? 0.13 : 0.09, isSkeleton ? 0.15 : 0.07, 0.04), eyeMat);
   eyeR.position.set(0.11, 0.26, 0.24);
   head.add(skull, eyeL, eyeR);
 
@@ -2636,14 +2666,67 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   const rArmMesh = new THREE.Mesh(new THREE.BoxGeometry(limbW, 0.64, limbW), skinMat);
   rArmMesh.position.y = -0.28;
   rightArm.add(rArmMesh);
+  // Arco do esqueleto arqueiro, na mão esquerda. No espaço do braço,
+  // -Y é "para frente" quando ele mira (braço levantado) e Z vira o
+  // eixo vertical do arco; a curva do arco aponta para frente (-Y) e
+  // a corda fica atrás (+Y), igual ao arco do Minecraft.
+  let arcoGrupo: THREE.Group | null = null;
+  let flechaEncaixada: THREE.Group | null = null;
+  let cordaArco: THREE.Mesh | null = null;
   if (isSkeleton) {
-    const boneClub = new THREE.Mesh(
-      new THREE.BoxGeometry(0.06, 0.42, 0.06),
-      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.5 }),
+    const madeiraArco = new THREE.MeshStandardMaterial({ color: '#9a6a3b', roughness: 0.7 });
+    const madeiraClara = new THREE.MeshStandardMaterial({ color: '#a97c50', roughness: 0.7 });
+    arcoGrupo = new THREE.Group();
+    arcoGrupo.position.set(0, -0.6, 0.02);
+    // Punho central + braços do arco curvando para frente nas pontas.
+    const punho = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.22), madeiraClara);
+    arcoGrupo.add(punho);
+    for (const lado of [-1, 1]) {
+      const seg1 = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.07, 0.3), madeiraArco);
+      seg1.position.set(0, -0.035, lado * 0.22);
+      seg1.rotation.x = lado * 0.22;
+      const seg2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.065, 0.26), madeiraArco);
+      seg2.position.set(0, -0.115, lado * 0.44);
+      seg2.rotation.x = lado * 0.52;
+      const ponta = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.07), madeiraClara);
+      ponta.position.set(0, -0.19, lado * 0.55);
+      arcoGrupo.add(seg1, seg2, ponta);
+    }
+    // Corda ligando as duas pontas (atrás da curva).
+    cordaArco = new THREE.Mesh(
+      new THREE.BoxGeometry(0.014, 0.014, 1.08),
+      new THREE.MeshBasicMaterial({ color: '#f8fafc' }),
     );
-    boneClub.position.set(0, -0.58, 0.14);
-    boneClub.rotation.x = Math.PI * 0.35;
-    rightArm.add(boneClub);
+    cordaArco.position.set(0, -0.185, 0);
+    arcoGrupo.add(cordaArco);
+    // Flecha encaixada: haste, ponta de pedra e penas — só aparece
+    // enquanto ele está puxando o arco para atirar.
+    flechaEncaixada = new THREE.Group();
+    const haste = new THREE.Mesh(
+      new THREE.BoxGeometry(0.025, 0.72, 0.025),
+      new THREE.MeshStandardMaterial({ color: '#d6c7a8', roughness: 0.8 }),
+    );
+    haste.position.y = -0.3;
+    const pontaFlecha = new THREE.Mesh(
+      new THREE.ConeGeometry(0.045, 0.14, 4),
+      new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.4, metalness: 0.4 }),
+    );
+    pontaFlecha.rotation.x = Math.PI; // cone apontando para -Y (frente)
+    pontaFlecha.position.y = -0.72;
+    flechaEncaixada.add(haste, pontaFlecha);
+    for (const px of [-0.045, 0.045]) {
+      const pena = new THREE.Mesh(
+        new THREE.BoxGeometry(0.07, 0.12, 0.015),
+        new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.9 }),
+      );
+      pena.position.set(px, 0.02, 0);
+      pena.rotation.y = px < 0 ? 0.5 : -0.5;
+      flechaEncaixada.add(pena);
+    }
+    flechaEncaixada.position.set(0, -0.16, 0);
+    flechaEncaixada.visible = false;
+    arcoGrupo.add(flechaEncaixada);
+    leftArm.add(arcoGrupo);
   }
 
   if (isGoldBoss) {
@@ -2687,11 +2770,45 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
 
   // Detalhes para o mob ficar bem feito (sem perder o ar de perigo).
   if (isSkeleton) {
-    // Costelinhas brancas, mandíbula com dentes e rachadura na cabeça.
-    for (let i = 0; i < 3; i++) caixaBonita(group, [0.4, 0.06, 0.03], '#f8fafc', [0, 1.28 - i * 0.16, 0.13]);
-    caixaBonita(group, [0.3, 0.1, 0.05], '#e2e8f0', [0, 1.5, 0.22]);
-    for (let i = 0; i < 4; i++) caixaBonita(group, [0.04, 0.07, 0.03], '#ffffff', [-0.09 + i * 0.06, 1.56, 0.25]);
-    caixaBonita(group, [0.04, 0.2, 0.03], '#94a3b8', [0.14, 1.8, 0.24], [0, 0, 0.4]);
+    // Esqueleto de verdade: crânio com olhos vazios e nariz, mandíbula
+    // com dentes, coluna, costelas curvadas, bacia e ossinhos nas
+    // juntas — bonitinho, mas assustador de noite.
+    const osso = '#f3ecd9';
+    const ossoSombra = '#cfc3a5';
+    // Coluna vertebral aparecendo atrás e no meio das costelas.
+    caixaBonita(group, [0.09, 0.62, 0.07], ossoSombra, [0, 1.1, -0.06]);
+    for (let i = 0; i < 5; i++) caixaBonita(group, [0.13, 0.055, 0.09], osso, [0, 1.34 - i * 0.13, -0.06]);
+    // Costelas: frente reta + laterais curvando para trás, 4 pares.
+    for (let i = 0; i < 4; i++) {
+      const y = 1.32 - i * 0.145;
+      const largura = 0.42 - i * 0.025;
+      caixaBonita(group, [largura, 0.055, 0.035], osso, [0, y, 0.105]);
+      for (const sx of [-1, 1]) {
+        caixaBonita(group, [0.16, 0.05, 0.035], osso, [sx * (largura / 2 + 0.045), y - 0.02, 0.045], [0, sx * 0.85, sx * -0.12]);
+        caixaBonita(group, [0.035, 0.05, 0.16], ossoSombra, [sx * (largura / 2 + 0.085), y - 0.045, -0.045]);
+      }
+    }
+    // Clavículas e bacia.
+    caixaBonita(group, [0.5, 0.06, 0.06], osso, [0, 1.4, 0.05]);
+    caixaBonita(group, [0.4, 0.11, 0.16], osso, [0, 0.76, 0]);
+    caixaBonita(group, [0.3, 0.07, 0.05], ossoSombra, [0, 0.7, 0.07]);
+    // Crânio: bochechas, nariz vazio, mandíbula com dentes, rachadura.
+    for (const sx of [-1, 1]) caixaBonita(head, [0.09, 0.13, 0.04], ossoSombra, [sx * 0.17, 0.12, 0.23]);
+    caixaBonita(head, [0.07, 0.11, 0.04], '#111827', [0, 0.14, 0.245]); // nariz vazio
+    caixaBonita(head, [0.32, 0.09, 0.06], osso, [0, 0.015, 0.2]); // mandíbula
+    for (let i = 0; i < 5; i++) caixaBonita(head, [0.038, 0.075, 0.03], '#ffffff', [-0.11 + i * 0.055, 0.085, 0.245]);
+    caixaBonita(head, [0.035, 0.2, 0.03], '#a89a7c', [0.14, 0.4, 0.24], [0, 0, 0.4]); // rachadura
+    caixaBonita(head, [0.16, 0.03, 0.03], '#a89a7c', [0.08, 0.47, 0.24], [0, 0, -0.5]);
+    // Juntas: ombro, cotovelo, joelho e dedinhos das mãos e dos pés.
+    for (const arm of [leftArm, rightArm]) {
+      caixaBonita(arm, [0.15, 0.13, 0.15], osso, [0, -0.02, 0]);
+      caixaBonita(arm, [0.13, 0.11, 0.13], ossoSombra, [0, -0.34, 0]);
+      for (let f = 0; f < 3; f++) caixaBonita(arm, [0.03, 0.11, 0.03], osso, [-0.045 + f * 0.045, -0.66, 0.02]);
+    }
+    for (const leg of [leftLeg, rightLeg]) {
+      caixaBonita(leg, [0.14, 0.12, 0.14], osso, [0, -0.37, 0.02]);
+      for (let f = 0; f < 3; f++) caixaBonita(leg, [0.035, 0.045, 0.13], osso, [-0.05 + f * 0.05, -0.72, 0.08]);
+    }
   } else if (isGoldBoss) {
     // Ombreiras douradas bem grandes, marca de cavaleiro lendário.
     caixaBonita(group, [0.34, 0.2, 0.36], '#facc15', [-0.4, 1.42, 0]);
@@ -2711,16 +2828,17 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   }
   // Brilho nos olhos e sobrancelha de mau.
   for (const ex of [-0.11, 0.11]) {
-    caixaBonita(head, [0.03, 0.03, 0.03], '#ffffff', [ex + 0.02, 0.29, 0.27]);
+    // Esqueleto: pontinho de luz dentro do olho vazio. Outros: brilho.
+    caixaBonita(head, [0.03, 0.03, 0.03], isSkeleton ? '#a5f3fc' : '#ffffff', [ex + 0.02, 0.27, 0.27]);
     if (!isSkeleton) caixaBonita(head, [0.13, 0.04, 0.03], '#1c1917', [ex, 0.36, 0.25], [0, 0, ex < 0 ? -0.35 : 0.35]);
   }
   // Mangas da camisa nos braços e sapatos.
-  for (const arm of [leftArm, rightArm]) {
+  for (const arm of isSkeleton ? [] : [leftArm, rightArm]) {
     const sleeve = new THREE.Mesh(new THREE.BoxGeometry(limbW + 0.04, 0.22, limbW + 0.04), torsoMat);
     sleeve.position.y = -0.1;
     arm.add(sleeve);
   }
-  for (const leg of [leftLeg, rightLeg]) {
+  for (const leg of isSkeleton ? [] : [leftLeg, rightLeg]) {
     const shoe = new THREE.Mesh(
       new THREE.BoxGeometry(limbW + 0.03, 0.1, limbW + 0.1),
       new THREE.MeshStandardMaterial({ color: isSkeleton ? '#cbd5e1' : '#292524', roughness: 0.8 }),
@@ -2753,7 +2871,7 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
     setBurning: (on: boolean) => {
       fire.visible = on;
     },
-    animate: (elapsed, walking, hitFlash) => {
+    animate: (elapsed, walking, hitFlash, aim = 0) => {
       if (fire.visible) {
         flames.forEach((f, i) => {
           f.scale.y = 0.75 + Math.abs(Math.sin(elapsed * 13 + i * 1.7)) * 0.55;
@@ -2768,9 +2886,33 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
       head.rotation.x = walking ? 0.12 + Math.sin(elapsed * 9) * 0.04 : 0.05;
       leftLeg.rotation.x = swing;
       rightLeg.rotation.x = -swing;
-      // Zombie reaches forward with both arms; skeleton aims weapon
-      leftArm.rotation.x = -1.35 + Math.sin(elapsed * 4) * 0.12;
-      rightArm.rotation.x = -1.35 - Math.sin(elapsed * 4) * 0.12;
+      if (isSkeleton) {
+        // Esqueleto arqueiro: andando balança os braços com o arco na
+        // mão; mirando (aim 0→1), levanta o arco com a esquerda,
+        // puxa a corda com a direita e a flecha aparece encaixada.
+        const a = Math.max(0, Math.min(1, aim));
+        const suave = a * a * (3 - 2 * a);
+        const balanco = walking ? Math.sin(elapsed * 9) * 0.5 : Math.sin(elapsed * 1.8) * 0.06;
+        leftArm.rotation.x = balanco * (1 - suave) + -1.48 * suave;
+        leftArm.rotation.z = 0.12 * suave;
+        rightArm.rotation.x = -balanco * (1 - suave) + (-1.05 - 0.25 * suave) * suave;
+        rightArm.rotation.z = -0.62 * suave; // mão direita puxando a corda
+        head.rotation.x = head.rotation.x * (1 - suave) + 0.02 * suave;
+        head.rotation.y = -0.18 * suave; // olhando ao longo da flecha
+        if (flechaEncaixada) {
+          flechaEncaixada.visible = a > 0.04;
+          flechaEncaixada.position.y = -0.16 + 0.22 * suave; // puxa para trás
+        }
+        if (cordaArco) cordaArco.position.y = -0.185 + 0.2 * suave;
+        if (arcoGrupo) arcoGrupo.rotation.x = (1 - suave) * 0.5; // arco descansando inclinado
+      } else {
+        head.rotation.y = 0;
+        // Zumbi/boss: braços para frente, igual sempre foi.
+        leftArm.rotation.x = -1.35 + Math.sin(elapsed * 4) * 0.12;
+        rightArm.rotation.x = -1.35 - Math.sin(elapsed * 4) * 0.12;
+        leftArm.rotation.z = 0;
+        rightArm.rotation.z = 0;
+      }
     },
   };
 }

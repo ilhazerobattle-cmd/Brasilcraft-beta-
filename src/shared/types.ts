@@ -224,6 +224,9 @@ export const ITEM_IDS = {
   ESPADA_DOURADA_LENDARIA: 219,
   PEITORAL_DOURADO_LENDARIO: 220,
   COROA_DOURADA: 221,
+  // Arco e flecha do esqueleto arqueiro (pedido do Gilberto)
+  ARCO: 222,
+  FLECHA: 223,
 } as const;
 
 export type ItemKind =
@@ -1332,6 +1335,14 @@ ITEM_DEFS[ITEM_IDS.MOTOSSERRA] = {
 ITEM_DEFS[ITEM_IDS.LIVRO_PORTAIS] = {
   id: ITEM_IDS.LIVRO_PORTAIS, name: 'Guia dos Portais', kind: 'material', tier: 0,
   miningSpeed: 1, placeable: false, previewColor: '#7c2d12', accentColor: '#facc15',
+};
+ITEM_DEFS[ITEM_IDS.ARCO] = {
+  id: ITEM_IDS.ARCO, name: 'Arco', kind: 'sword', tier: 2, materialTier: 'wood',
+  damage: 3, miningSpeed: 1, placeable: false, previewColor: '#8b5a2b', accentColor: '#f8fafc',
+};
+ITEM_DEFS[ITEM_IDS.FLECHA] = {
+  id: ITEM_IDS.FLECHA, name: 'Flecha', kind: 'material', tier: 0, miningSpeed: 1,
+  placeable: false, previewColor: '#d6c7a8', accentColor: '#f8fafc',
 };
 ITEM_DEFS[ITEM_IDS.ENXADA] = {
   id: ITEM_IDS.ENXADA, name: 'Enxada', kind: 'shovel', tier: 1, materialTier: 'wood',

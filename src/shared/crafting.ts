@@ -146,6 +146,31 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 1,
   },
   {
+    id: 'rec-arco',
+    name: 'Arco 🏹',
+    description: 'O arco do esqueleto arqueiro: 3 gravetos e 3 fios de teia. O esqueleto também dropa arco de vez em quando.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: ITEM_IDS.STICK, count: 3 },
+      { blockId: ITEM_IDS.STRING, count: 3 },
+    ],
+    outputBlockId: ITEM_IDS.ARCO,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-flechas',
+    name: 'Flechas (x4)',
+    description: 'Flechas para o arco: pedra na ponta, graveto no meio e pena atrás.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: BLOCK_IDS.STONE, count: 1 },
+      { blockId: ITEM_IDS.STICK, count: 1 },
+      { blockId: ITEM_IDS.PENA, count: 1 },
+    ],
+    outputBlockId: ITEM_IDS.FLECHA,
+    outputCount: 4,
+  },
+  {
     id: 'rec-pa-madeira',
     name: 'Pá de Madeira',
     description: 'Cava o chão (terra, grama, areia e neve) bem mais rápido que a mão.',

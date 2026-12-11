@@ -275,6 +275,21 @@ interface NightMobEntity {
   attackCd: number;
   hitFlashUntil: number;
   burnTimer: number;
+  // Esqueleto arqueiro: espera entre tiros, tempo puxando o arco,
+  // mira 0..1 para a animação e direção/tempo do passo de lado.
+  shootCd?: number;
+  drawTimer?: number;
+  aimBlend?: number;
+  strafeDir?: number;
+  strafeTimer?: number;
+}
+
+interface FlechaEntity {
+  mesh: THREE.Group;
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  life: number;
+  stuck: boolean;
 }
 
 // Dano por segundo enquanto o mob queima ao sol
@@ -611,6 +626,7 @@ export class BrasilWorldEngine {
     phase: number;
   }[] = [];
   private mobs: NightMobEntity[] = [];
+  private flechas: FlechaEntity[] = [];
   private mobSpawnTimer = 2.5;
   private shipwrecks: { info: ShipwreckInfo; rig: ShipwreckRig }[] = [];
 
@@ -2559,7 +2575,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🧎 Versão agachar-alternar: agora é só tocar uma vez no botão Agachar pra ficar agachado e tocar de novo pra levantar — sem ficar segurando!',
+        : '🏹 Versão esqueleto-arco: o esqueleto ficou bonito em forma de esqueleto, com arco na mão atirando flecha de longe igual ao Minecraft — anda de lado pra desviar e pega osso, flecha e arco dele!',
     );
     this.pushHudSnapshot(true);
   }
@@ -3040,6 +3056,8 @@ export class BrasilWorldEngine {
     this.chunkQueue = [];
     for (const m of this.mobs) this.scene.remove(m.rig.group);
     this.mobs = [];
+    for (const f of this.flechas) this.scene.remove(f.mesh);
+    this.flechas = [];
     for (const ent of this.droppedItems.values()) this.scene.remove(ent.mesh);
     this.droppedItems.clear();
     this.lastCenterCx = Number.NaN;
@@ -4025,6 +4043,16 @@ export class BrasilWorldEngine {
               ? ITEM_IDS.IRON_INGOT
               : ITEM_IDS.COAL;
       if (!ehBoss) this.spawnDroppedItem(dropId, 1 + (Math.random() < 0.3 ? 1 : 0), hitMob.x, hitMob.y + 0.8, hitMob.z, 0, 3.2, 0, true);
+      if (hitMob.kind === 'skeleton') {
+        // Esqueleto arqueiro dropa flechas e, de vez em quando, o arco.
+        if (Math.random() < 0.7) {
+          this.spawnDroppedItem(ITEM_IDS.FLECHA, 1 + Math.floor(Math.random() * 3), hitMob.x + 0.2, hitMob.y + 0.8, hitMob.z, 0.8, 3.4, 0.4, true);
+        }
+        if (Math.random() < 0.12) {
+          this.spawnDroppedItem(ITEM_IDS.ARCO, 1, hitMob.x - 0.2, hitMob.y + 0.9, hitMob.z, -0.6, 3.8, 0.2, true);
+          this.callbacks.onPlayerStatusMsg?.('O esqueleto dropou o ARCO dele! 🏹');
+        }
+      }
       if (hitMob.kind === 'zombie' || hitMob.kind === 'spider') {
         if (Math.random() < 0.65) {
           this.spawnDroppedItem(ITEM_IDS.RAW_MEAT, 1, hitMob.x + 0.2, hitMob.y + 0.8, hitMob.z, 0.8, 3.4, 0.4, true);
@@ -5963,6 +5991,7 @@ export class BrasilWorldEngine {
       this.updateWorldProps(dt, elapsed);
       this.updatePlantacoes(dt);
       this.updateNightMobs(dt, elapsed, daylight);
+      this.updateFlechas(dt);
       this.updateDroppedItems(dt, elapsed);
       this.updateArvoresCaindo(dt);
       this.updateRemoteEntities(dt, elapsed);
@@ -6664,6 +6693,138 @@ export class BrasilWorldEngine {
     }
   }
 
+  /** Linha de visão livre entre dois pontos (parede/gelo bloqueia). */
+  private temLinhaDeVisao(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    const dist = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+    const passos = Math.max(2, Math.ceil(dist / 0.45));
+    for (let i = 2; i < passos - 1; i++) {
+      const t = i / passos;
+      if (this.isSolidAt(Math.floor(x0 + (x1 - x0) * t), Math.floor(y0 + (y1 - y0) * t), Math.floor(z0 + (z1 - z0) * t))) return false;
+    }
+    return true;
+  }
+
+  /** Esqueleto solta a flecha: trajetória com gravidade, mira no
+   *  peito do jogador prevendo um pouco o movimento — andar de lado
+   *  desvia, igual ao Minecraft. */
+  private atirarFlechaDoEsqueleto(m: NightMobEntity, distPlayer: number) {
+    if (this.flechas.length >= 40) return;
+    const fx = Math.sin(m.yaw);
+    const fz = Math.cos(m.yaw);
+    const ox = m.x + fx * 0.55;
+    const oy = m.y + 1.48;
+    const oz = m.z + fz * 0.55;
+    const velocidade = 19;
+    const tempoVoo = Math.max(0.15, distPlayer / velocidade);
+    // Mira um pouco à frente do jogador em movimento + erro pequeno,
+    // para dar chance de desviar andando de lado.
+    const erro = 0.3 + distPlayer * 0.022;
+    const tx = this.pos.x + this.vel.x * tempoVoo * 0.55 + (Math.random() - 0.5) * 2 * erro;
+    const tz = this.pos.z + this.vel.z * tempoVoo * 0.55 + (Math.random() - 0.5) * 2 * erro;
+    const ty = this.pos.y + 1.05 + (Math.random() - 0.5) * 0.35;
+    const dx = tx - ox;
+    const dz = tz - oz;
+    const distH = Math.max(0.5, Math.hypot(dx, dz));
+    const vx = (dx / distH) * velocidade * (distH / Math.max(1, distPlayer));
+    const vz = (dz / distH) * velocidade * (distH / Math.max(1, distPlayer));
+    const gravidade = 11;
+    const vy = (ty - oy + 0.5 * gravidade * tempoVoo * tempoVoo) / tempoVoo;
+
+    const mesh = new THREE.Group();
+    const haste = new THREE.Mesh(
+      new THREE.BoxGeometry(0.035, 0.035, 0.62),
+      new THREE.MeshStandardMaterial({ color: '#d6c7a8', roughness: 0.8 }),
+    );
+    const ponta = new THREE.Mesh(
+      new THREE.ConeGeometry(0.055, 0.16, 4),
+      new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.35, metalness: 0.45 }),
+    );
+    ponta.rotation.x = Math.PI / 2;
+    ponta.position.z = 0.38;
+    mesh.add(haste, ponta);
+    for (const px of [-0.055, 0.055]) {
+      const pena = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.13, 0.018),
+        new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.9 }),
+      );
+      pena.position.set(px, 0, -0.3);
+      pena.rotation.y = px < 0 ? 0.45 : -0.45;
+      mesh.add(pena);
+    }
+    mesh.position.set(ox, oy, oz);
+    this.scene.add(mesh);
+    this.flechas.push({ mesh, x: ox, y: oy, z: oz, vx, vy, vz, life: 0, stuck: false });
+    soundEngine.playBowShoot();
+  }
+
+  /** Flechas voando: gravidade, crava em bloco, acerta o jogador
+   *  (escudo e armadura protegem como no corpo a corpo). */
+  private updateFlechas(dt: number) {
+    if (!this.flechas.length) return;
+    const stepDt = Math.min(dt, 0.05);
+    for (let i = this.flechas.length - 1; i >= 0; i--) {
+      const f = this.flechas[i];
+      f.life += stepDt;
+      if (f.stuck) {
+        if (f.life > 1.6) {
+          this.scene.remove(f.mesh);
+          this.flechas.splice(i, 1);
+        }
+        continue;
+      }
+      if (f.life > 4) {
+        this.scene.remove(f.mesh);
+        this.flechas.splice(i, 1);
+        continue;
+      }
+      // Subpassos para a flecha rápida não atravessar parede nem jogador.
+      const sub = 3;
+      let removeu = false;
+      for (let k = 0; k < sub && !removeu; k++) {
+        const sdt = stepDt / sub;
+        f.vy -= 11 * sdt;
+        f.x += f.vx * sdt;
+        f.y += f.vy * sdt;
+        f.z += f.vz * sdt;
+        if (this.isSolidAt(Math.floor(f.x), Math.floor(f.y), Math.floor(f.z))) {
+          f.stuck = true;
+          f.life = 0;
+          soundEngine.playArrowHit();
+          break;
+        }
+        if (!this.activeVehicleId && !this.creativeMode && !this.morto && f.life > 0.08) {
+          const dh = Math.hypot(this.pos.x - f.x, this.pos.z - f.z);
+          if (dh < 0.5 && f.y > this.pos.y - 0.1 && f.y < this.pos.y + 1.9) {
+            const rawDmg = 4;
+            if (this.shieldBlocking) {
+              soundEngine.playShieldBlock();
+              const blockedDmg = Math.max(0, Math.floor(rawDmg * 0.2));
+              if (blockedDmg > 0 && this.damageCooldown <= 0) {
+                this.damageCooldown = 0.5;
+                this.applyPlayerDamage(blockedDmg, 'Um esqueleto arqueiro derrotou você com uma flecha! 🏹');
+              } else {
+                this.pushHudSnapshot(true);
+              }
+            } else if (this.damageCooldown <= 0) {
+              this.damageCooldown = 0.5;
+              const def = this.getTotalDefense();
+              const finalDmg = Math.max(1, Math.round(rawDmg * (1 - Math.min(0.75, def * 0.042))));
+              this.applyPlayerDamage(finalDmg, 'Um esqueleto arqueiro derrotou você com uma flecha! 🏹');
+            }
+            this.scene.remove(f.mesh);
+            this.flechas.splice(i, 1);
+            removeu = true;
+          }
+        }
+      }
+      if (removeu) continue;
+      f.mesh.position.set(f.x, f.y, f.z);
+      if (!f.stuck) {
+        f.mesh.lookAt(f.x + f.vx, f.y + f.vy, f.z + f.vz);
+      }
+    }
+  }
+
   private updateNightMobs(dt: number, elapsed: number, daylight: number) {
     if (this.menuOpen) return;
     // Dimensões não têm sol: mobs da noite agem sempre
@@ -6779,12 +6940,65 @@ export class BrasilWorldEngine {
       let moveX = m.vx * stepDt;
       let moveZ = m.vz * stepDt;
 
-      if (!this.activeVehicleId && distPlayer < 22) {
+      // Esqueleto arqueiro: mantém distância e atira de longe, igual
+      // ao Minecraft. Longe demais aproxima, perto demais recua, na
+      // distância boa anda de lado puxando o arco e solta a flecha.
+      let esqueletoMirando = false;
+      if (m.kind === 'skeleton' && !this.activeVehicleId && !this.creativeMode && !this.morto && distPlayer < 22) {
+        const dx = this.pos.x - m.x;
+        const dz = this.pos.z - m.z;
+        m.yaw = Math.atan2(dx, dz);
+        const ux = dx / Math.max(0.1, distPlayer);
+        const uz = dz / Math.max(0.1, distPlayer);
+        const temVisao = Math.abs(this.pos.y - m.y) < 7 && this.temLinhaDeVisao(m.x, m.y + 1.5, m.z, this.pos.x, this.pos.y + 1.1, this.pos.z);
+        m.shootCd = Math.max(0, (m.shootCd ?? 1.2) - stepDt);
+        m.strafeTimer = (m.strafeTimer ?? 0) - stepDt;
+        if ((m.strafeTimer ?? 0) <= 0) {
+          m.strafeTimer = 1.8 + Math.random() * 2.2;
+          m.strafeDir = Math.random() < 0.5 ? -1 : 1;
+        }
+        if (distPlayer > 14 || !temVisao) {
+          // Aproxima até enxergar e entrar no alcance do arco.
+          if (distPlayer > 2.2) {
+            moveX += ux * 2.7 * stepDt;
+            moveZ += uz * 2.7 * stepDt;
+            walking = true;
+          }
+          m.drawTimer = Math.max(0, (m.drawTimer ?? 0) - stepDt * 2);
+        } else if (distPlayer < 7) {
+          // Jogador chegou perto: recua mantendo a mira.
+          moveX -= ux * 2.9 * stepDt;
+          moveZ -= uz * 2.9 * stepDt;
+          walking = true;
+          esqueletoMirando = true;
+        } else {
+          // Distância boa: passo de lado devagar enquanto mira.
+          const dirLado = m.strafeDir ?? 1;
+          moveX += -uz * dirLado * 1.05 * stepDt;
+          moveZ += ux * dirLado * 1.05 * stepDt;
+          walking = true;
+          esqueletoMirando = true;
+        }
+        if (esqueletoMirando && temVisao && distPlayer >= 3.5 && distPlayer <= 18) {
+          if ((m.shootCd ?? 0) <= 0) {
+            m.drawTimer = (m.drawTimer ?? 0) + stepDt;
+            if ((m.drawTimer ?? 0) >= 0.85) {
+              m.drawTimer = 0;
+              m.shootCd = 1.7 + Math.random() * 0.7;
+              this.atirarFlechaDoEsqueleto(m, distPlayer);
+            }
+          }
+        } else {
+          m.drawTimer = Math.max(0, (m.drawTimer ?? 0) - stepDt * 2.5);
+        }
+        const alvoMira = esqueletoMirando && temVisao ? Math.min(1, 0.35 + ((m.drawTimer ?? 0) / 0.85) * 0.65) : 0;
+        m.aimBlend = (m.aimBlend ?? 0) + (alvoMira - (m.aimBlend ?? 0)) * Math.min(1, stepDt * 7);
+      } else if (!this.activeVehicleId && distPlayer < 22) {
         const dx = this.pos.x - m.x;
         const dz = this.pos.z - m.z;
         m.yaw = Math.atan2(dx, dz);
         if (distPlayer > 1.35) {
-          const speed = m.kind === 'spider' ? 3.8 : m.kind === 'skeleton' ? 2.6 : m.kind === 'boss' ? 2.2 : m.kind === 'finalboss' ? 3.4 : m.kind === 'goldboss' ? 2.8 : 2.9;
+          const speed = m.kind === 'spider' ? 3.8 : m.kind === 'boss' ? 2.2 : m.kind === 'finalboss' ? 3.4 : m.kind === 'goldboss' ? 2.8 : 2.9;
           moveX += (dx / Math.max(0.1, distPlayer)) * speed * stepDt;
           moveZ += (dz / Math.max(0.1, distPlayer)) * speed * stepDt;
           walking = true;
@@ -6829,10 +7043,10 @@ export class BrasilWorldEngine {
       }
 
       // Melee attack against player (mitigated by Shield Blocking + equipped Armor)
-      if (!this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 2.6 : m.kind === 'finalboss' || m.kind === 'goldboss' ? 3.4 : 1.65) && Math.abs(this.pos.y - m.y) < 2.6 && m.attackCd <= 0 && this.damageCooldown <= 0) {
+      if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 2.6 : m.kind === 'finalboss' || m.kind === 'goldboss' ? 3.4 : 1.65) && Math.abs(this.pos.y - m.y) < 2.6 && m.attackCd <= 0 && this.damageCooldown <= 0) {
         m.attackCd = 1.25;
         this.damageCooldown = 0.65;
-        const rawDmg = m.kind === 'finalboss' ? 12 : m.kind === 'goldboss' ? 9 : m.kind === 'boss' ? 7 : m.kind === 'zombie' ? 3 : m.kind === 'skeleton' ? 3 : 2;
+        const rawDmg = m.kind === 'finalboss' ? 12 : m.kind === 'goldboss' ? 9 : m.kind === 'boss' ? 7 : m.kind === 'zombie' ? 3 : 2;
         if (this.shieldBlocking) {
           const blockedDmg = Math.max(0, Math.floor(rawDmg * 0.2));
           soundEngine.playShieldBlock();
@@ -6867,7 +7081,7 @@ export class BrasilWorldEngine {
 
       m.rig.group.position.set(m.x, m.y, m.z);
       m.rig.group.rotation.y = m.yaw;
-      m.rig.animate(elapsed, walking, nowMs < m.hitFlashUntil);
+      m.rig.animate(elapsed, walking, nowMs < m.hitFlashUntil, m.kind === 'skeleton' ? (m.aimBlend ?? 0) : 0);
     }
   }
 
