@@ -53,6 +53,92 @@ function bochechas(group: THREE.Group, x: number, y: number, z: number, tam = 0.
   }
 }
 
+
+// ============================================================================
+// Design de animais estilo Minecraft (pesquisa de referência genérica:
+// corpo blocado mais largo que alto, cabeça cúbica grande, focinho saliente,
+// pernas retangulares curtas e textura pixelada 16x16 com manchas/listras
+// por espécie). Texturas desenhadas por nós, sem copiar modelo de ninguém.
+// ============================================================================
+type PadraoAnimal = 'pelagem' | 'manchas' | 'listras' | 'la' | 'penas' | 'escamas' | 'casco';
+const cacheTexturaAnimal = new Map<string, THREE.CanvasTexture>();
+
+function sombrearCor(hex: string, fator: number): string {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const r = Math.min(255, Math.max(0, Math.round(((n >> 16) & 255) * fator)));
+  const g = Math.min(255, Math.max(0, Math.round(((n >> 8) & 255) * fator)));
+  const b = Math.min(255, Math.max(0, Math.round((n & 255) * fator)));
+  return `rgb(${r},${g},${b})`;
+}
+
+function texturaPixelAnimal(chave: string, base: string, padrao: PadraoAnimal, corPadrao?: string): THREE.CanvasTexture {
+  const id = `${chave}|${base}|${padrao}|${corPadrao ?? ''}`;
+  const pronta = cacheTexturaAnimal.get(id);
+  if (pronta) return pronta;
+  const c = document.createElement('canvas');
+  c.width = 32; c.height = 32;
+  const ctx = c.getContext('2d')!;
+  // Semente determinística pelo nome: cada espécie tem seu desenho fixo.
+  let seed = 2166136261;
+  for (const ch of id) { seed ^= ch.charCodeAt(0); seed = Math.imul(seed, 16777619); }
+  const rand = () => { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return ((seed >>> 0) % 1000) / 1000; };
+  // Grade 16x16 de pixels grandes, igual à linguagem visual do Minecraft.
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      let cor = sombrearCor(base, 0.9 + rand() * 0.18);
+      if (padrao === 'manchas' && corPadrao) {
+        // Manchas blocadas grandes (vaca, onça, cachorro).
+        const mancha = (x > 2 && x < 7 && y > 3 && y < 8) || (x > 9 && x < 14 && y > 8 && y < 13) || (x > 10 && x < 13 && y > 1 && y < 5);
+        if (mancha && rand() > 0.18) cor = sombrearCor(corPadrao, 0.92 + rand() * 0.16);
+      } else if (padrao === 'listras' && corPadrao) {
+        if ((x + (y > 8 ? 1 : 0)) % 5 === 0) cor = sombrearCor(corPadrao, 0.95 + rand() * 0.1);
+      } else if (padrao === 'la') {
+        // Lã fofa: quadradinhos claros e sombras alternadas.
+        cor = sombrearCor(base, (x + y) % 2 === 0 ? 1.02 + rand() * 0.08 : 0.82 + rand() * 0.1);
+      } else if (padrao === 'penas') {
+        cor = sombrearCor(base, y % 3 === 2 ? 0.86 + rand() * 0.08 : 0.98 + rand() * 0.1);
+      } else if (padrao === 'escamas') {
+        cor = sombrearCor(base, (x + (y % 2)) % 3 === 0 ? 0.8 + rand() * 0.1 : 0.98 + rand() * 0.14);
+        if (corPadrao && y % 6 === 5) cor = sombrearCor(corPadrao, 0.95);
+      } else if (padrao === 'casco' && corPadrao) {
+        const placa = x % 5 !== 0 && y % 5 !== 0;
+        cor = sombrearCor(placa ? corPadrao : base, 0.9 + rand() * 0.18);
+      }
+      ctx.fillStyle = cor;
+      ctx.fillRect(x * 2, y * 2, 2, 2);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cacheTexturaAnimal.set(id, tex);
+  return tex;
+}
+
+function materialAnimal(chave: string, cor: string, padrao: PadraoAnimal = 'pelagem', corPadrao?: string, roughness = 0.95) {
+  return new THREE.MeshStandardMaterial({ map: texturaPixelAnimal(chave, cor, padrao, corPadrao), roughness });
+}
+
+const PADRAO_TERRESTRE: Record<string, { padrao: PadraoAnimal; cor?: string }> = {
+  porco: { padrao: 'pelagem' }, macaco: { padrao: 'pelagem' },
+  galinha: { padrao: 'penas' }, cavalo: { padrao: 'pelagem' },
+  ovelha: { padrao: 'la' }, vaca: { padrao: 'manchas', cor: '#292524' },
+  burro: { padrao: 'pelagem' }, cachorro: { padrao: 'manchas', cor: '#451a03' },
+  gato: { padrao: 'listras', cor: '#64748b' }, pato: { padrao: 'penas' },
+  cabra: { padrao: 'manchas', cor: '#b45309' }, onca: { padrao: 'manchas', cor: '#451a03' },
+};
+const PADRAO_AQUATICO: Record<string, { padrao: PadraoAnimal; cor?: string }> = {
+  peixe: { padrao: 'escamas', cor: '#ffffff' }, tartaruga: { padrao: 'casco', cor: '#365314' },
+  golfinho: { padrao: 'pelagem' }, tubarao: { padrao: 'pelagem' },
+  baleia: { padrao: 'pelagem' }, polvo: { padrao: 'manchas', cor: '#ea580c' },
+  arraia: { padrao: 'manchas', cor: '#f8fafc' }, caranguejo: { padrao: 'escamas' },
+  camarao: { padrao: 'listras', cor: '#fff1f2' }, peixeBoi: { padrao: 'pelagem' },
+  piranha: { padrao: 'escamas', cor: '#ef4444' }, dourado: { padrao: 'escamas', cor: '#fef08a' },
+  tucunare: { padrao: 'listras', cor: '#365314' }, cavaloMarinho: { padrao: 'listras', cor: '#fbbf24' },
+  lula: { padrao: 'manchas', cor: '#a21caf' },
+};
+
 function createShirtTexture(style: ShirtStyle): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 64;
@@ -1797,14 +1883,14 @@ export function createToucanModel() {
 
 export function createCapybaraModel() {
   const group = new THREE.Group();
-  const furMat = new THREE.MeshStandardMaterial({ color: '#7c5338', roughness: 0.9 });
+  const furMat = materialAnimal('capivara', '#7c5338', 'pelagem');
   const darkMat = new THREE.MeshStandardMaterial({ color: '#3b2517', roughness: 0.85 });
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.88), furMat);
   body.position.set(0, 0.4, 0);
   body.castShadow = true;
 
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.44), furMat);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.4, 0.48), furMat);
   head.position.set(0, 0.62, 0.48);
   head.castShadow = true;
 
@@ -1848,7 +1934,7 @@ export function createCapybaraModel() {
 
 export function createJacareModel() {
   const group = new THREE.Group();
-  const skinMat = new THREE.MeshStandardMaterial({ color: '#3f6212', roughness: 0.9 });
+  const skinMat = materialAnimal('jacare', '#3f6212', 'escamas', '#65a30d');
   const darkMat = new THREE.MeshStandardMaterial({ color: '#365314', roughness: 0.85 });
   const bellyMat = new THREE.MeshStandardMaterial({ color: '#a3a380', roughness: 0.9 });
   const eyeMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.4 });
@@ -1956,26 +2042,27 @@ interface AnimalVisual {
 }
 
 const ANIMAL_VISUAL: Record<AnimalKind, AnimalVisual> = {
-  porco: { body: [0.5, 0.42, 0.8], bodyColor: '#f4a8b8', headColor: '#f4a8b8', legColor: '#d97b90', headPos: [0, 0.52, 0.46], headSize: [0.36, 0.32, 0.34], legSize: [0.13, 0.22, 0.13], legCount: 4, snout: '#e0708a', ears: 'curta', tail: 'curta' },
-  macaco: { body: [0.42, 0.46, 0.5], bodyColor: '#7c4a21', headColor: '#8a5a2b', legColor: '#5d3416', headPos: [0, 0.72, 0.2], headSize: [0.36, 0.34, 0.34], legSize: [0.11, 0.3, 0.11], legCount: 4, snout: '#d9a066', ears: 'curta', tail: 'comprida' },
-  galinha: { body: [0.36, 0.4, 0.44], bodyColor: '#f8fafc', headColor: '#f8fafc', legColor: '#f59e0b', headPos: [0, 0.72, 0.14], headSize: [0.24, 0.24, 0.24], legSize: [0.06, 0.22, 0.06], legCount: 2, beak: '#f97316', wings: true, tail: 'pena' },
-  cavalo: { body: [0.5, 0.56, 1.15], bodyColor: '#6b4226', headColor: '#6b4226', legColor: '#4a2c17', headPos: [0, 0.95, 0.62], headSize: [0.3, 0.42, 0.5], legSize: [0.13, 0.42, 0.13], legCount: 4, mane: '#2d1a0c', ears: 'pontuda', tail: 'comprida' },
-  ovelha: { body: [0.58, 0.5, 0.85], bodyColor: '#f1f5f9', headColor: '#3f3f46', legColor: '#3f3f46', headPos: [0, 0.58, 0.5], headSize: [0.3, 0.3, 0.34], legSize: [0.12, 0.24, 0.12], legCount: 4, wool: '#f8fafc', ears: 'curta' },
-  vaca: { body: [0.56, 0.58, 1.0], bodyColor: '#f8fafc', headColor: '#f8fafc', legColor: '#e7e5e4', headPos: [0, 0.72, 0.56], headSize: [0.38, 0.36, 0.4], legSize: [0.14, 0.28, 0.14], legCount: 4, snout: '#f4a8b8', horns: '#d6d3d1', tail: 'comprida' },
+  porco: { body: [0.56, 0.46, 0.86], bodyColor: '#f4a8b8', headColor: '#f4a8b8', legColor: '#d97b90', headPos: [0, 0.55, 0.5], headSize: [0.44, 0.4, 0.4], legSize: [0.15, 0.22, 0.15], legCount: 4, snout: '#e0708a', ears: 'curta', tail: 'curta' },
+  macaco: { body: [0.46, 0.48, 0.54], bodyColor: '#7c4a21', headColor: '#8a5a2b', legColor: '#5d3416', headPos: [0, 0.74, 0.22], headSize: [0.42, 0.4, 0.4], legSize: [0.11, 0.3, 0.11], legCount: 4, snout: '#d9a066', ears: 'curta', tail: 'comprida' },
+  galinha: { body: [0.42, 0.44, 0.5], bodyColor: '#f8fafc', headColor: '#f8fafc', legColor: '#f59e0b', headPos: [0, 0.76, 0.16], headSize: [0.3, 0.3, 0.3], legSize: [0.06, 0.22, 0.06], legCount: 2, beak: '#f97316', wings: true, tail: 'pena' },
+  cavalo: { body: [0.54, 0.58, 1.2], bodyColor: '#6b4226', headColor: '#6b4226', legColor: '#4a2c17', headPos: [0, 0.95, 0.62], headSize: [0.3, 0.42, 0.5], legSize: [0.13, 0.42, 0.13], legCount: 4, mane: '#2d1a0c', ears: 'pontuda', tail: 'comprida' },
+  ovelha: { body: [0.62, 0.54, 0.9], bodyColor: '#f1f5f9', headColor: '#3f3f46', legColor: '#3f3f46', headPos: [0, 0.6, 0.54], headSize: [0.34, 0.34, 0.38], legSize: [0.14, 0.24, 0.14], legCount: 4, wool: '#f8fafc', ears: 'curta' },
+  vaca: { body: [0.6, 0.6, 1.05], bodyColor: '#f8fafc', headColor: '#f8fafc', legColor: '#e7e5e4', headPos: [0, 0.74, 0.6], headSize: [0.46, 0.42, 0.44], legSize: [0.16, 0.28, 0.16], legCount: 4, snout: '#f4a8b8', horns: '#d6d3d1', tail: 'comprida' },
   burro: { body: [0.48, 0.52, 1.0], bodyColor: '#a8a29e', headColor: '#a8a29e', legColor: '#78716c', headPos: [0, 0.9, 0.55], headSize: [0.28, 0.4, 0.46], legSize: [0.12, 0.38, 0.12], legCount: 4, mane: '#44403c', ears: 'comprida', tail: 'comprida' },
-  cachorro: { body: [0.4, 0.38, 0.75], bodyColor: '#92400e', headColor: '#92400e', legColor: '#78350f', headPos: [0, 0.56, 0.42], headSize: [0.32, 0.3, 0.36], legSize: [0.11, 0.22, 0.11], legCount: 4, snout: '#451a03', ears: 'pontuda', tail: 'curta' },
-  gato: { body: [0.36, 0.32, 0.6], bodyColor: '#94a3b8', headColor: '#94a3b8', legColor: '#64748b', headPos: [0, 0.5, 0.32], headSize: [0.28, 0.26, 0.28], legSize: [0.09, 0.18, 0.09], legCount: 4, ears: 'pontuda', tail: 'comprida' },
-  pato: { body: [0.38, 0.36, 0.5], bodyColor: '#f8fafc', headColor: '#f8fafc', legColor: '#f59e0b', headPos: [0, 0.62, 0.2], headSize: [0.24, 0.22, 0.24], legSize: [0.06, 0.18, 0.06], legCount: 2, beak: '#f97316', wings: true, tail: 'pena' },
-  cabra: { body: [0.44, 0.44, 0.8], bodyColor: '#e7e5e4', headColor: '#e7e5e4', legColor: '#a8a29e', headPos: [0, 0.66, 0.44], headSize: [0.3, 0.32, 0.36], legSize: [0.11, 0.26, 0.11], legCount: 4, horns: '#78716c', ears: 'curta', tail: 'curta' },
-  onca: { body: [0.5, 0.5, 1.1], bodyColor: '#d97706', headColor: '#d97706', legColor: '#92400e', headPos: [0, 0.68, 0.58], headSize: [0.36, 0.34, 0.4], legSize: [0.13, 0.3, 0.13], legCount: 4, snout: '#78350f', ears: 'curta', tail: 'comprida' },
+  cachorro: { body: [0.44, 0.4, 0.8], bodyColor: '#92400e', headColor: '#92400e', legColor: '#78350f', headPos: [0, 0.58, 0.46], headSize: [0.38, 0.36, 0.4], legSize: [0.11, 0.22, 0.11], legCount: 4, snout: '#451a03', ears: 'pontuda', tail: 'curta' },
+  gato: { body: [0.4, 0.34, 0.64], bodyColor: '#94a3b8', headColor: '#94a3b8', legColor: '#64748b', headPos: [0, 0.52, 0.36], headSize: [0.34, 0.32, 0.34], legSize: [0.09, 0.18, 0.09], legCount: 4, ears: 'pontuda', tail: 'comprida' },
+  pato: { body: [0.44, 0.4, 0.56], bodyColor: '#f8fafc', headColor: '#f8fafc', legColor: '#f59e0b', headPos: [0, 0.66, 0.22], headSize: [0.3, 0.28, 0.3], legSize: [0.06, 0.18, 0.06], legCount: 2, beak: '#f97316', wings: true, tail: 'pena' },
+  cabra: { body: [0.48, 0.46, 0.86], bodyColor: '#e7e5e4', headColor: '#e7e5e4', legColor: '#a8a29e', headPos: [0, 0.66, 0.44], headSize: [0.3, 0.32, 0.36], legSize: [0.11, 0.26, 0.11], legCount: 4, horns: '#78716c', ears: 'curta', tail: 'curta' },
+  onca: { body: [0.54, 0.52, 1.15], bodyColor: '#d97706', headColor: '#d97706', legColor: '#92400e', headPos: [0, 0.7, 0.62], headSize: [0.42, 0.38, 0.44], legSize: [0.13, 0.3, 0.13], legCount: 4, snout: '#78350f', ears: 'curta', tail: 'comprida' },
 };
 
 export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: string; woolRare?: boolean }) {
   const v = ANIMAL_VISUAL[kind];
   const group = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: v.bodyColor, roughness: 0.9 });
-  const headMat = new THREE.MeshStandardMaterial({ color: v.headColor, roughness: 0.9 });
-  const legMat = new THREE.MeshStandardMaterial({ color: v.legColor, roughness: 0.9 });
+  const desenho = PADRAO_TERRESTRE[kind] ?? { padrao: 'pelagem' as PadraoAnimal };
+  const bodyMat = materialAnimal(kind, v.bodyColor, desenho.padrao, desenho.cor);
+  const headMat = materialAnimal(`${kind}-cabeca`, v.headColor, kind === 'ovelha' ? 'pelagem' : desenho.padrao, desenho.cor);
+  const legMat = materialAnimal(`${kind}-perna`, v.legColor, 'pelagem');
   const darkMat = new THREE.MeshStandardMaterial({ color: '#1c1917', roughness: 0.85 });
 
   const bodyY = v.legSize[1] + v.body[1] / 2;
@@ -1986,7 +2073,7 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
 
   if (v.wool) {
     const woolMat = new THREE.MeshStandardMaterial({
-      color: opcoes?.woolColor ?? v.wool,
+      map: texturaPixelAnimal(`la-${opcoes?.woolColor ?? v.wool}`, opcoes?.woolColor ?? v.wool ?? '#f8fafc', 'la'),
       roughness: 1,
       // Lã dourada rara brilha um pouquinho, para dar para reconhecer.
       emissive: opcoes?.woolRare ? '#b45309' : '#000000',
@@ -1998,13 +2085,23 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
     group.add(wool);
   }
 
+
+  // Pescoço blocado inclinado ligando corpo e cabeça (silhueta Minecraft).
+  if (kind === 'cavalo' || kind === 'burro' || kind === 'cabra' || kind === 'vaca') {
+    const pescoco = new THREE.Mesh(new THREE.BoxGeometry(v.headSize[0] * 0.72, 0.42, 0.3), bodyMat);
+    pescoco.position.set(0, (bodyY + v.headPos[1]) / 2 + 0.04, v.body[2] / 2 - 0.02);
+    pescoco.rotation.x = -0.55;
+    pescoco.castShadow = true;
+    group.add(pescoco);
+  }
+
   const head = new THREE.Mesh(new THREE.BoxGeometry(...v.headSize), headMat);
   if (v.wool) {
     // Topete de lã na cabeça, da mesma cor da lã do corpo.
     const tuft = new THREE.Mesh(
       new THREE.BoxGeometry(v.headSize[0] + 0.08, 0.14, v.headSize[2] + 0.04),
       new THREE.MeshStandardMaterial({
-        color: opcoes?.woolColor ?? v.wool,
+        map: texturaPixelAnimal(`la-${opcoes?.woolColor ?? v.wool}`, opcoes?.woolColor ?? v.wool ?? '#f8fafc', 'la'),
         roughness: 1,
         emissive: opcoes?.woolRare ? '#b45309' : '#000000',
         emissiveIntensity: opcoes?.woolRare ? 0.45 : 0,
@@ -2020,10 +2117,10 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
 
   if (v.snout) {
     const snout = new THREE.Mesh(
-      new THREE.BoxGeometry(v.headSize[0] * 0.7, v.headSize[1] * 0.45, 0.16),
+      new THREE.BoxGeometry(v.headSize[0] * 0.62, v.headSize[1] * 0.42, 0.22),
       new THREE.MeshStandardMaterial({ color: v.snout, roughness: 0.9 }),
     );
-    snout.position.set(v.headPos[0], v.headPos[1] - v.headSize[1] * 0.08, v.headPos[2] + v.headSize[2] / 2 + 0.06);
+    snout.position.set(v.headPos[0], v.headPos[1] - v.headSize[1] * 0.08, v.headPos[2] + v.headSize[2] / 2 + 0.09);
     group.add(snout);
   }
   if (v.beak) {
@@ -2134,7 +2231,7 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
   } else if (kind === 'ovelha') {
     // Lã fofinha: bolinhas de lã por cima do corpo (mesma cor, com o brilho da rara).
     const fluffMat = new THREE.MeshStandardMaterial({
-      color: opcoes?.woolColor ?? v.wool,
+      map: texturaPixelAnimal(`la-${opcoes?.woolColor ?? v.wool}`, opcoes?.woolColor ?? v.wool ?? '#f8fafc', 'la'),
       roughness: 1,
       emissive: opcoes?.woolRare ? '#b45309' : '#000000',
       emissiveIntensity: opcoes?.woolRare ? 0.45 : 0,
@@ -2281,9 +2378,10 @@ export function createAquaticModel(kind: AquaticKind): {
   const v = AQUATIC_VISUAL[kind];
   const group = new THREE.Group();
   const [bw, bh, bl] = v.body;
-  const bodyMat = new THREE.MeshStandardMaterial({ color: v.bodyColor, roughness: 0.9 });
+  const desenhoAq = PADRAO_AQUATICO[kind] ?? { padrao: 'escamas' as PadraoAnimal };
+  const bodyMat = materialAnimal(`aq-${kind}`, v.bodyColor, desenhoAq.padrao, desenhoAq.cor);
   const darkMat = new THREE.MeshStandardMaterial({ color: '#1c1917', roughness: 0.85 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: v.tailColor ?? v.bodyColor, roughness: 0.9 });
+  const tailMat = materialAnimal(`aq-${kind}-cauda`, v.tailColor ?? v.bodyColor, 'escamas');
   const fins: THREE.Mesh[] = [];
   let tail: THREE.Mesh | null = null;
 
@@ -2298,6 +2396,13 @@ export function createAquaticModel(kind: AquaticKind): {
     );
     belly.position.set(0, -bh * 0.28, 0);
     group.add(belly);
+  }
+
+
+  // Cabeça blocada dos peixes: segmento da frente + faixa da guelra.
+  if (kind === 'peixe' || kind === 'piranha' || kind === 'dourado' || kind === 'tucunare' || kind === 'tubarao' || kind === 'golfinho') {
+    caixaBonita(group, [bw * 0.92, bh * 0.96, bl * 0.3], v.bodyColor, [0, bh * 0.03, bl * 0.36]);
+    for (const sx of [-1, 1]) caixaBonita(group, [0.025, bh * 0.7, 0.05], sombrearCor(v.bodyColor, 0.72), [sx * (bw / 2 + 0.01), 0, bl * 0.2]);
   }
 
   if (v.shell) {

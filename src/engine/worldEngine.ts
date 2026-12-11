@@ -2575,7 +2575,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🏹 Versão esqueleto-arco: o esqueleto ficou bonito em forma de esqueleto, com arco na mão atirando flecha de longe igual ao Minecraft — anda de lado pra desviar e pega osso, flecha e arco dele!',
+        : '🐷 Versão animais-minecraft: animais redesenhados igual ao Minecraft — corpo blocado, cabeça grande, focinho saliente e textura pixelada de cada espécie!',
     );
     this.pushHudSnapshot(true);
   }
