@@ -224,6 +224,26 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     const tip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.042), accentMat);
     tip.position.set(0, 0.42, 0);
     g.add(handle, scoop, tip);
+  } else if (info.kind === 'bucket') {
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.105, 0.24, 14, 1, true), mainMat);
+    body.position.y = 0.12;
+    const bottom = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.02, 14), accentMat);
+    bottom.position.y = 0.01;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.014, 8, 20), accentMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.24;
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 8, 20, Math.PI), accentMat);
+    handle.position.y = 0.24;
+    g.add(body, bottom, rim, handle);
+    // Balde cheio: superfície da água/lava dentro da boca
+    if (itemId !== ITEM_IDS.BUCKET) {
+      const fluid = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.125, 0.125, 0.02, 14),
+        new THREE.MeshStandardMaterial({ color: info.accentColor, roughness: 0.25, emissive: info.accentColor, emissiveIntensity: itemId === ITEM_IDS.LAVA_BUCKET ? 0.55 : 0.08 }),
+      );
+      fluid.position.y = 0.225;
+      g.add(fluid);
+    }
   } else if (info.kind === 'sword') {
     const pommel = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.05, 0.075), accentMat);
     pommel.position.y = -0.04;

@@ -833,6 +833,28 @@ export default function App() {
         setMenuOpen(true);
         engine.menuOpen = true;
       },
+      onBucketSwap: (fromId, toId, source) => {
+        // Balde encheu/esvaziou: troca o item na mão e ajusta as contagens
+        if (!creativeRef.current) {
+          const curr = inventoryRef.current[fromId] || 0;
+          if (curr <= 0) return false;
+          setInventory((prev) => ({
+            ...prev,
+            [fromId]: (prev[fromId] || 0) - 1,
+            [toId]: (prev[toId] || 0) + 1,
+          }));
+        }
+        if (source === 'offhand') {
+          setOffhandItem(toId);
+        } else {
+          setHotbar((prev) => {
+            const next = [...prev];
+            if (next[activeSlotRef.current] === fromId) next[activeSlotRef.current] = toId;
+            return next;
+          });
+        }
+        return true;
+      },
       onConsumeItem: (itemId) => {
         if (creativeRef.current) return true;
         const curr = inventoryRef.current[itemId] || 0;

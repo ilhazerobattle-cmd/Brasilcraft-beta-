@@ -88,6 +88,15 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 1,
   },
   {
+    id: 'rec-balde',
+    name: 'Balde',
+    description: 'Balde de ferro: mire na água ou na lava e clique para encher; clique num bloco para despejar.',
+    category: 'equipamentos',
+    ingredients: [{ blockId: ITEM_IDS.IRON_INGOT, count: 3 }],
+    outputBlockId: ITEM_IDS.BUCKET,
+    outputCount: 1,
+  },
+  {
     id: 'rec-picareta-diamante',
     name: 'Picareta de Diamante',
     description: 'Quebra o topázio e os minérios raros das cavernas mais fundas.',

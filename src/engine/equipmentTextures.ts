@@ -68,6 +68,18 @@ function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
     px(ctx, 10, 3, main, 3, 3);
     px(ctx, 11, 2, accent, 2, 1);
     px(ctx, 8, 5, lo, 2, 2);
+  } else if (kind === 'bucket') {
+    // Alça do balde
+    px(ctx, 4, 2, lo, 1, 3);
+    px(ctx, 11, 2, lo, 1, 3);
+    px(ctx, 5, 1, lo, 6, 1);
+    // Boca: vazio mostra o fundo escuro; cheio mostra água/lava (accent)
+    px(ctx, 3, 5, accent, 10, 2);
+    // Corpo de ferro afunilando para baixo
+    px(ctx, 3, 7, hi, 10, 1);
+    px(ctx, 4, 8, main, 8, 4);
+    px(ctx, 5, 12, lo, 6, 2);
+    px(ctx, 5, 8, hi, 2, 4);
   } else if (kind === 'sword') {
     // Handle + Crossguard + Diagonal Blade
     px(ctx, 2, 13, woodDark, 2, 2);

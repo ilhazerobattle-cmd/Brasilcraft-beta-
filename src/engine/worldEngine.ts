@@ -170,6 +170,8 @@ export interface WorldCallbacks {
   onBedBroken?: (casaId: string) => void;
   onOpenFurnace?: (furnaceKey: string) => void;
   onConsumeItem?: (itemId: number) => boolean;
+  /** Balde encheu/esvaziou: troca 1 unidade de fromId por toId na mão (main/offhand). */
+  onBucketSwap?: (fromId: number, toId: number, source: 'main' | 'offhand') => boolean;
 }
 
 const BASE_CHUNK_RADIUS = 5; // 11x11 chunks (176x176 blocks) around player on hardware GPU
@@ -3080,7 +3082,135 @@ export class BrasilWorldEngine {
     }
   }
 
+
+  // --- Baldes: encher de água/lava e despejar ---
+  /** Raio que para no primeiro bloco sólido OU fluido (o raycastVoxel ignora água). */
+  private raycastBucketTarget(): { x: number; y: number; z: number; nx: number; ny: number; nz: number; blockId: number } | null {
+    const eyeX = this.pos.x;
+    const eyeY = this.pos.y + 1.62;
+    const eyeZ = this.pos.z;
+    const cp = Math.cos(this.pitch);
+    const dx = -Math.sin(this.yaw) * cp;
+    const dy = Math.sin(this.pitch);
+    const dz = -Math.cos(this.yaw) * cp;
+    let prevBx = Math.floor(eyeX);
+    let prevBy = Math.floor(eyeY);
+    let prevBz = Math.floor(eyeZ);
+    for (let t = 0.2; t <= 6.5; t += 0.05) {
+      const bx = Math.floor(eyeX + dx * t);
+      const by = Math.floor(eyeY + dy * t);
+      const bz = Math.floor(eyeZ + dz * t);
+      if (bx !== prevBx || by !== prevBy || bz !== prevBz) {
+        const b = this.getBlockAt(bx, by, bz);
+        if (b !== BLOCK_IDS.AIR) {
+          return { x: bx, y: by, z: bz, nx: prevBx - bx, ny: prevBy - by, nz: prevBz - bz, blockId: b };
+        }
+        prevBx = bx; prevBy = by; prevBz = bz;
+      }
+    }
+    return null;
+  }
+
+  /** Retorna true se havia balde na mão (clique consumido pelo balde). */
+  private useBucket(): boolean {
+    const main = this.heldBlock;
+    const off = this.offhandItem;
+    const isBucket = (id: number) =>
+      id === ITEM_IDS.BUCKET || id === ITEM_IDS.WATER_BUCKET || id === ITEM_IDS.LAVA_BUCKET;
+    const source: 'main' | 'offhand' | null = isBucket(main) ? 'main' : isBucket(off) ? 'offhand' : null;
+    if (!source) return false;
+    const held = source === 'main' ? main : off;
+    this.handSwing = 1.0;
+    const target = this.raycastBucketTarget();
+
+    if (held === ITEM_IDS.BUCKET) {
+      // Encher: mirando direto na água ou na lava
+      if (target && (target.blockId === BLOCK_IDS.WATER || target.blockId === BLOCK_IDS.LAVA)) {
+        const fullId = target.blockId === BLOCK_IDS.WATER ? ITEM_IDS.WATER_BUCKET : ITEM_IDS.LAVA_BUCKET;
+        if (this.callbacks.onBucketSwap && !this.callbacks.onBucketSwap(held, fullId, source)) return true;
+        this.setBlockLocal(target.x, target.y, target.z, BLOCK_IDS.AIR);
+        this.sendWs({ type: 'block:set', x: target.x, y: target.y, z: target.z, blockId: BLOCK_IDS.AIR });
+        soundEngine.playSplash();
+        this.callbacks.onPlayerStatusMsg?.(fullId === ITEM_IDS.WATER_BUCKET ? '🪣 Balde cheio de água!' : '🪣 Balde cheio de lava!');
+      } else {
+        this.callbacks.onPlayerStatusMsg?.('Mire na água ou na lava e clique para encher o balde.');
+      }
+      return true;
+    }
+
+    // Despejar: na célula ao lado do bloco mirado (ou na própria célula do fluido mirado)
+    const fluidId = held === ITEM_IDS.WATER_BUCKET ? BLOCK_IDS.WATER : BLOCK_IDS.LAVA;
+    if (!target) {
+      this.callbacks.onPlayerStatusMsg?.('Mire num bloco ou no chão para despejar.');
+      return true;
+    }
+    const tx = target.blockId === BLOCK_IDS.WATER || target.blockId === BLOCK_IDS.LAVA ? target.x : target.x + target.nx;
+    const ty = target.blockId === BLOCK_IDS.WATER || target.blockId === BLOCK_IDS.LAVA ? target.y : target.y + target.ny;
+    const tz = target.blockId === BLOCK_IDS.WATER || target.blockId === BLOCK_IDS.LAVA ? target.z : target.z + target.nz;
+    if (ty < 1 || ty >= WORLD_HEIGHT - 1) return true;
+    const existing = this.getBlockAt(tx, ty, tz);
+    if (existing !== BLOCK_IDS.AIR && existing !== BLOCK_IDS.WATER && existing !== BLOCK_IDS.LAVA) {
+      this.callbacks.onPlayerStatusMsg?.('Não dá para despejar aí — mire num lugar livre.');
+      return true;
+    }
+    if (this.callbacks.onBucketSwap && !this.callbacks.onBucketSwap(held, ITEM_IDS.BUCKET, source)) return true;
+    this.setBlockLocal(tx, ty, tz, fluidId);
+    this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: fluidId });
+    soundEngine.playSplash();
+    this.callbacks.onPlayerStatusMsg?.(fluidId === BLOCK_IDS.WATER ? '🪣 Você despejou a água!' : '🪣 Você despejou a lava!');
+    this.spreadPouredFluid(tx, ty, tz, fluidId);
+    return true;
+  }
+
+  /**
+   * Espalha o fluido despejado do balde: cai para baixo primeiro e depois
+   * para os lados enchendo o buraco. Água rápida (0,2 s, até 4 para o lado),
+   * lava bem devagar (1 s, até 2 para o lado), igual à física de fluidos.
+   */
+  private spreadPouredFluid(sx: number, sy: number, sz: number, fluidId: number) {
+    const isWater = fluidId === BLOCK_IDS.WATER;
+    const maxSide = isWater ? 4 : 2;
+    const maxCells = isWater ? 48 : 28;
+    const intervalMs = isWater ? 200 : 1000;
+    const filled = new Set<string>([`${sx},${sy},${sz}`]);
+    let frontier = [{ x: sx, y: sy, z: sz }];
+    const step = () => {
+      const next: { x: number; y: number; z: number }[] = [];
+      const tryFill = (x: number, y: number, z: number) => {
+        if (filled.size >= maxCells || y < 1 || y >= WORLD_HEIGHT - 1) return;
+        const key = `${x},${y},${z}`;
+        if (filled.has(key)) return;
+        if (this.getBlockAt(x, y, z) !== BLOCK_IDS.AIR) return;
+        filled.add(key);
+        this.setBlockLocal(x, y, z, fluidId);
+        this.sendWs({ type: 'block:set', x, y, z, blockId: fluidId });
+        next.push({ x, y, z });
+      };
+      for (const c of frontier) {
+        // Cai primeiro: se embaixo está livre, o fluido desce
+        if (this.getBlockAt(c.x, c.y - 1, c.z) === BLOCK_IDS.AIR) {
+          tryFill(c.x, c.y - 1, c.z);
+          continue;
+        }
+        // Apoiado: espalha para os lados (dentro do alcance da fonte)
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const nx = c.x + dx;
+          const nz = c.z + dz;
+          if (Math.abs(nx - sx) + Math.abs(nz - sz) > maxSide) continue;
+          tryFill(nx, c.y, nz);
+        }
+      }
+      frontier = next;
+      if (frontier.length > 0 && filled.size < maxCells) {
+        window.setTimeout(step, intervalMs);
+      }
+    };
+    window.setTimeout(step, intervalMs);
+  }
+
   private placeBlockAtTarget() {
+    // Balde na mão: o clique de usar enche (água/lava) ou despeja, não coloca bloco.
+    if (this.useBucket()) return;
     this.handSwing = 1.0;
     if (!this.targetBlock) return;
     const mainInfo = getItemInfo(this.heldBlock);
