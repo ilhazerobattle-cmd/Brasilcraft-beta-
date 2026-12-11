@@ -19,8 +19,10 @@
 //     onArrumarMundo={handleArrumarMundo}
 //     onIniciarModoMover={iniciarModoMover}
 //     onLimparSpawnDe={handleLimparSpawnDe}
-//     onAbrirLoja={() => { setPainelDonoAberto(false); setLojaAberta(true); }}
 //   />
+//
+//   (A loja NÃO abre mais daqui: ela só abre pelo botão LOJA da tela
+//   inicial. Os pedidos continuam sendo liberados/recusados aqui.)
 //
 // O QUE ESTE PAINEL FAZ
 //   • Jogadores online: banir qualquer um (menos o próprio dono).
@@ -33,8 +35,8 @@
 //     X/Z foi removido a pedido do Gilberto).
 //   • Spawns marcados nas camas: quem clicou numa cama e marcou o spawn
 //     nela; o dono pode tirar a marca de qualquer um.
-//   • Pedidos da loja: pedidos pendentes com Liberar / Recusar, e botão
-//     para abrir a loja completa.
+//   • Pedidos da loja: pedidos pendentes com Liberar / Recusar. A loja em
+//     si só abre pelo botão LOJA da tela inicial (lobby).
 //
 // AVISO: bans e pedidos ficam no localStorage DESTE aparelho — num
 // servidor online, o banimento de verdade precisa ir para o servidor.
@@ -50,7 +52,6 @@ import {
   Home,
   MousePointerClick,
   ShoppingBag,
-  Store,
   Undo2,
   Users,
   Wrench,
@@ -90,8 +91,6 @@ interface PainelDonoProps {
   onIniciarModoMover: (tipo: 'casa' | 'cama') => void;
   /** O dono tira a marca do spawn na cama de um jogador; devolve a mensagem. */
   onLimparSpawnDe: (jogador: string) => string;
-  /** Abre a loja completa (o App.tsx fecha este painel e abre a loja). */
-  onAbrirLoja: () => void;
 }
 
 export function PainelDono({
@@ -102,7 +101,6 @@ export function PainelDono({
   onArrumarMundo,
   onIniciarModoMover,
   onLimparSpawnDe,
-  onAbrirLoja,
 }: PainelDonoProps) {
   const [banidos, setBanidos] = useState<JogadorBanido[]>([]);
   const [pendentes, setPendentes] = useState<PedidoLoja[]>([]);
@@ -409,12 +407,7 @@ export function PainelDono({
                 })}
               </div>
             )}
-            <button
-              onClick={onAbrirLoja}
-              className="mt-2 flex items-center gap-1.5 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-slate-800"
-            >
-              <Store className="h-4 w-4 text-amber-400" /> Abrir loja completa
-            </button>
+            {/* A loja só abre pelo botão LOJA da tela inicial (lobby) — não há mais botão de loja aqui dentro. */}
           </div>
         </div>
       </div>

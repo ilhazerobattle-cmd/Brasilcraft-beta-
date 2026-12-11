@@ -32,6 +32,7 @@ import {
   MicOff,
   Plane,
   Play,
+  Plus,
   RotateCcw,
   Send,
   Settings,
@@ -52,6 +53,7 @@ import {
 import { GameModal, type MenuTab } from './components/GameModal.tsx';
 import { LojaEmBreve } from './components/LojaEmBreve.tsx';
 import { PainelDono } from './components/PainelDono.tsx';
+import { PainelPedidos } from './components/PainelPedidos.tsx';
 import {
   buscarCasa,
   consertarMundo,
@@ -229,6 +231,11 @@ export default function App() {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [lojaAberta, setLojaAberta] = useState(false);
+  // NICK e pedidos (ADICIONAR) agora ficam na tela do lobby (home), como
+  // no print do Gilberto — o nick saiu da tela de Skin e a loja saiu do
+  // HUD dentro do jogo.
+  const [nickAberto, setNickAberto] = useState(false);
+  const [pedidosAberto, setPedidosAberto] = useState(false);
   const [painelDonoAberto, setPainelDonoAberto] = useState(false);
   // Mover clicando (jeito novo do Gilberto — sem digitar coordenada):
   // o dono toca na casa/cama no mundo e empurra com as setinhas.
@@ -1467,8 +1474,8 @@ export default function App() {
             <div className="mb-16 text-4xl font-black text-emerald-300">BrasilCraft</div>
             <div className="mb-10 text-xl">Você zerou o BrasilCraft!</div>
             <div className="mb-3 text-sm text-slate-400">Criado por</div>
-            <div className="mb-2 text-2xl font-bold">@IIBERTOX-YT</div>
-            <div className="mb-10 text-sm text-slate-400">Brasilcraft — criado por @IIBERTOX-YT — © 2026 @IIBERTOX-YT. Todos os direitos reservados.</div>
+            <div className="mb-2 text-2xl font-bold">Gilberto — IIBERTOX</div>
+            <div className="mb-10 text-sm text-slate-400">© 2026 Gilberto — Brasilcraft criado por Gilberto. Todos os direitos reservados.</div>
             <div className="mb-3 text-sm text-slate-400">Dimensões, portais e o Boitatá</div>
             <div className="mb-10 text-lg">Obrigado por explorar cada canto</div>
             <div className="mb-16 text-xl">Obrigado por jogar!</div>
@@ -1497,8 +1504,8 @@ export default function App() {
             </div>
             <div className="mb-2 text-2xl font-black">BrasilCraft</div>
             <div className="mb-1 text-sm text-slate-400">Criado por</div>
-            <div className="mb-1 text-xl font-bold">@IIBERTOX-YT</div>
-            <div className="mb-8 text-xs text-slate-400">Brasilcraft — criado por @IIBERTOX-YT — © 2026 @IIBERTOX-YT. Todos os direitos reservados.</div>
+            <div className="mb-1 text-xl font-bold">Gilberto — IIBERTOX</div>
+            <div className="mb-8 text-xs text-slate-400">© 2026 Gilberto. Brasilcraft é um jogo criado por Gilberto. Todos os direitos reservados.</div>
             <button
               onClick={() => setVictoryOpen(false)}
               className="rounded-lg border border-amber-400/60 bg-amber-500/20 px-6 py-2.5 text-sm font-bold text-amber-200 hover:bg-amber-500/30"
@@ -1600,13 +1607,7 @@ export default function App() {
                 <Hammer className="h-3.5 w-3.5 text-amber-400" />
                 <span className="hidden sm:inline">Crafting</span>
               </button>
-              <button
-                onClick={() => setLojaAberta(true)}
-                className="flex items-center gap-1 rounded-md border border-amber-400/40 bg-slate-950/88 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
-              >
-                <Store className="h-3.5 w-3.5 text-amber-400" />
-                <span className="hidden sm:inline">Loja</span>
-              </button>
+              {/* A Loja saiu do HUD em jogo: ela só abre pelo botão LOJA da tela inicial (lobby). */}
               {euSouDono && (
                 <button
                   onClick={() => setPainelDonoAberto(true)}
@@ -2201,6 +2202,23 @@ export default function App() {
             )}
           </div>
 
+          {/* Lado esquerdo: NICK e LOJA, como no print do Gilberto */}
+          <div className="absolute left-3 top-[28%] flex w-[150px] flex-col gap-2.5 sm:w-[170px]">
+            <button onClick={() => setNickAberto(true)} className={mcButton}>
+              <User className="mr-2 h-5 w-5" /> Nick
+            </button>
+            <button onClick={() => setLojaAberta(true)} className={mcButton}>
+              <Store className="mr-2 h-5 w-5" /> Loja
+            </button>
+          </div>
+
+          {/* Lado direito: ADICIONAR — abre os pedidos da loja */}
+          <div className="absolute right-3 top-[28%] flex w-[150px] flex-col gap-2.5 sm:w-[170px]">
+            <button onClick={() => setPedidosAberto(true)} className={mcButton}>
+              <Plus className="mr-2 h-5 w-5" /> Adicionar
+            </button>
+          </div>
+
           {/* Logo e frase */}
           <div className="relative mb-6 text-center sm:mb-8">
             <h1 className="text-5xl font-black uppercase leading-none tracking-wider [text-shadow:4px_4px_0_#2a2a2a,0_0_24px_rgba(0,0,0,0.35)] sm:text-7xl [@media(max-height:500px)]:text-4xl">
@@ -2245,6 +2263,74 @@ export default function App() {
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
             </span>
+          </div>
+        </div>
+      )}
+
+      {/* Painel NICK — abre pelo botão NICK da tela inicial (o nick saiu da tela de Skin) */}
+      {!entered && lobbyView === 'home' && nickAberto && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-slate-900/95 p-4 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-base font-extrabold text-white">
+                <User className="h-5 w-5 text-sky-400" /> Seu Nick
+              </h2>
+              <button
+                onClick={() => setNickAberto(false)}
+                aria-label="Fechar nick"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950 text-slate-200 hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {lockedNick ? (
+              <div className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm">
+                <Lock className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                <span className="truncate font-bold text-white">{lockedNick.nick}</span>
+                {lockedNick.owner && (
+                  <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">DONO</span>
+                )}
+                <span className="ml-auto text-[11px] text-slate-400">travado</span>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    maxLength={16}
+                    value={nickDraft}
+                    onChange={(e) => {
+                      setNickDraft(e.target.value);
+                      setNickError('');
+                    }}
+                    className="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-emerald-500"
+                    placeholder="3 a 16 letras ou números"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleClaimNick}
+                    disabled={nickBusy || nickDraft.trim().length < 3}
+                    className="flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                    <span>{nickBusy ? 'Travando...' : 'Travar nick'}</span>
+                  </button>
+                </div>
+                {nickDraft.trim().toLowerCase() === 'iibertox' && (
+                  <input
+                    type="password"
+                    value={nickOwnerKey}
+                    onChange={(e) => setNickOwnerKey(e.target.value)}
+                    className="w-full rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-amber-300"
+                    placeholder="Chave do dono"
+                  />
+                )}
+                {nickError && <p className="text-xs text-amber-300">{nickError}</p>}
+                <p className="text-[11px] text-slate-400">
+                  Depois de travado, o nick não pode ser trocado neste aparelho.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -2454,58 +2540,6 @@ export default function App() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-[190px_1fr]">
                   <SkinPreview skin={skin} name={playerName} armor={armor} compact />
                   <div className="space-y-3">
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-300">Seu Nick</label>
-                      {lockedNick ? (
-                        <div className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm">
-                          <Lock className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                          <span className="truncate font-bold text-white">{lockedNick.nick}</span>
-                          {lockedNick.owner && (
-                            <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">DONO</span>
-                          )}
-                          <span className="ml-auto text-[11px] text-slate-400">travado</span>
-                        </div>
-                      ) : (
-                        <div className="space-y-2">
-                          <div className="flex gap-2">
-                            <input
-                              type="text"
-                              maxLength={16}
-                              value={nickDraft}
-                              onChange={(e) => {
-                                setNickDraft(e.target.value);
-                                setNickError('');
-                              }}
-                              className="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-emerald-500"
-                              placeholder="3 a 16 letras ou números"
-                            />
-                            <button
-                              type="button"
-                              onClick={handleClaimNick}
-                              disabled={nickBusy || nickDraft.trim().length < 3}
-                              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
-                            >
-                              <Lock className="h-3.5 w-3.5" />
-                              <span>{nickBusy ? 'Travando...' : 'Travar nick'}</span>
-                            </button>
-                          </div>
-                          {nickDraft.trim().toLowerCase() === 'iibertox' && (
-                            <input
-                              type="password"
-                              value={nickOwnerKey}
-                              onChange={(e) => setNickOwnerKey(e.target.value)}
-                              className="w-full rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-amber-300"
-                              placeholder="Chave do dono"
-                            />
-                          )}
-                          {nickError && <p className="text-xs text-amber-300">{nickError}</p>}
-                          <p className="text-[11px] text-slate-400">
-                            Depois de travado, o nick não pode ser trocado neste aparelho.
-                          </p>
-                        </div>
-                      )}
-                    </div>
-
                     <div>
                       <div className="mb-1 text-xs font-semibold text-slate-300">Skins Prontas</div>
                       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
@@ -2860,7 +2894,7 @@ export default function App() {
         onResetHudLayout={handleResetHudLayout}
       />
 
-      {/* Loja "EM BREVE" — todo mundo vê e compra; o dono libera os pedidos */}
+      {/* Loja "EM BREVE" — só abre pelo botão LOJA da tela inicial (lobby) */}
       <LojaEmBreve
         aberta={lojaAberta}
         onFechar={() => setLojaAberta(false)}
@@ -2869,6 +2903,15 @@ export default function App() {
         jogadoresOnline={jogadoresOnline}
         onRetirarItem={handleRetirarItemLoja}
         antesDeRetirar={handleAntesDeRetirarLoja}
+      />
+
+      {/* Painel de pedidos (ADICIONAR) — abre pelo botão ADICIONAR da tela inicial */}
+      <PainelPedidos
+        aberta={pedidosAberto}
+        onFechar={() => setPedidosAberto(false)}
+        jogadorNome={playerName}
+        isDono={euSouDono}
+        jogadoresOnline={jogadoresOnline}
       />
 
       {/* Painel do Dono — só abre pelo botão 👑 Dono, que só o dono vê */}
@@ -2880,10 +2923,6 @@ export default function App() {
         onArrumarMundo={handleArrumarMundo}
         onIniciarModoMover={iniciarModoMover}
         onLimparSpawnDe={handleLimparSpawnDe}
-        onAbrirLoja={() => {
-          setPainelDonoAberto(false);
-          setLojaAberta(true);
-        }}
       />
     </div>
   );

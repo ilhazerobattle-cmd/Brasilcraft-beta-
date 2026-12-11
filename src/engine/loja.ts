@@ -345,6 +345,29 @@ export function recusarPedido(
 }
 
 /**
+ * Exclui (deleta) um pedido da lista. Pode excluir: o dono (qualquer
+ * pedido) ou o próprio jogador que fez o pedido. Usado pelo painel de
+ * pedidos (botão ADICIONAR da tela inicial). Devolve false se o pedido
+ * não existe ou quem pediu não pode excluir.
+ */
+export function excluirPedido(
+  pedidoId: string,
+  quem: string,
+  jogadoresOnline: string[] = [],
+): ResultadoPedido {
+  const pedidos = lerPedidos();
+  const pedido = pedidos.find((p) => p.id === pedidoId);
+  if (!pedido) return { ok: false, erro: 'Pedido não encontrado.' };
+  const eDono = isDono(quem, jogadoresOnline);
+  const eMeu = pedido.jogador.toLowerCase() === (quem || '').trim().toLowerCase();
+  if (!eDono && !eMeu) {
+    return { ok: false, erro: 'Só o dono ou quem fez o pedido pode excluir.' };
+  }
+  salvarPedidos(pedidos.filter((p) => p.id !== pedidoId));
+  return { ok: true, pedido };
+}
+
+/**
  * Retira um pedido LIBERADO. Devolve o item do catálogo para o App.tsx
  * colocar no inventário do jogador (ex: somar 1 em inventory[item.itemId]).
  * Devolve null se o pedido não está liberado ou já foi retirado.
