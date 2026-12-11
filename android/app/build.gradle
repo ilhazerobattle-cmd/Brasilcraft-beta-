@@ -1,4 +1,3 @@
-plugins {
     id 'com.android.application'
 }
 
@@ -17,7 +16,11 @@ android {
         // da agua na caverna nunca chegava no celular. Fallback agora e
         // data+revisao (2026121104), bem acima de 1; se o workflow um dia
         // definir a variavel, ela tem que ser maior que isto.
-        versionCode (System.getenv("BRASILCRAFT_VERSION_CODE") ?: "2026121114").toInteger()
+        // ATENCAO: sem espaco entre versionCode e o parenteses! Com espaco,
+        // o Groovy chama toInteger() no retorno nulo do versionCode ->
+        // "Value is null" na configuracao e o passo Build Debug APK do
+        // Actions falha em segundos (runs 66-80, nenhum APK gerado).
+        versionCode((System.getenv("BRASILCRAFT_VERSION_CODE") ?: "2026121114").toInteger())
         versionName "agachar-minecraft"
     }
 
