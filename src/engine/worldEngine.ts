@@ -287,6 +287,7 @@ interface NightMobEntity {
 }
 
 interface FlechaEntity {
+  donoId?: string;
   mesh: THREE.Group;
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
@@ -607,7 +608,28 @@ export class BrasilWorldEngine {
     fleeZ: number;
     eggTimer: number;
     hitFlashUntil: number;
+    // Pets e montaria (pedido do Gilberto): cachorro/gato domado segue
+    // o dono e senta com E; cavalo/burro domado + Sela de Couro monta
+    // e controla. Salvo por mundo em localStorage.
+    domado: boolean;
+    sentado: boolean;
+    selado: boolean;
+    comColeira: boolean;
+    bauCostas: boolean;
+    domaPontos: number;
+    ataqueCd: number;
+    selaMesh: THREE.Group | null;
+    coleiraMesh: THREE.Group | null;
   }[] = [];
+  // Montaria atual (cavalo/burro): controlado só domado+selado; sem
+  // domar, ele empina e derruba depois de uns segundos (doma igual
+  // ao Minecraft).
+  private montadoEm: (typeof this.animals)[number] | null = null;
+  private montariaControlada = false;
+  private montariaEmpinaEm = 0;
+  // Último mob que bateu no jogador: o pet domado vai pra cima dele.
+  private ultimoAgressorId: string | null = null;
+  private ultimoAgressorAte = 0;
   // Plantações do jogador: chave "x,y,z" -> o que foi plantado e quando
   // (para crescer em etapas: broto -> planta -> pronta para colher).
   private plantacoes = new Map<string, { cropBlock: number; plantedAt: number }>();
@@ -1060,7 +1082,18 @@ export class BrasilWorldEngine {
         fleeZ: 0,
         eggTimer: 45 + Math.random() * 75,
         hitFlashUntil: 0,
+        domado: false,
+        sentado: false,
+        selado: false,
+        comColeira: false,
+        bauCostas: false,
+        domaPontos: 0,
+        ataqueCd: 0,
+        selaMesh: null,
+        coleiraMesh: null,
       });
+      // Domado/sela/coleira salvos entram no init (worldId só é
+      // conhecido lá) — ver aplicarPetsSalvos.
     });
 
     // Animais aquáticos: peixe, tartaruga, golfinho, tubarão, baleia, polvo,
@@ -2430,9 +2463,19 @@ export class BrasilWorldEngine {
     if (sorte(13) > 0.72) por(ITEM_IDS.LIVRO_PORTAIS, 1);
     if (sorte(14) > 0.8) por(ITEM_IDS.ARCO, 1);
     if (sorte(15) > 0.86) por(ITEM_IDS.ESPADA_OPALA, 1);
+    // Lendários bem raros (pedido do Gilberto): escondidos nos baús
+    // mais difíceis — chance de poucos por cento por baú da mina.
+    let lendarioRaro = '';
+    if (sorte(16) > 0.965) { por(ITEM_IDS.PICARETA_LENDARIA_MINA, 1); lendarioRaro = 'Picareta Lendária da Mina'; }
+    else if (sorte(17) > 0.97) { por(ITEM_IDS.ESPADA_LENDARIA_TROVAO, 1); lendarioRaro = 'Espada Lendária do Trovão'; }
+    else if (sorte(18) > 0.97) { por(ITEM_IDS.BOTAS_LENDARIAS_VENTO, 1); lendarioRaro = 'Botas Lendárias do Vento'; }
     this.bausGuardados.set(bauKey, loot);
     this.salvarBaus();
-    this.callbacks.onPlayerStatusMsg?.('⛏️ Baú da mina abandonada: itens especiais dentro!');
+    this.callbacks.onPlayerStatusMsg?.(
+      lendarioRaro
+        ? `🌟 ITEM LENDÁRIO RARO neste baú: ${lendarioRaro}! Pouquíssimos jogadores acham um desses!`
+        : '⛏️ Baú da mina abandonada: itens especiais dentro!',
+    );
   }
 
   public abrirBau(bauKey: string): void {
@@ -2657,13 +2700,14 @@ export class BrasilWorldEngine {
     this.pos.y = this.getSurfaceY(this.pos.x, this.pos.z) + 0.2;
     this.fallPeakY = this.pos.y;
     this.initShipwrecks();
+    this.aplicarPetsSalvos();
     this.repositionPropsOnGround();
     // Prova visivel da versao ao entrar no mundo (o Gilberto nao tem
     // como saber se o APK atualizou sem isto na tela).
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🔥 Versão lava-bonitinha: lava igual ao Minecraft, bonitinha borbulhando, com física — dentro dela anda devagar e queima até morrer se não sair! Lava com água vira pedra vulcânica.',
+        : '🐶 Versão pets-montaria-sela: doma cachorro/gato com comida, doma cavalo/burro e monta com a Sela de Couro, coleira, cenoura no palito e lendários raros escondidos!',
     );
     this.pushHudSnapshot(true);
   }
@@ -3198,6 +3242,11 @@ export class BrasilWorldEngine {
     if (this.bossDefeated) return;
     this.bossDefeated = true;
     this.spawnDroppedItem(ITEM_IDS.TOPAZ, 12, x, y + 0.8, z, 0, 3.6, 0, true);
+    // Lendário raro: o Boitatá guarda a Espada do Trovão (20%).
+    if (Math.random() < 0.2) {
+      this.spawnDroppedItem(ITEM_IDS.ESPADA_LENDARIA_TROVAO, 1, x + 0.8, y + 1.2, z, 0, 4.2, 0, true);
+      setTimeout(() => this.callbacks.onPlayerStatusMsg?.('🌟 DROP LENDÁRIO RARO: Espada Lendária do Trovão!'), 600);
+    }
     this.callbacks.onPlayerStatusMsg?.('Boitatá derrotado! O Altar Final acendeu na Dimensão Sombria — forje a Chave do Brasil (Opala + Citrino + Quartzo Rosa + Ouro) e invoque o Rei Boitatá!');
     this.callbacks.onBossDefeated?.();
     this.pushHudSnapshot(true);
@@ -3244,6 +3293,11 @@ export class BrasilWorldEngine {
     this.spawnDroppedItem(ITEM_IDS.CORACAO_DOURADO, 1, x, y + 1.2, z, 0, 4.2, 0, true);
     this.spawnDroppedItem(ITEM_IDS.TOPAZ, 12, x + 0.3, y + 1.2, z, 0, 4.2, 0, true);
     this.spawnDroppedItem(ITEM_IDS.GOLD_COIN, 40, x - 0.3, y + 1.2, z, 0, 4.2, 0, true);
+    // Lendário raro: o Guardião também guarda as Botas do Vento (25%).
+    if (Math.random() < 0.25) {
+      this.spawnDroppedItem(ITEM_IDS.BOTAS_LENDARIAS_VENTO, 1, x + 0.9, y + 1.2, z, 0, 4.2, 0, true);
+      setTimeout(() => this.callbacks.onPlayerStatusMsg?.('🌟 DROP LENDÁRIO RARO: Botas Lendárias do Vento!'), 600);
+    }
     this.callbacks.onPlayerStatusMsg?.('GUARDIÃO DOURADO DERROTADO! Pegue a Espada Dourada Lendária, o Peitoral Dourado Lendário e o Coração Dourado — forje a Coroa Dourada com ele + 4 topázios!');
     this.pushHudSnapshot(true);
   }
@@ -3899,8 +3953,23 @@ export class BrasilWorldEngine {
   }
 
   private raycastVoxel(): { x: number; y: number; z: number; nx: number; ny: number; nz: number } | null {
+    // Montaria controlada acompanha o jogador, na altura da sela.
+    if (this.montadoEm && this.montariaControlada) {
+      const an = this.montadoEm;
+      const alturaSela = an.kind === 'cavalo' ? 1.42 : 1.12;
+      an.x = this.pos.x;
+      an.z = this.pos.z;
+      // pos.y é a física no chão; olho/personagem sobem alturaSela.
+      an.y = this.pos.y;
+      an.yaw = this.yaw + Math.PI;
+      an.homeX = an.x; an.homeZ = an.z; an.homeY = an.y;
+    }
+
     const eyeX = this.pos.x;
-    const eyeY = this.pos.y + 1.62 - 0.36 * (this.agacharBlend * this.agacharBlend * (3 - 2 * this.agacharBlend));
+    const alturaMontaria = this.montadoEm && this.montariaControlada
+      ? (this.montadoEm.kind === 'cavalo' ? 1.42 : 1.12)
+      : 0;
+    const eyeY = this.pos.y + alturaMontaria + 1.62 - 0.36 * (this.agacharBlend * this.agacharBlend * (3 - 2 * this.agacharBlend));
     const eyeZ = this.pos.z;
 
     const cp = Math.cos(this.pitch);
@@ -4164,8 +4233,9 @@ export class BrasilWorldEngine {
     soundEngine.playHitMob();
     an.hp -= dmg;
     an.hitFlashUntil = performance.now() + 220;
-    // O animal foge do jogador por alguns segundos.
-    an.fleeTimer = 2.6;
+    // O animal foge do jogador por alguns segundos (pet/montaria
+    // domado não foge do dono).
+    an.fleeTimer = an.domado ? 0 : 2.6;
     an.fleeX = an.x - this.pos.x;
     an.fleeZ = an.z - this.pos.z;
     if (an.hp > 0) return true;
@@ -5541,12 +5611,147 @@ export class BrasilWorldEngine {
     }
   }
 
+  /** Estado salvo dos pets/montarias deste mundo (domado, sela, casa). */
+  private carregarPetsSalvos(): Record<string, { domado?: boolean; sentado?: boolean; selado?: boolean; comColeira?: boolean; bauCostas?: boolean; domaPontos?: number; homeX?: number; homeZ?: number }> {
+    try {
+      const raw = localStorage.getItem(`brasilcraft_pets_${this.worldId}`);
+      if (raw) return JSON.parse(raw);
+    } catch { /* segue sem registro */ }
+    return {};
+  }
+
+  /** Aplica domado/sela/coleira/casa salvos (chamado no init). */
+  private aplicarPetsSalvos() {
+    const salvos = this.carregarPetsSalvos();
+    for (const an of this.animals) {
+      const s = salvos[an.id];
+      if (!s) continue;
+      an.domado = Boolean(s.domado);
+      an.sentado = Boolean(s.sentado);
+      an.selado = Boolean(s.selado);
+      an.comColeira = Boolean(s.comColeira);
+      an.bauCostas = Boolean(s.bauCostas);
+      an.domaPontos = s.domaPontos ?? 0;
+      if (s.homeX !== undefined && s.homeZ !== undefined) {
+        an.homeX = s.homeX; an.homeZ = s.homeZ;
+        an.x = s.homeX; an.z = s.homeZ;
+        an.y = this.findSpawnGroundY(an.x, an.z);
+        an.homeY = an.y;
+        an.rig.group.position.set(an.x, an.y, an.z);
+      }
+      this.atualizarVisualPetMontaria(an);
+    }
+  }
+
+  private salvarPets() {
+    const obj: Record<string, object> = {};
+    for (const an of this.animals) {
+      if (!an.domado && !an.selado && !an.comColeira && an.domaPontos <= 0) continue;
+      obj[an.id] = {
+        domado: an.domado, sentado: an.sentado, selado: an.selado,
+        comColeira: an.comColeira, bauCostas: an.bauCostas,
+        domaPontos: an.domaPontos, homeX: an.homeX, homeZ: an.homeZ,
+      };
+    }
+    try { localStorage.setItem(`brasilcraft_pets_${this.worldId}`, JSON.stringify(obj)); } catch { /* storage cheio */ }
+  }
+
+  /** Coraçãozinhos subindo (domar/alimentar), igual ao Minecraft. */
+  private coracoes(x: number, y: number, z: number) {
+    for (let i = 0; i < 7 && this.debrisParticles.length <= 70; i++) {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.13, 0.13, 0.05),
+        new THREE.MeshBasicMaterial({ color: i % 2 ? '#f472b6' : '#e11d48' }),
+      );
+      mesh.position.set(x + (Math.random() - 0.5) * 0.8, y + Math.random() * 0.3, z + (Math.random() - 0.5) * 0.8);
+      this.scene.add(mesh);
+      this.debrisParticles.push({
+        mesh, vx: (Math.random() - 0.5) * 0.5, vy: 1.1 + Math.random() * 0.7,
+        vz: (Math.random() - 0.5) * 0.5, life: 0, maxLife: 0.9 + Math.random() * 0.5,
+      });
+    }
+  }
+
+  /** Sela de couro / coleira / baú nas costas aparecendo no animal. */
+  private atualizarVisualPetMontaria(an: (typeof this.animals)[number]) {
+    const couro = new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.85 });
+    const couroEscuro = new THREE.MeshStandardMaterial({ color: '#7c2d12', roughness: 0.9 });
+    const dourado = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.35, metalness: 0.5 });
+    if (an.selado && !an.selaMesh) {
+      const g = new THREE.Group();
+      const escala = ANIMAL_TAMANHO[an.kind].escala;
+      const topo = (an.kind === 'cavalo' ? 1.0 : 0.9) * escala;
+      const assento = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.13, 0.66), couro);
+      assento.position.set(0, topo + 0.05, -0.05);
+      const abaL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.55), couroEscuro);
+      abaL.position.set(-0.36, topo - 0.18, -0.05);
+      const abaR = abaL.clone(); abaR.position.x = 0.36;
+      const fivela = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.06), dourado);
+      fivela.position.set(0.42, topo - 0.3, -0.05);
+      g.add(assento, abaL, abaR, fivela);
+      if (an.bauCostas) {
+        const bau = new THREE.Mesh(
+          new THREE.BoxGeometry(0.55, 0.45, 0.55),
+          new THREE.MeshStandardMaterial({ color: '#8a5a2b', roughness: 0.9 }),
+        );
+        bau.position.set(0, topo + 0.05, -0.62);
+        const fecho = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.05), dourado);
+        fecho.position.set(0, topo + 0.1, -0.92);
+        g.add(bau, fecho);
+      }
+      an.selaMesh = g;
+      an.rig.group.add(g);
+    } else if (!an.selado && an.selaMesh) {
+      an.rig.group.remove(an.selaMesh);
+      an.selaMesh = null;
+    }
+    if (an.comColeira && !an.coleiraMesh) {
+      const g = new THREE.Group();
+      const escala = ANIMAL_TAMANHO[an.kind].escala;
+      const anel = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24 * escala, 0.045, 6, 14),
+        new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.7 }),
+      );
+      anel.position.set(0, (an.kind === 'cachorro' ? 0.62 : 0.55) * escala, (an.kind === 'cachorro' ? 0.34 : 0.28) * escala);
+      anel.rotation.x = 0.5;
+      const plaquinha = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.03), dourado);
+      plaquinha.position.set(0, anel.position.y - 0.24 * escala, anel.position.z + 0.1);
+      g.add(anel, plaquinha);
+      an.coleiraMesh = g;
+      an.rig.group.add(g);
+    }
+  }
+
+  /** Desmonta do cavalo/burro (E, agachar, água ou morte). */
+  private desmontar(queda = false) {
+    if (!this.montadoEm) return;
+    const an = this.montadoEm;
+    this.montadoEm = null;
+    this.montariaControlada = false;
+    const lado = queda ? 1.6 : 1.1;
+    this.pos.x = an.x + Math.cos(this.yaw) * lado;
+    this.pos.z = an.z - Math.sin(this.yaw) * lado;
+    this.pos.y = Math.max(this.getSurfaceY(this.pos.x, this.pos.z) + 0.1, an.y + 0.4);
+    this.vel.y = queda ? 4.5 : 1.5;
+    this.fallPeakY = this.pos.y;
+    an.homeX = an.x; an.homeZ = an.z; an.homeY = an.y;
+    this.salvarPets();
+    this.callbacks.onPlayerStatusMsg?.(
+      queda ? `O ${ANIMAL_NAMES[an.kind].toLowerCase()} empinou e te derrubou! Alimenta com cenoura/milho e tenta de novo.` : `Você desceu do ${ANIMAL_NAMES[an.kind].toLowerCase()}.`,
+    );
+  }
+
   /**
    * E (Entrar/Usar) na farm: abre/fecha o portão mirado ou perto, e
    * alimenta o animal perto com a comida certa na mão (ele passa a
    * morar ali — é assim que fica dentro do cercado).
    */
   private interagirFarm(): boolean {
+    // Montado: E desce antes de qualquer outra coisa.
+    if (this.montadoEm) {
+      this.desmontar();
+      return true;
+    }
     // Portão na mira ou a até 3 blocos.
     const candidatos: [number, number, number][] = [];
     if (this.targetBlock) {
@@ -5578,31 +5783,187 @@ export class BrasilWorldEngine {
         return true;
       }
     }
-    // Alimentar animal perto com a comida que ele gosta.
+    // Montado: E desce do cavalo/burro.
+    if (this.montadoEm) {
+      this.desmontar();
+      return true;
+    }
+    // Animal mais perto (pet, montaria ou farm).
+    let perto: (typeof this.animals)[number] | null = null;
+    let pertoDist = 3.6;
     for (const an of this.animals) {
       if (an.morto) continue;
-      if (Math.hypot(this.pos.x - an.x, this.pos.z - an.z) > 3.2) continue;
-      const comidas = ANIMAL_ATRACT_FOOD[an.kind];
-      if (!comidas) continue;
-      const comidaNaMao = comidas.includes(this.heldBlock)
-        ? this.heldBlock
-        : comidas.includes(this.offhandItem)
-          ? this.offhandItem
-          : 0;
-      if (!comidaNaMao) continue;
-      if (!this.creativeMode && this.callbacks.onConsumeItem &&
-          !this.callbacks.onConsumeItem(comidaNaMao)) {
-        continue;
+      const d = Math.hypot(this.pos.x - an.x, this.pos.z - an.z);
+      if (d < pertoDist) { perto = an; pertoDist = d; }
+    }
+    if (perto) {
+      const an = perto;
+      const nome = ANIMAL_NAMES[an.kind];
+      const naMao = (id: number) => this.heldBlock === id || this.offhandItem === id;
+      const consumir = (id: number) =>
+        this.creativeMode || !this.callbacks.onConsumeItem || this.callbacks.onConsumeItem(id);
+      const ehPet = an.kind === 'cachorro' || an.kind === 'gato';
+      const ehMontaria = an.kind === 'cavalo' || an.kind === 'burro';
+
+      // --- Pet domado: coleira, curar com comida ou sentar/levantar ---
+      if (ehPet && an.domado) {
+        if (naMao(ITEM_IDS.COLEIRA) && !an.comColeira) {
+          if (!consumir(ITEM_IDS.COLEIRA)) return false;
+          an.comColeira = true;
+          this.atualizarVisualPetMontaria(an);
+          this.salvarPets();
+          this.coracoes(an.x, an.y + 0.9, an.z);
+          this.callbacks.onPlayerStatusMsg?.(`Coleira vermelha posta no teu ${nome.toLowerCase()}! ❤️`);
+          return true;
+        }
+        const comidas = ANIMAL_ATRACT_FOOD[an.kind] ?? [];
+        const comida = comidas.find((c) => naMao(c));
+        if (comida && an.hp < ANIMAL_HP[an.kind]) {
+          if (!consumir(comida)) return false;
+          an.hp = Math.min(ANIMAL_HP[an.kind], an.hp + 6);
+          soundEngine.playEat();
+          this.coracoes(an.x, an.y + 0.9, an.z);
+          this.callbacks.onPlayerStatusMsg?.(`${nome} curado! ❤️ (${an.hp}/${ANIMAL_HP[an.kind]})`);
+          return true;
+        }
+        an.sentado = !an.sentado;
+        an.homeX = an.x; an.homeZ = an.z; an.homeY = an.y;
+        this.salvarPets();
+        this.callbacks.onPlayerStatusMsg?.(
+          an.sentado ? `${nome} sentado aqui te esperando. Aperta E nele de novo para ele te seguir.` : `${nome} levantou e vai te seguir! 🐾`,
+        );
+        return true;
       }
-      an.homeX = an.x;
-      an.homeZ = an.z;
-      an.homeY = an.y;
-      an.hp = Math.min(ANIMAL_HP[an.kind], an.hp + 4);
-      soundEngine.playEat();
-      this.callbacks.onPlayerStatusMsg?.(
-        `${ANIMAL_NAMES[an.kind]} alimentado! Agora ele mora aqui — dentro do cercado ele não foge.`,
-      );
-      return true;
+
+      // --- Domar cachorro/gato alimentando (chance, coraçãozinho) ---
+      if (ehPet && !an.domado) {
+        const comidas = ANIMAL_ATRACT_FOOD[an.kind] ?? [];
+        const comida = comidas.find((c) => naMao(c));
+        if (comida) {
+          if (!consumir(comida)) return false;
+          soundEngine.playEat();
+          an.domaPontos += 1;
+          if (Math.random() < 0.34 + an.domaPontos * 0.08) {
+            an.domado = true;
+            an.sentado = false;
+            an.hp = ANIMAL_HP[an.kind];
+            an.homeX = an.x; an.homeZ = an.z; an.homeY = an.y;
+            this.coracoes(an.x, an.y + 0.9, an.z);
+            this.salvarPets();
+            this.callbacks.onPlayerStatusMsg?.(
+              an.kind === 'cachorro'
+                ? '❤️ Cachorro DOMADO! Ele te segue, senta com E e morde quem te bater. Põe uma Coleira Vermelha nele!'
+                : '❤️ Gato DOMADO! Ele te segue e senta com E. Põe uma Coleira Vermelha nele!',
+            );
+          } else {
+            this.callbacks.onPlayerStatusMsg?.(
+              an.kind === 'cachorro' ? 'O cachorro comeu, mas ainda não confiou... dá mais osso/carne! 🦴' : 'O gato comeu o peixe, mas ainda tá arisco... dá mais peixe! 🐟',
+            );
+          }
+          return true;
+        }
+        this.callbacks.onPlayerStatusMsg?.(
+          an.kind === 'cachorro' ? 'Para domar o cachorro: segura Osso ou Bife Cru na mão e aperta E perto dele. 🦴' : 'Para domar o gato: segura Peixe Cru na mão e aperta E perto dele. 🐟',
+        );
+        return true;
+      }
+
+      // --- Cavalo/burro: selar, montar, domar subindo, alimentar ---
+      if (ehMontaria) {
+        if (naMao(ITEM_IDS.SELA_COURO) && !an.selado) {
+          if (!an.domado) {
+            this.callbacks.onPlayerStatusMsg?.(`Primeiro doma o ${nome.toLowerCase()}: alimenta com cenoura/milho e sobe nele com E até ele aceitar (coraçãozinho). Depois põe a sela!`);
+            return true;
+          }
+          if (!consumir(ITEM_IDS.SELA_COURO)) return false;
+          an.selado = true;
+          this.atualizarVisualPetMontaria(an);
+          this.salvarPets();
+          this.coracoes(an.x, an.y + 1.6, an.z);
+          this.callbacks.onPlayerStatusMsg?.(`Sela de Couro posta no ${nome.toLowerCase()}! 🐴 Aperta E nele para montar e controlar.`);
+          return true;
+        }
+        if (an.kind === 'burro' && an.selado && naMao(BLOCK_IDS.CHEST) && !an.bauCostas) {
+          if (!consumir(BLOCK_IDS.CHEST)) return false;
+          an.bauCostas = true;
+          an.selaMesh = null; // reconstrói a sela já com o baú
+          this.atualizarVisualPetMontaria(an);
+          this.salvarPets();
+          this.callbacks.onPlayerStatusMsg?.('Baú posto nas costas do burro! Ele carrega pra você igual ao Minecraft. 📦');
+          return true;
+        }
+        const comidas = ANIMAL_ATRACT_FOOD[an.kind] ?? [];
+        const comida = comidas.find((c) => naMao(c));
+        if (comida && (!an.domado || an.hp < ANIMAL_HP[an.kind])) {
+          if (!consumir(comida)) return false;
+          soundEngine.playEat();
+          an.hp = Math.min(ANIMAL_HP[an.kind], an.hp + 5);
+          if (!an.domado) {
+            an.domaPontos += 1;
+            this.coracoes(an.x, an.y + 1.6, an.z);
+            this.salvarPets();
+            this.callbacks.onPlayerStatusMsg?.(`${nome} comeu e tá gostando de você (${an.domaPontos})... agora sobe nele com E para domar! 🥕`);
+          } else {
+            this.coracoes(an.x, an.y + 1.6, an.z);
+            this.callbacks.onPlayerStatusMsg?.(`${nome} curado! ❤️`);
+          }
+          return true;
+        }
+        // Montar: controlado só domado+selado; sem domar, ele empina.
+        this.montadoEm = an;
+        this.isFlying = false;
+        this.agacharAlternado = false;
+        an.sentado = false;
+        an.fleeTimer = 0;
+        if (an.domado && an.selado) {
+          this.montariaControlada = true;
+          this.callbacks.onPlayerStatusMsg?.(
+            `Montado no ${nome.toLowerCase()}! 🐴 Anda com o joystick/WASD, corre segurando correr, pula no botão de pular e desce com E. Cenoura no Palito na mão = mais rápido!`,
+          );
+        } else if (an.domado && !an.selado) {
+          this.montariaControlada = false;
+          this.montariaEmpinaEm = performance.now() + 3500;
+          this.callbacks.onPlayerStatusMsg?.(`${nome} domado, mas SEM SELA você não controla ele! Fabrica a Sela de Couro (5 couros + 2 ferros + 1 fio) e põe com E.`);
+        } else {
+          this.montariaControlada = false;
+          this.montariaEmpinaEm = performance.now() + 2600;
+          if (Math.random() < 0.3 + an.domaPontos * 0.22) {
+            an.domado = true;
+            an.hp = ANIMAL_HP[an.kind];
+            this.coracoes(an.x, an.y + 1.6, an.z);
+            this.salvarPets();
+            this.callbacks.onPlayerStatusMsg?.(`❤️ ${nome} DOMADO! Agora fabrica a Sela de Couro (5 couros + 2 ferros + 1 fio), põe nele com E e monta controlando!`);
+          } else {
+            an.domaPontos += 1;
+            this.salvarPets();
+            this.callbacks.onPlayerStatusMsg?.(`Segura firme! O ${nome.toLowerCase()} ainda não aceitou... alimenta com cenoura/milho pra ajudar na doma.`);
+          }
+        }
+        return true;
+      }
+
+      // --- Farm: alimentar com a comida certa (mora ali) ---
+      const comidas = ANIMAL_ATRACT_FOOD[an.kind];
+      if (comidas) {
+        const comidaNaMao = comidas.includes(this.heldBlock)
+          ? this.heldBlock
+          : comidas.includes(this.offhandItem)
+            ? this.offhandItem
+            : 0;
+        if (comidaNaMao) {
+          if (!consumir(comidaNaMao)) return false;
+          an.homeX = an.x;
+          an.homeZ = an.z;
+          an.homeY = an.y;
+          an.hp = Math.min(ANIMAL_HP[an.kind], an.hp + 4);
+          soundEngine.playEat();
+          this.coracoes(an.x, an.y + 0.9, an.z);
+          this.callbacks.onPlayerStatusMsg?.(
+            `${nome} alimentado! Agora ele mora aqui — dentro do cercado ele não foge.`,
+          );
+          return true;
+        }
+      }
     }
     return false;
   }
@@ -6687,11 +7048,65 @@ export class BrasilWorldEngine {
         }
       }
 
+      // Montaria com o jogador em cima: posição/rumo vêm do jogador
+      // (updateFootPlayer), aqui só anima as pernas.
+      if (this.montadoEm === an && this.montariaControlada) {
+        an.rig.group.position.set(an.x, an.y, an.z);
+        an.rig.group.rotation.y = an.yaw;
+        const galope = Math.hypot(this.vel.x, this.vel.z);
+        const swingM = Math.sin(elapsed * (4 + galope * 1.1) + i) * Math.min(0.55, galope * 0.09);
+        for (let li = 0; li < an.rig.legs.length; li++) {
+          an.rig.legs[li].rotation.x = li % 2 === 0 ? swingM : -swingM;
+        }
+        continue;
+      }
       // Para onde o animal quer ir neste instante.
       let alvoX: number | null = null;
       let alvoZ: number | null = null;
       let velocidade = behavior.speed;
-      if (an.fleeTimer > 0) {
+      const ehPetDomado = an.domado && (an.kind === 'cachorro' || an.kind === 'gato');
+      if (ehPetDomado && an.sentado) {
+        // Sentado esperando o dono: não passeia nem segue.
+        alvoX = null; alvoZ = null;
+      } else if (ehPetDomado) {
+        // Pet domado: morde quem bateu no dono; senão segue o dono.
+        an.ataqueCd -= stepDt;
+        const agressor = performance.now() < this.ultimoAgressorAte
+          ? this.mobs.find((m) => m.id === this.ultimoAgressorId && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss')
+          : undefined;
+        const distAgressor = agressor ? Math.hypot(agressor.x - an.x, agressor.z - an.z) : 999;
+        if (agressor && distAgressor < 16) {
+          alvoX = agressor.x; alvoZ = agressor.z;
+          velocidade = 5.2;
+          if (distAgressor < 1.15 && an.ataqueCd <= 0) {
+            an.ataqueCd = 0.9;
+            agressor.hp -= an.kind === 'cachorro' ? 4 : 2;
+            agressor.hitFlashUntil = performance.now() + 200;
+            const kl = Math.max(0.1, distAgressor);
+            agressor.vx = ((agressor.x - an.x) / kl) * 3.2;
+            agressor.vz = ((agressor.z - an.z) / kl) * 3.2;
+            soundEngine.playHitMob();
+            if (agressor.hp <= 0) {
+              this.scene.remove(agressor.rig.group);
+              this.mobs = this.mobs.filter((m) => m.id !== agressor.id);
+              this.spawnDroppedItem(
+                agressor.kind === 'skeleton' ? ITEM_IDS.BONE : agressor.kind === 'spider' ? ITEM_IDS.STRING : ITEM_IDS.RAW_MEAT,
+                1, agressor.x, agressor.y + 0.8, agressor.z, 0, 3.2, 0, true,
+              );
+              this.ultimoAgressorId = null;
+              this.callbacks.onPlayerStatusMsg?.(`Teu ${ANIMAL_NAMES[an.kind].toLowerCase()} derrubou o mob que te bateu! 🐾`);
+            }
+          }
+        } else if (distJogador > 26) {
+          // Longe demais: aparece pertinho do dono (igual Minecraft).
+          const gy = this.findSpawnGroundY(this.pos.x + 1.5, this.pos.z + 1.5);
+          an.x = this.pos.x + 1.5; an.z = this.pos.z + 1.5; an.y = gy;
+          an.homeX = an.x; an.homeZ = an.z; an.homeY = gy;
+        } else if (distJogador > 2.3) {
+          alvoX = this.pos.x; alvoZ = this.pos.z;
+          velocidade = distJogador > 9 ? 6.2 : 4.3;
+        }
+      } else if (an.fleeTimer > 0 && !an.domado) {
         an.fleeTimer -= stepDt;
         const fl = Math.max(0.1, Math.hypot(an.fleeX, an.fleeZ));
         alvoX = an.x + (an.fleeX / fl) * 3;
@@ -6728,7 +7143,7 @@ export class BrasilWorldEngine {
           an.z = nz;
           an.y = stepY;
         }
-      } else {
+      } else if (!ehPetDomado) {
         const nextAngle = an.angle + stepDt * behavior.speed * an.dir;
         const nx = an.homeX + Math.cos(nextAngle) * behavior.radius;
         const nz = an.homeZ + Math.sin(nextAngle * 0.85) * (behavior.radius * 0.85);
@@ -6750,9 +7165,12 @@ export class BrasilWorldEngine {
       }
       an.rig.group.position.set(an.x, an.y, an.z);
       an.rig.group.rotation.y = an.yaw;
+      // Pet sentado: corpinho abaixado e inclinado pra trás.
+      an.rig.group.rotation.x = an.sentado ? -0.16 : 0;
       // Pisca/pula rapidinho quando apanha.
       const apanhando = performance.now() < an.hitFlashUntil;
-      an.rig.group.scale.setScalar(apanhando ? 1.12 : 1);
+      const escalaFlash = apanhando ? 1.12 : 1;
+      an.rig.group.scale.set(escalaFlash, escalaFlash * (an.sentado ? 0.8 : 1), escalaFlash);
       const swing = Math.sin(elapsed * 5.2 + i) * 0.32;
       const legs = an.rig.legs;
       for (let li = 0; li < legs.length; li++) {
@@ -6868,7 +7286,7 @@ export class BrasilWorldEngine {
     }
     mesh.position.set(ox, oy, oz);
     this.scene.add(mesh);
-    this.flechas.push({ mesh, x: ox, y: oy, z: oz, vx, vy, vz, life: 0, stuck: false });
+    this.flechas.push({ donoId: m.id, mesh, x: ox, y: oy, z: oz, vx, vy, vz, life: 0, stuck: false });
     soundEngine.playBowShoot();
   }
 
@@ -6916,6 +7334,8 @@ export class BrasilWorldEngine {
               const blockedDmg = Math.max(0, Math.floor(rawDmg * 0.2));
               if (blockedDmg > 0 && this.damageCooldown <= 0) {
                 this.damageCooldown = 0.5;
+                this.ultimoAgressorId = f.donoId ?? null;
+                this.ultimoAgressorAte = performance.now() + 20000;
                 this.applyPlayerDamage(blockedDmg, 'Um esqueleto arqueiro derrotou você com uma flecha! 🏹');
               } else {
                 this.pushHudSnapshot(true);
@@ -6924,6 +7344,8 @@ export class BrasilWorldEngine {
               this.damageCooldown = 0.5;
               const def = this.getTotalDefense();
               const finalDmg = Math.max(1, Math.round(rawDmg * (1 - Math.min(0.75, def * 0.042))));
+              this.ultimoAgressorId = f.donoId ?? null;
+              this.ultimoAgressorAte = performance.now() + 20000;
               this.applyPlayerDamage(finalDmg, 'Um esqueleto arqueiro derrotou você com uma flecha! 🏹');
             }
             this.scene.remove(f.mesh);
@@ -7193,6 +7615,8 @@ export class BrasilWorldEngine {
       if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 2.6 : m.kind === 'finalboss' || m.kind === 'goldboss' ? 3.4 : 1.65) && Math.abs(this.pos.y - m.y) < 2.6 && m.attackCd <= 0 && this.damageCooldown <= 0) {
         m.attackCd = 1.25;
         this.damageCooldown = 0.65;
+        this.ultimoAgressorId = m.id;
+        this.ultimoAgressorAte = performance.now() + 20000;
         const rawDmg = m.kind === 'finalboss' ? 12 : m.kind === 'goldboss' ? 9 : m.kind === 'boss' ? 7 : m.kind === 'zombie' ? 3 : 2;
         if (this.shieldBlocking) {
           const blockedDmg = Math.max(0, Math.floor(rawDmg * 0.2));
@@ -7510,7 +7934,9 @@ export class BrasilWorldEngine {
     }
 
     const bootsBonus =
-      this.armor.boots === ITEM_IDS.BOOTS_TURBO ||
+      this.armor.boots === ITEM_IDS.BOTAS_LENDARIAS_VENTO
+        ? 1.55
+        : this.armor.boots === ITEM_IDS.BOOTS_TURBO ||
       this.armor.boots === ITEM_IDS.DIAMOND_BOOTS ||
       this.offhandItem === ITEM_IDS.BOOTS_TURBO ||
       this.heldBlock === ITEM_IDS.BOOTS_TURBO
@@ -7535,6 +7961,48 @@ export class BrasilWorldEngine {
     this.wasInLava = inLava;
     const wantUp = activeInput && (this.keyHeld('jump') || this.gpJump);
     const wantDown = activeInput && (this.keyHeld('down') || this.gpDown);
+    // Montaria: sem domar/sela ele empina e derruba; agachar ou cair
+    // na água desce; morto também desce.
+    if (this.montadoEm) {
+      if (this.morto || inWater || inLava) {
+        this.desmontar();
+      } else if (!this.montariaControlada && performance.now() > this.montariaEmpinaEm) {
+        this.desmontar(true);
+      } else if (this.agacharPendenteAte > 0 && performance.now() <= this.agacharPendenteAte) {
+        this.agacharPendenteAte = 0;
+        this.desmontar();
+      }
+    }
+    // Sem controle (domando ou sem sela): jogador fica grudado no
+    // animal enquanto ele passeia/empina — não anda por conta própria.
+    if (this.montadoEm && !this.montariaControlada) {
+      const an = this.montadoEm;
+      const alturaSela = an.kind === 'cavalo' ? 1.42 : 1.12;
+      this.pos.set(an.x, an.y + alturaSela, an.z);
+      this.vel.set(0, 0, 0);
+      this.onGround = true;
+      this.fallPeakY = this.pos.y;
+      const eyeY0 = this.pos.y + 1.62;
+      if (this.cameraMode === 'first') {
+        this.camera.position.set(this.pos.x, eyeY0, this.pos.z);
+        this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+        this.fpHand.group.visible = true;
+        this.localCharRig.group.visible = false;
+      } else {
+        this.localCharRig.group.visible = true;
+        this.localCharRig.group.position.copy(this.pos);
+        this.localCharRig.group.rotation.y = this.yaw + Math.PI;
+        const dist0 = 4.5;
+        this.camera.position.set(
+          this.pos.x + Math.sin(this.yaw) * Math.cos(this.pitch) * dist0,
+          eyeY0 - Math.sin(this.pitch) * dist0 + 0.55,
+          this.pos.z + Math.cos(this.yaw) * Math.cos(this.pitch) * dist0,
+        );
+        this.camera.lookAt(this.pos.x, eyeY0 - 0.22, this.pos.z);
+        this.fpHand.group.visible = false;
+      }
+      return;
+    }
     // Agachar ALTERNANDO: no chão seco, apertar Agachar (botão do
     // celular, C/Ctrl no PC, B no controle) liga/desliga o agachar —
     // sem ficar segurando. Na água/voando o mesmo botão continua sendo
@@ -7568,7 +8036,12 @@ export class BrasilWorldEngine {
     }
 
     const sprinting = !this.agachado && activeInput && (this.keyHeld('boost') || this.gpBoost) && (this.creativeMode || this.hunger > 6);
-    const baseSpd = this.isFlying ? (sprinting ? 17.0 : 11.2)
+    const montadoControlado = Boolean(this.montadoEm && this.montariaControlada);
+    const cenouraPalito = this.heldBlock === ITEM_IDS.CENOURA_NO_PALITO || this.offhandItem === ITEM_IDS.CENOURA_NO_PALITO;
+    const spdMontaria = this.montadoEm?.kind === 'burro'
+      ? (cenouraPalito ? 12.5 : sprinting ? 10.5 : 8.5)
+      : (cenouraPalito ? 16.5 : sprinting ? 14.5 : 11.5);
+    const baseSpd = montadoControlado ? spdMontaria : this.isFlying ? (sprinting ? 17.0 : 11.2)
       : inLava ? (sprinting ? 3.6 : 2.7)
       : inWater ? (sprinting ? 7.2 : 5.2)
       : sprinting ? 10.6 : 7.0;
@@ -7614,7 +8087,7 @@ export class BrasilWorldEngine {
       }
     } else {
       if (wantUp && this.onGround) {
-        this.vel.y = boosted ? 11.2 : 8.6;
+        this.vel.y = montadoControlado ? 10.4 : boosted ? 11.2 : 8.6;
         this.onGround = false;
         this.addExhaustion(0.06);
       }
@@ -7680,7 +8153,7 @@ export class BrasilWorldEngine {
         if (hitTop !== null) {
           this.pos.y = hitTop + 0.002;
         }
-        if (!wasOnGround && !inWater && !inLava && !this.isFlying && !this.creativeMode) {
+        if (!wasOnGround && !inWater && !inLava && !this.isFlying && !this.creativeMode && !this.montadoEm) {
           const drop = this.fallPeakY - this.pos.y;
           if (drop > 3.25) {
             const bootsSave = this.armor.boots > 0 ? 1 : 0;
@@ -7718,7 +8191,7 @@ export class BrasilWorldEngine {
     }
 
     const eyeX = this.pos.x;
-    const eyeY = this.pos.y + 1.62 - 0.36 * (this.agacharBlend * this.agacharBlend * (3 - 2 * this.agacharBlend));
+    const eyeY = this.pos.y + (this.montadoEm && this.montariaControlada ? (this.montadoEm.kind === 'cavalo' ? 1.42 : 1.12) : 0) + 1.62 - 0.36 * (this.agacharBlend * this.agacharBlend * (3 - 2 * this.agacharBlend));
     const eyeZ = this.pos.z;
 
     if (this.cameraMode === 'first') {
@@ -7782,6 +8255,7 @@ export class BrasilWorldEngine {
       this.fpHand.group.visible = false;
       this.localCharRig.group.visible = true;
       this.localCharRig.group.position.copy(this.pos);
+      this.localCharRig.group.position.y += this.montadoEm && this.montariaControlada ? (this.montadoEm.kind === 'cavalo' ? 1.42 : 1.12) : 0;
       this.localCharRig.group.rotation.y = this.yaw + Math.PI;
       this.localCharRig.head.rotation.x = -this.pitch * 0.6;
       this.localCharRig.animate(

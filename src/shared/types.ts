@@ -233,6 +233,14 @@ export const ITEM_IDS = {
   // Arco e flecha do esqueleto arqueiro (pedido do Gilberto)
   ARCO: 222,
   FLECHA: 223,
+  // Pets, montaria e itens estilo Minecraft (pedido do Gilberto)
+  SELA_COURO: 224,
+  COLEIRA: 225,
+  CENOURA_NO_PALITO: 226,
+  // Lendários bem raros, escondidos em lugar difícil (mina/vulcão/dimensões)
+  PICARETA_LENDARIA_MINA: 227,
+  ESPADA_LENDARIA_TROVAO: 228,
+  BOTAS_LENDARIAS_VENTO: 229,
 } as const;
 
 export type ItemKind =
@@ -1349,6 +1357,33 @@ ITEM_DEFS[ITEM_IDS.ARCO] = {
 ITEM_DEFS[ITEM_IDS.FLECHA] = {
   id: ITEM_IDS.FLECHA, name: 'Flecha', kind: 'material', tier: 0, miningSpeed: 1,
   placeable: false, previewColor: '#d6c7a8', accentColor: '#f8fafc',
+};
+ITEM_DEFS[ITEM_IDS.SELA_COURO] = {
+  id: ITEM_IDS.SELA_COURO, name: 'Sela de Couro', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#92400e', accentColor: '#facc15',
+};
+ITEM_DEFS[ITEM_IDS.COLEIRA] = {
+  id: ITEM_IDS.COLEIRA, name: 'Coleira Vermelha', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#dc2626', accentColor: '#facc15',
+};
+ITEM_DEFS[ITEM_IDS.CENOURA_NO_PALITO] = {
+  id: ITEM_IDS.CENOURA_NO_PALITO, name: 'Cenoura no Palito', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#f97316', accentColor: '#16a34a',
+};
+ITEM_DEFS[ITEM_IDS.PICARETA_LENDARIA_MINA] = {
+  id: ITEM_IDS.PICARETA_LENDARIA_MINA, name: 'Picareta Lendária da Mina', kind: 'pickaxe', tier: 6,
+  materialTier: 'emerald', damage: 9, miningSpeed: 26, placeable: false,
+  previewColor: '#22d3ee', accentColor: '#facc15',
+};
+ITEM_DEFS[ITEM_IDS.ESPADA_LENDARIA_TROVAO] = {
+  id: ITEM_IDS.ESPADA_LENDARIA_TROVAO, name: 'Espada Lendária do Trovão', kind: 'sword', tier: 6,
+  materialTier: 'emerald', damage: 28, miningSpeed: 1, placeable: false,
+  previewColor: '#facc15', accentColor: '#38bdf8',
+};
+ITEM_DEFS[ITEM_IDS.BOTAS_LENDARIAS_VENTO] = {
+  id: ITEM_IDS.BOTAS_LENDARIAS_VENTO, name: 'Botas Lendárias do Vento', kind: 'armor', tier: 6,
+  materialTier: 'emerald', armorSlot: 'boots', defense: 6, miningSpeed: 1, placeable: false,
+  previewColor: '#a5f3fc', accentColor: '#facc15',
 };
 ITEM_DEFS[ITEM_IDS.ENXADA] = {
   id: ITEM_IDS.ENXADA, name: 'Enxada', kind: 'shovel', tier: 1, materialTier: 'wood',

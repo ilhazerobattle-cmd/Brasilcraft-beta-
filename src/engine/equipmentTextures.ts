@@ -393,6 +393,73 @@ function desenharItemProprio(
     px(ctx,1,11,'#f8fafc',3,2); px(ctx,2,13,'#e2e8f0',2,3);
     return true;
   }
+  if (itemId === I.SELA_COURO) {
+    // Sela de couro: assento marrom, aba lateral, estribo de ferro e fivela dourada.
+    px(ctx, 4, 3, '#78350f', 8, 2); // topo do assento
+    px(ctx, 3, 5, '#92400e', 10, 3); // assento de couro
+    px(ctx, 4, 5, '#b45309', 8, 1); // brilho do couro
+    px(ctx, 3, 8, '#7c2d12', 3, 5); // aba lateral
+    px(ctx, 10, 8, '#7c2d12', 3, 5);
+    px(ctx, 6, 8, '#451a03', 4, 2); // barrigueira
+    px(ctx, 7, 10, '#facc15', 2, 2); // fivela dourada
+    px(ctx, 4, 13, '#94a3b8', 2, 2); // estribo de ferro
+    px(ctx, 10, 13, '#94a3b8', 2, 2);
+    px(ctx, 5, 4, '#fde68a'); px(ctx, 10, 4, '#fde68a'); // tachinhas
+    return true;
+  }
+  if (itemId === I.COLEIRA) {
+    // Coleira vermelha em anel, com plaquinha dourada embaixo.
+    for (let y = 2; y <= 11; y++) for (let x = 2; x <= 13; x++) {
+      const d = Math.hypot(x - 7.5, y - 6.5);
+      if (d >= 3.4 && d <= 5.2) px(ctx, x, y, y < 6 ? '#ef4444' : '#b91c1c');
+    }
+    px(ctx, 6, 11, '#facc15', 4, 4); // plaquinha
+    px(ctx, 7, 12, '#b45309', 2, 2);
+    px(ctx, 11, 3, '#f8fafc'); // brilho
+    return true;
+  }
+  if (itemId === I.CENOURA_NO_PALITO) {
+    // Cenoura pendurada no fio, na ponta do palito.
+    for (let i = 0; i <= 9; i++) px(ctx, 2 + i, 14 - i, '#8b5a2b', 2, 1); // palito
+    for (let i = 0; i <= 4; i++) px(ctx, 12, 5 + i, '#e2e8f0'); // fio
+    px(ctx, 10, 1, '#16a34a', 2, 3); px(ctx, 13, 1, '#22c55e', 2, 3); // folhas
+    px(ctx, 10, 4, '#f97316', 5, 3); // cenoura
+    px(ctx, 11, 7, '#ea580c', 3, 3);
+    px(ctx, 12, 10, '#c2410c', 1, 3); // pontinha
+    px(ctx, 11, 5, '#fdba74', 2, 1);
+    return true;
+  }
+  if (itemId === I.PICARETA_LENDARIA_MINA) {
+    // Picareta lendária: cabeça de cristal ciano brilhando, cabo escuro com ouro.
+    for (let i = 0; i <= 10; i++) { px(ctx, 3 + i, 15 - i, '#451a03'); px(ctx, 4 + i, 15 - i, '#78350f'); }
+    const cabeca: [number, number][] = [[1,4],[2,2],[4,1],[7,1],[10,1],[13,2],[14,4],[12,3],[9,2],[6,2],[3,3]];
+    for (const [x, y] of cabeca) { px(ctx, x, y, '#0891b2', 2, 2); px(ctx, x, y, '#a5f3fc', 1, 1); }
+    px(ctx, 7, 3, '#facc15', 2, 2); // gema dourada no meio
+    px(ctx, 2, 6, '#67e8f9'); px(ctx, 13, 6, '#67e8f9'); // faíscas
+    return true;
+  }
+  if (itemId === I.ESPADA_LENDARIA_TROVAO) {
+    // Espada lendária do trovão: lâmina dourada com raio azul.
+    for (let i = 0; i <= 9; i++) { px(ctx, 5 + i, 10 - i, '#facc15', 2, 2); px(ctx, 6 + i, 10 - i, '#fef08a', 1, 1); }
+    px(ctx, 13, 0, '#fef9c3', 2, 2); // ponta
+    for (let i = 0; i <= 6; i += 2) px(ctx, 7 + i, 8 - i, '#38bdf8'); // raio na lâmina
+    px(ctx, 3, 11, '#38bdf8', 5, 2); // guarda azul
+    px(ctx, 2, 13, '#451a03', 3, 3); // cabo
+    px(ctx, 1, 14, '#facc15', 2, 2); // pomo
+    return true;
+  }
+  if (itemId === I.BOTAS_LENDARIAS_VENTO) {
+    // Botas lendárias do vento: cristal claro, asa dourada e sola dourada.
+    for (const ox of [2, 9]) {
+      px(ctx, ox, 3, '#a5f3fc', 4, 8); // cano
+      px(ctx, ox, 3, '#ecfeff', 4, 2);
+      px(ctx, ox, 10, '#67e8f9', 6, 3); // pé
+      px(ctx, ox, 13, '#facc15', 6, 2); // sola dourada
+      px(ctx, ox + 1, 6, '#facc15', 2, 2); // fivela
+    }
+    px(ctx, 0, 5, '#fde68a', 2, 2); px(ctx, 14, 5, '#fde68a', 2, 2); // asinhas
+    return true;
+  }
   if (itemId === I.ENXADA) {
     // Enxada: cabo comprido e lâmina virada para baixo.
     for (let i = 0; i <= 10; i++) {
