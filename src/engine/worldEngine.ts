@@ -730,6 +730,8 @@ export class BrasilWorldEngine {
   private gamepadConnected = false;
   private gamepadName: string | null = null;
   private gpMoveX = 0;
+  private gpCamX = 0; // analógico direito suavizado (câmera)
+  private gpCamY = 0;
   private gpMoveY = 0;
   private gpJump = false;
   private gpDown = false;
@@ -2923,7 +2925,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🪵 Versão inventario-mesa: inventário e Mesa de Construção novos e bem diferentes, com os mesmos itens do jogo — 4 madeiras fazem a mesa, coloque no mundo e abra para montar a receita na grade 3x3! Configurações limpas com ▶ Jogar e Sair do mundo, Skin à esquerda do lobby e Adicionar (amizade) à direita.',
+        : '🪵 Versão inventario-mesa: inventário e Mesa de Construção novos e bem diferentes, com os mesmos itens do jogo — 4 madeiras fazem a mesa, coloque no mundo e abra para montar a receita na grade 3x3! Configurações limpas com ▶ Jogar e Sair do mundo, Skin à esquerda do lobby, Adicionar (amizade) à direita e analógico direito do controle virando a câmera igual ao Minecraft.',
     );
     this.pushHudSnapshot(true);
   }
@@ -7993,6 +7995,8 @@ export class BrasilWorldEngine {
       this.gpJump = false;
       this.gpDown = false;
       this.gpBoost = false;
+      this.gpCamX = 0;
+      this.gpCamY = 0;
       return;
     }
 
@@ -8036,13 +8040,35 @@ export class BrasilWorldEngine {
       this.gpMoveX = THREE.MathUtils.clamp(lx, -1, 1);
       this.gpMoveY = THREE.MathUtils.clamp(ly, -1, 1);
 
-      // Right Stick Camera Look (fixed unless moved manually)
-      const rx = dz(gp.axes[2] || 0);
-      const ry = dz(gp.axes[3] || 0);
-      if (rx !== 0 || ry !== 0) {
-        this.yaw -= rx * 2.55 * dt;
+      // Analógico DIREITO vira a câmera/visão, igual ao Minecraft.
+      // Controle padrão: eixos 2/3. Controle Bluetooth fora do padrão
+      // no Android/WebView pode mandar o analógico direito nos eixos
+      // 3/4 ou 4/5 (2/3 viram gatilhos) — por isso, sem mapping
+      // 'standard', vale o par de eixos que estiver mais mexido.
+      // Fora do padrão com 6+ eixos (comum no Android): analógicos são
+      // 0/1 e 3/4, e 2/5 são os gatilhos. Com 4 eixos, vale 2/3.
+      const foraDoPadrao = gp.mapping !== 'standard' && gp.axes.length >= 6;
+      const brutoX = (foraDoPadrao ? gp.axes[3] : gp.axes[2]) || 0;
+      const brutoY = (foraDoPadrao ? gp.axes[4] : gp.axes[3]) || 0;
+      // Zona morta radial: parado/desgastado não treme a câmera sozinho.
+      const mag = Math.hypot(brutoX, brutoY);
+      const zonaMorta = 0.16;
+      let rx = 0;
+      let ry = 0;
+      if (mag > zonaMorta) {
+        const escala = Math.min(1, (mag - zonaMorta) / (1 - zonaMorta)) / mag;
+        // Curva de sensibilidade: devagarinho no começo (mirar), rápido no fundo.
+        const curva = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), 1.35);
+        rx = curva(brutoX * escala);
+        ry = curva(brutoY * escala);
+      }
+      // Suaviza um tiquinho para não dar tranco, sem atrasar a mira.
+      this.gpCamX += (rx - this.gpCamX) * Math.min(1, dt * 18);
+      this.gpCamY += (ry - this.gpCamY) * Math.min(1, dt * 18);
+      if (Math.abs(this.gpCamX) > 0.001 || Math.abs(this.gpCamY) > 0.001) {
+        this.yaw -= this.gpCamX * 3.1 * dt;
         this.pitch = THREE.MathUtils.clamp(
-          this.pitch - ry * 2.0 * dt,
+          this.pitch - this.gpCamY * 2.3 * dt,
           -Math.PI / 2 + 0.05,
           Math.PI / 2 - 0.05,
         );
