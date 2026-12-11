@@ -408,7 +408,11 @@ export default function App() {
   // Sistema do dono: o painel 👑 Dono só aparece para o dono do mundo.
   // hud.players inclui o jogador local (ver worldEngine.pushHudSnapshot).
   const jogadoresOnline = hud.players.map((pl) => pl.name);
-  const euSouDono = isDono(playerName, jogadoresOnline);
+  // Nick travado como dono (selo DONO no lobby) manda: ele é reconhecido
+  // como dono já no lobby, sem precisar entrar no mundo. Sem isso, a tela
+  // de Recarga Pix não mostrava o campo da chave Pix para o dono.
+  const euSouDono =
+    Boolean(lockedNick?.owner) || isDono(lockedNick?.nick ?? playerName, jogadoresOnline);
 
   useEffect(() => {
     try {
@@ -707,7 +711,7 @@ export default function App() {
     const el = mountRef.current;
     if (!el) return;
 
-    const engine = new BrasilWorldEngine(el, 'Brasuca10', SKIN_PRESETS[0], {
+    const engine = new BrasilWorldEngine(el, loadLockedNick()?.nick ?? 'Brasuca10', SKIN_PRESETS[0], {
       onHudUpdate: (snap) => setHud(snap),
       onBossDefeated: () => setCreditsOpen(true),
       // Zerou o Brasil Quest: abre a tela de vitória com os créditos

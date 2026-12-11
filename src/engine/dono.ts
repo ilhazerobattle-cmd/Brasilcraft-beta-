@@ -71,6 +71,13 @@ export function isDono(playerName: string, jogadoresOnline: string[] = []): bool
   const nome = normalizarNome(playerName);
   if (!nome) return false;
 
+  // O próprio IIBERTOX é SEMPRE o dono, mesmo que a lista de jogadores
+  // esteja desatualizada. No lobby, o motor já roda atrás da tela e manda
+  // hud.players com o nome inicial dele ("Brasuca10") antes de o jogador
+  // entrar no mundo — sem esta linha, a regra "primeiro da sala" barrava
+  // o dono de verdade e o campo da chave Pix não aparecia para ele.
+  if (nome === normalizarNome(DONO_NAME)) return true;
+
   const online = jogadoresOnline.map(normalizarNome).filter(Boolean);
 
   // O dono está na sala: só ele manda.
