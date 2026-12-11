@@ -80,6 +80,7 @@ import { ProximityVoiceManager } from './voiceChat.ts';
 import { getBindings, type ControlAction } from './controls.ts';
 import { blocosDaCasa, CHAO_DA_VILA_Y, listarCasasDaVila, posicaoCama } from './dono.ts';
 import { buildServerWsUrl } from './serverUrl.ts';
+import { CeuBonito } from './ceu.ts';
 
 export type TimePreset = 'auto' | 'amanhecer' | 'manha' | 'meio-dia' | 'tarde' | 'noite' | 'meia-noite';
 
@@ -271,6 +272,7 @@ export class BrasilWorldEngine {
   private camera!: THREE.PerspectiveCamera;
   private materials!: WorldMaterials;
   private sunLight!: THREE.DirectionalLight;
+  private ceu: CeuBonito | null = null;
   private hemiLight!: THREE.HemisphereLight;
   private isSoftwareGl = false;
   private frameId = 0;
@@ -659,6 +661,11 @@ export class BrasilWorldEngine {
     this.sunLight.shadow.normalBias = 0.02;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
+
+    // Céu bonito: degradê + sol de dia, lua e estrelas de noite,
+    // laranja/rosa no nascer e no pôr do sol (ver ceu.ts).
+    this.ceu = new CeuBonito();
+    this.scene.add(this.ceu.group);
 
     this.materials = createWorldMaterials(this.renderer);
 
@@ -4172,6 +4179,9 @@ export class BrasilWorldEngine {
       this.scene.fog.color.copy(_skyCol);
       this.scene.fog.density = THREE.MathUtils.damp(this.scene.fog.density, targetFog, 2.5, dt);
     }
+
+    // Céu bonito acompanhando o relógio, o clima e a dimensão
+    this.ceu?.update(t, this.camera.position, this.weather, this.dimension, elapsed);
 
     const flashBoost = this.lightningFlash * 2.8;
     this.sunLight.intensity = (0.2 + daylight * 1.45) * weatherDim * caveDim + flashBoost;
