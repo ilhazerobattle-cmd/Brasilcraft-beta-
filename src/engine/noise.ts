@@ -813,8 +813,9 @@ function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
       }
       // Cerca de tábuas na borda do campo (1 bloco de altura).
       if (isBorderRow || isBorderCol) {
-        setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.DIRT);
-        // Cerca de verdade na borda, com portão na entrada do caminho.
+        // Borda de troncos como nas fazendas das vilas do Minecraft,
+        // com cerca de verdade por cima e portão na entrada do caminho.
+        setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.LOG_PAU_BRASIL);
         const ehPortao = (wz === 24 && wx === 2) || (wx === 28 && wz === -10);
         setLocal(blocks, cx, cz, wx, H + 1, wz, ehPortao ? BLOCK_IDS.PORTAO : BLOCK_IDS.CERCA);
         setLocal(blocks, cx, cz, wx, H + 2, wz, BLOCK_IDS.AIR);
@@ -859,7 +860,8 @@ function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
           for (let y = H + 1; y <= h + 2; y++) setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.AIR);
         }
         if (isBorderRow || isBorderCol) {
-          setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.DIRT);
+          // Borda de troncos estilo vila do Minecraft, cerca por cima.
+          setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.LOG_PAU_BRASIL);
           // x=28 é a muralha da vila; o portão fica na borda norte.
           const ehPortao = wz === -20 && wx === 30;
           setLocal(blocks, cx, cz, wx, H + 1, wz, ehPortao ? BLOCK_IDS.PORTAO : BLOCK_IDS.CERCA);

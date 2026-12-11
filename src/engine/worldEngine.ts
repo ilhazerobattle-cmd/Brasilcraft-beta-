@@ -182,6 +182,10 @@ export interface WorldCallbacks {
   onPickCasaOuCama?: (alvo: { tipo: 'casa' | 'cama'; casaId: string } | null) => void;
   /** O jogador quebrou a cama de uma casa (segurando o botão de quebrar). */
   onBedBroken?: (casaId: string) => void;
+  /** O jogador clicou na cama inteira que ele colocou no mundo (1x2). */
+  onCamaColocadaClicada?: (info: {
+    centroX: number; centroZ: number; y: number; chave: string;
+  }) => void;
   onOpenFurnace?: (furnaceKey: string) => void;
   onConsumeItem?: (itemId: number) => boolean;
   /** Balde encheu/esvaziou: troca 1 unidade de fromId por toId na mão (main/offhand). */
@@ -371,7 +375,7 @@ export class BrasilWorldEngine {
   // jogador morre, ele renasce na cama, não na Amazônia. O App.tsx
   // preenche isto com lerSpawnNaCama(jogador) ao entrar no mundo e
   // quando o jogador clica numa cama.
-  private spawnNaCama: { x: number; z: number; casaId: string } | null = null;
+  private spawnNaCama: { x: number; z: number; casaId: string; y?: number } | null = null;
   private vel = new THREE.Vector3(0, 0, 0);
   private yaw = 0;
   private pitch = -0.06;
@@ -1077,6 +1081,7 @@ export class BrasilWorldEngine {
         this.lookTouchId = null;
         if (foiToque && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
           if (this.modoSelecao === 'nenhum' && this.abrirBauNaTela(t.clientX, t.clientY)) return;
+          if (this.modoSelecao === 'nenhum' && this.clicarCamaColocadaNaTela(t.clientX, t.clientY)) return;
           const alvo = this.pickCasaOuCama(t.clientX, t.clientY);
           if (alvo) this.callbacks.onPickCasaOuCama?.(alvo);
           else if (this.modoSelecao !== 'nenhum') this.callbacks.onPickCasaOuCama?.(null);
@@ -1227,6 +1232,7 @@ export class BrasilWorldEngine {
         // ele; no modo mover seleciona a casa/cama; no jogo normal,
         // clicar na cama marca o spawn nela.
         if (this.modoSelecao === 'nenhum' && this.abrirBauNaTela(e.clientX, e.clientY)) return;
+        if (this.modoSelecao === 'nenhum' && this.clicarCamaColocadaNaTela(e.clientX, e.clientY)) return;
         const alvo = this.pickCasaOuCama(e.clientX, e.clientY);
         if (alvo) this.callbacks.onPickCasaOuCama?.(alvo);
         else if (this.modoSelecao !== 'nenhum') this.callbacks.onPickCasaOuCama?.(null);
@@ -1786,8 +1792,30 @@ export class BrasilWorldEngine {
 
   // --- Spawn marcado na cama (clicou na cama = spawn marcado) ---
   /** Guarda o spawn marcado na cama (o App chama ao entrar no mundo e ao clicar na cama). */
-  public definirSpawnNaCama(x: number, z: number, casaId: string): void {
-    this.spawnNaCama = { x, z, casaId };
+  public definirSpawnNaCama(x: number, z: number, casaId: string, y?: number): void {
+    this.spawnNaCama = { x, z, casaId, y };
+  }
+
+  /**
+   * Dormir na cama: à noite, pula para a manhã (igual ao Minecraft).
+   * Devolve true se dormiu; de dia devolve false (só marca o spawn).
+   */
+  public tentarDormirNaCama(): boolean {
+    const t = this.getTimeOfDay();
+    const noite = t >= 0.8 || t < 0.25;
+    if (!noite) return false;
+    if (!this.autoTime) {
+      this.manualTimeOfDay = 0.32;
+    } else if (this.playMode === 'offline') {
+      // Relógio offline: rebobina o início para ser manhã (0,32 do dia).
+      this.offlineStartMs = Date.now() - (0.32 - 0.38) * DAY_CYCLE_SEC * 1000;
+    } else {
+      // Online o relógio é do servidor: não dá para pular a noite aqui.
+      return false;
+    }
+    this.hp = Math.min(this.maxHp, this.hp + 4);
+    this.pushHudSnapshot(true);
+    return true;
   }
 
   /** Tira a marca do spawn na cama (o jogador volta a nascer na Amazônia). */
@@ -1807,7 +1835,7 @@ export class BrasilWorldEngine {
     this.updateChunksAround(this.spawnNaCama.x, this.spawnNaCama.z, true);
     // A cama fica em cima do piso da casa (y = 19): o jogador acorda
     // em cima da cama, e não no telhado (o teleportTo usaria o topo).
-    this.pos.set(this.spawnNaCama.x, BASE_GROUND_Y + 1.6, this.spawnNaCama.z);
+    this.pos.set(this.spawnNaCama.x, this.spawnNaCama.y ?? BASE_GROUND_Y + 1.6, this.spawnNaCama.z);
     this.vel.set(0, 0, 0);
     this.fallPeakY = this.pos.y;
     this.pushHudSnapshot(true);
@@ -3010,6 +3038,36 @@ export class BrasilWorldEngine {
   }
 
   private finishBreakBlock(x: number, y: number, z: number, prevId: number) {
+    // Quebrar qualquer metade da cama inteira tira as DUAS metades e
+    // dropa UMA cama inteira (o item), igual ao Minecraft.
+    if (prevId === BLOCK_IDS.BED || prevId === BLOCK_IDS.BED_CABECEIRA) {
+      const metades = this.metadesDaCama(x, y, z);
+      const pe = metades?.pe ?? [x, y, z] as [number, number, number];
+      const cab = metades?.cab ?? [x, y, z] as [number, number, number];
+      this.setBlockLocal(pe[0], pe[1], pe[2], BLOCK_IDS.AIR);
+      if (cab[0] !== pe[0] || cab[2] !== pe[2]) {
+        this.setBlockLocal(cab[0], cab[1], cab[2], BLOCK_IDS.AIR);
+        this.sendWs({ type: 'block:set', x: cab[0], y: cab[1], z: cab[2], blockId: BLOCK_IDS.AIR });
+      }
+      soundEngine.playBreak();
+      this.addExhaustion(0.04);
+      this.spawnBlockDebris(x, y, z, BLOCK_IDS.BED, 12);
+      this.spawnDroppedItem(
+        BLOCK_IDS.BED, 1,
+        (pe[0] + cab[0]) / 2 + 0.5, y + 0.7, (pe[2] + cab[2]) / 2 + 0.5,
+        0, 1.6, 0, true,
+      );
+      this.sendWs({ type: 'block:set', x: pe[0], y: pe[1], z: pe[2], blockId: BLOCK_IDS.AIR });
+      // Se o spawn estava marcado nesta cama, desmarca (App avisa).
+      const chave = `cama-colocada:${pe[0]},${pe[1]},${pe[2]}`;
+      if (this.spawnNaCama?.casaId === chave) {
+        this.limparSpawnNaCama();
+        this.callbacks.onBedBroken?.(chave);
+      } else {
+        this.callbacks.onPlayerStatusMsg?.('🛏️ Você quebrou a cama inteira e pegou ela!');
+      }
+      return;
+    }
     // Quebrar um baú de madeira derruba tudo que estava guardado nele.
     if (prevId === BLOCK_IDS.CHEST) {
       const key = this.bauKey(x, y, z);
@@ -3400,6 +3458,8 @@ export class BrasilWorldEngine {
   private placeBlockAtTarget() {
     // Balde na mão: o clique de usar enche (água/lava) ou despeja, não coloca bloco.
     if (this.useBucket()) return;
+    // Mirando numa cama colocada: usar = clicar nela (spawn/dormir).
+    if (this.camaColocadaNaMira()) return;
     this.handSwing = 1.0;
     if (!this.targetBlock) return;
     // Semente na mão: planta na terra arada (ou na terra/grama da
@@ -3456,6 +3516,46 @@ export class BrasilWorldEngine {
       source = 'offhand';
     }
     if (!placeId) return;
+
+    // Cama: coloca a cama INTEIRA (1x2) — pé onde mirou e cabeceira
+    // (travesseiro) na direção para onde o jogador está olhando.
+    if (placeId === BLOCK_IDS.BED) {
+      const tx = this.targetBlock.x + this.targetBlock.nx;
+      const ty = this.targetBlock.y + this.targetBlock.ny;
+      const tz = this.targetBlock.z + this.targetBlock.nz;
+      const fx = -Math.sin(this.yaw);
+      const fz = -Math.cos(this.yaw);
+      const dx = Math.abs(fx) >= Math.abs(fz) ? Math.sign(fx) : 0;
+      const dz = dx === 0 ? Math.sign(fz) : 0;
+      const cx = tx + dx;
+      const cz = tz + dz;
+      const livre = (bx: number, bz: number) =>
+        this.getBlockAt(bx, ty, bz) === BLOCK_IDS.AIR &&
+        this.getBlockAt(bx, ty - 1, bz) !== BLOCK_IDS.AIR &&
+        this.getBlockAt(bx, ty - 1, bz) !== BLOCK_IDS.WATER;
+      const pbx = Math.floor(this.pos.x);
+      const pbz = Math.floor(this.pos.z);
+      const pby = Math.floor(this.pos.y);
+      const noJogador = (bx: number, bz: number) =>
+        bx === pbx && bz === pbz && (ty === pby || ty === pby + 1);
+      if (ty < 1 || ty >= WORLD_HEIGHT - 1 || !livre(tx, tz) || !livre(cx, cz) ||
+          noJogador(tx, tz) || noJogador(cx, cz)) {
+        this.callbacks.onPlayerStatusMsg?.(
+          '🛏️ A cama inteira precisa de 2 blocos livres lado a lado, com chão embaixo. Mira num lugar com espaço.',
+        );
+        return;
+      }
+      if (!this.callbacks.onBlockPlaced(placeId, source)) return;
+      this.setBlockLocal(tx, ty, tz, BLOCK_IDS.BED);
+      this.setBlockLocal(cx, ty, cz, BLOCK_IDS.BED_CABECEIRA);
+      soundEngine.playPlace();
+      this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: BLOCK_IDS.BED });
+      this.sendWs({ type: 'block:set', x: cx, y: ty, z: cz, blockId: BLOCK_IDS.BED_CABECEIRA });
+      this.callbacks.onPlayerStatusMsg?.(
+        '🛏️ Cama inteira colocada! Clica nela para marcar o spawn (à noite, dorme até de manhã).',
+      );
+      return;
+    }
 
     const tx = this.targetBlock.x + this.targetBlock.nx;
     const ty = this.targetBlock.y + this.targetBlock.ny;
@@ -3718,6 +3818,78 @@ export class BrasilWorldEngine {
     return false;
   }
 
+  /** As duas metades da cama inteira colocada, a partir de uma delas. */
+  private metadesDaCama(x: number, y: number, z: number):
+    { pe: [number, number, number]; cab: [number, number, number] } | null {
+    const b = this.getBlockAt(x, y, z);
+    if (b !== BLOCK_IDS.BED && b !== BLOCK_IDS.BED_CABECEIRA) return null;
+    const parceiro = b === BLOCK_IDS.BED ? BLOCK_IDS.BED_CABECEIRA : BLOCK_IDS.BED;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) {
+      if (this.getBlockAt(x + dx, y, z + dz) === parceiro) {
+        return b === BLOCK_IDS.BED
+          ? { pe: [x, y, z], cab: [x + dx, y, z + dz] }
+          : { pe: [x + dx, y, z + dz], cab: [x, y, z] };
+      }
+    }
+    // Cama antiga de um bloco só (mundo salvo antes): trata como pé.
+    return { pe: [x, y, z], cab: [x, y, z] };
+  }
+
+  /** Avisa o App que clicou na cama colocada (marcar spawn/dormir). */
+  private clicarCamaColocada(x: number, y: number, z: number): boolean {
+    const metades = this.metadesDaCama(x, y, z);
+    if (!metades) return false;
+    if (Math.hypot(x + 0.5 - this.pos.x, y + 0.5 - this.pos.y, z + 0.5 - this.pos.z) > 6.5) {
+      return false;
+    }
+    const [px, py, pz] = metades.pe;
+    const [cx, , cz] = metades.cab;
+    this.callbacks.onCamaColocadaClicada?.({
+      centroX: (px + cx) / 2 + 0.5,
+      centroZ: (pz + cz) / 2 + 0.5,
+      y: py + 1.1,
+      chave: `${px},${py},${pz}`,
+    });
+    return true;
+  }
+
+  /** Clique/toque direto na cama colocada na tela (igual ao baú). */
+  private clicarCamaColocadaNaTela(clientX: number, clientY: number): boolean {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return false;
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const o = ray.ray.origin;
+    const d = ray.ray.direction;
+    let prev = '';
+    for (let t = 0.2; t <= 14; t += 0.05) {
+      const bx = Math.floor(o.x + d.x * t);
+      const by = Math.floor(o.y + d.y * t);
+      const bz = Math.floor(o.z + d.z * t);
+      const cell = `${bx},${by},${bz}`;
+      if (cell === prev) continue;
+      prev = cell;
+      const b = this.getBlockAt(bx, by, bz);
+      if (b === BLOCK_IDS.AIR || b === BLOCK_IDS.WATER) continue;
+      if (b !== BLOCK_IDS.BED && b !== BLOCK_IDS.BED_CABECEIRA) return false;
+      return this.clicarCamaColocada(bx, by, bz);
+    }
+    return false;
+  }
+
+  /** Cama colocada na mira (para usar com botão direito / E / controle). */
+  private camaColocadaNaMira(): boolean {
+    if (!this.targetBlock) return false;
+    const { x, y, z } = this.targetBlock;
+    const b = this.getBlockAt(x, y, z);
+    if (b !== BLOCK_IDS.BED && b !== BLOCK_IDS.BED_CABECEIRA) return false;
+    return this.clicarCamaColocada(x, y, z);
+  }
+
   private findNearbyChest(): ShipwreckInfo | null {
     let best: ShipwreckInfo | null = null;
     let bestDist = 4.6;
@@ -3902,6 +4074,7 @@ export class BrasilWorldEngine {
       this.pushHudSnapshot(true);
       return;
     }
+    if (this.camaColocadaNaMira()) return;
     if (this.interagirFarm()) return;
     const chest = this.findNearbyChest();
     if (chest) {

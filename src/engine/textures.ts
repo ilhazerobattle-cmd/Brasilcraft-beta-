@@ -74,6 +74,13 @@ export const TILE_INDEX = {
   CROP_FEIJAO: 63,
   CROP_ARROZ: 64,
   CROP_TOMATE: 65,
+  // Cama inteira colocada (1x2): topo do pé, topo da cabeceira
+  // (travesseiro), lateral e ponta de madeira.
+  BED_TOP_PE: 66,
+  BED_TOP_CABECEIRA: 67,
+  BED_SIDE: 68,
+  BED_END: 69,
+  TERRA_ARADA_SIDE: 70,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -149,7 +156,13 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
     case BLOCK_IDS.FURNACE:
       return faceDir === 'top' || faceDir === 'bottom' ? TILE_INDEX.FURNACE_TOP : TILE_INDEX.FURNACE_FRONT;
     case BLOCK_IDS.BED:
-      return TILE_INDEX.BED;
+      if (faceDir === 'top') return TILE_INDEX.BED_TOP_PE;
+      if (faceDir === 'bottom') return TILE_INDEX.WOOD_PLANKS;
+      return TILE_INDEX.BED_SIDE;
+    case BLOCK_IDS.BED_CABECEIRA:
+      if (faceDir === 'top') return TILE_INDEX.BED_TOP_CABECEIRA;
+      if (faceDir === 'bottom') return TILE_INDEX.WOOD_PLANKS;
+      return TILE_INDEX.BED_SIDE;
     case BLOCK_IDS.CHEST:
       // Tampa aberta: de cima dá para ver dentro do baú.
       return faceDir === 'top' ? TILE_INDEX.CHEST_TOP_ABERTO : TILE_INDEX.CHEST;
@@ -165,7 +178,7 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
     case BLOCK_IDS.PORTAO_ABERTO:
       return TILE_INDEX.PORTAO;
     case BLOCK_IDS.TERRA_ARADA:
-      return TILE_INDEX.TERRA_ARADA;
+      return faceDir === 'top' ? TILE_INDEX.TERRA_ARADA : TILE_INDEX.TERRA_ARADA_SIDE;
     case BLOCK_IDS.BROTO:
       return TILE_INDEX.BROTO;
     case BLOCK_IDS.CROP_TRIGO:
@@ -558,19 +571,62 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return r > 0.65 ? '#7c8591' : '#64748b';
   });
 
-  // Cama, bau, churrasqueira, plantacao e lapide
+  // Cama inteira (1x2, igual ao Minecraft): o topo do pé é coberta
+  // vermelha com a madeira do pé na ponta; o topo da cabeceira tem o
+  // travesseiro branco encostado na madeira da cabeceira. Nos dois, a
+  // parte de cima da imagem (y pequeno) aponta para a cabeceira — o
+  // chunkMesher gira o UV conforme a direção em que a cama foi posta.
   drawTile(ctx, TILE_INDEX.BED, (x, y) => {
-    // Borda de madeira marrom (moldura da cama)
     if (x === 0 || x === 15 || y === 0 || y === 15) {
       return noiseByte(x, y, 38) > 0.6 ? '#7c4a21' : '#5d3413';
     }
-    // Travesseiro e coberta vermelha na parte de cima
     if (y <= 4) {
       if (y <= 2) return noiseByte(x, y, 39) > 0.6 ? '#fca5a5' : '#ffffff';
       return '#dc2626';
     }
-    // Colchao branco no meio
     return noiseByte(x, y, 40) > 0.7 ? '#f1f5f9' : '#e2e8f0';
+  });
+  drawTile(ctx, TILE_INDEX.BED_TOP_PE, (x, y) => {
+    // Madeira do pé da cama na ponta de baixo da imagem.
+    if (y >= 14) return noiseByte(x, y, 90) > 0.55 ? '#8a5a2b' : '#6b4423';
+    // Moldura de madeira nas laterais.
+    if (x === 0 || x === 15) return '#6b4423';
+    // Dobra do lençol branco perto da cabeceira.
+    if (y <= 1) return noiseByte(x, y, 91) > 0.5 ? '#ffffff' : '#e2e8f0';
+    // Coberta vermelha com sombra nas bordas.
+    const r = noiseByte(x, y, 92);
+    if (x === 1 || x === 14) return '#991b1b';
+    return r > 0.72 ? '#ef4444' : r < 0.2 ? '#b91c1c' : '#dc2626';
+  });
+  drawTile(ctx, TILE_INDEX.BED_TOP_CABECEIRA, (x, y) => {
+    // Madeira da cabeceira na ponta de cima da imagem.
+    if (y <= 1) return noiseByte(x, y, 93) > 0.55 ? '#8a5a2b' : '#6b4423';
+    if (x === 0 || x === 15) return '#6b4423';
+    // Travesseiro branco com bordinha cinza.
+    if (y <= 6) {
+      if (y === 6 || x === 1 || x === 14) return '#cbd5e1';
+      return noiseByte(x, y, 94) > 0.5 ? '#ffffff' : '#f1f5f9';
+    }
+    // Coberta vermelha no resto.
+    const r = noiseByte(x, y, 95);
+    if (x === 1 || x === 14) return '#991b1b';
+    return r > 0.72 ? '#ef4444' : r < 0.2 ? '#b91c1c' : '#dc2626';
+  });
+  // Lateral da cama: coberta vermelha em cima, lençol, estrado de
+  // madeira e pezinhos escuros nos cantos.
+  drawTile(ctx, TILE_INDEX.BED_SIDE, (x, y) => {
+    if (y <= 4) return noiseByte(x, y, 96) > 0.6 ? '#dc2626' : '#b91c1c';
+    if (y <= 6) return '#f1f5f9';
+    if (y >= 13 && (x <= 1 || x >= 14)) return '#3f2712';
+    if (y === 12) return '#5d3413';
+    return noiseByte(x, y, 97) > 0.55 ? '#8a5a2b' : '#6b4423';
+  });
+  // Ponta da cama (pé/cabeceira por fora): madeira com coberta em cima.
+  drawTile(ctx, TILE_INDEX.BED_END, (x, y) => {
+    if (y <= 3) return noiseByte(x, y, 98) > 0.6 ? '#dc2626' : '#991b1b';
+    if (x % 4 === 0) return '#5d3413';
+    if (y >= 13 && (x <= 1 || x >= 14)) return '#3f2712';
+    return noiseByte(x, y, 99) > 0.55 ? '#8a5a2b' : '#6b4423';
   });
 
   // Baú bonitinho, parecendo ABERTO: tampa de madeira levantada na
@@ -626,18 +682,26 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return noiseByte(x, y, 42) > 0.6 ? '#78716c' : '#57534e';
   });
 
-  drawTile(ctx, TILE_INDEX.CROP, (x, y) => {
-    // Brotos verdes em fileiras verticais
-    if (x % 4 === 1 || x % 4 === 2) {
-      const leaf = (x + y) % 3 === 0;
-      return leaf ? '#4d7c0f' : '#65a30d';
-    }
-    // Fundo de terra
-    const r = noiseByte(x, y, 43);
-    if (r > 0.85) return '#a65938';
-    if (r < 0.2) return '#6b331d';
-    return '#8d482b';
-  });
+  // Planta da plantação como no Minecraft: desenhada com fundo
+  // TRANSPARENTE — o chunkMesher desenha duas lâminas cruzadas (X) com
+  // esta textura, então a planta é plantinha de verdade, não um cubo
+  // verde quadradão. Caule no meio, folhas dos lados, comida no topo.
+  const desenharPlanta = (tile: number, corComida: string, seed: number) => {
+    drawTile(ctx, tile, (x, y) => {
+      const caule = x === 7 || x === 8;
+      const folhaEsq = y >= 5 && y <= 11 && x >= 7 - (y - 4) && x < 7 && (x + y) % 2 === 0;
+      const folhaDir = y >= 4 && y <= 10 && x <= 8 + (y - 3) && x > 8 && (x + y) % 2 === 1;
+      const folhaBaixo = y >= 11 && y <= 14 && ((x >= 3 && x < 7 && (x + y) % 2 === 0) || (x > 8 && x <= 12 && (x + y) % 2 === 1));
+      const comida = y >= 2 && y <= 5 && x >= 6 && x <= 9 && noiseByte(x, y, seed) > 0.35;
+      if (comida) return noiseByte(x, y, seed + 1) > 0.6 ? corComida : '#65a30d';
+      if (caule && y >= 4) return y % 3 === 0 ? '#3f6212' : '#4d7c0f';
+      if (folhaEsq || folhaDir || folhaBaixo) {
+        return noiseByte(x, y, seed + 2) > 0.55 ? '#65a30d' : '#4d7c0f';
+      }
+      return 'rgba(0,0,0,0)';
+    });
+  };
+  desenharPlanta(TILE_INDEX.CROP, '#facc15', 43);
 
   drawTile(ctx, TILE_INDEX.TOMBSTONE, (x, y) => {
     // Cruz mais escura no centro
@@ -670,51 +734,53 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return '#44403c';
   });
 
-  // Cerca da farm: mourões verticais e duas travessas de madeira.
+  // Cerca da farm: textura de madeira para o mourão e as travessas
+  // (o chunkMesher monta a cerca de verdade, não um cubo cheio).
   drawTile(ctx, TILE_INDEX.CERCA, (x, y) => {
-    if (x === 1 || x === 2 || x === 7 || x === 8 || x === 13 || x === 14) {
-      return noiseByte(x, y, 70) > 0.5 ? '#a16207' : '#854d0e';
-    }
-    if (y === 4 || y === 5 || y === 10 || y === 11) return '#ca8a04';
-    return noiseByte(x, y, 71) > 0.6 ? '#65a30d' : '#4d7c0f';
+    if (x % 4 === 0) return '#5d3413';
+    return noiseByte(x, Math.floor(y / 2), 70) > 0.5 ? '#a06a3b' : '#8a5a2b';
   });
-  // Portão da farm: moldura com X de madeira.
+  // Portão da farm: moldura com X de madeira e fundo transparente.
   drawTile(ctx, TILE_INDEX.PORTAO, (x, y) => {
     if (x <= 1 || x >= 14 || y <= 1 || y >= 14) return '#854d0e';
     if (Math.abs(x - y) <= 1 || Math.abs(x + y - 15) <= 1) return '#ca8a04';
-    return noiseByte(x, y, 72) > 0.5 ? '#a16207' : '#92400e';
+    return 'rgba(0,0,0,0)';
   });
-  // Terra arada: sulcos escuros em fileiras, pronta para plantar.
+  // Terra arada (topo): sulcos escuros em fileiras, terra úmida marrom
+  // escura como a farmland do Minecraft.
   drawTile(ctx, TILE_INDEX.TERRA_ARADA, (x, y) => {
-    if (y % 4 === 0) return '#3b2110';
+    if (y % 4 === 0) return '#2e1a0c';
     if (y % 4 === 2) return '#6b4423';
-    return noiseByte(x, y, 73) > 0.6 ? '#5b3418' : '#4a2a12';
+    const r = noiseByte(x, y, 73);
+    return r > 0.82 ? '#7c5230' : r < 0.2 ? '#3b2110' : '#54331a';
   });
-  // Broto: mudinha verde pequena na terra (primeira etapa do crescimento).
+  // Terra arada (lateral): terra com a faixa escura do sulco em cima.
+  drawTile(ctx, TILE_INDEX.TERRA_ARADA_SIDE, (x, y) => {
+    if (y <= 2) return '#2e1a0c';
+    const r = noiseByte(x, y, 75);
+    return r > 0.85 ? '#a65938' : r < 0.2 ? '#6b331d' : '#8d482b';
+  });
+  // Broto: mudinha verde pequena, fundo transparente (lâminas cruzadas).
   drawTile(ctx, TILE_INDEX.BROTO, (x, y) => {
-    const muda = (x >= 7 && x <= 8 && y >= 8) || (y >= 6 && y <= 7 && x >= 5 && x <= 10);
-    if (muda) return (x + y) % 2 === 0 ? '#84cc16' : '#65a30d';
-    return noiseByte(x, y, 74) > 0.6 ? '#5b3418' : '#4a2a12';
+    const caule = (x === 7 || x === 8) && y >= 9;
+    const folha = y >= 6 && y <= 9 && x >= 5 && x <= 10 && (x + y) % 2 === 0;
+    if (caule) return '#4d7c0f';
+    if (folha) return noiseByte(x, y, 74) > 0.5 ? '#84cc16' : '#65a30d';
+    return 'rgba(0,0,0,0)';
   });
-  // Plantações maduras: folhas verdes com a cor da comida aparecendo.
+  // Plantações maduras: plantinha cruzada com a cor da comida no topo.
   const cropTiles: [number, string, number][] = [
     [TILE_INDEX.CROP_TRIGO, '#eab308', 80],
     [TILE_INDEX.CROP_CENOURA, '#f97316', 81],
     [TILE_INDEX.CROP_BATATA, '#d6a35c', 82],
     [TILE_INDEX.CROP_ABOBORA, '#ea580c', 83],
-    [TILE_INDEX.CROP_MELANCIA, '#dc2626', 84],
-    [TILE_INDEX.CROP_FEIJAO, '#7c2d12', 85],
+    [TILE_INDEX.CROP_MELANCIA, '#22c55e', 84],
+    [TILE_INDEX.CROP_FEIJAO, '#a16207', 85],
     [TILE_INDEX.CROP_ARROZ, '#fef9c3', 86],
     [TILE_INDEX.CROP_TOMATE, '#ef4444', 87],
   ];
   for (const [tile, corComida, seed] of cropTiles) {
-    drawTile(ctx, tile, (x, y) => {
-      if (x % 4 === 1 || x % 4 === 2) {
-        if (noiseByte(x, y, seed) > 0.72) return corComida;
-        return (x + y) % 3 === 0 ? '#4d7c0f' : '#65a30d';
-      }
-      return noiseByte(x, y, seed + 20) > 0.6 ? '#5b3418' : '#4a2a12';
-    });
+    desenharPlanta(tile, corComida, seed);
   }
 
   const atlasTexture = new THREE.CanvasTexture(canvas);
@@ -726,6 +792,8 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
 
   const opaqueMaterial = new THREE.MeshStandardMaterial({
     map: atlasTexture,
+    // Recorta os pixels transparentes das plantas cruzadas e do portão.
+    alphaTest: 0.5,
     vertexColors: true,
     roughness: 0.85,
     metalness: 0.05,

@@ -68,6 +68,7 @@ import {
   limparDeslocamentosCama,
   limparSpawnNaCamaDe,
   marcarSpawnNaCama,
+  marcarSpawnNaCamaColocada,
   moverCamaPasso,
   moverCasa,
   moverCasaPasso,
@@ -263,6 +264,8 @@ export default function App() {
   const alvoOriginalRef = useRef(alvoOriginal);
   alvoOriginalRef.current = alvoOriginal;
   const spawnNaCamaRef = useRef(spawnNaCama);
+  const playerNameRef = useRef(playerName);
+  playerNameRef.current = playerName;
   spawnNaCamaRef.current = spawnNaCama;
   const repetirMoverRef = useRef<number | null>(null);
   // O motor chama isto quando o jogador toca numa casa/cama no mundo.
@@ -825,6 +828,19 @@ export default function App() {
           showToast('🛏️ Você quebrou a cama e pegou ela!');
         }
       },
+      // Clicou na cama inteira que ele colocou: spawn marcado + dormir.
+      onCamaColocadaClicada: (info) => {
+        const reg = marcarSpawnNaCamaColocada(
+          playerNameRef.current, info.centroX, info.centroZ, info.y, info.chave,
+        );
+        setSpawnNaCama(reg);
+        engine.definirSpawnNaCama(reg.x, reg.z, reg.casaId, reg.y);
+        if (engine.tentarDormirNaCama()) {
+          showToast('🌅 Você dormiu na sua cama e acordou de manhã! Spawn marcado nela.');
+        } else {
+          showToast('🛏️ Spawn marcado nesta cama! Quando você morrer, renasce aqui. À noite, clica nela para dormir.');
+        }
+      },
       onOpenChest: (chest) => {
         setActiveChest(chest);
       },
@@ -978,7 +994,7 @@ export default function App() {
         // Spawn marcado na cama: o jogador acorda na cama, não na Amazônia.
         const spawnCama = lerSpawnNaCama(clean);
         if (spawnCama) {
-          engineRef.current.definirSpawnNaCama(spawnCama.x, spawnCama.z, spawnCama.casaId);
+          engineRef.current.definirSpawnNaCama(spawnCama.x, spawnCama.z, spawnCama.casaId, spawnCama.y);
           engineRef.current.irParaSpawnNaCama();
           setSpawnNaCama(spawnCama);
         }
@@ -1060,7 +1076,7 @@ export default function App() {
       const novo = marcarSpawnNaCama(playerName, spawn.casaId);
       if (novo) {
         setSpawnNaCama(novo);
-        engineRef.current?.definirSpawnNaCama(novo.x, novo.z, novo.casaId);
+        engineRef.current?.definirSpawnNaCama(novo.x, novo.z, novo.casaId, novo.y);
       }
     }
     showToast(plano.resumo);
@@ -1141,7 +1157,7 @@ export default function App() {
         const novo = marcarSpawnNaCama(playerName, alvo.casaId);
         if (novo) {
           setSpawnNaCama(novo);
-          engine.definirSpawnNaCama(novo.x, novo.z, novo.casaId);
+          engine.definirSpawnNaCama(novo.x, novo.z, novo.casaId, novo.y);
         }
       }
     },
@@ -1238,8 +1254,12 @@ export default function App() {
         const reg = marcarSpawnNaCama(playerName, alvo.casaId);
         if (!reg) return;
         setSpawnNaCama(reg);
-        engine?.definirSpawnNaCama(reg.x, reg.z, reg.casaId);
-        showToast(`🛏️ Spawn marcado nesta cama! Quando você morrer, renasce aqui (${reg.nomeCasa}).`);
+        engine?.definirSpawnNaCama(reg.x, reg.z, reg.casaId, reg.y);
+        if (engine?.tentarDormirNaCama()) {
+          showToast(`🌅 Você dormiu e acordou de manhã! Spawn marcado nesta cama (${reg.nomeCasa}).`);
+        } else {
+          showToast(`🛏️ Spawn marcado nesta cama! Quando você morrer, renasce aqui (${reg.nomeCasa}). À noite, clica nela para dormir.`);
+        }
       }
     },
     [playerName, showToast],

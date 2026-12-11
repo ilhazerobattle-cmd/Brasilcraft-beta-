@@ -68,6 +68,9 @@ export const BLOCK_IDS = {
   CROP_FEIJAO: 61,
   CROP_ARROZ: 62,
   CROP_TOMATE: 63,
+  // Cabeceira da cama colocada pelo jogador: a cama inteira ocupa 2
+  // blocos (pé = BED, cabeceira = BED_CABECEIRA), igual ao Minecraft.
+  BED_CABECEIRA: 64,
 } as const;
 
 export type BlockId = (typeof BLOCK_IDS)[keyof typeof BLOCK_IDS];
@@ -1338,6 +1341,7 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.GOLD_EMERALD]: { hardness: 2.3, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.FURNACE]: { hardness: 1.75, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.BED]: { hardness: 1.0, preferredTool: 'axe', minPickaxeTier: 0 },
+  [BLOCK_IDS.BED_CABECEIRA]: { hardness: 1.0, preferredTool: 'axe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.BED },
   [BLOCK_IDS.CHEST]: { hardness: 1.2, preferredTool: 'axe', minPickaxeTier: 0 },
   [BLOCK_IDS.GRILL]: { hardness: 1.5, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.CROP_MILHO]: { hardness: 0.5, preferredTool: 'any', minPickaxeTier: 0 },
@@ -1707,7 +1711,18 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
     id: 35,
     name: 'Cama Brasileira',
     category: 'construcao',
-    transparent: false,
+    // Não é cubo cheio: é metade (o pé) da cama inteira 1x2, desenhada
+    // baixinha pelo chunkMesher, igual ao Minecraft.
+    transparent: true,
+    solid: true,
+    previewColor: '#dc2626',
+    accentColor: '#7f1d1d',
+  },
+  [BLOCK_IDS.BED_CABECEIRA]: {
+    id: 64,
+    name: 'Cama Brasileira',
+    category: 'construcao',
+    transparent: true,
     solid: true,
     previewColor: '#dc2626',
     accentColor: '#7f1d1d',
@@ -1853,8 +1868,8 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
 
 // Blocos da farm e das plantações novas
 Object.assign(BLOCK_DEFS, {
-  [BLOCK_IDS.CERCA]: { id: BLOCK_IDS.CERCA, name: 'Cerca de Madeira', category: 'construcao', transparent: false, solid: true, previewColor: '#a16207', accentColor: '#5c381b' },
-  [BLOCK_IDS.PORTAO]: { id: BLOCK_IDS.PORTAO, name: 'Portão da Farm', category: 'construcao', transparent: false, solid: true, previewColor: '#ca8a04', accentColor: '#713f12' },
+  [BLOCK_IDS.CERCA]: { id: BLOCK_IDS.CERCA, name: 'Cerca de Madeira', category: 'construcao', transparent: true, solid: true, previewColor: '#a16207', accentColor: '#5c381b' },
+  [BLOCK_IDS.PORTAO]: { id: BLOCK_IDS.PORTAO, name: 'Portão da Farm', category: 'construcao', transparent: true, solid: true, previewColor: '#ca8a04', accentColor: '#713f12' },
   [BLOCK_IDS.PORTAO_ABERTO]: { id: BLOCK_IDS.PORTAO_ABERTO, name: 'Portão da Farm (aberto)', category: 'construcao', transparent: true, solid: false, previewColor: '#eab308', accentColor: '#713f12' },
   [BLOCK_IDS.TERRA_ARADA]: { id: BLOCK_IDS.TERRA_ARADA, name: 'Terra Arada', category: 'natural', transparent: false, solid: true, previewColor: '#5b3418', accentColor: '#3b2110' },
   [BLOCK_IDS.BROTO]: { id: BLOCK_IDS.BROTO, name: 'Broto', category: 'natural', transparent: true, solid: false, previewColor: '#84cc16', accentColor: '#3f6212' },

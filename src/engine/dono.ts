@@ -802,6 +802,8 @@ export interface SpawnNaCama {
   /** Centro da cama (onde o jogador renasce). */
   x: number;
   z: number;
+  /** Altura onde acorda (cama colocada pelo jogador; nas casas é a da vila). */
+  y?: number;
   marcadoEm: number;
 }
 
@@ -846,6 +848,34 @@ export function marcarSpawnNaCama(jogador: string, casaId: string): SpawnNaCama 
 }
 
 /** Spawn marcado na cama deste jogador (null = nasce na Amazônia). */
+/**
+ * Marca o spawn na cama INTEIRA que o jogador colocou no mundo (1x2,
+ * fora das casas da vila). Clicou nela = spawn marcado, igual às
+ * camas das casas. O casaId guarda a posição para desmarcar se ele
+ * quebrar essa cama.
+ */
+export function marcarSpawnNaCamaColocada(
+  jogador: string,
+  centroX: number,
+  centroZ: number,
+  y: number,
+  chave: string,
+): SpawnNaCama {
+  const registro: SpawnNaCama = {
+    jogador: (jogador || '').trim() || 'Brasuca10',
+    casaId: `cama-colocada:${chave}`,
+    nomeCasa: 'sua cama',
+    x: centroX,
+    z: centroZ,
+    y,
+    marcadoEm: Date.now(),
+  };
+  const mapa = lerSpawnsNaCama();
+  mapa[normalizarNome(registro.jogador)] = registro;
+  salvarSpawnsNaCama(mapa);
+  return registro;
+}
+
 export function lerSpawnNaCama(jogador: string): SpawnNaCama | null {
   return lerSpawnsNaCama()[normalizarNome(jogador)] ?? null;
 }

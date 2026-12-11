@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BLOCK_DEFS, BLOCK_IDS } from '../shared/types.ts';
 import { CHUNK_SIZE, WORLD_HEIGHT } from './noise.ts';
-import { getBlockFaceTile, getTileUVRect, type WorldMaterials } from './textures.ts';
+import { getBlockFaceTile, getTileUVRect, TILE_INDEX, type WorldMaterials } from './textures.ts';
 
 interface FaceDef {
   dir: [number, number, number];
@@ -103,6 +103,81 @@ export function buildChunkMesh(
   const startZ = cz * CHUNK_SIZE;
   const sliceStride = CHUNK_SIZE * CHUNK_SIZE;
 
+  // --- Desenhos especiais estilo Minecraft (não são cubo cheio) ---
+  // Planta da plantação: duas lâminas cruzadas (X) com a textura da
+  // planta; terra arada rebaixada; cerca com mourão e travessas;
+  // portão em painel; cama baixinha ocupando 1x2 (pé + cabeceira).
+  const blocoVizinho = (wx: number, wy: number, wz: number): number => {
+    if (wy < 0) return BLOCK_IDS.STONE;
+    if (wy >= WORLD_HEIGHT) return BLOCK_IDS.AIR;
+    const nlx = wx - startX;
+    const nlz = wz - startZ;
+    if (nlx >= 0 && nlx < CHUNK_SIZE && nlz >= 0 && nlz < CHUNK_SIZE) {
+      return chunkBlocks[(wy * CHUNK_SIZE + nlz) * CHUNK_SIZE + nlx];
+    }
+    return getBlockAtWorld(wx, wy, wz);
+  };
+
+  const empurrarQuad = (
+    cantos: [number, number, number][],
+    tile: number,
+    shade: number,
+    normal: [number, number, number],
+    uvs?: [number, number][],
+    doisLados = false,
+  ) => {
+    const [u0, v0, u1, v1] = getTileUVRect(tile);
+    const uvPadrao: [number, number][] = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    const uv = uvs ?? uvPadrao;
+    const base = opPos.length / 3;
+    for (let i = 0; i < 4; i++) {
+      opPos.push(cantos[i][0], cantos[i][1], cantos[i][2]);
+      opNorm.push(normal[0], normal[1], normal[2]);
+      opCol.push(shade, shade, shade);
+      opUv.push(uv[i][0], uv[i][1]);
+    }
+    opIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    if (doisLados) opIdx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  };
+
+  // Caixa (não necessariamente cubo cheio) com textura por face.
+  const empurrarCaixa = (
+    x0: number, y0: number, z0: number,
+    x1: number, y1: number, z1: number,
+    tiles: { top: number; bottom: number; side: number; end?: number },
+    opcoes?: { pularFaces?: Set<number>; uvTopo?: [number, number][]; endDirs?: Set<number> },
+  ) => {
+    for (let f = 0; f < 6; f++) {
+      if (opcoes?.pularFaces?.has(f)) continue;
+      const face = FACES[f];
+      const tile = face.faceKind === 'top'
+        ? tiles.top
+        : face.faceKind === 'bottom'
+          ? tiles.bottom
+          : opcoes?.endDirs?.has(f) && tiles.end !== undefined
+            ? tiles.end
+            : tiles.side;
+      const cantos = face.corners.map((c): [number, number, number] => [
+        c[0] === 0 ? x0 : x1,
+        c[1] === 0 ? y0 : y1,
+        c[2] === 0 ? z0 : z1,
+      ]);
+      empurrarQuad(
+        cantos, tile, face.shade, face.dir,
+        face.faceKind === 'top' ? opcoes?.uvTopo : undefined,
+      );
+    }
+  };
+
+  const IDS_PLANTAS = new Set<number>([
+    BLOCK_IDS.BROTO, BLOCK_IDS.CROP_MILHO, BLOCK_IDS.CROP_MANDIOCA,
+    BLOCK_IDS.CROP_TRIGO, BLOCK_IDS.CROP_CENOURA, BLOCK_IDS.CROP_BATATA,
+    BLOCK_IDS.CROP_ABOBORA, BLOCK_IDS.CROP_MELANCIA, BLOCK_IDS.CROP_FEIJAO,
+    BLOCK_IDS.CROP_ARROZ, BLOCK_IDS.CROP_TOMATE,
+  ]);
+
+
+
   // Find highest non-air voxel Y in this chunk to skip upper empty sky rows
   let maxY = 0;
   for (let i = chunkBlocks.length - 1; i >= 0; i--) {
@@ -122,6 +197,124 @@ export function buildChunkMesh(
         if (blockId === BLOCK_IDS.AIR) continue;
 
         const wx = startX + lx;
+
+        // --- Blocos especiais estilo Minecraft ---
+        if (IDS_PLANTAS.has(blockId)) {
+          // Plantinha cruzada (X), não cubo verde quadradão.
+          const altura = blockId === BLOCK_IDS.BROTO ? 0.45
+            : blockId === BLOCK_IDS.CROP_MILHO ? 1.0 : 0.85;
+          const tile = getBlockFaceTile(blockId, 'side');
+          const m = 0.1;
+          empurrarQuad(
+            [[lx + m, y, lz + m], [lx + 1 - m, y, lz + 1 - m],
+             [lx + 1 - m, y + altura, lz + 1 - m], [lx + m, y + altura, lz + m]],
+            tile, 0.98, [0, 1, 0], undefined, true,
+          );
+          empurrarQuad(
+            [[lx + 1 - m, y, lz + m], [lx + m, y, lz + 1 - m],
+             [lx + m, y + altura, lz + 1 - m], [lx + 1 - m, y + altura, lz + m]],
+            tile, 0.9, [0, 1, 0], undefined, true,
+          );
+          continue;
+        }
+        if (blockId === BLOCK_IDS.TERRA_ARADA) {
+          // Farmland rebaixada (15/16), com sulcos no topo.
+          empurrarCaixa(lx, y, lz, lx + 1, y + 0.9375, lz + 1, {
+            top: TILE_INDEX.TERRA_ARADA,
+            bottom: TILE_INDEX.DIRT,
+            side: TILE_INDEX.TERRA_ARADA_SIDE,
+          }, { pularFaces: new Set([1]) });
+          continue;
+        }
+        if (blockId === BLOCK_IDS.CERCA) {
+          // Mourão no centro + travessas ligando nos vizinhos.
+          const tilesCerca = { top: TILE_INDEX.CERCA, bottom: TILE_INDEX.CERCA, side: TILE_INDEX.CERCA };
+          empurrarCaixa(lx + 0.375, y, lz + 0.375, lx + 0.625, y + 1, lz + 0.625, tilesCerca);
+          const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+          for (const [dx, dz] of dirs) {
+            const viz = blocoVizinho(wx + dx, y, wz + dz);
+            const liga = viz === BLOCK_IDS.CERCA || viz === BLOCK_IDS.PORTAO ||
+              viz === BLOCK_IDS.PORTAO_ABERTO || !IS_TRANSPARENT[viz];
+            if (!liga) continue;
+            for (const [ry0, ry1] of [[0.45, 0.62], [0.8, 0.97]] as [number, number][]) {
+              if (dx !== 0) {
+                empurrarCaixa(
+                  dx > 0 ? lx + 0.5 : lx, y + ry0, lz + 0.4375,
+                  dx > 0 ? lx + 1 : lx + 0.5, y + ry1, lz + 0.5625, tilesCerca,
+                );
+              } else {
+                empurrarCaixa(
+                  lx + 0.4375, y + ry0, dz > 0 ? lz + 0.5 : lz,
+                  lx + 0.5625, y + ry1, dz > 0 ? lz + 1 : lz + 0.5, tilesCerca,
+                );
+              }
+            }
+          }
+          continue;
+        }
+        if (blockId === BLOCK_IDS.PORTAO || blockId === BLOCK_IDS.PORTAO_ABERTO) {
+          // Painel do portão alinhado com a cerca vizinha; aberto, ele
+          // gira para o lado, encostado na borda do vão.
+          const cercaX = [blocoVizinho(wx + 1, y, wz), blocoVizinho(wx - 1, y, wz)]
+            .some((v) => v === BLOCK_IDS.CERCA || v === BLOCK_IDS.PORTAO || v === BLOCK_IDS.PORTAO_ABERTO);
+          const tilesPortao = { top: TILE_INDEX.CERCA, bottom: TILE_INDEX.CERCA, side: TILE_INDEX.PORTAO };
+          if (blockId === BLOCK_IDS.PORTAO_ABERTO) {
+            if (cercaX) {
+              empurrarCaixa(lx + 0.02, y + 0.05, lz + 0.06, lx + 0.14, y + 0.95, lz + 0.94, tilesPortao);
+            } else {
+              empurrarCaixa(lx + 0.06, y + 0.05, lz + 0.02, lx + 0.94, y + 0.95, lz + 0.14, tilesPortao);
+            }
+          } else if (cercaX) {
+            empurrarCaixa(lx + 0.04, y + 0.05, lz + 0.44, lx + 0.96, y + 0.95, lz + 0.56, tilesPortao);
+          } else {
+            empurrarCaixa(lx + 0.44, y + 0.05, lz + 0.04, lx + 0.56, y + 0.95, lz + 0.96, tilesPortao);
+          }
+          continue;
+        }
+        if (blockId === BLOCK_IDS.BED || blockId === BLOCK_IDS.BED_CABECEIRA) {
+          // Cama inteira 1x2 baixinha (0,5625 de altura): este bloco é
+          // uma metade; a outra metade é o vizinho. A direção pé ->
+          // cabeceira gira o topo (travesseiro fica na cabeceira).
+          const ehCab = blockId === BLOCK_IDS.BED_CABECEIRA;
+          const parceiro = ehCab ? BLOCK_IDS.BED : BLOCK_IDS.BED_CABECEIRA;
+          let dirX = 0;
+          let dirZ = -1;
+          let achou = false;
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) {
+            if (blocoVizinho(wx + dx, y, wz + dz) === parceiro) {
+              // No pé, o parceiro é a cabeceira (direção da cama). Na
+              // cabeceira, o parceiro é o pé (direção contrária).
+              dirX = ehCab ? -dx : dx;
+              dirZ = ehCab ? -dz : dz;
+              achou = true;
+              break;
+            }
+          }
+          const tileTopo = ehCab ? TILE_INDEX.BED_TOP_CABECEIRA : TILE_INDEX.BED_TOP_PE;
+          const [u0, v0, u1, v1] = getTileUVRect(tileTopo);
+          // UV do topo girado: o topo da imagem aponta para a cabeceira.
+          let uvTopo: [number, number][];
+          if (dirZ === -1) uvTopo = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+          else if (dirZ === 1) uvTopo = [[u1, v1], [u0, v1], [u0, v0], [u1, v0]];
+          else if (dirX === 1) uvTopo = [[u0, v0], [u0, v1], [u1, v1], [u1, v0]];
+          else uvTopo = [[u1, v1], [u1, v0], [u0, v0], [u0, v1]];
+          // Faces: 0 topo, 1 baixo, 2 +x, 3 -x, 4 +z, 5 -z.
+          const faceDir = (dx: number, dz: number) =>
+            dx === 1 ? 2 : dx === -1 ? 3 : dz === 1 ? 4 : 5;
+          const pular = new Set<number>([1]);
+          if (achou) pular.add(faceDir(ehCab ? -dirX : dirX, ehCab ? -dirZ : dirZ));
+          empurrarCaixa(lx + 0.02, y, lz + 0.02, lx + 0.98, y + 0.5625, lz + 0.98, {
+            top: tileTopo,
+            bottom: TILE_INDEX.WOOD_PLANKS,
+            side: TILE_INDEX.BED_SIDE,
+            end: TILE_INDEX.BED_END,
+          }, {
+            pularFaces: pular,
+            uvTopo,
+            endDirs: new Set([faceDir(dirX, dirZ), faceDir(-dirX, -dirZ)]),
+          });
+          continue;
+        }
         const isWater = blockId === BLOCK_IDS.WATER;
         const isGlass = blockId === BLOCK_IDS.GLASS;
 
