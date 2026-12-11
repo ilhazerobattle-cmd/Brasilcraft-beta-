@@ -364,6 +364,11 @@ export class BrasilWorldEngine {
   private fpsFrames = 0;
   private fpsTempo = 0;
   private fpsJanelasBoas = 0;
+  // Resolução dinâmica temporária (1 = cheia): baixa em degraus suaves
+  // quando o FPS real cai e volta quando sobra fôlego. Nunca muda a
+  // escala salva pelo jogador nas Configurações.
+  private escalaDinamica = 1;
+  private ultimoFrameRealMs = 0;
   private frameContador = 0;
   private ambienceAcc = 0;
   private ultimoSobeDesce = 999;
@@ -710,6 +715,12 @@ export class BrasilWorldEngine {
   private lastTouchAt = 0;
   private pointerLockIndisponivel = false;
   private pointerLockPedidoEm = 0;
+  // Mouse Bluetooth no Android/WebView: movementX vem zerado e o pointer
+  // lock pode nunca prender (sem erro). Guardamos o último clientX/Y para
+  // calcular o delta na mão e um timer que libera o "mouse livre" se o
+  // lock não prender em 700 ms — mover o mouse vira a visão sem segurar.
+  private ultimoMouseClient = { x: -1, y: -1 };
+  private pointerLockTimer: number | null = null;
   private avisouControle = false;
   private touchMove = { x: 0, y: 0 };
   private gamepadConnected = false;
@@ -1222,7 +1233,9 @@ export class BrasilWorldEngine {
     document.addEventListener('pointerlockerror', this.onPointerLockError);
     window.addEventListener('pointermove', this.onPointerMoveDetect);
     window.addEventListener('mousemove', this.onMouseMove);
-    this.renderer.domElement.addEventListener('wheel', this.onMouseWheel, { passive: false });
+    window.addEventListener('mousedown', this.onWindowMouseDownDetect);
+    window.addEventListener('blur', this.onWindowBlur);
+    window.addEventListener('wheel', this.onMouseWheel, { passive: false });
     window.addEventListener('mouseup', this.onMouseUp);
     this.renderer.domElement.addEventListener('mousedown', this.onMouseDown);
     this.renderer.domElement.addEventListener('touchstart', this.onCanvasTouchStart, { passive: false });
@@ -1232,6 +1245,65 @@ export class BrasilWorldEngine {
     this.renderer.domElement.addEventListener('contextmenu', this.onContextMenu);
     this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
   }
+
+  /** Tecla normalizada: teclado Bluetooth no Android/WebView muitas vezes
+   *  manda e.code vazio ou 'Unidentified' — aí vale o e.key (w/a/s/d...)
+   *  ou o keyCode antigo. Sem isso o WASD simplesmente não andava. */
+  private codigoTecla(e: KeyboardEvent): string {
+    if (e.code && e.code !== 'Unidentified') return e.code;
+    const k = (e.key || '').toLowerCase();
+    if (/^[a-z]$/.test(k)) return `Key${k.toUpperCase()}`;
+    if (/^[0-9]$/.test(k)) return `Digit${k}`;
+    const porKey: Record<string, string> = {
+      ' ': 'Space', spacebar: 'Space', shift: 'ShiftLeft', control: 'ControlLeft',
+      alt: 'AltLeft', escape: 'Escape', esc: 'Escape', tab: 'Tab', enter: 'Enter',
+      arrowup: 'ArrowUp', arrowdown: 'ArrowDown', arrowleft: 'ArrowLeft', arrowright: 'ArrowRight',
+    };
+    if (porKey[k]) return porKey[k];
+    const kc = (e as KeyboardEvent & { keyCode?: number }).keyCode || 0;
+    if (kc >= 65 && kc <= 90) return `Key${String.fromCharCode(kc)}`;
+    if (kc >= 48 && kc <= 57) return `Digit${kc - 48}`;
+    const porKc: Record<number, string> = { 32: 'Space', 16: 'ShiftLeft', 17: 'ControlLeft', 18: 'AltLeft', 27: 'Escape', 9: 'Tab', 13: 'Enter', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown' };
+    return porKc[kc] || e.code || '';
+  }
+
+  /** Delta do mouse que funciona em todo aparelho: movementX quando vem,
+   *  senão a diferença do clientX/Y (mouse Bluetooth no Android). */
+  private deltaMouse(e: MouseEvent): { dx: number; dy: number } {
+    let dx = e.movementX || 0;
+    let dy = e.movementY || 0;
+    if (!dx && !dy && this.ultimoMouseClient.x >= 0 && e.clientX) {
+      dx = e.clientX - this.ultimoMouseClient.x;
+      dy = e.clientY - this.ultimoMouseClient.y;
+    }
+    if (e.clientX || e.clientY) this.ultimoMouseClient = { x: e.clientX, y: e.clientY };
+    return {
+      dx: THREE.MathUtils.clamp(dx, -90, 90),
+      dy: THREE.MathUtils.clamp(dy, -90, 90),
+    };
+  }
+
+  /** Clique do mouse em área livre da tela (fora de botão/campo) também
+   *  detecta o mouse e prende a visão — antes só o clique direto no
+   *  canvas prendia, e o HUD por cima engolia o clique. */
+  private onWindowMouseDownDetect = (e: MouseEvent) => {
+    if (performance.now() - this.lastTouchAt < 700) return;
+    this.setInputSource('mouse');
+    this.ultimoMouseClient = { x: e.clientX, y: e.clientY };
+    if (this.menuOpen || this.chatFocused || this.pointerLocked) return;
+    const alvo = e.target as HTMLElement | null;
+    if (alvo && alvo !== this.renderer.domElement &&
+        alvo.closest('button, input, select, textarea, a, [role="button"]')) return;
+    this.requestPointerLock();
+  };
+
+  private onWindowBlur = () => {
+    // Tecla/mouse soltos fora da janela não ficam "presos" andando sozinhos.
+    this.keys = {};
+    this.miningHeld = false;
+    this.rightMouseDown = false;
+    this.isDraggingLook = false;
+  };
 
   private onCanvasTouchStart = (e: TouchEvent) => {
     soundEngine.unlockAudio();
@@ -1323,12 +1395,19 @@ export class BrasilWorldEngine {
     if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
     if (performance.now() - this.lastTouchAt < 700) return;
     this.setInputSource('mouse');
+    const { dx, dy } = this.deltaMouse(e);
     if (this.menuOpen || this.chatFocused || this.pointerLocked) return;
+    // Celular/tablet (pointer coarse) com mouse Bluetooth: o pointer lock
+    // do Android/WebView não prende de verdade — mouse livre direto,
+    // mover vira a visão sem clicar nem segurar nada, igual Minecraft.
+    if (!this.pointerLockIndisponivel &&
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(pointer: coarse)').matches) {
+      this.pointerLockIndisponivel = true;
+    }
     if (!this.pointerLockIndisponivel) return;
     if (e.buttons !== 0) return; // segurando botão: quem gira é o arrastar
     if (e.target !== this.renderer.domElement) return; // só sobre o mundo, não no HUD
-    const dx = THREE.MathUtils.clamp(e.movementX || 0, -70, 70);
-    const dy = THREE.MathUtils.clamp(e.movementY || 0, -70, 70);
     if (!dx && !dy) return;
     const sens = 0.0024;
     this.yaw -= dx * sens;
@@ -1382,6 +1461,13 @@ export class BrasilWorldEngine {
     const agora = performance.now();
     if (agora - this.pointerLockPedidoEm < 350) return;
     this.pointerLockPedidoEm = agora;
+    // Se em 700 ms não prendeu (Android/WebView costuma falhar em
+    // silêncio, sem erro nem promise rejeitada), libera o mouse livre:
+    // mover o mouse passa a virar a visão sem segurar clique.
+    if (this.pointerLockTimer) window.clearTimeout(this.pointerLockTimer);
+    this.pointerLockTimer = window.setTimeout(() => {
+      if (!this.pointerLocked) this.pointerLockIndisponivel = true;
+    }, 700);
     try {
       const r = el.requestPointerLock();
       if (r && typeof (r as Promise<void>).catch === 'function') {
@@ -1427,9 +1513,9 @@ export class BrasilWorldEngine {
     const sens = 0.0024;
     if (this.pointerLocked) {
       // Delta limitado: sem pulo de visão quando o navegador manda um
-      // movementX gigante ao prender/soltar o mouse.
-      const dx = THREE.MathUtils.clamp(e.movementX || 0, -90, 90);
-      const dy = THREE.MathUtils.clamp(e.movementY || 0, -90, 90);
+      // movementX gigante ao prender/soltar o mouse. Sem movementX
+      // (mouse Bluetooth), vale a diferença do clientX/Y.
+      const { dx, dy } = this.deltaMouse(e);
       this.yaw -= dx * sens;
       this.pitch = THREE.MathUtils.clamp(
         this.pitch - dy * sens,
@@ -1556,18 +1642,19 @@ export class BrasilWorldEngine {
   private onKeyDown = (e: KeyboardEvent) => {
     soundEngine.unlockAudio();
     this.setInputSource('teclado');
+    const codigo = this.codigoTecla(e);
     if (this.chatFocused) {
-      if (e.code === 'Escape') this.chatFocused = false;
+      if (codigo === 'Escape') this.chatFocused = false;
       return;
     }
 
-    if (this.codeIs(e.code, 'menu')) {
+    if (this.codeIs(codigo, 'menu')) {
       e.preventDefault();
       this.callbacks.onToggleMenu();
       return;
     }
 
-    if (this.codeIs(e.code, 'chat')) {
+    if (this.codeIs(codigo, 'chat')) {
       if (!this.menuOpen) {
         e.preventDefault();
         this.exitPointerLock();
@@ -1577,12 +1664,12 @@ export class BrasilWorldEngine {
     }
 
     if (this.menuOpen) return;
-    this.keys[e.code] = true;
-    if (this.codeIs(e.code, 'down') && !e.repeat && !this.chatFocused && !this.morto) {
+    this.keys[codigo] = true;
+    if (this.codeIs(codigo, 'down') && !e.repeat && !this.chatFocused && !this.morto) {
       this.agacharPendenteAte = performance.now() + 1500;
     }
 
-    if (this.codeIs(e.code, 'jump') && !e.repeat && this.creativeMode && !this.activeVehicleId) {
+    if (this.codeIs(codigo, 'jump') && !e.repeat && this.creativeMode && !this.activeVehicleId) {
       const now = performance.now();
       if (now - this.lastSpaceTapAt < 280) {
         this.toggleFly();
@@ -1592,19 +1679,19 @@ export class BrasilWorldEngine {
       }
     }
 
-    if (this.codeIs(e.code, 'camera')) {
+    if (this.codeIs(codigo, 'camera')) {
       this.toggleCameraMode();
-    } else if (this.codeIs(e.code, 'interact')) {
+    } else if (this.codeIs(codigo, 'interact')) {
       this.toggleVehicleInteraction();
-    } else if (this.codeIs(e.code, 'unstuck')) {
+    } else if (this.codeIs(codigo, 'unstuck')) {
       this.unstuck();
-    } else if (this.codeIs(e.code, 'swap') && !this.activeVehicleId) {
+    } else if (this.codeIs(codigo, 'swap') && !this.activeVehicleId) {
       this.callbacks.onSwapOffhand();
-    } else if (this.codeIs(e.code, 'drop') && !this.activeVehicleId) {
+    } else if (this.codeIs(codigo, 'drop') && !this.activeVehicleId) {
       this.dropHeldItem();
-    } else if (this.codeIs(e.code, 'horn') && this.activeVehicleId) {
+    } else if (this.codeIs(codigo, 'horn') && this.activeVehicleId) {
       soundEngine.playHorn();
-    } else if (this.codeIs(e.code, 'place') && !this.activeVehicleId) {
+    } else if (this.codeIs(codigo, 'place') && !this.activeVehicleId) {
       if (this.tentarAbrirLivro()) return;
       // Tecla de colocar com bloco na mão coloca; baú abre no E ou
       // clicando direto nele.
@@ -1619,7 +1706,7 @@ export class BrasilWorldEngine {
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
-    this.keys[e.code] = false;
+    this.keys[this.codigoTecla(e)] = false;
   };
 
   public setGameMode(mode: GameMode) {
@@ -1753,12 +1840,14 @@ export class BrasilWorldEngine {
     const cfg = this.configRender;
     const nivel = this.modoOtimizacao ? 2 : this.autoNivel;
     const tetoDpr =
-      nivel === 2
+      (nivel === 2
         ? 0.85
         : nivel === 1
           ? 0.95
-          : (cfg.graficos === 'alto' ? 1.25 : 1.1) * cfg.escalaResolucao;
-    const dpr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, tetoDpr);
+          : (cfg.graficos === 'alto' ? 1.25 : 1.1) * cfg.escalaResolucao) * this.escalaDinamica;
+    const dpr = this.isSoftwareGl
+      ? Math.max(0.55, this.escalaDinamica)
+      : Math.min(window.devicePixelRatio, tetoDpr);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(
       this.container.clientWidth || window.innerWidth,
@@ -2332,27 +2421,38 @@ export class BrasilWorldEngine {
   // Monitor de FPS: se o jogo ficar abaixo de ~24 FPS por 2 s, baixa um
   // nível temporário; se ficar acima de ~50 FPS, volta um nível. Só mexe
   // no temporário — nunca na escolha salva do jogador.
-  private monitorarFps(dt: number) {
-    if (this.modoOtimizacao || this.isSoftwareGl || this.menuOpen) return;
+  private monitorarFps(dtReal: number) {
+    // dt REAL entre frames (sem o teto de 0,05 da física): antes um
+    // frame de 100 ms contava como 50 ms, o FPS parecia o dobro e a
+    // qualidade automática reagia tarde — era parte do "tá lagado".
+    if (this.modoOtimizacao || this.menuOpen || dtReal <= 0) return;
     this.fpsFrames++;
-    this.fpsTempo += dt;
+    this.fpsTempo += dtReal;
     if (this.fpsTempo < 0.9) return;
     const fps = this.fpsFrames / this.fpsTempo;
     this.fpsFrames = 0;
     this.fpsTempo = 0;
-    if (fps < 18 && this.autoNivel < 2) {
+    const alvo = this.configRender.fpsMaximo > 0 ? this.configRender.fpsMaximo : 60;
+    if (fps < 18) {
       // Celular fraco/travando: alivia de uma vez, sem esperar congelar.
       this.autoNivel = 2;
+      this.escalaDinamica = Math.min(this.escalaDinamica, 0.7);
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
-    } else if (fps < 28 && this.autoNivel < 2) {
-      this.autoNivel++;
+    } else if (fps < Math.min(28, alvo * 0.8)) {
+      // Primeiro baixa a resolução em degrau suave (quase não se vê);
+      // só depois mexe no nível (sombra/culling/água).
+      if (this.escalaDinamica > 0.7) this.escalaDinamica = Math.max(0.7, this.escalaDinamica - 0.1);
+      else if (this.autoNivel < 2) this.autoNivel++;
+      else if (this.escalaDinamica > 0.6) this.escalaDinamica = 0.6;
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
-    } else if (fps > 52 && this.autoNivel > 0) {
+    } else if (fps > Math.min(52, alvo * 0.92) && (this.autoNivel > 0 || this.escalaDinamica < 1)) {
       this.fpsJanelasBoas++;
       if (this.fpsJanelasBoas >= 2) {
-        this.autoNivel--;
+        // Volta o bonito em degraus: primeiro resolução, depois nível.
+        if (this.escalaDinamica < 1) this.escalaDinamica = Math.min(1, this.escalaDinamica + 0.1);
+        else if (this.autoNivel > 0) this.autoNivel--;
         this.fpsJanelasBoas = 0;
         this.aplicarQualidade();
       }
@@ -2816,7 +2916,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🖱️🎮 Versão mouse-controle: o jogo detecta sozinho controle Bluetooth, teclado e mouse igual ao Minecraft — um clique prende o mouse e mover vira a visão sem segurar clique (Esc solta)!',
+        : '🖱️🎮 Versão teclado-mouse-graficos: teclado e mouse Bluetooth detectados igual ao Minecraft — WASD anda e mover o mouse vira a visão sem segurar clique, mesmo no celular; gráficos otimizados e mais lisos sem ficar feio!',
     );
     this.pushHudSnapshot(true);
   }
@@ -3900,7 +4000,7 @@ export class BrasilWorldEngine {
   private processChunkQueue(maxMs = 5) {
     const start = performance.now();
     let built = 0;
-    while (this.chunkQueue.length > 0 && built < (this.modoOtimizacao ? 1 : 2)) {
+    while (this.chunkQueue.length > 0 && built < (this.modoOtimizacao || this.autoNivel >= 1 ? 1 : 2)) {
       if (built > 0 && performance.now() - start > maxMs) break;
       const next = this.chunkQueue.shift()!;
       const key = this.chunkKey(next.cx, next.cz);
@@ -6460,7 +6560,10 @@ export class BrasilWorldEngine {
       const dt = Math.min(0.05, this.clock.getDelta());
       const elapsed = this.clock.elapsedTime;
       this.frameContador++;
-      this.monitorarFps(dt);
+      const agoraRealMs = performance.now();
+      const dtReal = this.ultimoFrameRealMs ? (agoraRealMs - this.ultimoFrameRealMs) / 1000 : 0;
+      this.ultimoFrameRealMs = agoraRealMs;
+      this.monitorarFps(Math.min(dtReal, 0.5));
 
       this.pollGamepad(dt);
       // Som do ambiente 4x por segundo (era todo frame): passarinho,
@@ -6589,7 +6692,7 @@ export class BrasilWorldEngine {
       this.updateChunksAround(this.pos.x, this.pos.z, false);
       // Fila de chunks com orçamento menor por frame: andar pelo mundo
       // não dá mais aquela travadinha de construir vários chunks de uma vez.
-      this.processChunkQueue(this.modoOtimizacao ? 2 : 3);
+      this.processChunkQueue(this.modoOtimizacao || this.autoNivel >= 1 ? 3 : 6);
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
       this.updateWorldProps(dt, elapsed);
@@ -6674,7 +6777,7 @@ export class BrasilWorldEngine {
       // Sombra redesenhada a cada 3 frames (o sol anda devagar); se a
       // qualidade automática aliviou, a cada 6; fundo na caverna, onde
       // a sombra do sol nem aparece, não redesenha à toa.
-      const intervaloSombra = this.autoNivel >= 1 ? 6 : 3;
+      const intervaloSombra = this.autoNivel >= 1 ? 8 : 4;
       if (!inCave && this.frameContador % intervaloSombra === 0) {
         this.renderer.shadowMap.needsUpdate = true;
       }

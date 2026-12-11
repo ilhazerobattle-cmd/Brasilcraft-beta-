@@ -645,6 +645,15 @@ export function buildChunkMesh(
     group.add(glassMesh);
   }
 
+  // Chunk é estático: congela as matrizes (menos CPU por frame em
+  // qualquer celular). Água calma e lava ficam de fora porque a
+  // superfície delas sobe/desce devagar (ondas/borbulha).
+  group.matrixAutoUpdate = false;
+  group.updateMatrix();
+  for (const m of [opaqueMesh, flowWaterMesh, glassMesh]) {
+    if (m) { m.matrixAutoUpdate = false; m.updateMatrix(); }
+  }
+
   return { group, opaqueMesh, waterMesh, flowWaterMesh, lavaMesh, glassMesh };
 }
 

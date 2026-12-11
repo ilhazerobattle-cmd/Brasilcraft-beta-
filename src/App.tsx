@@ -1079,8 +1079,9 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!entered || menuOpen || chatOpen) return;
-      if (e.code.startsWith('Digit')) {
-        const idx = Number(e.code.replace('Digit', '')) - 1;
+      const digito = e.code?.startsWith('Digit') ? e.code.replace('Digit', '') : /^[1-9]$/.test(e.key || '') ? e.key : '';
+      if (digito) {
+        const idx = Number(digito) - 1;
         if (idx >= 0 && idx < 9) setActiveSlot(idx);
       }
     };
@@ -2791,7 +2792,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">mouse-controle · 11/12</span>
+              Versão: <span className="text-[#55ffff]">teclado-mouse-graficos · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
