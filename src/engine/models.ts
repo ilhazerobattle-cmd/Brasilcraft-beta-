@@ -1477,7 +1477,7 @@ export function createJacareModel() {
 }
 
 
-export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss';
+export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss';
 
 export interface NightMobRig {
   group: THREE.Group;
@@ -1542,17 +1542,19 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   }
 
   const isSkeleton = kind === 'skeleton';
-  const skinCol = isSkeleton ? '#e2e8f0' : '#3f7d3a';
-  const shirtCol = isSkeleton ? '#cbd5e1' : '#1e3a5f';
-  const pantsCol = isSkeleton ? '#94a3b8' : '#312e81';
+  const isFinalBoss = kind === 'finalboss';
+  // Rei Boitatá: dourado e vermelho, com coroa — o boss final do Brasil Quest
+  const skinCol = isFinalBoss ? '#d97706' : isSkeleton ? '#e2e8f0' : '#3f7d3a';
+  const shirtCol = isFinalBoss ? '#7f1d1d' : isSkeleton ? '#cbd5e1' : '#1e3a5f';
+  const pantsCol = isFinalBoss ? '#450a0a' : isSkeleton ? '#94a3b8' : '#312e81';
 
   const skinMat = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.78 });
   const torsoMat = new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.8 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: pantsCol, roughness: 0.85 });
   const eyeMat = new THREE.MeshStandardMaterial({
-    color: isSkeleton ? '#0f172a' : '#ef4444',
-    emissive: isSkeleton ? '#000000' : '#991b1b',
-    emissiveIntensity: isSkeleton ? 0 : 0.6,
+    color: isFinalBoss ? '#fde047' : isSkeleton ? '#0f172a' : '#ef4444',
+    emissive: isFinalBoss ? '#f59e0b' : isSkeleton ? '#000000' : '#991b1b',
+    emissiveIntensity: isFinalBoss ? 1 : isSkeleton ? 0 : 0.6,
   });
   flashMaterials.push(skinMat, torsoMat, pantsMat);
 
@@ -1608,6 +1610,16 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
     boneClub.position.set(0, -0.58, 0.14);
     boneClub.rotation.x = Math.PI * 0.35;
     rightArm.add(boneClub);
+  }
+
+  if (isFinalBoss) {
+    const crownMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.25, metalness: 0.8 });
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.5), crownMat);
+    crown.position.set(0, 0.52, 0);
+    head.add(crown);
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 4), crownMat);
+    spike.position.set(0, 0.66, 0);
+    head.add(spike);
   }
 
   group.add(leftLeg, rightLeg, torso, head, leftArm, rightArm);

@@ -52,6 +52,14 @@ export const TILE_INDEX = {
   TOMBSTONE: 42,
   LAVA: 43,
   BASALT: 44,
+  OPALA_ORE: 45,
+  CITRINO_ORE: 46,
+  QUARTZO_ROSA_ORE: 47,
+  PLANTA_DOURADA: 48,
+  COGUMELO_DOURADO: 49,
+  PLANTA_SOMBRIA: 50,
+  COGUMELO_SOMBRIO: 51,
+  ALTAR_FINAL: 52,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -142,6 +150,22 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.LAVA;
     case BLOCK_IDS.BASALT:
       return TILE_INDEX.BASALT;
+    case BLOCK_IDS.OPALA_ORE:
+      return TILE_INDEX.OPALA_ORE;
+    case BLOCK_IDS.CITRINO_ORE:
+      return TILE_INDEX.CITRINO_ORE;
+    case BLOCK_IDS.QUARTZO_ROSA_ORE:
+      return TILE_INDEX.QUARTZO_ROSA_ORE;
+    case BLOCK_IDS.PLANTA_DOURADA:
+      return TILE_INDEX.PLANTA_DOURADA;
+    case BLOCK_IDS.COGUMELO_DOURADO:
+      return TILE_INDEX.COGUMELO_DOURADO;
+    case BLOCK_IDS.PLANTA_SOMBRIA:
+      return TILE_INDEX.PLANTA_SOMBRIA;
+    case BLOCK_IDS.COGUMELO_SOMBRIO:
+      return TILE_INDEX.COGUMELO_SOMBRIO;
+    case BLOCK_IDS.ALTAR_FINAL:
+      return TILE_INDEX.ALTAR_FINAL;
     default:
       return TILE_INDEX.STONE;
   }
@@ -376,6 +400,46 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
 
   // Cave Ores & Mountain Snow Peak
   drawOreTile(ctx, TILE_INDEX.COAL_ORE, '#18181b', '#3f3f46', 1);
+  // Minérios novos do Brasil: pedra com veios da gema
+  drawOreTile(ctx, TILE_INDEX.OPALA_ORE, '#c084fc', '#f0abfc', 11);
+  drawOreTile(ctx, TILE_INDEX.CITRINO_ORE, '#eab308', '#fef08a', 12);
+  drawOreTile(ctx, TILE_INDEX.QUARTZO_ROSA_ORE, '#f472b6', '#fbcfe8', 13);
+
+  // Plantas e cogumelos das dimensões (desenho simples: haste + topo colorido)
+  drawTile(ctx, TILE_INDEX.PLANTA_DOURADA, (x, y) => {
+    if (x >= 7 && x <= 8 && y >= 6) return '#16a34a';
+    if (y >= 2 && y <= 5 && x >= 4 && x <= 11) return (x + y) % 2 === 0 ? '#facc15' : '#eab308';
+    if (y === 1 && x >= 6 && x <= 9) return '#fde047';
+    return '#14532d';
+  });
+  drawTile(ctx, TILE_INDEX.COGUMELO_DOURADO, (x, y) => {
+    if (x >= 7 && x <= 8 && y >= 8) return '#fef3c7';
+    if (y >= 4 && y <= 7 && x >= 3 && x <= 12) return (x % 4 === 0) ? '#fde68a' : '#f59e0b';
+    if (y >= 2 && y <= 3 && x >= 5 && x <= 10) return '#fbbf24';
+    return '#451a03';
+  });
+  drawTile(ctx, TILE_INDEX.PLANTA_SOMBRIA, (x, y) => {
+    if (x >= 7 && x <= 8 && y >= 6) return '#4c1d95';
+    if (y >= 2 && y <= 5 && x >= 4 && x <= 11) return (x + y) % 2 === 0 ? '#c084fc' : '#a855f7';
+    if (y === 1 && x >= 6 && x <= 9) return '#e9d5ff';
+    return '#1e1b4b';
+  });
+  drawTile(ctx, TILE_INDEX.COGUMELO_SOMBRIO, (x, y) => {
+    if (x >= 7 && x <= 8 && y >= 8) return '#ddd6fe';
+    if (y >= 4 && y <= 7 && x >= 3 && x <= 12) return (x % 4 === 0) ? '#c4b5fd' : '#7c3aed';
+    if (y >= 2 && y <= 3 && x >= 5 && x <= 10) return '#8b5cf6';
+    return '#1e1b4b';
+  });
+
+  // Altar Final: pedra escura com emblema dourado do Brasil
+  drawTile(ctx, TILE_INDEX.ALTAR_FINAL, (x, y) => {
+    const border = x === 0 || x === 15 || y === 0 || y === 15;
+    if (border) return '#facc15';
+    if (x >= 6 && x <= 9 && y >= 6 && y <= 9) return '#22c55e';
+    if (x >= 5 && x <= 10 && y >= 5 && y <= 10) return '#f59e0b';
+    const r = noiseByte(x, y, 70);
+    return r > 0.7 ? '#44403c' : '#292524';
+  });
   drawOreTile(ctx, TILE_INDEX.IRON_ORE, '#d6b292', '#f5dec9', 2);
   drawOreTile(ctx, TILE_INDEX.GOLD_ORE, '#eab308', '#fef08a', 3);
   drawOreTile(ctx, TILE_INDEX.DIAMOND_ORE, '#0ea5e9', '#7dd3fc', 4);

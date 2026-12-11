@@ -702,7 +702,9 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
         if (y === 0) {
           block = BLOCK_IDS.STONE;
         } else if (y < h - 3) {
-          block = BLOCK_IDS.STONE;
+          // Mais terra no mundo: a camada de terra desce até 8 blocos
+          // abaixo da superfície (antes eram só 3) — o Brasil tem terra de sobra.
+          block = y >= h - 8 && biome !== 'praia' && biome !== 'vulcao' ? BLOCK_IDS.DIRT : BLOCK_IDS.STONE;
         } else if (y < h) {
           if (biome === 'vulcao') {
             block = hash2D(wx * 3 + 1, wz * 3 + 2) > 0.45 ? BLOCK_IDS.BASALT : BLOCK_IDS.STONE;
@@ -740,15 +742,19 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
           if (canCarveDepth && !avoidOceanFlood) {
             const c1 = Math.abs(fbm3D(wx * 0.058, y * 0.088, wz * 0.058) - 0.5);
             const c2 = Math.abs(fbm3D(wx * 0.042 + 71.3, y * 0.072 - 19.1, wz * 0.042 + 12.7) - 0.5);
-            // Tunnel ridges + deeper chambers at y = 2..14 (câmaras mais fundas e amplas)
-            const isDeepBand = y >= 2 && y <= 14;
+            // Cavernas mais fundas que as do Minecraft: a faixa funda vai até
+            // y 18 (no Minecraft as cavernas param bem antes, em y -59, mas aqui
+            // o mundo é mais raso — então as cavernas ocupam quase tudo até o fundo).
+            const isDeepBand = y >= 2 && y <= 18;
             const cavernBoost = isDeepBand ? 0.03 : 0;
             const deepThreshold = isDeepBand ? 0.06 + cavernBoost : 0.055;
             const carveSurface = !protectedZone && y >= h - 3 && Math.abs(wx) > 26 && Math.abs(wz) > 26;
-            // Câmaras fundas e amplas: na faixa mais profunda (y 2..6) o
-            // túnel é mais largo, então a caverna desce mais e abre salões.
-            const deepChamber = y >= 2 && y <= 6 && c1 < 0.09 && c2 < 0.18;
-            if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || (carveSurface && c1 < 0.045 && c2 < 0.08)) {
+            // Abismo: salões enormes na faixa mais profunda (y 1..5).
+            const deepChamber = y >= 1 && y <= 5 && c1 < 0.11 && c2 < 0.22;
+            // Poços verticais: colunas que descem de y 16 até o Abismo,
+            // para a caverna ser explorável de cima até embaixo.
+            const shaft = y >= 2 && y <= 16 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.985;
+            if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || shaft || (carveSurface && c1 < 0.045 && c2 < 0.08)) {
               block = BLOCK_IDS.AIR;
             }
           }
@@ -781,6 +787,15 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
                 block = BLOCK_IDS.TURMALINA_ORE;
               } else if (y >= 8 && y <= 22 && valueNoise3D(wx * 0.3 - 130.5, y * 0.3 + 40.1, wz * 0.3 + 217.3) > 0.88 && hash3D(wx * 53, y * 59, wz * 61) > 0.5) {
                 block = BLOCK_IDS.AGUA_MARINHA_ORE;
+              } else if (y >= 2 && y <= 6 && valueNoise3D(wx * 0.3 + 311.7, y * 0.3 - 21.4, wz * 0.3 + 77.2) > 0.88 && hash3D(wx * 67, y * 71, wz * 73) > 0.5) {
+                // Opala do Piauí: só no fundo do Abismo
+                block = BLOCK_IDS.OPALA_ORE;
+              } else if (y >= 2 && y <= 8 && valueNoise3D(wx * 0.3 - 402.1, y * 0.3 + 55.9, wz * 0.3 - 133.8) > 0.88 && hash3D(wx * 79, y * 83, wz * 89) > 0.5) {
+                // Citrino do Sul: cavernas fundas
+                block = BLOCK_IDS.CITRINO_ORE;
+              } else if (y >= 2 && y <= 10 && valueNoise3D(wx * 0.3 + 517.3, y * 0.3 - 88.6, wz * 0.3 + 301.4) > 0.88 && hash3D(wx * 97, y * 101, wz * 103) > 0.5) {
+                // Quartzo Rosa de Minas: cavernas fundas e médias
+                block = BLOCK_IDS.QUARTZO_ROSA_ORE;
               }
             }
           }
@@ -816,8 +831,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
         const below = y > 0 ? blocks[((y - 1) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] : BLOCK_IDS.STONE;
         const floorSolid = below !== BLOCK_IDS.AIR && below !== BLOCK_IDS.WATER;
         // Poça de lava no canto mais profundo da caverna (y 2..3, no chão).
-        // Só em alguns cantos (manchas esparsas), não no chão inteiro.
-        if (floorSolid && y <= 3 && valueNoise3D(wx * 0.31 + 9.1, y * 0.31, wz * 0.31 - 4.4) > 0.8 && hash3D(wx * 7, y * 11, wz * 13) > 0.55) {
+        if (floorSolid && y <= 3 && valueNoise3D(wx * 0.31 + 9.1, y * 0.31, wz * 0.31 - 4.4) > 0.62) {
           blocks[idx] = BLOCK_IDS.LAVA;
           continue;
         }
@@ -840,6 +854,11 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
       }
     }
   }
+
+  // 1b2. Mina Abandonada: galeria fixa + túneis procedurais nas cavernas,
+  // com madeira de escoramento, tochas, trilho de tábuas e minérios
+  // (os que já existem + os 3 novos do Brasil) nas paredes.
+  stampMinaAbandonada(blocks, cx, cz);
 
   // 1c. Vulcão: cratera com lago de lava e rios de lava descendo a encosta.
   if (
@@ -1141,6 +1160,105 @@ function xIslandGrass(wx: number, _wz: number, h: number): boolean {
   return wx > 85 && h >= WATER_LEVEL + 4;
 }
 
+// Mina Abandonada fixa: galeria principal x -64..-36 (z 50..52, y 5..6),
+// 3 ramais em z 44..60 (x -58, -50 e -42) e boca de entrada em (-36, 52)
+// com poço até a superfície e água no fundo para amortecer a queda.
+export const MINA_ABANDONADA = { x0: -64, x1: -36, z0: 44, z1: 60, yChao: 4, yTet: 6 };
+
+function stampMinaAbandonada(blocks: Uint8Array, cx: number, cz: number) {
+  const startX = cx * CHUNK_SIZE;
+  const startZ = cz * CHUNK_SIZE;
+  const inRange = (wx: number, wz: number) =>
+    wx >= MINA_ABANDONADA.x0 - 16 && wx <= MINA_ABANDONADA.x1 + 16 &&
+    wz >= MINA_ABANDONADA.z0 - 16 && wz <= MINA_ABANDONADA.z1 + 16;
+  if (!inRange(startX, startZ) && !inRange(startX + CHUNK_SIZE, startZ + CHUNK_SIZE)) return;
+  const oreDaParede = (wx: number, wy: number, wz: number): number => {
+    const r = hash3D(wx * 3, wy * 5, wz * 7);
+    if (r > 0.94) return BLOCK_IDS.OPALA_ORE;
+    if (r > 0.9) return BLOCK_IDS.CITRINO_ORE;
+    if (r > 0.86) return BLOCK_IDS.QUARTZO_ROSA_ORE;
+    if (r > 0.8) return BLOCK_IDS.DIAMOND_ORE;
+    if (r > 0.74) return BLOCK_IDS.GOLD_ORE;
+    if (r > 0.66) return BLOCK_IDS.IRON_ORE;
+    if (r > 0.58) return BLOCK_IDS.COAL_ORE;
+    return BLOCK_IDS.STONE;
+  };
+  const escorar = (wx: number, wy: number, wz: number) => {
+    // Poste de madeira + viga no teto + tocha de 4 em 4 blocos
+    setLocal(blocks, cx, cz, wx, wy, wz, BLOCK_IDS.LOG_PAU_BRASIL);
+    setLocal(blocks, cx, cz, wx, wy + 2, wz, BLOCK_IDS.LOG_PAU_BRASIL);
+    if (Math.abs(wx + wz) % 8 === 0) setLocal(blocks, cx, cz, wx, wy + 1, wz, BLOCK_IDS.LANTERN);
+  };
+  for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    const wx = startX + lx;
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      const wz = startZ + lz;
+      const naGaleria = wx >= MINA_ABANDONADA.x0 && wx <= MINA_ABANDONADA.x1 && wz >= 50 && wz <= 52;
+      const noRamal =
+        (wx >= -59 && wx <= -57 && wz >= MINA_ABANDONADA.z0 && wz <= MINA_ABANDONADA.z1) ||
+        (wx >= -51 && wx <= -49 && wz >= MINA_ABANDONADA.z0 && wz <= MINA_ABANDONADA.z1) ||
+        (wx >= -43 && wx <= -41 && wz >= MINA_ABANDONADA.z0 && wz <= MINA_ABANDONADA.z1);
+      if (naGaleria || noRamal) {
+        // Chão de tábuas, galeria aberta e minério nas paredes laterais
+        setLocal(blocks, cx, cz, wx, MINA_ABANDONADA.yChao, wz, BLOCK_IDS.WOOD_PLANKS);
+        for (let y = MINA_ABANDONADA.yChao + 1; y <= MINA_ABANDONADA.yTet; y++) {
+          setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.AIR);
+        }
+        if (naGaleria && (wx + 36) % 6 === 0) {
+          escorar(wx, MINA_ABANDONADA.yChao + 1, 50);
+          escorar(wx, MINA_ABANDONADA.yChao + 1, 52);
+        }
+        if (noRamal && (wz - 44) % 6 === 0) {
+          const ex = wx >= -59 && wx <= -57 ? -59 : wx >= -51 && wx <= -49 ? -51 : -43;
+          escorar(ex, MINA_ABANDONADA.yChao + 1, wz);
+          escorar(ex + 2, MINA_ABANDONADA.yChao + 1, wz);
+        }
+        for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+          const px = wx + dx;
+          const pz = wz + dz;
+          if (px < startX || px >= startX + CHUNK_SIZE || pz < startZ || pz >= startZ + CHUNK_SIZE) continue;
+          for (let y = MINA_ABANDONADA.yChao + 1; y <= MINA_ABANDONADA.yTet; y++) {
+            const idx = (y * CHUNK_SIZE + (pz - startZ)) * CHUNK_SIZE + (px - startX);
+            if (blocks[idx] === BLOCK_IDS.STONE || blocks[idx] === BLOCK_IDS.DIRT) {
+              blocks[idx] = oreDaParede(px, y, pz);
+            }
+          }
+        }
+      }
+      // Boca da mina: poço 2x2 em (-36, 52) da superfície até a galeria,
+      // com água no fundo para amortecer a queda.
+      if (wx >= -37 && wx <= -36 && wz >= 51 && wz <= 52) {
+        const h = getTerrainHeight(wx, wz);
+        for (let y = MINA_ABANDONADA.yChao + 1; y <= h; y++) {
+          setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.AIR);
+        }
+        setLocal(blocks, cx, cz, wx, MINA_ABANDONADA.yChao, wz, BLOCK_IDS.WATER);
+      }
+      // Túneis procedurais: 1 túnel curto por chunk sortudo, longe da vila,
+      // só furando pedra/terra (nunca o céu nem a água).
+      if (hash2D(cx * 13 + 5, cz * 13 + 9) > 0.93 && Math.abs(wx) > 40 && Math.abs(wz) > 40) {
+        const tz = startZ + 8;
+        if (wz === tz || wz === tz + 1) {
+          for (let y = 5; y <= 6; y++) {
+            const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+            if (blocks[idx] === BLOCK_IDS.STONE || blocks[idx] === BLOCK_IDS.DIRT) {
+              blocks[idx] = BLOCK_IDS.AIR;
+            }
+          }
+          const idxChao = (4 * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+          if (blocks[idxChao] === BLOCK_IDS.STONE || blocks[idxChao] === BLOCK_IDS.DIRT) {
+            blocks[idxChao] = BLOCK_IDS.WOOD_PLANKS;
+          }
+          if ((wx - startX) % 5 === 0) {
+            setLocal(blocks, cx, cz, wx, 5, tz, BLOCK_IDS.LOG_PAU_BRASIL);
+            setLocal(blocks, cx, cz, wx, 5, tz + 1, BLOCK_IDS.LOG_PAU_BRASIL);
+          }
+        }
+      }
+    }
+  }
+}
+
 export const TELEPORT_LOCATIONS = [
   { name: 'Vila Brasilis', x: 2, z: 2, desc: 'Praça central e casinhas' },
   { name: 'Cemitério Subterrâneo', x: -48, z: -48, desc: 'Cemitério debaixo da terra, nas cavernas fundas' },
@@ -1152,6 +1270,7 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Mirante da Serra', x: 2, z: 122, desc: 'Montanhas nevadas e araucárias' },
   { name: 'Pântano do Jacaré', x: 195, z: 175, desc: 'Pântano alagado com jacarés e capivaras' },
   { name: 'Vulcão do Sertão', x: -170, z: 150, desc: 'Bioma vulcânico com lava, cratera e pedra vulcânica' },
+  { name: 'Mina Abandonada', x: -50, z: 52, desc: 'Galeria subterrânea com minérios novos do Brasil' },
 ];
 
 
@@ -1213,6 +1332,23 @@ export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId)
             }
             put(lx, y, lz, block);
           }
+          // Flora da Dimensão do Tesouro: árvore dourada, Erva Dourada
+          // (Poção de Força) e Cogumelo Dourado (Poção de Velocidade).
+          const fr = hash2D(wx * 17 + 3, wz * 19 - 5);
+          if (fr > 0.94) {
+            for (let ty = topY + 1; ty <= topY + 3; ty++) put(lx, ty, lz, BLOCK_IDS.LOG_PAU_BRASIL);
+            for (let dx = -1; dx <= 1; dx++) {
+              for (let dz = -1; dz <= 1; dz++) {
+                if (dx === 0 && dz === 0) continue;
+                put(lx + dx, topY + 4, lz + dz, BLOCK_IDS.LEAVES_IPE_YELLOW);
+              }
+            }
+            put(lx, topY + 4, lz, BLOCK_IDS.LEAVES_IPE_YELLOW);
+          } else if (fr > 0.86) {
+            put(lx, topY + 1, lz, BLOCK_IDS.PLANTA_DOURADA);
+          } else if (fr > 0.8) {
+            put(lx, topY + 1, lz, BLOCK_IDS.COGUMELO_DOURADO);
+          }
         }
         if (wx === 3 && wz === 0) put(lx, 31, lz, BLOCK_IDS.PORTAL_TO_OVERWORLD);
         if (wx === -3 && wz === 0) put(lx, 31, lz, BLOCK_IDS.ALTAR_TESOURO);
@@ -1226,6 +1362,29 @@ export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId)
           for (let y = 1; y <= 30; y++) put(lx, y, lz, BLOCK_IDS.STONE);
         }
         if (wx === -18 && wz === 0) put(lx, 23, lz, BLOCK_IDS.PORTAL_TO_TESOURO);
+        // Altar Final do Brasil Quest no meio da arena (x 0, z 14):
+        // é aqui que o Rei Boitatá é invocado com a Chave do Brasil.
+        if (wx === 0 && wz === 14) put(lx, 23, lz, BLOCK_IDS.ALTAR_FINAL);
+        if ((wx === -2 || wx === 2) && wz === 14) put(lx, 23, lz, BLOCK_IDS.LANTERN);
+        if (wx === 0 && (wz === 12 || wz === 16)) put(lx, 23, lz, BLOCK_IDS.LANTERN);
+        // Flora da Dimensão Sombria: cogumelo gigante roxo, Flor da Sombra
+        // (Poção de Cura) e Cogumelo Sombrio (Poção de Velocidade).
+        if (ring <= 19 && ring >= 2) {
+          const fr = hash2D(wx * 23 + 11, wz * 29 + 4);
+          if (fr > 0.95) {
+            put(lx, 23, lz, BLOCK_IDS.LOG_PALM);
+            put(lx, 24, lz, BLOCK_IDS.LOG_PALM);
+            for (let dx = -1; dx <= 1; dx++) {
+              for (let dz = -1; dz <= 1; dz++) {
+                put(lx + dx, 25, lz + dz, BLOCK_IDS.LEAVES_IPE_PURPLE);
+              }
+            }
+          } else if (fr > 0.87) {
+            put(lx, 23, lz, BLOCK_IDS.PLANTA_SOMBRIA);
+          } else if (fr > 0.81) {
+            put(lx, 23, lz, BLOCK_IDS.COGUMELO_SOMBRIO);
+          }
+        }
       }
     }
   }

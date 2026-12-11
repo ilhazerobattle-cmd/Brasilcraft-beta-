@@ -42,6 +42,17 @@ export const BLOCK_IDS = {
   TOMBSTONE: 40,
   LAVA: 41,
   BASALT: 42,
+  // Minérios novos do Brasil (mina abandonada, cavernas fundas)
+  OPALA_ORE: 43,
+  CITRINO_ORE: 44,
+  QUARTZO_ROSA_ORE: 45,
+  // Plantas e cogumelos das dimensões (para poções)
+  PLANTA_DOURADA: 46,
+  COGUMELO_DOURADO: 47,
+  PLANTA_SOMBRIA: 48,
+  COGUMELO_SOMBRIO: 49,
+  // Altar Final do Brasil Quest (Dimensão Sombria)
+  ALTAR_FINAL: 50,
 } as const;
 
 export type BlockId = (typeof BLOCK_IDS)[keyof typeof BLOCK_IDS];
@@ -102,6 +113,30 @@ export const ITEM_IDS = {
   IRON_LEGGINGS: 147,
   GOLD_LEGGINGS: 148,
   WOOD_LEGGINGS: 149,
+  // Gemas novas do Brasil (mina abandonada)
+  OPALA: 150,
+  CITRINO: 151,
+  QUARTZO_ROSA: 152,
+  // Plantas e cogumelos das dimensões
+  ERVA_DOURADA: 153,
+  COGUMELO_DOURADO_ITEM: 154,
+  FLOR_SOMBRIA: 155,
+  COGUMELO_SOMBRIO_ITEM: 156,
+  // Poções (feitas com as plantas das dimensões)
+  POCAO_CURAR: 157,
+  POCAO_FORCA: 158,
+  POCAO_VELOCIDADE: 159,
+  // Recompensas lendárias de zerar o Brasil Quest
+  COROA_DO_BRASIL: 160,
+  ESPADA_LENDARIA_BRASIL: 161,
+  PEITORAL_LENDARIO_BRASIL: 162,
+  // Ferramentas e armaduras das gemas novas
+  PICARETA_CITRINO: 163,
+  ESPADA_OPALA: 164,
+  PEITORAL_QUARTZO_ROSA: 165,
+  CAPACETE_QUARTZO_ROSA: 166,
+  // Chave para invocar o Rei Boitatá no Altar Final
+  CHAVE_DO_BRASIL: 167,
 } as const;
 
 export type ItemKind =
@@ -113,7 +148,8 @@ export type ItemKind =
   | 'sword'
   | 'shield'
   | 'armor'
-  | 'food';
+  | 'food'
+  | 'potion';
 export type ArmorSlotType = 'helmet' | 'chestplate' | 'leggings' | 'boots';
 export type EquipmentTier = 'wood' | 'stone' | 'iron' | 'gold' | 'diamond' | 'emerald' | 'explorer';
 export type GameMode = 'survival' | 'creative';
@@ -128,6 +164,9 @@ export interface ItemDef {
   defense?: number;
   armorSet?: { helmet: number; chestplate: number; leggings: number; boots: number; shield: number };
   damage?: number;
+  healAmount?: number;
+  potionEffect?: 'forca' | 'velocidade';
+  potionSeconds?: number;
   hungerRestore?: number;
   saturationRestore?: number;
   miningSpeed: number;
@@ -256,6 +295,219 @@ export const ITEM_DEFS: Record<number, ItemDef> = {
     placeable: false,
     previewColor: '#f59e0b',
     accentColor: '#b45309',
+  },
+
+  // --- Gemas novas do Brasil (Opala do Piauí, Citrino do Sul, Quartzo Rosa de Minas) ---
+  [ITEM_IDS.OPALA]: {
+    id: ITEM_IDS.OPALA,
+    name: 'Opala',
+    kind: 'material',
+    tier: 5,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#f0abfc',
+    accentColor: '#c026d3',
+  },
+  [ITEM_IDS.CITRINO]: {
+    id: ITEM_IDS.CITRINO,
+    name: 'Citrino',
+    kind: 'material',
+    tier: 5,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#fde047',
+    accentColor: '#ca8a04',
+  },
+  [ITEM_IDS.QUARTZO_ROSA]: {
+    id: ITEM_IDS.QUARTZO_ROSA,
+    name: 'Quartzo Rosa',
+    kind: 'material',
+    tier: 5,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#f9a8d4',
+    accentColor: '#be185d',
+  },
+
+  // --- Plantas e cogumelos das dimensões ---
+  [ITEM_IDS.ERVA_DOURADA]: {
+    id: ITEM_IDS.ERVA_DOURADA,
+    name: 'Erva Dourada',
+    kind: 'material',
+    tier: 0,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#facc15',
+    accentColor: '#a16207',
+  },
+  [ITEM_IDS.COGUMELO_DOURADO_ITEM]: {
+    id: ITEM_IDS.COGUMELO_DOURADO_ITEM,
+    name: 'Cogumelo Dourado',
+    kind: 'material',
+    tier: 0,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#fbbf24',
+    accentColor: '#92400e',
+  },
+  [ITEM_IDS.FLOR_SOMBRIA]: {
+    id: ITEM_IDS.FLOR_SOMBRIA,
+    name: 'Flor da Sombra',
+    kind: 'material',
+    tier: 0,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#c084fc',
+    accentColor: '#6b21a8',
+  },
+  [ITEM_IDS.COGUMELO_SOMBRIO_ITEM]: {
+    id: ITEM_IDS.COGUMELO_SOMBRIO_ITEM,
+    name: 'Cogumelo Sombrio',
+    kind: 'material',
+    tier: 0,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#a78bfa',
+    accentColor: '#4c1d95',
+  },
+
+  // --- Poções ---
+  [ITEM_IDS.POCAO_CURAR]: {
+    id: ITEM_IDS.POCAO_CURAR,
+    name: 'Poção de Cura',
+    kind: 'potion',
+    tier: 2,
+    healAmount: 10,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#f87171',
+    accentColor: '#dc2626',
+  },
+  [ITEM_IDS.POCAO_FORCA]: {
+    id: ITEM_IDS.POCAO_FORCA,
+    name: 'Poção de Força',
+    kind: 'potion',
+    tier: 2,
+    potionEffect: 'forca',
+    potionSeconds: 60,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#fb923c',
+    accentColor: '#c2410c',
+  },
+  [ITEM_IDS.POCAO_VELOCIDADE]: {
+    id: ITEM_IDS.POCAO_VELOCIDADE,
+    name: 'Poção de Velocidade',
+    kind: 'potion',
+    tier: 2,
+    potionEffect: 'velocidade',
+    potionSeconds: 60,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#38bdf8',
+    accentColor: '#0369a1',
+  },
+
+  // --- Recompensas lendárias do Brasil Quest ---
+  [ITEM_IDS.COROA_DO_BRASIL]: {
+    id: ITEM_IDS.COROA_DO_BRASIL,
+    name: 'Coroa do Brasil',
+    kind: 'armor',
+    tier: 6,
+    materialTier: 'gold',
+    armorSlot: 'helmet',
+    defense: 10,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#facc15',
+    accentColor: '#b45309',
+  },
+  [ITEM_IDS.ESPADA_LENDARIA_BRASIL]: {
+    id: ITEM_IDS.ESPADA_LENDARIA_BRASIL,
+    name: 'Espada Lendária do Brasil',
+    kind: 'sword',
+    tier: 6,
+    materialTier: 'gold',
+    damage: 30,
+    miningSpeed: 2.5,
+    placeable: false,
+    previewColor: '#facc15',
+    accentColor: '#14532d',
+  },
+  [ITEM_IDS.PEITORAL_LENDARIO_BRASIL]: {
+    id: ITEM_IDS.PEITORAL_LENDARIO_BRASIL,
+    name: 'Peitoral Lendário do Brasil',
+    kind: 'armor',
+    tier: 6,
+    materialTier: 'gold',
+    armorSlot: 'chestplate',
+    defense: 12,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#22c55e',
+    accentColor: '#14532d',
+  },
+
+  // --- Ferramentas e armaduras das gemas novas (nível 5, acima do diamante) ---
+  [ITEM_IDS.PICARETA_CITRINO]: {
+    id: ITEM_IDS.PICARETA_CITRINO,
+    name: 'Picareta de Citrino',
+    kind: 'pickaxe',
+    tier: 5,
+    materialTier: 'diamond',
+    damage: 8,
+    miningSpeed: 14,
+    placeable: false,
+    previewColor: '#fde047',
+    accentColor: '#a16207',
+  },
+  [ITEM_IDS.ESPADA_OPALA]: {
+    id: ITEM_IDS.ESPADA_OPALA,
+    name: 'Espada de Opala',
+    kind: 'sword',
+    tier: 5,
+    materialTier: 'diamond',
+    damage: 22,
+    miningSpeed: 2.2,
+    placeable: false,
+    previewColor: '#e879f9',
+    accentColor: '#a21caf',
+  },
+  [ITEM_IDS.PEITORAL_QUARTZO_ROSA]: {
+    id: ITEM_IDS.PEITORAL_QUARTZO_ROSA,
+    name: 'Peitoral de Quartzo Rosa',
+    kind: 'armor',
+    tier: 5,
+    materialTier: 'diamond',
+    armorSlot: 'chestplate',
+    defense: 9,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#f9a8d4',
+    accentColor: '#be185d',
+  },
+  [ITEM_IDS.CAPACETE_QUARTZO_ROSA]: {
+    id: ITEM_IDS.CAPACETE_QUARTZO_ROSA,
+    name: 'Capacete de Quartzo Rosa',
+    kind: 'armor',
+    tier: 5,
+    materialTier: 'diamond',
+    armorSlot: 'helmet',
+    defense: 6,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#f9a8d4',
+    accentColor: '#9d174d',
+  },
+  [ITEM_IDS.CHAVE_DO_BRASIL]: {
+    id: ITEM_IDS.CHAVE_DO_BRASIL,
+    name: 'Chave do Brasil',
+    kind: 'material',
+    tier: 5,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#facc15',
+    accentColor: '#854d0e',
   },
   [ITEM_IDS.EMERALD]: {
     id: ITEM_IDS.EMERALD,
@@ -792,6 +1044,17 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.AMETISTA_ORE]: { hardness: 3.0, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.AMETISTA },
   [BLOCK_IDS.TURMALINA_ORE]: { hardness: 3.3, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.TURMALINA },
   [BLOCK_IDS.AGUA_MARINHA_ORE]: { hardness: 3.4, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.AGUA_MARINHA },
+  // Minérios novos do Brasil: só com picareta nível 5 (Picareta de Citrino)
+  [BLOCK_IDS.OPALA_ORE]: { hardness: 3.6, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.OPALA },
+  [BLOCK_IDS.CITRINO_ORE]: { hardness: 3.6, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.CITRINO },
+  [BLOCK_IDS.QUARTZO_ROSA_ORE]: { hardness: 3.6, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.QUARTZO_ROSA },
+  // Plantas e cogumelos das dimensões: quebram com a mão
+  [BLOCK_IDS.PLANTA_DOURADA]: { hardness: 0.2, preferredTool: 'any', minPickaxeTier: 0, dropItemId: ITEM_IDS.ERVA_DOURADA },
+  [BLOCK_IDS.COGUMELO_DOURADO]: { hardness: 0.2, preferredTool: 'any', minPickaxeTier: 0, dropItemId: ITEM_IDS.COGUMELO_DOURADO_ITEM },
+  [BLOCK_IDS.PLANTA_SOMBRIA]: { hardness: 0.2, preferredTool: 'any', minPickaxeTier: 0, dropItemId: ITEM_IDS.FLOR_SOMBRIA },
+  [BLOCK_IDS.COGUMELO_SOMBRIO]: { hardness: 0.2, preferredTool: 'any', minPickaxeTier: 0, dropItemId: ITEM_IDS.COGUMELO_SOMBRIO_ITEM },
+  // O Altar Final não quebra
+  [BLOCK_IDS.ALTAR_FINAL]: { hardness: 99, preferredTool: 'any', minPickaxeTier: 99 },
   [BLOCK_IDS.ALTAR_TESOURO]: { hardness: 2.2, preferredTool: 'pickaxe', minPickaxeTier: 1, dropItemId: ITEM_IDS.CHAVE_SOMBRIA },
   [BLOCK_IDS.GOLD_EMERALD]: { hardness: 2.3, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.FURNACE]: { hardness: 1.75, preferredTool: 'pickaxe', minPickaxeTier: 1 },
@@ -1226,6 +1489,78 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
     previewColor: '#44403c',
     accentColor: '#292524',
   },
+  [BLOCK_IDS.OPALA_ORE]: {
+    id: 43,
+    name: 'Minério de Opala',
+    category: 'minerio',
+    transparent: false,
+    solid: true,
+    previewColor: '#e9d5ff',
+    accentColor: '#c084fc',
+  },
+  [BLOCK_IDS.CITRINO_ORE]: {
+    id: 44,
+    name: 'Minério de Citrino',
+    category: 'minerio',
+    transparent: false,
+    solid: true,
+    previewColor: '#fde047',
+    accentColor: '#eab308',
+  },
+  [BLOCK_IDS.QUARTZO_ROSA_ORE]: {
+    id: 45,
+    name: 'Minério de Quartzo Rosa',
+    category: 'minerio',
+    transparent: false,
+    solid: true,
+    previewColor: '#f9a8d4',
+    accentColor: '#f472b6',
+  },
+  [BLOCK_IDS.PLANTA_DOURADA]: {
+    id: 46,
+    name: 'Erva Dourada',
+    category: 'natural',
+    transparent: true,
+    solid: false,
+    previewColor: '#facc15',
+    accentColor: '#a16207',
+  },
+  [BLOCK_IDS.COGUMELO_DOURADO]: {
+    id: 47,
+    name: 'Cogumelo Dourado',
+    category: 'natural',
+    transparent: true,
+    solid: false,
+    previewColor: '#fbbf24',
+    accentColor: '#b45309',
+  },
+  [BLOCK_IDS.PLANTA_SOMBRIA]: {
+    id: 48,
+    name: 'Flor da Sombra',
+    category: 'natural',
+    transparent: true,
+    solid: false,
+    previewColor: '#c084fc',
+    accentColor: '#7e22ce',
+  },
+  [BLOCK_IDS.COGUMELO_SOMBRIO]: {
+    id: 49,
+    name: 'Cogumelo Sombrio',
+    category: 'natural',
+    transparent: true,
+    solid: false,
+    previewColor: '#a78bfa',
+    accentColor: '#6d28d9',
+  },
+  [BLOCK_IDS.ALTAR_FINAL]: {
+    id: 50,
+    name: 'Altar Final do Brasil',
+    category: 'especial',
+    transparent: false,
+    solid: true,
+    previewColor: '#facc15',
+    accentColor: '#dc2626',
+  },
 };
 
 export const PLACEABLE_BLOCKS: BlockId[] = [
@@ -1252,6 +1587,10 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.AMETISTA_ORE,
   BLOCK_IDS.TURMALINA_ORE,
   BLOCK_IDS.AGUA_MARINHA_ORE,
+  BLOCK_IDS.OPALA_ORE,
+  BLOCK_IDS.CITRINO_ORE,
+  BLOCK_IDS.QUARTZO_ROSA_ORE,
+  BLOCK_IDS.ALTAR_FINAL,
   BLOCK_IDS.PORTAL_TO_TESOURO,
   BLOCK_IDS.PORTAL_TO_SOMBRIA,
   BLOCK_IDS.LOG_PAU_BRASIL,

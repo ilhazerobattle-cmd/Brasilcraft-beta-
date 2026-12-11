@@ -406,6 +406,105 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 1,
   },
 
+  // --- Gemas novas do Brasil: ferramentas e armaduras nível 5 ---
+  {
+    id: 'rec-picareta-citrino',
+    name: 'Picareta de Citrino',
+    description: 'A picareta mais forte do jogo: quebra Opala, Citrino e Quartzo Rosa. Feita com Citrino da mina abandonada.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: ITEM_IDS.CITRINO, count: 3 },
+      { blockId: ITEM_IDS.STICK, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.PICARETA_CITRINO,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-espada-opala',
+    name: 'Espada de Opala',
+    description: 'Espada brilhante de Opala do Piauí: 22 de dano, mais forte que a de diamante.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: ITEM_IDS.OPALA, count: 2 },
+      { blockId: ITEM_IDS.STICK, count: 1 },
+    ],
+    outputBlockId: ITEM_IDS.ESPADA_OPALA,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-peitoral-quartzo-rosa',
+    name: 'Peitoral de Quartzo Rosa',
+    description: 'Peitoral de Quartzo Rosa de Minas: 9 de defesa, mais forte que o de diamante.',
+    category: 'armaduras',
+    ingredients: [{ blockId: ITEM_IDS.QUARTZO_ROSA, count: 6 }],
+    outputBlockId: ITEM_IDS.PEITORAL_QUARTZO_ROSA,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-capacete-quartzo-rosa',
+    name: 'Capacete de Quartzo Rosa',
+    description: 'Capacete de Quartzo Rosa de Minas: 6 de defesa.',
+    category: 'armaduras',
+    ingredients: [{ blockId: ITEM_IDS.QUARTZO_ROSA, count: 4 }],
+    outputBlockId: ITEM_IDS.CAPACETE_QUARTZO_ROSA,
+    outputCount: 1,
+  },
+
+  // --- Poções das dimensões ---
+  {
+    id: 'rec-pocao-curar',
+    name: 'Poção de Cura',
+    description: 'Cura 10 de vida na hora. Flor da Sombra + Cogumelo Sombrio da Dimensão Sombria.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.FLOR_SOMBRIA, count: 2 },
+      { blockId: ITEM_IDS.COGUMELO_SOMBRIO_ITEM, count: 1 },
+    ],
+    outputBlockId: ITEM_IDS.POCAO_CURAR,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-pocao-forca',
+    name: 'Poção de Força',
+    description: 'Dobra o seu dano por 60 segundos. Erva Dourada + Cogumelo Dourado da Dimensão do Tesouro.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.ERVA_DOURADA, count: 2 },
+      { blockId: ITEM_IDS.COGUMELO_DOURADO_ITEM, count: 1 },
+    ],
+    outputBlockId: ITEM_IDS.POCAO_FORCA,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-pocao-velocidade',
+    name: 'Poção de Velocidade',
+    description: 'Você corre 50% mais rápido por 60 segundos. Cogumelo Dourado + Flor da Sombra + Erva Dourada.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.COGUMELO_DOURADO_ITEM, count: 1 },
+      { blockId: ITEM_IDS.FLOR_SOMBRIA, count: 1 },
+      { blockId: ITEM_IDS.ERVA_DOURADA, count: 1 },
+    ],
+    outputBlockId: ITEM_IDS.POCAO_VELOCIDADE,
+    outputCount: 1,
+  },
+
+  // --- Brasil Quest: a Chave do Brasil abre o Altar Final ---
+  {
+    id: 'rec-chave-do-brasil',
+    name: 'Chave do Brasil',
+    description: 'Forjada com as 3 gemas novas do Brasil + ouro. Leve ao Altar Final na Dimensão Sombria para invocar o Rei Boitatá.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.OPALA, count: 1 },
+      { blockId: ITEM_IDS.CITRINO, count: 1 },
+      { blockId: ITEM_IDS.QUARTZO_ROSA, count: 1 },
+      { blockId: ITEM_IDS.GOLD_INGOT, count: 4 },
+    ],
+    outputBlockId: ITEM_IDS.CHAVE_DO_BRASIL,
+    outputCount: 1,
+  },
+
   // --- Materiais de Construção ---
   {
     id: 'rec-tijolo',

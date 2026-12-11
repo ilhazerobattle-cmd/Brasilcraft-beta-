@@ -60,8 +60,6 @@ import {
   getTerrainHeight,
   getWorldSeed,
   setWorldSeed,
-  VOLCANO_CENTER,
-  VOLCANO_PEAK_Y,
   WATER_LEVEL,
   WORLD_HEIGHT,
 } from './noise.ts';
@@ -120,6 +118,8 @@ export interface HudSnapshot {
   nearbyChest: ShipwreckInfo | null;
   nearbyFurnaceKey: string | null;
   hurtFlashAt: number;
+  questStage: number;
+  questLabel: string;
 }
 
 export interface WorldCallbacks {
@@ -135,6 +135,12 @@ export interface WorldCallbacks {
   onSwapOffhand: () => void;
   onMiningBlocked?: (reason: string) => void;
   onBossDefeated?: () => void;
+  /** O jogador zerou o Brasil Quest (derrotou o Rei Boitatá). */
+  onQuestComplete?: () => void;
+  /** O jogador tem estes itens no inventário? (para o Altar Final) */
+  onCheckHasItems?: (ids: number[]) => boolean;
+  /** Consome 1 unidade de cada item (a Chave do Brasil no Altar Final). */
+  onConsumeItems?: (ids: number[]) => void;
   onTrophyCollected: (trophyId: string, name: string) => void;
   onVehicleUsed: (category: 'carro' | 'barco' | 'aviao') => void;
   onNpcTalk: (name: string, role: string, line: string) => void;
@@ -261,6 +267,13 @@ export class BrasilWorldEngine {
   private portalCooldown = 0;
   private overworldReturn: { x: number; z: number } | null = null;
   private bossDefeated = false;
+  // Brasil Quest (final do jogo): entrou na Sombria, Rei Boitatá e poções
+  private enteredSombria = false;
+  private finalBossDefeated = false;
+  private finalBossAlive = false;
+  private altarCooldown = 0;
+  private potionForcaUntil = 0;
+  private potionVelocidadeUntil = 0;
   private lastCenterCx = 9999;
   private lastCenterCz = 9999;
 
@@ -304,28 +317,6 @@ export class BrasilWorldEngine {
   public maxOxygen = 300;
   private drownTimer = 0;
   private wasInWater = false;
-  // Lava queima: 4 de dano por segundo enquanto o jogador está na lava.
-  private lavaHurtTimer = 0;
-  // Física da água e da lava: células de fluido que podem escorrer
-  // (ativadas quando um bloco perto delas é quebrado ou colocado).
-  // Cada uma guarda a distância da fonte, para a água não alagar o mapa
-  // inteiro: água escorre até 4 blocos para os lados, lava até 2.
-  private fluidosAtivos = new Map<string, { x: number; y: number; z: number; id: number; dist: number }>();
-  private aguaTimer = 0;
-  private lavaTimer = 0;
-  private aplicandoFluido = false;
-  // Erupção do vulcão: o vulcão entra em erupção de tempos em tempos,
-  // solta pedrinhas de lava e a lava desce a encosta bem devagarzinho.
-  private erupcaoEm = 240 + Math.random() * 180;
-  private erupcaoAtiva = false;
-  private erupcaoFalta = 0;
-  private erupcaoAviso = false;
-  private erupcaoPedraTimer = 0;
-  private erupcaoLavaTimer = 0;
-  private erupcaoFluxos = [26, 26, 26];
-  private erupcaoFluxosAng = [0.7, 2.5, 4.4];
-  // Fumaça do vulcão: sobe da cratera quando o jogador está por perto.
-  private volcanoSmokeTimer = 0;
   private fallPeakY = BASE_GROUND_Y + 2;
   private shieldBlocking = false;
   private rightMouseDown = false;
@@ -1784,7 +1775,10 @@ export class BrasilWorldEngine {
     this.pos.set(arrival.x, this.getSurfaceY(arrival.x, arrival.z) + 0.5, arrival.z);
     this.vel.set(0, 0, 0);
     this.fallPeakY = this.pos.y;
-    if (target === 'sombria') this.spawnBossIfNeeded();
+    if (target === 'sombria') {
+      this.enteredSombria = true;
+      this.spawnBossIfNeeded();
+    }
     this.callbacks.onPlayerStatusMsg?.(`Você entrou: ${DIM_NAMES[target]}`);
     this.pushHudSnapshot(true);
   }
@@ -1821,8 +1815,102 @@ export class BrasilWorldEngine {
     if (this.bossDefeated) return;
     this.bossDefeated = true;
     this.spawnDroppedItem(ITEM_IDS.TOPAZ, 12, x, y + 0.8, z, 0, 3.6, 0, true);
-    this.callbacks.onPlayerStatusMsg?.('Boitatá derrotado! Você zerou o BrasilCraft!');
+    this.callbacks.onPlayerStatusMsg?.('Boitatá derrotado! O Altar Final acendeu na Dimensão Sombria — forje a Chave do Brasil (Opala + Citrino + Quartzo Rosa + Ouro) e invoque o Rei Boitatá!');
     this.callbacks.onBossDefeated?.();
+    this.pushHudSnapshot(true);
+  }
+
+  // --- Brasil Quest: Altar Final e Rei Boitatá ---
+  /** Posição do Altar Final na arena da Dimensão Sombria. */
+  private static readonly FINAL_ALTAR = { x: 0.5, y: 23, z: 14.5 };
+
+  private getQuestStage(): number {
+    if (this.finalBossDefeated) return 4;
+    if (this.finalBossAlive) return 3;
+    if (this.bossDefeated) return 2;
+    if (this.enteredSombria) return 1;
+    return 0;
+  }
+
+  private getQuestLabel(): string {
+    switch (this.getQuestStage()) {
+      case 0:
+        return 'Brasil Quest: entre na Dimensão Sombria';
+      case 1:
+        return 'Brasil Quest: derrote o Boitatá (1/4)';
+      case 2:
+        return 'Brasil Quest: forje a Chave do Brasil e vá ao Altar Final (2/4)';
+      case 3:
+        return 'Brasil Quest: derrote o REI BOITATÁ! (3/4)';
+      default:
+        return 'Brasil Quest: ZERADO! Você é uma Lenda do Brasil!';
+    }
+  }
+
+  /** Chega perto do Altar Final com a Chave do Brasil para invocar o Rei Boitatá. */
+  private updateFinalAltar(dt: number) {
+    this.altarCooldown = Math.max(0, this.altarCooldown - dt);
+    if (this.dimension !== 'sombria' || this.altarCooldown > 0 || this.finalBossDefeated || this.finalBossAlive) return;
+    const a = BrasilWorldEngine.FINAL_ALTAR;
+    const dx = this.pos.x - a.x;
+    const dz = this.pos.z - a.z;
+    if (Math.hypot(dx, dz) > 2.5 || Math.abs(this.pos.y - a.y) > 3) return;
+    this.altarCooldown = 3;
+    if (!this.bossDefeated) {
+      this.callbacks.onPlayerStatusMsg?.('O Altar Final está apagado. Derrote o Boitatá primeiro!');
+      return;
+    }
+    const hasKey = this.callbacks.onCheckHasItems?.([ITEM_IDS.CHAVE_DO_BRASIL]) ?? false;
+    if (!hasKey) {
+      this.callbacks.onPlayerStatusMsg?.('O Altar Final pede a Chave do Brasil! Forje com Opala + Citrino + Quartzo Rosa + Ouro na bancada.');
+      return;
+    }
+    this.callbacks.onConsumeItems?.([ITEM_IDS.CHAVE_DO_BRASIL]);
+    this.spawnFinalBoss();
+  }
+
+  private spawnFinalBoss() {
+    const x = 0.5;
+    const y = 23;
+    const z = 0.5;
+    const rig = createNightMobModel('finalboss');
+    rig.group.scale.setScalar(3.2);
+    rig.group.position.set(x, y, z);
+    this.scene.add(rig.group);
+    this.mobs.push({
+      id: `finalboss-${Date.now().toString(36)}`,
+      kind: 'finalboss',
+      rig,
+      x,
+      y,
+      z,
+      yaw: 0,
+      hp: 500,
+      maxHp: 500,
+      vx: 0,
+      vz: 0,
+      attackCd: 0,
+      hitFlashUntil: 0,
+      burnTimer: 0,
+    });
+    this.finalBossAlive = true;
+    this.callbacks.onPlayerStatusMsg?.('O REI BOITATÁ acordou! 500 de vida, muito mais forte que o Boitatá — derrote-o para zerar o Brasil Quest!');
+    this.pushHudSnapshot(true);
+  }
+
+  private handleFinalBossDefeated(x: number, y: number, z: number) {
+    if (this.finalBossDefeated) return;
+    this.finalBossDefeated = true;
+    this.finalBossAlive = false;
+    // Prêmios lendários e raros de zerar o Brasil Quest
+    this.spawnDroppedItem(ITEM_IDS.COROA_DO_BRASIL, 1, x, y + 0.8, z, 0, 3.6, 0, true);
+    this.spawnDroppedItem(ITEM_IDS.ESPADA_LENDARIA_BRASIL, 1, x + 0.6, y + 0.8, z, 0, 3.6, 0, true);
+    this.spawnDroppedItem(ITEM_IDS.PEITORAL_LENDARIO_BRASIL, 1, x - 0.6, y + 0.8, z, 0, 3.6, 0, true);
+    this.spawnDroppedItem(ITEM_IDS.TOPAZ, 16, x, y + 1.2, z, 0, 4.2, 0, true);
+    this.spawnDroppedItem(ITEM_IDS.DIAMOND, 8, x + 0.3, y + 1.2, z, 0, 4.2, 0, true);
+    this.callbacks.onPlayerStatusMsg?.('VOCÊ ZEROU O BRASIL QUEST! O Rei Boitatá caiu — pegue a Coroa do Brasil, a Espada Lendária e o Peitoral Lendário!');
+    this.callbacks.onQuestComplete?.();
+    this.pushHudSnapshot(true);
   }
 
   // --- Chunk & Voxel Helpers ---
@@ -1918,10 +2006,6 @@ export class BrasilWorldEngine {
     if (lx === CHUNK_SIZE - 1) this.rebuildChunkMesh(cx + 1, cz);
     if (lz === 0) this.rebuildChunkMesh(cx, cz - 1);
     if (lz === CHUNK_SIZE - 1) this.rebuildChunkMesh(cx, cz + 1);
-
-    // Quebrou ou colocou um bloco: a água e a lava perto daqui acordam
-    // e começam a escorrer para encher o buraco.
-    if (!this.aplicandoFluido) this.ativarFluidosPerto(bx, by, bz);
   }
 
   // -------------------------------------------------------------------------
@@ -1985,9 +2069,6 @@ export class BrasilWorldEngine {
     for (const key of chunks) {
       const [cx, cz] = key.split(',').map(Number);
       this.rebuildChunkMesh(cx, cz);
-    }
-    if (!this.aplicandoFluido) {
-      for (const b of blocos) this.ativarFluidosPerto(Math.floor(b.x), Math.floor(b.y), Math.floor(b.z));
     }
   };
 
@@ -2363,6 +2444,8 @@ export class BrasilWorldEngine {
     this.addExhaustion(0.1);
     const tool = getItemInfo(this.heldBlock);
     let dmg = tool?.damage ?? 2;
+    // Poção de Força: dano dobrado enquanto durar o efeito
+    if (performance.now() < this.potionForcaUntil) dmg = Math.round(dmg * 2);
     const isCrit = !this.onGround && this.vel.y < -0.35 && this.pos.y >= WATER_LEVEL - 0.1;
     if (isCrit) {
       dmg = Math.round(dmg * 1.5);
@@ -2400,6 +2483,7 @@ export class BrasilWorldEngine {
 
     if (hitMob.hp <= 0) {
       if (hitMob.kind === 'boss') this.handleBossDefeated(hitMob.x, hitMob.y, hitMob.z);
+      else if (hitMob.kind === 'finalboss') this.handleFinalBossDefeated(hitMob.x, hitMob.y, hitMob.z);
       this.scene.remove(hitMob.rig.group);
       this.mobs = this.mobs.filter((m) => m.id !== hitMob!.id);
       const dropId =
@@ -2638,14 +2722,48 @@ export class BrasilWorldEngine {
   public hasFoodInHands(): boolean {
     const main = getItemInfo(this.heldBlock);
     const off = getItemInfo(this.offhandItem);
-    return main?.kind === 'food' || off?.kind === 'food';
+    return main?.kind === 'food' || main?.kind === 'potion' || off?.kind === 'food' || off?.kind === 'potion';
+  }
+
+  /** Bebe a poção que está na mão: cura na hora, força ou velocidade por 60 s. */
+  private drinkPotion(potion: { id: number; name: string; healAmount?: number; potionEffect?: 'forca' | 'velocidade'; potionSeconds?: number }) {
+    const secs = potion.potionSeconds ?? 60;
+    if (potion.healAmount) {
+      this.hp = Math.min(this.maxHp, this.hp + potion.healAmount);
+      this.callbacks.onPlayerStatusMsg?.(`${potion.name}: +${potion.healAmount} de vida!`);
+    }
+    if (potion.potionEffect === 'forca') {
+      this.potionForcaUntil = performance.now() + secs * 1000;
+      this.callbacks.onPlayerStatusMsg?.(`Poção de Força: seu dano dobra por ${secs}s!`);
+    }
+    if (potion.potionEffect === 'velocidade') {
+      this.potionVelocidadeUntil = performance.now() + secs * 1000;
+      this.callbacks.onPlayerStatusMsg?.(`Poção de Velocidade: você corre 50% mais rápido por ${secs}s!`);
+    }
   }
 
   public eatHeldFood(): boolean {
     const main = getItemInfo(this.heldBlock);
     const off = getItemInfo(this.offhandItem);
-    const food = main?.kind === 'food' ? main : off?.kind === 'food' ? off : null;
-    if (!food) return false;
+    const usable =
+      main?.kind === 'food' || main?.kind === 'potion'
+        ? main
+        : off?.kind === 'food' || off?.kind === 'potion'
+          ? off
+          : null;
+    if (!usable) return false;
+    // Poção não é comida: pode beber mesmo de fome cheia
+    if (usable.kind === 'potion') {
+      if (!this.creativeMode && this.callbacks.onConsumeItem && !this.callbacks.onConsumeItem(usable.id)) {
+        return false;
+      }
+      this.drinkPotion(usable);
+      this.handSwing = 0.9;
+      soundEngine.playEat();
+      this.pushHudSnapshot(true);
+      return true;
+    }
+    const food = usable;
     if (!this.creativeMode && this.hunger >= this.maxHunger) {
       this.callbacks.onPlayerStatusMsg?.('Você já está com a fome cheia!');
       return false;
@@ -3117,6 +3235,7 @@ export class BrasilWorldEngine {
 
       const daylight = this.updateDayNightAndWeather(dt, elapsed);
       this.updatePortals(dt);
+      this.updateFinalAltar(dt);
       const sprintingNow = !this.menuOpen && !this.chatFocused && (this.keyHeld('boost') || this.gpBoost);
 
       this.shieldBlocking =
@@ -3152,28 +3271,6 @@ export class BrasilWorldEngine {
       } else {
         this.oxygen = Math.min(this.maxOxygen, this.oxygen + 90 * dt);
         this.drownTimer = 0;
-      }
-
-      // Lava queima: pisou na lava (no vulcão ou nas poças das cavernas),
-      // perde 4 de vida por segundo, como no Minecraft. No criativo não queima.
-      const feetBlock = this.getBlockAt(
-        Math.floor(this.pos.x),
-        Math.floor(this.pos.y + 0.3),
-        Math.floor(this.pos.z),
-      );
-      const bodyBlock = this.getBlockAt(
-        Math.floor(this.pos.x),
-        Math.floor(this.pos.y + 1.2),
-        Math.floor(this.pos.z),
-      );
-      if (!this.creativeMode && (feetBlock === BLOCK_IDS.LAVA || bodyBlock === BLOCK_IDS.LAVA)) {
-        this.lavaHurtTimer += dt;
-        if (this.lavaHurtTimer >= 1.0) {
-          this.lavaHurtTimer = 0;
-          this.applyPlayerDamage(4, 'Você caiu na lava e foi derrotado!');
-        }
-      } else {
-        this.lavaHurtTimer = 0;
       }
 
       // Gentle Minecraft hunger regen & starvation
@@ -3479,230 +3576,7 @@ export class BrasilWorldEngine {
     this.sunLight.target.updateMatrixWorld();
   }
 
-
-  // -------------------------------------------------------------------------
-  // Física da água e da lava + erupção do vulcão
-  // -------------------------------------------------------------------------
-
-  /** Lê um bloco só se o chunk já está carregado (não gera chunk novo). */
-  private lerBlocoCarregado(x: number, y: number, z: number): number | null {
-    if (y < 0 || y >= WORLD_HEIGHT) return null;
-    const cx = Math.floor(x / CHUNK_SIZE);
-    const cz = Math.floor(z / CHUNK_SIZE);
-    const data = this.chunkData.get(this.chunkKey(cx, cz));
-    if (!data) return null;
-    const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-    const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-    return data[(y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
-  }
-
-  /** Acorda uma célula de fluido para escorrer (se ainda não estava ativa). */
-  private ativarFluido(x: number, y: number, z: number, id: number, dist: number): void {
-    const key = `${x},${y},${z}`;
-    if (!this.fluidosAtivos.has(key)) this.fluidosAtivos.set(key, { x, y, z, id, dist });
-  }
-
-  /**
-   * Acorda a água e a lava perto de um bloco que mudou: quando o jogador
-   * quebra um bloco, a água e a lava ao redor começam a escorrer para
-   * encher o buraco, como água e lava de verdade.
-   */
-  private ativarFluidosPerto(bx: number, by: number, bz: number): void {
-    for (let dx = -2; dx <= 2; dx++) {
-      for (let dy = -2; dy <= 2; dy++) {
-        for (let dz = -2; dz <= 2; dz++) {
-          const id = this.lerBlocoCarregado(bx + dx, by + dy, bz + dz);
-          if (id === BLOCK_IDS.WATER || id === BLOCK_IDS.LAVA) {
-            this.ativarFluido(bx + dx, by + dy, bz + dz, id, 0);
-          }
-        }
-      }
-    }
-  }
-
-  /** Relógio dos fluidos: água escorre rápido, lava bem devagar. */
-  private updateFluidos(dt: number): void {
-    this.aguaTimer -= dt;
-    this.lavaTimer -= dt;
-    if (this.aguaTimer <= 0) {
-      this.aguaTimer = 0.2;
-      this.processarFluidos(BLOCK_IDS.WATER, 4);
-    }
-    if (this.lavaTimer <= 0) {
-      this.lavaTimer = 1.0;
-      this.processarFluidos(BLOCK_IDS.LAVA, 2);
-    }
-  }
-
-  /**
-   * Um passo da física de um fluido: cada célula ativa tenta primeiro
-   * cair (encher o buraco de baixo) e, se não dá para cair, escorre para
-   * os lados — mas só até uma certa distância da fonte, para não alagar
-   * o mapa inteiro. A lava usa o mesmo código, só que o relógio dela
-   * anda 5x mais devagar (1 s contra 0,2 s da água).
-   */
-  private processarFluidos(id: number, maxDist: number): void {
-    if (this.fluidosAtivos.size === 0) return;
-    const mudancas: { x: number; y: number; z: number; bloco: number }[] = [];
-    const paraRemover: string[] = [];
-    let processadas = 0;
-    for (const [key, c] of this.fluidosAtivos) {
-      if (c.id !== id) continue;
-      if (++processadas > 150) break;
-      const atual = this.lerBlocoCarregado(c.x, c.y, c.z);
-      if (atual !== id) {
-        paraRemover.push(key);
-        continue;
-      }
-      let mexeu = false;
-      const abaixo = this.lerBlocoCarregado(c.x, c.y - 1, c.z);
-      if (abaixo === BLOCK_IDS.AIR) {
-        // Cai e enche o buraco de baixo (a célula de cima continua cheia).
-        mudancas.push({ x: c.x, y: c.y - 1, z: c.z, bloco: id });
-        this.ativarFluido(c.x, c.y - 1, c.z, id, 0);
-        mexeu = true;
-      } else if (abaixo !== null && c.dist < maxDist) {
-        // Não dá para cair: escorre para um lado (um lado por passo).
-        const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-        const giro = (c.x * 31 + c.z * 17 + c.y) % 4;
-        for (let i = 0; i < 4; i++) {
-          const [dx, dz] = dirs[(giro + i) % 4];
-          const nx = c.x + dx;
-          const nz = c.z + dz;
-          if (this.lerBlocoCarregado(nx, c.y, nz) === BLOCK_IDS.AIR) {
-            mudancas.push({ x: nx, y: c.y, z: nz, bloco: id });
-            this.ativarFluido(nx, c.y, nz, id, c.dist + 1);
-            mexeu = true;
-            break;
-          }
-        }
-      }
-      if (!mexeu) paraRemover.push(key);
-    }
-    for (const key of paraRemover) this.fluidosAtivos.delete(key);
-    if (mudancas.length > 0) {
-      this.aplicandoFluido = true;
-      try {
-        this.aplicarBlocosEmLote(mudancas);
-      } finally {
-        this.aplicandoFluido = false;
-      }
-    }
-  }
-
-  /** Relógio da erupção: aviso, erupção e o descanso depois dela. */
-  private updateVulcao(dt: number): void {
-    if (!this.erupcaoAtiva) {
-      this.erupcaoEm -= dt;
-      if (this.erupcaoEm <= 10 && !this.erupcaoAviso) {
-        this.erupcaoAviso = true;
-        this.callbacks.onPlayerStatusMsg?.('O vulcão está tremendo... ele vai entrar em erupção!');
-      }
-      if (this.erupcaoEm <= 0) {
-        this.erupcaoAtiva = true;
-        this.erupcaoFalta = 30;
-        this.erupcaoFluxos = [26, 26, 26];
-        this.callbacks.onPlayerStatusMsg?.('O VULCÃO ENTROU EM ERUPÇÃO! Cuidado com as pedras de lava!');
-      }
-      return;
-    }
-    this.erupcaoFalta -= dt;
-    // Pedrinhas de lava voando da cratera.
-    this.erupcaoPedraTimer -= dt;
-    if (this.erupcaoPedraTimer <= 0) {
-      this.erupcaoPedraTimer = 0.12;
-      this.spawnPedraDeLava();
-    }
-    // A lava desce a encosta bem devagarzinho: a cada 2,5 s cada rio
-    // de lava avança só 1 bloco, igual lava de verdade.
-    this.erupcaoLavaTimer -= dt;
-    if (this.erupcaoLavaTimer <= 0) {
-      this.erupcaoLavaTimer = 2.5;
-      this.avancarRiosDeLava();
-    }
-    if (this.erupcaoFalta <= 0) {
-      this.erupcaoAtiva = false;
-      this.erupcaoAviso = false;
-      this.erupcaoEm = 240 + Math.random() * 180;
-      this.callbacks.onPlayerStatusMsg?.('O vulcão se acalmou... por enquanto.');
-    }
-  }
-
-  /** Uma pedrinha de lava voando: sai da cratera para cima e cai com gravidade. */
-  private spawnPedraDeLava(): void {
-    if (this.debrisParticles.length > 70) return;
-    const cores = ['#f97316', '#ef4444', '#fde047', '#ea580c'];
-    const cor = cores[Math.floor(Math.random() * cores.length)];
-    const mat = new THREE.MeshBasicMaterial({ color: cor });
-    const mesh = new THREE.Mesh(this.debrisGeo, mat);
-    const px = VOLCANO_CENTER.x + (Math.random() - 0.5) * 6;
-    const pz = VOLCANO_CENTER.z + (Math.random() - 0.5) * 6;
-    mesh.position.set(px, VOLCANO_PEAK_Y + 1, pz);
-    this.scene.add(mesh);
-    this.debrisParticles.push({
-      mesh,
-      vx: (Math.random() - 0.5) * 14,
-      vy: 9 + Math.random() * 8,
-      vz: (Math.random() - 0.5) * 14,
-      life: 0,
-      maxLife: 2 + Math.random() * 0.8,
-    });
-  }
-
-  /**
-   * Faz os 3 rios de lava do vulcão avançarem 1 bloco encosta abaixo.
-   * A lava desce lenta: 1 bloco a cada 2,5 s por rio, e para no pé do vulcão.
-   */
-  private avancarRiosDeLava(): void {
-    const mudancas: { x: number; y: number; z: number; bloco: number }[] = [];
-    for (let i = 0; i < 3; i++) {
-      if (this.erupcaoFluxos[i] >= 34) continue;
-      this.erupcaoFluxos[i] += 1;
-      const d = this.erupcaoFluxos[i];
-      const ang = this.erupcaoFluxosAng[i];
-      const x = Math.round(VOLCANO_CENTER.x + Math.cos(ang) * d);
-      const z = Math.round(VOLCANO_CENTER.z + Math.sin(ang) * d);
-      const y = getTerrainHeight(x, z);
-      if (this.lerBlocoCarregado(x, y, z) === BLOCK_IDS.LAVA) continue;
-      mudancas.push({ x, y, z, bloco: BLOCK_IDS.LAVA });
-    }
-    if (mudancas.length > 0) {
-      this.aplicandoFluido = true;
-      try {
-        this.aplicarBlocosEmLote(mudancas);
-      } finally {
-        this.aplicandoFluido = false;
-      }
-    }
-  }
-
   private updateWorldProps(dt: number, elapsed: number) {
-    // Física da água e da lava + erupção do vulcão (todo quadro).
-    this.updateFluidos(dt);
-    this.updateVulcao(dt);
-    // Ondas na água: cada pedaço de água (por chunk) sobe e desce devagar,
-    // como as ondas do mar — a água do Minecraft é azul e se mexe.
-    for (const [key, cm] of this.chunkMeshes.entries()) {
-      if (!cm.waterMesh) continue;
-      const [ccx, ccz] = key.split(',').map(Number);
-      cm.waterMesh.position.y = Math.sin(elapsed * 1.3 + ccx * 0.9 + ccz * 0.7) * 0.05;
-    }
-
-    // Fumaça do vulcão: quando o jogador está perto do vulcão, fumaça
-    // branca sobe da cratera de tempos em tempos.
-    this.volcanoSmokeTimer -= dt;
-    if (this.volcanoSmokeTimer <= 0) {
-      const distVolcano = Math.hypot(this.pos.x - VOLCANO_CENTER.x, this.pos.z - VOLCANO_CENTER.z);
-      if (distVolcano < 90) {
-        this.volcanoSmokeTimer = this.erupcaoAtiva ? 0.15 : 0.45;
-        const ox = (Math.random() - 0.5) * 4;
-        const oz = (Math.random() - 0.5) * 4;
-        this.spawnSmoke(VOLCANO_CENTER.x + ox, VOLCANO_PEAK_Y + 1, VOLCANO_CENTER.z + oz, 'white');
-      } else {
-        this.volcanoSmokeTimer = 1;
-      }
-    }
-
     // Rotate underwater shipwreck beacons
     for (const sw of this.shipwrecks) {
       if (!sw.info.looted) {
@@ -4005,7 +3879,7 @@ export class BrasilWorldEngine {
     for (let i = this.mobs.length - 1; i >= 0; i--) {
       const m = this.mobs[i];
       const distPlayer = Math.hypot(this.pos.x - m.x, this.pos.z - m.z);
-      if (distPlayer > 48 && m.kind !== 'boss') {
+      if (distPlayer > 48 && m.kind !== 'boss' && m.kind !== 'finalboss') {
         this.scene.remove(m.rig.group);
         this.mobs.splice(i, 1);
         continue;
@@ -4049,7 +3923,7 @@ export class BrasilWorldEngine {
         const dz = this.pos.z - m.z;
         m.yaw = Math.atan2(dx, dz);
         if (distPlayer > 1.35) {
-          const speed = m.kind === 'spider' ? 3.8 : m.kind === 'skeleton' ? 2.6 : m.kind === 'boss' ? 2.2 : 2.9;
+          const speed = m.kind === 'spider' ? 3.8 : m.kind === 'skeleton' ? 2.6 : m.kind === 'boss' ? 2.2 : m.kind === 'finalboss' ? 3.4 : 2.9;
           moveX += (dx / Math.max(0.1, distPlayer)) * speed * stepDt;
           moveZ += (dz / Math.max(0.1, distPlayer)) * speed * stepDt;
           walking = true;
@@ -4078,10 +3952,10 @@ export class BrasilWorldEngine {
       }
 
       // Melee attack against player (mitigated by Shield Blocking + equipped Armor)
-      if (!this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 2.6 : 1.65) && Math.abs(this.pos.y - m.y) < 2.2 && m.attackCd <= 0 && this.damageCooldown <= 0) {
+      if (!this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 2.6 : m.kind === 'finalboss' ? 3.4 : 1.65) && Math.abs(this.pos.y - m.y) < 2.2 && m.attackCd <= 0 && this.damageCooldown <= 0) {
         m.attackCd = 1.25;
         this.damageCooldown = 0.65;
-        const rawDmg = m.kind === 'boss' ? 7 : m.kind === 'zombie' ? 3 : m.kind === 'skeleton' ? 3 : 2;
+        const rawDmg = m.kind === 'finalboss' ? 12 : m.kind === 'boss' ? 7 : m.kind === 'zombie' ? 3 : m.kind === 'skeleton' ? 3 : 2;
         if (this.shieldBlocking) {
           const blockedDmg = Math.max(0, Math.floor(rawDmg * 0.2));
           soundEngine.playShieldBlock();
@@ -4298,7 +4172,8 @@ export class BrasilWorldEngine {
 
     const sprinting = activeInput && (this.keyHeld('boost') || this.gpBoost) && (this.creativeMode || this.hunger > 6);
     const baseSpd = this.isFlying ? (sprinting ? 17.0 : 11.2) : inWater ? (sprinting ? 7.2 : 5.2) : sprinting ? 10.6 : 7.0;
-    const maxSpeed = (boosted ? baseSpd * 1.45 : baseSpd) * bootsBonus;
+    const potionSpeedMult = performance.now() < this.potionVelocidadeUntil ? 1.5 : 1;
+    const maxSpeed = (boosted ? baseSpd * 1.45 : baseSpd) * bootsBonus * potionSpeedMult;
 
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);
@@ -4711,6 +4586,7 @@ export class BrasilWorldEngine {
             this.triggerVehicleBumpSound(veh.speed);
             if (mob.hp <= 0) {
               if (mob.kind === 'boss') this.handleBossDefeated(mob.x, mob.y, mob.z);
+              else if (mob.kind === 'finalboss') this.handleFinalBossDefeated(mob.x, mob.y, mob.z);
               this.scene.remove(mob.rig.group);
               this.mobs.splice(i, 1);
               this.spawnDroppedItem(
@@ -5135,6 +5011,8 @@ export class BrasilWorldEngine {
       nearbyChest,
       nearbyFurnaceKey,
       hurtFlashAt: this.hurtFlashAt,
+      questStage: this.getQuestStage(),
+      questLabel: this.getQuestLabel(),
     });
   }
 

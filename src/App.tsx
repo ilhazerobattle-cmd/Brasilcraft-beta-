@@ -184,6 +184,9 @@ export default function App() {
   const [nickBusy, setNickBusy] = useState(false);
   const [skin, setSkin] = useState<SkinConfig>(SKIN_PRESETS[0]);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  // Brasil Quest: vitória final (Rei Boitatá derrotado)
+  const [questComplete, setQuestComplete] = useState(false);
+  const [victoryOpen, setVictoryOpen] = useState(false);
   const [armor, setArmor] = useState<ArmorLoadout>({ helmet: 0, chestplate: 0, leggings: 0, boots: 0 });
   const armorRef = useRef(armor);
   armorRef.current = armor;
@@ -357,6 +360,8 @@ export default function App() {
     nearbyChest: null,
     nearbyFurnaceKey: null,
     hurtFlashAt: 0,
+    questStage: 0,
+    questLabel: 'Brasil Quest: entre na Dimensão Sombria',
   });
 
   // Sistema do dono: o painel 👑 Dono só aparece para o dono do mundo.
@@ -630,6 +635,24 @@ export default function App() {
     const engine = new BrasilWorldEngine(el, 'Brasuca10', SKIN_PRESETS[0], {
       onHudUpdate: (snap) => setHud(snap),
       onBossDefeated: () => setCreditsOpen(true),
+      // Zerou o Brasil Quest: abre a tela de vitória com os créditos
+      onQuestComplete: () => {
+        setQuestComplete(true);
+        setVictoryOpen(true);
+      },
+      // Altar Final: o jogador tem a Chave do Brasil?
+      onCheckHasItems: (ids) => ids.every((id) => (inventoryRef.current[id] || 0) > 0),
+      onConsumeItems: (ids) => {
+        setInventory((prev) => {
+          const next = { ...prev };
+          for (const id of ids) {
+            next[id] = Math.max(0, (next[id] || 0) - 1);
+          }
+          return next;
+        });
+        setHotbar((prev) => prev.map((id) => (ids.includes(id) && (inventoryRef.current[id] || 0) <= 1 ? 0 : id)));
+        setOffhandItem((prev) => (ids.includes(prev) && (inventoryRef.current[prev] || 0) <= 1 ? 0 : prev));
+      },
       onChatMessage: (msg) => setChatMessages((prev) => [...prev.slice(-45), msg]),
       onChatHistory: (msgs) => setChatMessages(msgs),
       onPlayerId: (id) => setLocalPlayerId(id),
@@ -1406,6 +1429,7 @@ export default function App() {
   const offhandInfo = getItemInfo(offhandItem);
   const mainInfo = getItemInfo(hotbar[activeSlot]);
   const holdingFood = mainInfo?.kind === 'food' || offhandInfo?.kind === 'food';
+  const holdingPotion = mainInfo?.kind === 'potion' || offhandInfo?.kind === 'potion';
   const hasShield = mainInfo?.kind === 'shield' || offhandInfo?.kind === 'shield';
   const offhandCount = offhandItem === 0 ? '' : creativeMode ? '∞' : inventory[offhandItem] || 0;
   const heartsCount = Math.ceil(hud.hp / 2);
@@ -1443,7 +1467,8 @@ export default function App() {
             <div className="mb-16 text-4xl font-black text-emerald-300">BrasilCraft</div>
             <div className="mb-10 text-xl">Você zerou o BrasilCraft!</div>
             <div className="mb-3 text-sm text-slate-400">Criado por</div>
-            <div className="mb-10 text-2xl font-bold">IIBERTOX</div>
+            <div className="mb-2 text-2xl font-bold">Gilberto — IIBERTOX</div>
+            <div className="mb-10 text-sm text-slate-400">© 2026 Gilberto — Brasilcraft criado por Gilberto. Todos os direitos reservados.</div>
             <div className="mb-3 text-sm text-slate-400">Dimensões, portais e o Boitatá</div>
             <div className="mb-10 text-lg">Obrigado por explorar cada canto</div>
             <div className="mb-16 text-xl">Obrigado por jogar!</div>
@@ -1456,6 +1481,34 @@ export default function App() {
           </button>
         </div>
       )}
+      {/* Vitória do Brasil Quest: zerou o jogo — prêmios lendários + créditos */}
+      {victoryOpen && (
+        <div className="fixed inset-0 z-[130] overflow-y-auto bg-black/95 px-6 py-10 text-center text-white">
+          <div className="mx-auto max-w-lg">
+            <div className="mb-2 text-5xl">🏆</div>
+            <div className="mb-2 font-display text-3xl font-black text-amber-300">VOCÊ ZEROU O BRASIL QUEST!</div>
+            <div className="mb-6 text-lg text-emerald-300">O Rei Boitatá caiu. Você é uma Lenda do Brasil!</div>
+            <div className="mb-2 text-sm text-slate-400">Recompensas lendárias (pegue os itens que caíram do Rei Boitatá):</div>
+            <div className="mb-6 space-y-1 text-base font-bold">
+              <div>👑 Coroa do Brasil</div>
+              <div>⚔️ Espada Lendária do Brasil</div>
+              <div>🛡️ Peitoral Lendário do Brasil</div>
+              <div className="text-amber-300">★ Título: Lenda do Brasil ★</div>
+            </div>
+            <div className="mb-2 text-2xl font-black">BrasilCraft</div>
+            <div className="mb-1 text-sm text-slate-400">Criado por</div>
+            <div className="mb-1 text-xl font-bold">Gilberto — IIBERTOX</div>
+            <div className="mb-8 text-xs text-slate-400">© 2026 Gilberto. Brasilcraft é um jogo criado por Gilberto. Todos os direitos reservados.</div>
+            <button
+              onClick={() => setVictoryOpen(false)}
+              className="rounded-lg border border-amber-400/60 bg-amber-500/20 px-6 py-2.5 text-sm font-bold text-amber-200 hover:bg-amber-500/30"
+            >
+              Voltar ao jogo
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Landscape Prompt when held vertically on Mobile */}
       {isTouchDevice && isPortrait && landscapeLock && (
         <button
@@ -1488,6 +1541,9 @@ export default function App() {
               <span className="font-mono-hud text-amber-200">
                 {timeLabel} ({hud.timePhase})
               </span>
+            </div>
+            <div className="mt-0.5 flex items-center gap-1 text-[9px] font-bold text-amber-300 sm:text-[10px]">
+              <span>🏆 {hud.questLabel}</span>
             </div>
             <div className="hidden flex-wrap items-center gap-x-2 gap-y-0 text-[9px] text-slate-400 sm:flex sm:text-[10px]">
               <span className="font-mono-hud text-slate-200">
@@ -1731,7 +1787,7 @@ export default function App() {
         creativeMode={creativeMode}
         isFlying={hud.isFlying}
         underwater={hud.underwater}
-        holdingFood={holdingFood}
+        holdingFood={holdingFood || holdingPotion}
         hasShield={hasShield}
         hudScale={HUD_SIZE_SCALE[touchHudLayout.size]}
         editMode={hudEditMode}
@@ -1906,13 +1962,15 @@ export default function App() {
             </button>
           )}
 
-          {!hud.inVehicle && holdingFood && !creativeMode && hud.hunger < hud.maxHunger && (
+          {!hud.inVehicle && (holdingFood || holdingPotion) && !creativeMode && (holdingPotion || hud.hunger < hud.maxHunger) && (
             <button
               onClick={() => engineRef.current?.eatHeldFood()}
               className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-orange-400/50 bg-orange-950/90 px-3 py-1 text-[11px] font-bold text-orange-200 hover:bg-orange-900"
             >
               <Utensils className="h-3 w-3 text-orange-400" />
-              <span>[Dir. / Q] Comer {mainInfo?.kind === 'food' ? mainInfo.name : offhandInfo?.name}</span>
+              <span>
+                [Dir. / Q] {holdingPotion ? `Usar ${mainInfo?.kind === 'potion' ? mainInfo.name : offhandInfo?.name}` : `Comer ${mainInfo?.kind === 'food' ? mainInfo.name : offhandInfo?.name}`}
+              </span>
             </button>
           )}
 
