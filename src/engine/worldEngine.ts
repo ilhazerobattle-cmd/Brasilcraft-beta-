@@ -125,6 +125,8 @@ export interface HudSnapshot {
   boostActive: boolean;
   gamepadConnected: boolean;
   gamepadName: string | null;
+  /** Último aparelho usado de verdade: toque, mouse, teclado ou controle Bluetooth. */
+  inputSource: 'toque' | 'mouse' | 'teclado' | 'controle';
   voiceActive: boolean;
   voiceSpeaking: boolean;
   nearbySpeakers: { id: string; name: string; distance: number }[];
@@ -698,6 +700,17 @@ export class BrasilWorldEngine {
   public menuOpen = false;
   public chatFocused = false;
   private isTouch = false;
+  // Detecção automática igual ao Minecraft: o último aparelho usado de
+  // verdade manda (toque / mouse / teclado / controle Bluetooth). Antes
+  // um único toque marcava isTouch para sempre e o mouse nunca mais
+  // prendia no jogo (pointer lock) — era o bug de ter que segurar o
+  // clique para virar a visão.
+  private inputSource: 'toque' | 'mouse' | 'teclado' | 'controle' =
+    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 'toque' : 'mouse';
+  private lastTouchAt = 0;
+  private pointerLockIndisponivel = false;
+  private pointerLockPedidoEm = 0;
+  private avisouControle = false;
   private touchMove = { x: 0, y: 0 };
   private gamepadConnected = false;
   private gamepadName: string | null = null;
@@ -1206,7 +1219,10 @@ export class BrasilWorldEngine {
     window.addEventListener('gamepadconnected', this.onGamepadChange);
     window.addEventListener('gamepaddisconnected', this.onGamepadChange);
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
+    document.addEventListener('pointerlockerror', this.onPointerLockError);
+    window.addEventListener('pointermove', this.onPointerMoveDetect);
     window.addEventListener('mousemove', this.onMouseMove);
+    this.renderer.domElement.addEventListener('wheel', this.onMouseWheel, { passive: false });
     window.addEventListener('mouseup', this.onMouseUp);
     this.renderer.domElement.addEventListener('mousedown', this.onMouseDown);
     this.renderer.domElement.addEventListener('touchstart', this.onCanvasTouchStart, { passive: false });
@@ -1220,6 +1236,8 @@ export class BrasilWorldEngine {
   private onCanvasTouchStart = (e: TouchEvent) => {
     soundEngine.unlockAudio();
     this.isTouch = true;
+    this.lastTouchAt = performance.now();
+    this.setInputSource('toque');
     if (this.menuOpen || this.chatFocused) return;
     if (this.lookTouchId === null && e.changedTouches.length > 0) {
       const t = e.changedTouches[0];
@@ -1274,9 +1292,55 @@ export class BrasilWorldEngine {
     }
   };
 
-  private onGamepadChange = () => {
+  private onGamepadChange = (e: GamepadEvent) => {
+    const antes = this.gamepadConnected;
     this.syncGamepadInfo();
+    if (e.type === 'gamepadconnected' && this.gamepadConnected) {
+      this.setInputSource('controle');
+      this.callbacks.onPlayerStatusMsg?.(
+        `🎮 Controle conectado: ${this.gamepadName || 'Bluetooth'} — já pode jogar nele!`,
+      );
+      this.avisouControle = true;
+    } else if (e.type === 'gamepaddisconnected' && antes && !this.gamepadConnected) {
+      this.avisouControle = false;
+      this.callbacks.onPlayerStatusMsg?.('🎮 Controle desconectado — toque, mouse e teclado continuam valendo.');
+      if (this.inputSource === 'controle') this.setInputSource(this.isTouch ? 'toque' : 'mouse');
+    }
     this.pushHudSnapshot(true);
+  };
+
+  /** Troca a fonte de entrada ativa (último aparelho usado) e avisa o HUD. */
+  private setInputSource(src: 'toque' | 'mouse' | 'teclado' | 'controle') {
+    if (src !== 'toque') this.isTouch = false;
+    if (this.inputSource === src) return;
+    this.inputSource = src;
+    this.pushHudSnapshot(true);
+  }
+
+  /** Mouse de verdade se mexendo (não é toque emulado): detecta e, sem
+   *  pointer lock no aparelho, vira a visão só de mover — sem segurar. */
+  private onPointerMoveDetect = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    if (performance.now() - this.lastTouchAt < 700) return;
+    this.setInputSource('mouse');
+    if (this.menuOpen || this.chatFocused || this.pointerLocked) return;
+    if (!this.pointerLockIndisponivel) return;
+    if (e.buttons !== 0) return; // segurando botão: quem gira é o arrastar
+    if (e.target !== this.renderer.domElement) return; // só sobre o mundo, não no HUD
+    const dx = THREE.MathUtils.clamp(e.movementX || 0, -70, 70);
+    const dy = THREE.MathUtils.clamp(e.movementY || 0, -70, 70);
+    if (!dx && !dy) return;
+    const sens = 0.0024;
+    this.yaw -= dx * sens;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sens, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
+  };
+
+  private onMouseWheel = (e: WheelEvent) => {
+    if (this.menuOpen || this.chatFocused) return;
+    e.preventDefault();
+    this.setInputSource('mouse');
+    if (Math.abs(e.deltaY) < 4) return;
+    this.callbacks.onCycleHotbar?.(e.deltaY > 0 ? 1 : -1);
   };
 
   private syncGamepadInfo() {
@@ -1304,11 +1368,31 @@ export class BrasilWorldEngine {
   };
 
   public requestPointerLock() {
-    if (this.isTouch) return;
+    // Igual ao Minecraft: um clique prende o mouse e mover vira a visão
+    // sozinho, sem segurar clique. Não bloqueia mais porque a tela já
+    // foi tocada um dia — quem manda é o último aparelho usado.
+    if (this.pointerLocked || this.menuOpen || this.chatFocused) return;
+    const el = this.renderer.domElement as HTMLCanvasElement & {
+      requestPointerLock: (opts?: { unadjustedMovement?: boolean }) => Promise<void> | void;
+    };
+    if (typeof el.requestPointerLock !== 'function') {
+      this.pointerLockIndisponivel = true;
+      return;
+    }
+    const agora = performance.now();
+    if (agora - this.pointerLockPedidoEm < 350) return;
+    this.pointerLockPedidoEm = agora;
     try {
-      this.renderer.domElement.requestPointerLock();
+      const r = el.requestPointerLock();
+      if (r && typeof (r as Promise<void>).catch === 'function') {
+        (r as Promise<void>).catch(() => {
+          // Sem pointer lock neste aparelho (ex.: WebView do celular):
+          // cai para o mouse livre — mover o mouse vira a visão sem segurar.
+          this.pointerLockIndisponivel = true;
+        });
+      }
     } catch {
-      // Drag-to-look fallback works seamlessly
+      this.pointerLockIndisponivel = true;
     }
   }
 
@@ -1319,17 +1403,36 @@ export class BrasilWorldEngine {
   }
 
   private onPointerLockChange = () => {
+    const estava = this.pointerLocked;
     this.pointerLocked = document.pointerLockElement === this.renderer.domElement;
+    if (this.pointerLocked) {
+      this.pointerLockIndisponivel = false;
+      this.isDraggingLook = false;
+      this.setInputSource('mouse');
+    } else if (estava && !this.menuOpen && !this.chatFocused && !this.morto) {
+      // Esc soltou o mouse: avisa como voltar, sem abrir menu à força.
+      this.callbacks.onPlayerStatusMsg?.('🖱️ Mouse solto — clica na tela pra voltar a virar a visão com o mouse.');
+    }
     this.pushHudSnapshot(true);
   };
 
+  private onPointerLockError = () => {
+    this.pointerLockIndisponivel = true;
+  };
+
   private onMouseMove = (e: MouseEvent) => {
+    if (performance.now() - this.lastTouchAt < 700) return;
+    this.setInputSource('mouse');
     if (this.menuOpen || this.chatFocused) return;
     const sens = 0.0024;
     if (this.pointerLocked) {
-      this.yaw -= e.movementX * sens;
+      // Delta limitado: sem pulo de visão quando o navegador manda um
+      // movementX gigante ao prender/soltar o mouse.
+      const dx = THREE.MathUtils.clamp(e.movementX || 0, -90, 90);
+      const dy = THREE.MathUtils.clamp(e.movementY || 0, -90, 90);
+      this.yaw -= dx * sens;
       this.pitch = THREE.MathUtils.clamp(
-        this.pitch - e.movementY * sens,
+        this.pitch - dy * sens,
         -Math.PI / 2 + 0.05,
         Math.PI / 2 - 0.05,
       );
@@ -1338,7 +1441,8 @@ export class BrasilWorldEngine {
       const dy = e.clientY - this.lastMouseY;
       if (Math.hypot(e.clientX - this.downMouseX, e.clientY - this.downMouseY) > 6) {
         this.dragMoved = true;
-        this.miningHeld = false;
+        // Segurando o esquerdo e movendo o mouse continua minerando,
+        // igual ao Minecraft — não cancela mais a mineração.
       }
       this.yaw -= dx * sens * 1.45;
       this.pitch = THREE.MathUtils.clamp(
@@ -1353,7 +1457,11 @@ export class BrasilWorldEngine {
 
   private onMouseDown = (e: MouseEvent) => {
     soundEngine.unlockAudio();
+    if (performance.now() - this.lastTouchAt < 700) return; // clique emulado do toque
+    this.setInputSource('mouse');
     if (this.menuOpen || this.chatFocused) return;
+    // Um clique (esquerdo ou direito) prende o mouse no jogo.
+    if (!this.pointerLocked) this.requestPointerLock();
     if (!this.pointerLocked) {
       this.isDraggingLook = true;
       this.dragMoved = false;
@@ -1378,10 +1486,6 @@ export class BrasilWorldEngine {
       this.attackCooldown = 0;
       this.tryAttackMob();
       this.miningHeld = true;
-      if (!this.pointerLocked && !this.isTouch) {
-        // Request pointer lock on normal desktop play for Minecraft mouse look
-        this.requestPointerLock();
-      }
     } else if (e.button === 2) {
       // Livro na mão: botão direito abre a leitura do Guia dos Portais.
       if (this.tentarAbrirLivro()) return;
@@ -1451,6 +1555,7 @@ export class BrasilWorldEngine {
 
   private onKeyDown = (e: KeyboardEvent) => {
     soundEngine.unlockAudio();
+    this.setInputSource('teclado');
     if (this.chatFocused) {
       if (e.code === 'Escape') this.chatFocused = false;
       return;
@@ -2711,7 +2816,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🐴 Versão montaria-animacao: personagem montado no cavalo e no burro igual ao Minecraft — sentado na sela, pernas abertas nos estribos, mãos nas rédeas, balançando no trote e no galope!',
+        : '🖱️🎮 Versão mouse-controle: o jogo detecta sozinho controle Bluetooth, teclado e mouse igual ao Minecraft — um clique prende o mouse e mover vira a visão sem segurar clique (Esc solta)!',
     );
     this.pushHudSnapshot(true);
   }
@@ -2980,7 +3085,11 @@ export class BrasilWorldEngine {
   }
 
   public setTouchInput(mx: number, my: number) {
-    this.isTouch = true;
+    if (mx !== 0 || my !== 0) {
+      this.isTouch = true;
+      this.lastTouchAt = performance.now();
+      this.setInputSource('toque');
+    }
     this.touchMove.x = mx;
     this.touchMove.y = my;
   }
@@ -7745,8 +7854,20 @@ export class BrasilWorldEngine {
     if (!this.gamepadConnected) {
       this.gamepadConnected = true;
       this.gamepadName = gp.id.split('(')[0].trim().slice(0, 26);
+      this.setInputSource('controle');
+      if (!this.avisouControle) {
+        this.avisouControle = true;
+        this.callbacks.onPlayerStatusMsg?.(
+          `🎮 Controle conectado: ${this.gamepadName || 'Bluetooth'} — já pode jogar nele!`,
+        );
+      }
       this.pushHudSnapshot(true);
     }
+    // Mexeu no controle de verdade (botão ou analógico): ele vira a
+    // fonte ativa na hora e o HUD de toque some.
+    const gpAtivo =
+      gp.buttons.some((b) => b.pressed) || gp.axes.some((a) => Math.abs(a || 0) > 0.25);
+    if (gpAtivo) this.setInputSource('controle');
 
     const dz = (v: number) => {
       const dead = 0.13;
@@ -8955,6 +9076,7 @@ export class BrasilWorldEngine {
       boostActive: performance.now() < this.boostUntil,
       gamepadConnected: this.gamepadConnected,
       gamepadName: this.gamepadName,
+      inputSource: this.inputSource,
       voiceActive: this.voice.active,
       voiceSpeaking: this.voice.speaking,
       nearbySpeakers: this.voice.nearbySpeakers,
@@ -9005,7 +9127,10 @@ export class BrasilWorldEngine {
     window.removeEventListener('gamepadconnected', this.onGamepadChange);
     window.removeEventListener('gamepaddisconnected', this.onGamepadChange);
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
+    document.removeEventListener('pointerlockerror', this.onPointerLockError);
+    window.removeEventListener('pointermove', this.onPointerMoveDetect);
     window.removeEventListener('mousemove', this.onMouseMove);
+    this.renderer.domElement.removeEventListener('wheel', this.onMouseWheel);
     window.removeEventListener('mouseup', this.onMouseUp);
     this.renderer.domElement.removeEventListener('mousedown', this.onMouseDown);
     this.renderer.domElement.removeEventListener('touchstart', this.onCanvasTouchStart);

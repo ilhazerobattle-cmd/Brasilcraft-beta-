@@ -505,6 +505,7 @@ export default function App() {
     boostActive: false,
     gamepadConnected: false,
     gamepadName: null,
+    inputSource: 'toque',
     voiceActive: false,
     voiceSpeaking: false,
     nearbySpeakers: [],
@@ -1822,7 +1823,12 @@ export default function App() {
     hud.weather === 'sol' ? Sun : hud.weather === 'chuva' ? CloudRain : CloudLightning;
 
   const wonGame = hud.collectedTrophies.length >= BIOME_TROPHIES.length;
-  const showTouchHud = touchHudMode === 'on' || (touchHudMode === 'auto' && isTouchDevice);
+  // Detecção automática: no modo Auto, o HUD de toque só aparece quando o
+  // último aparelho usado foi o toque. Mouse, teclado ou controle
+  // Bluetooth escondem os botões na hora; tocar na tela traz de volta.
+  const showTouchHud =
+    touchHudMode === 'on' ||
+    (touchHudMode === 'auto' && (hud.inputSource ? hud.inputSource === 'toque' : isTouchDevice));
 
   const cycleTouchHud = () => {
     setTouchHudMode((prev) => (prev === 'auto' ? 'on' : prev === 'on' ? 'off' : 'auto'));
@@ -2242,6 +2248,19 @@ export default function App() {
               <span>Chat (T)</span>
             </button>
           )}
+        </div>
+      )}
+
+      {/* Mouse/teclado detectado e mouse ainda solto: dica igual Minecraft */}
+      {entered && !menuOpen && !chatOpen && !hud.pointerLocked &&
+        (hud.inputSource === 'mouse' || hud.inputSource === 'teclado') && (
+          <div className="pointer-events-none fixed left-1/2 top-[62%] z-20 -translate-x-1/2 rounded-lg border border-white/15 bg-slate-950/80 px-3 py-1.5 text-center text-[11px] font-semibold text-slate-100">
+            🖱️ Clica na tela pra prender o mouse — depois é só mover pra virar a visão, sem segurar clique. WASD anda · Esc solta
+          </div>
+        )}
+      {entered && hud.inputSource === 'controle' && hud.gamepadConnected && (
+        <div className="pointer-events-none fixed left-3 top-24 z-20 rounded-lg border border-sky-400/40 bg-sky-950/80 px-2.5 py-1 text-[11px] font-bold text-sky-200">
+          🎮 Controle conectado{hud.gamepadName ? `: ${hud.gamepadName}` : ''}
         </div>
       )}
 
@@ -2772,7 +2791,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">montaria-animacao · 11/12</span>
+              Versão: <span className="text-[#55ffff]">mouse-controle · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}

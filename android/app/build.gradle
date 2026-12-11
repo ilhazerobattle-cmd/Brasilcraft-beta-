@@ -21,8 +21,8 @@ android {
         // o Groovy chama toInteger() no retorno nulo do versionCode ->
         // "Value is null" na configuracao e o passo Build Debug APK do
         // Actions falha em segundos (runs 66-80, nenhum APK gerado).
-        versionCode((System.getenv("BRASILCRAFT_VERSION_CODE") ?: "2026121121").toInteger())
-        versionName "montaria-animacao"
+        versionCode((System.getenv("BRASILCRAFT_VERSION_CODE") ?: "2026121122").toInteger())
+        versionName "mouse-controle"
     }
 
     // Assinatura debug FIXA (keystore em debug.keystore.b64, decodificada
