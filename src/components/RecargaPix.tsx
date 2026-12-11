@@ -82,6 +82,7 @@ export function RecargaPix({
   const [chaveDraft, setChaveDraft] = useState('');
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [copiado, setCopiado] = useState('');
+  const [chaveSalva, setChaveSalva] = useState(false);
 
   const atualizar = () => {
     setMinhasRecargas(listarRecargasDoJogador(jogadorNome));
@@ -94,6 +95,7 @@ export function RecargaPix({
     if (aberta) {
       setMensagem(null);
       setCopiado('');
+      setChaveSalva(false);
       atualizar();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -155,9 +157,17 @@ export function RecargaPix({
   };
 
   const handleSalvarChave = () => {
-    salvarChavePixDono(chaveDraft);
-    setChavePix(chaveDraft.trim());
-    setMensagem('Chave Pix cadastrada! Agora os jogadores veem ela aqui para pagar.');
+    const chave = chaveDraft.trim();
+    if (!chave) {
+      setChaveSalva(false);
+      setMensagem('Digita a tua chave Pix primeiro (e-mail, CPF, telefone ou chave aleatória) e toca em Salvar.');
+      return;
+    }
+    salvarChavePixDono(chave);
+    setChavePix(chave);
+    setChaveDraft(chave);
+    setChaveSalva(true);
+    setMensagem('✅ Chave Pix salva! Ela já aparece aqui embaixo, em "Pagar no Pix", para os jogadores pagarem.');
   };
 
   const statusTexto = (status: RecargaPixPedido['status']) =>
@@ -192,6 +202,57 @@ export function RecargaPix({
         {mensagem && (
           <p className="mb-3 rounded border border-emerald-700 bg-emerald-900/40 px-3 py-2 text-sm">
             {mensagem}
+          </p>
+        )}
+
+        {/* Dono: botar a chave Pix — NO TOPO, bem visível, para o dono achar
+            logo ao abrir a tela (antes ficava escondido no fim da tela). */}
+        {isDono ? (
+          <div className="mb-4 rounded-lg border-2 border-amber-400 bg-amber-900/30 p-3">
+            <h3 className="mb-1 text-base font-black uppercase text-amber-300">
+              👑 Dono — Minha chave Pix
+            </h3>
+            <p className="mb-2 text-sm text-amber-100">
+              Bota aqui a tua chave Pix e toca em <span className="font-black">Salvar chave Pix</span>.
+              É essa chave que os jogadores veem para te pagar.
+            </p>
+            <div className="flex gap-2">
+              <input
+                value={chaveDraft}
+                onChange={(e) => {
+                  setChaveDraft(e.target.value);
+                  setChaveSalva(false);
+                }}
+                placeholder="Ex: email, CPF, telefone ou chave aleatória"
+                className="min-w-0 flex-1 rounded border border-amber-500/60 bg-slate-800 px-2 py-2 text-sm text-white placeholder:text-slate-500"
+              />
+              <button
+                onClick={handleSalvarChave}
+                className="shrink-0 rounded bg-amber-500 px-3 py-2 text-sm font-black text-black hover:bg-amber-400"
+              >
+                Salvar chave Pix
+              </button>
+            </div>
+            {chaveSalva && chavePix ? (
+              <p className="mt-2 rounded border border-emerald-600 bg-emerald-900/50 px-2 py-1.5 text-sm font-bold text-emerald-200">
+                ✅ Chave Pix salva: <span className="break-all font-mono">{chavePix}</span>
+              </p>
+            ) : chavePix ? (
+              <p className="mt-2 text-xs text-amber-200">
+                Chave Pix já cadastrada: <span className="break-all font-mono font-bold">{chavePix}</span>
+                {' '}— para trocar, digita a nova e toca em Salvar chave Pix.
+              </p>
+            ) : (
+              <p className="mt-2 text-xs font-bold text-amber-200">
+                ⚠️ Ainda não tem chave Pix cadastrada — bota a tua aqui em cima.
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="mb-4 rounded border border-slate-700 bg-slate-800/70 px-3 py-2 text-xs text-slate-300">
+            👑 Se você é o dono e quer botar a chave Pix: entra com o nick{' '}
+            <span className="font-black text-amber-300">IIBERTOX</span> e abre esta tela de novo —
+            o campo <span className="font-bold">“👑 Dono — Minha chave Pix”</span> aparece aqui no topo.
           </p>
         )}
 
@@ -233,7 +294,7 @@ export function RecargaPix({
           </div>
         ) : (
           <p className="mb-4 rounded border border-amber-700 bg-amber-900/30 px-3 py-2 text-sm text-amber-200">
-            O dono ainda não cadastrou a chave Pix. Pede para ele cadastrar aqui embaixo.
+            O dono ainda não cadastrou a chave Pix. Pede para ele entrar como IIBERTOX e cadastrar no topo desta tela, em “👑 Dono — Minha chave Pix”.
           </p>
         )}
 
@@ -315,28 +376,6 @@ export function RecargaPix({
                 ))}
               </ul>
             )}
-
-            <h3 className="mb-2 text-sm font-black uppercase text-amber-300">
-              Minha chave Pix (só o dono)
-            </h3>
-            <div className="mb-2 flex gap-2">
-              <input
-                value={chaveDraft}
-                onChange={(e) => setChaveDraft(e.target.value)}
-                placeholder="Ex: email, CPF, telefone ou chave aleatória"
-                className="min-w-0 flex-1 rounded border border-slate-600 bg-slate-800 px-2 py-1.5 text-sm text-white placeholder:text-slate-500"
-              />
-              <button
-                onClick={handleSalvarChave}
-                className="rounded bg-emerald-600 px-3 py-1.5 text-sm font-bold hover:bg-emerald-500"
-              >
-                Salvar
-              </button>
-            </div>
-            <p className="text-xs text-slate-400">
-              Essa é a chave que os jogadores usam para te pagar no Pix. Só aparece aqui, na
-              tela de recarga.
-            </p>
           </>
         )}
       </div>
