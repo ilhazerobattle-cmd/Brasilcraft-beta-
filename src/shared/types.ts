@@ -137,10 +137,12 @@ export const ITEM_IDS = {
   CAPACETE_QUARTZO_ROSA: 166,
   // Chave para invocar o Rei Boitatá no Altar Final
   CHAVE_DO_BRASIL: 167,
-  // Baldes (ids altos para não colidir com farms/pás/baú em andamento)
-  BUCKET: 195,
-  WATER_BUCKET: 196,
-  LAVA_BUCKET: 197,
+  // Pás para cavar o chão (pedra/ferro/ouro/diamante; a de madeira é a 105).
+  // IDs 209+ para não colidir com lã/comidas/sementes da farm (168-208).
+  STONE_SHOVEL: 209,
+  IRON_SHOVEL: 210,
+  GOLD_SHOVEL: 211,
+  DIAMOND_SHOVEL: 212,
 } as const;
 
 export type ItemKind =
@@ -153,8 +155,7 @@ export type ItemKind =
   | 'shield'
   | 'armor'
   | 'food'
-  | 'potion'
-  | 'bucket';
+  | 'potion';
 export type ArmorSlotType = 'helmet' | 'chestplate' | 'leggings' | 'boots';
 export type EquipmentTier = 'wood' | 'stone' | 'iron' | 'gold' | 'diamond' | 'emerald' | 'explorer';
 export type GameMode = 'survival' | 'creative';
@@ -514,39 +515,6 @@ export const ITEM_DEFS: Record<number, ItemDef> = {
     previewColor: '#facc15',
     accentColor: '#854d0e',
   },
-  [ITEM_IDS.BUCKET]: {
-    id: ITEM_IDS.BUCKET,
-    name: 'Balde',
-    kind: 'bucket',
-    tier: 2,
-    materialTier: 'iron',
-    miningSpeed: 1,
-    placeable: false,
-    previewColor: '#b6c2cf',
-    accentColor: '#64748b',
-  },
-  [ITEM_IDS.WATER_BUCKET]: {
-    id: ITEM_IDS.WATER_BUCKET,
-    name: 'Balde de Água',
-    kind: 'bucket',
-    tier: 2,
-    materialTier: 'iron',
-    miningSpeed: 1,
-    placeable: false,
-    previewColor: '#b6c2cf',
-    accentColor: '#3f76e4',
-  },
-  [ITEM_IDS.LAVA_BUCKET]: {
-    id: ITEM_IDS.LAVA_BUCKET,
-    name: 'Balde de Lava',
-    kind: 'bucket',
-    tier: 2,
-    materialTier: 'iron',
-    miningSpeed: 1,
-    placeable: false,
-    previewColor: '#b6c2cf',
-    accentColor: '#f97316',
-  },
   [ITEM_IDS.EMERALD]: {
     id: ITEM_IDS.EMERALD,
     name: 'Esmeralda Pura',
@@ -665,6 +633,54 @@ export const ITEM_DEFS: Record<number, ItemDef> = {
     placeable: false,
     previewColor: '#c0844d',
     accentColor: '#6d4420',
+  },
+  [ITEM_IDS.STONE_SHOVEL]: {
+    id: ITEM_IDS.STONE_SHOVEL,
+    name: 'Pá de Pedra',
+    kind: 'shovel',
+    tier: 2,
+    materialTier: 'stone',
+    damage: 3,
+    miningSpeed: 5.4,
+    placeable: false,
+    previewColor: '#94a3b8',
+    accentColor: '#475569',
+  },
+  [ITEM_IDS.IRON_SHOVEL]: {
+    id: ITEM_IDS.IRON_SHOVEL,
+    name: 'Pá de Ferro',
+    kind: 'shovel',
+    tier: 3,
+    materialTier: 'iron',
+    damage: 4,
+    miningSpeed: 7.6,
+    placeable: false,
+    previewColor: '#e2e8f0',
+    accentColor: '#64748b',
+  },
+  [ITEM_IDS.GOLD_SHOVEL]: {
+    id: ITEM_IDS.GOLD_SHOVEL,
+    name: 'Pá de Ouro',
+    kind: 'shovel',
+    tier: 3,
+    materialTier: 'gold',
+    damage: 4,
+    miningSpeed: 9.4,
+    placeable: false,
+    previewColor: '#facc15',
+    accentColor: '#a16207',
+  },
+  [ITEM_IDS.DIAMOND_SHOVEL]: {
+    id: ITEM_IDS.DIAMOND_SHOVEL,
+    name: 'Pá de Diamante',
+    kind: 'shovel',
+    tier: 4,
+    materialTier: 'diamond',
+    damage: 5,
+    miningSpeed: 11.8,
+    placeable: false,
+    previewColor: '#38bdf8',
+    accentColor: '#0284c7',
   },
 
   // --- Espadas ---
