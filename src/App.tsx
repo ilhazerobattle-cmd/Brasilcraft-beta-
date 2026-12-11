@@ -2587,8 +2587,8 @@ export default function App() {
               Mundo padrão: <span className="text-[#ffff55]">{savedWorlds[0].name}</span>{' '}
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
-            <span className="rounded border-2 border-[#55ffff] bg-black/70 px-2 py-1 text-sm font-bold text-white">
-              Versão: <span className="text-[#55ffff]">caverna-seca-3 · 11/12</span>
+            <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
+              Versão: <span className="text-[#55ffff]">caverna-seca-4 · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}

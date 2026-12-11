@@ -2380,7 +2380,10 @@ export class BrasilWorldEngine {
     this.aguasCavernaRemovidas = 0;
     this.fluidQueue.clear();
     this.fluidChunksSujos.clear();
-    this.carregarFluidos();
+    // NAO carregar fluidos aqui: carregarFluidos -> ehCelulaDeCaverna ->
+    // getBlockAt -> ensureChunkData gerava e CACHEAVA chunks antes das
+    // edicoes salvas serem lidas; esses chunks nunca recebiam as edicoes
+    // nem a limpeza da caverna seca. Fluidos carregam DEPOIS das edicoes.
     this.lastCenterCx = 9999;
     this.lastCenterCz = 9999;
     this.hp = this.maxHp;
@@ -2425,6 +2428,12 @@ export class BrasilWorldEngine {
     } else {
       this.connectWebSocket();
     }
+    // Fluidos DEPOIS das edicoes salvas (ver comentario acima) e sem
+    // chunk cacheado de antes da limpeza: malha velha nao pode mostrar
+    // agua de caverna que ja foi removida do mundo.
+    this.chunkData.clear();
+    this.carregarFluidos();
+    this.chunkData.clear();
 
     // Spawn na Amazônia, longe da vila (o jogador nasce em (-70,-70)).
     this.pos.set(DIM_SPAWN.overworld.x, BASE_GROUND_Y + 2, DIM_SPAWN.overworld.z);
@@ -2434,11 +2443,13 @@ export class BrasilWorldEngine {
     this.fallPeakY = this.pos.y;
     this.initShipwrecks();
     this.repositionPropsOnGround();
-    if (this.aguasCavernaRemovidas > 0) {
-      this.callbacks.onPlayerStatusMsg?.(
-        `🏜️ Caverna seca v3: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`,
-      );
-    }
+    // Prova visivel da versao ao entrar no mundo (o Gilberto nao tem
+    // como saber se o APK atualizou sem isto na tela).
+    this.callbacks.onPlayerStatusMsg?.(
+      this.aguasCavernaRemovidas > 0
+        ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
+        : '🏜️ Versão caverna-seca-4: caverna sem água!',
+    );
     this.pushHudSnapshot(true);
   }
 
