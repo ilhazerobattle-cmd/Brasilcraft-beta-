@@ -58,6 +58,35 @@ function createShirtTexture(style: ShirtStyle): THREE.CanvasTexture {
     ctx.fillRect(8, 24, 14, 6);
     ctx.fillStyle = '#cbd5e1';
     ctx.fillRect(30, 0, 4, 64);
+  } else if (style === 'papai_noel') {
+    // Papai Noel: roupa vermelha, gola e barra de pele branca, cinto
+    // preto com fivela dourada e botões.
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, 64, 8);
+    ctx.fillRect(0, 56, 64, 8);
+    ctx.fillStyle = '#18181b';
+    ctx.fillRect(0, 34, 64, 8);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(28, 34, 8, 8);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(30, 16, 4, 4);
+    ctx.fillRect(30, 26, 4, 4);
+    ctx.fillRect(30, 48, 4, 4);
+  } else if (style === 'mamae_noel') {
+    // Mamãe Noel: vestido vermelho com gola e barra de pele branca e
+    // botões brancos.
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, 64, 8);
+    ctx.fillRect(0, 56, 64, 8);
+    ctx.fillRect(28, 12, 8, 40);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(30, 18, 4, 4);
+    ctx.fillRect(30, 28, 4, 4);
+    ctx.fillRect(30, 38, 4, 4);
   } else {
     ctx.fillStyle = '#f8fafc';
     ctx.fillRect(0, 0, 64, 64);
@@ -359,6 +388,14 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   headBox.castShadow = true;
   head.add(headBox);
 
+  // Barba branca do Papai Noel — só aparece quando a camisa é
+  // 'papai_noel' (ver updateLook). Mamãe Noel não tem barba.
+  const beardMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.95 });
+  const beardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.08), beardMat);
+  beardMesh.position.set(0, 0.08, 0.26);
+  beardMesh.visible = skin.shirtStyle === 'papai_noel';
+  head.add(beardMesh);
+
   const hatGroup = new THREE.Group();
   hatGroup.position.y = 0.48;
   head.add(hatGroup);
@@ -407,6 +444,21 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       const visor = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.14, 0.08), visorMat);
       visor.position.set(0, -0.14, 0.24);
       hatGroup.add(dome, visor);
+    } else if (hatStyle === 'gorro_natal') {
+      // Gorro de Papai Noel: aba de pele branca, cone vermelho caído
+      // para trás e pompom branco na ponta.
+      const redMat = new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.75 });
+      const furMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.95 });
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.1, 0.54), furMat);
+      brim.position.y = 0.02;
+      const cone = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.16, 0.48), redMat);
+      cone.position.y = 0.14;
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.34), redMat);
+      tip.position.set(0, 0.26, -0.1);
+      tip.rotation.x = -0.4;
+      const pompom = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), furMat);
+      pompom.position.set(0, 0.32, -0.2);
+      hatGroup.add(brim, cone, tip, pompom);
     }
   };
 
@@ -562,6 +614,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       faceMat.map?.dispose();
       faceMat.map = createFaceTexture(newSkin.skinTone, newSkin.hairColor);
       faceMat.needsUpdate = true;
+      beardMesh.visible = newSkin.shirtStyle === 'papai_noel';
       buildHat(newSkin.hatStyle);
       if (nameSprite) {
         group.remove(nameSprite);

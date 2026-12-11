@@ -48,7 +48,9 @@ export const MOEDA_NOME = 'Moeda de Ouro';
 export interface ItemLoja {
   /** Id do item na loja (texto, ex: 'peitoral-ferro'). */
   id: string;
-  /** Id do item no jogo (ITEM_IDS em src/shared/types.ts). */
+  /** Id do item no jogo (ITEM_IDS em src/shared/types.ts). Para skins
+   *  (tipo 'skin') é 0: a skin não vai para o inventário, ela é
+   *  desbloqueada (ver desbloquearSkin) e vestida na tela de Skin. */
   itemId: number;
   nome: string;
   /** Preço em moedas de ouro. */
@@ -56,6 +58,12 @@ export interface ItemLoja {
   descricao: string;
   /** Cor do ícone do item na loja (previewColor de ITEM_DEFS). */
   cor: string;
+  /** 'item' = item normal que vai para o inventário. 'skin' = skin que é
+   *  desbloqueada para vestir na tela de Skin (não ocupa inventário). */
+  tipo?: 'item' | 'skin';
+  /** Nome do preset da skin (SKINS_NATAL em src/shared/types.ts) — só
+   *  quando tipo é 'skin'. */
+  skinPreset?: string;
 }
 
 /**
@@ -69,6 +77,30 @@ export interface ItemLoja {
  *   + escudo, tudo junto).
  */
 export const ITENS_LOJA: ItemLoja[] = [
+  // --- Skins de Natal (50 moedas de ouro cada) ---
+  // A skin não vai para o inventário: quando o pedido é liberado e o
+  // jogador retira, a skin é desbloqueada e vestida na tela de Skin
+  // (ver App.tsx: handleRetirarItemLoja + desbloquearSkin abaixo).
+  {
+    id: 'skin-papai-noel',
+    itemId: 0,
+    nome: '🎅 Skin Papai Noel',
+    preco: 50,
+    descricao: 'Roupa vermelha de Papai Noel, gorro de Natal, barba branca e botas. Veste na tela de Skin.',
+    cor: '#dc2626',
+    tipo: 'skin',
+    skinPreset: 'Papai Noel',
+  },
+  {
+    id: 'skin-mamae-noel',
+    itemId: 0,
+    nome: '🎅 Skin Mamãe Noel',
+    preco: 50,
+    descricao: 'Vestido vermelho de Mamãe Noel com gorro de Natal. Veste na tela de Skin.',
+    cor: '#dc2626',
+    tipo: 'skin',
+    skinPreset: 'Mamãe Noel',
+  },
   {
     id: 'pao-de-queijo',
     itemId: 138,
@@ -175,6 +207,44 @@ export function buscarItemLoja(id: string): ItemLoja | null {
 /** Procura um item do catálogo pelo id do jogo (ITEM_IDS). */
 export function buscarItemLojaPorItemId(itemId: number): ItemLoja | null {
   return ITENS_LOJA.find((i) => i.itemId === itemId) ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Skins compradas (desbloqueio)
+// ---------------------------------------------------------------------------
+
+/** Chave do localStorage onde ficam as skins de Natal já compradas. */
+export const SKINS_COMPRADAS_STORAGE_KEY = 'brasilcraft_skins_compradas';
+
+/** Nomes dos presets de skin já comprados neste dispositivo. */
+export function listarSkinsCompradas(): string[] {
+  try {
+    const raw = localStorage.getItem(SKINS_COMPRADAS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as string[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** true quando o jogador já comprou (desbloqueou) esta skin. */
+export function isSkinComprada(presetName: string | undefined): boolean {
+  if (!presetName) return false;
+  return listarSkinsCompradas().includes(presetName);
+}
+
+/** Desbloqueia uma skin comprada (fica vestível na tela de Skin). */
+export function desbloquearSkin(presetName: string): void {
+  const lista = listarSkinsCompradas();
+  if (!lista.includes(presetName)) {
+    lista.push(presetName);
+    try {
+      localStorage.setItem(SKINS_COMPRADAS_STORAGE_KEY, JSON.stringify(lista));
+    } catch {
+      // Sem espaço no navegador: a skin só vale nesta sessão.
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

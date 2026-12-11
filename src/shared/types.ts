@@ -1647,8 +1647,8 @@ export interface FurnaceState {
   smeltProgress: number;
 }
 
-export type HatStyle = 'none' | 'bone' | 'palha' | 'cangaceiro' | 'piloto';
-export type ShirtStyle = 'selecao' | 'floral' | 'rubronegro' | 'explorador' | 'aviador' | 'branca';
+export type HatStyle = 'none' | 'bone' | 'palha' | 'cangaceiro' | 'piloto' | 'gorro_natal';
+export type ShirtStyle = 'selecao' | 'floral' | 'rubronegro' | 'explorador' | 'aviador' | 'branca' | 'papai_noel' | 'mamae_noel';
 
 export interface SkinConfig {
   skinTone: string;
@@ -1707,6 +1707,34 @@ export const SKIN_PRESETS: SkinConfig[] = [
     hatStyle: 'palha',
     shirtStyle: 'explorador',
     pantsColor: '#365314',
+  },
+];
+
+/**
+ * Skins de Natal — NÃO são grátis como as de SKIN_PRESETS: só vestem
+ * depois de comprar na Loja por 50 moedas de ouro cada (ver
+ * src/engine/loja.ts: 'skin-papai-noel' e 'skin-mamae-noel', e o
+ * desbloqueio em src/engine/loja.ts: desbloquearSkin).
+ * Papai Noel: roupa vermelha, gorro de Natal e barba branca (a barba é
+ * desenhada no modelo em src/engine/models.ts quando a camisa é
+ * 'papai_noel'). Mamãe Noel: roupa vermelha com gorro, sem barba.
+ */
+export const SKINS_NATAL: SkinConfig[] = [
+  {
+    presetName: 'Papai Noel',
+    skinTone: '#e8b68c',
+    hairColor: '#f8fafc',
+    hatStyle: 'gorro_natal',
+    shirtStyle: 'papai_noel',
+    pantsColor: '#b91c1c',
+  },
+  {
+    presetName: 'Mamãe Noel',
+    skinTone: '#e8b68c',
+    hairColor: '#e5e7eb',
+    hatStyle: 'gorro_natal',
+    shirtStyle: 'mamae_noel',
+    pantsColor: '#b91c1c',
   },
 ];
 

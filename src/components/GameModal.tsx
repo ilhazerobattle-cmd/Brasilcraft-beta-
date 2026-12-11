@@ -45,11 +45,13 @@ import {
   type SavedWorldMeta,
   type ShirtStyle,
   SKIN_PRESETS,
+  SKINS_NATAL,
   type SkinConfig,
   VEHICLE_CATALOG,
   type VehicleType,
   type WeatherKind,
 } from '../shared/types.ts';
+import { isSkinComprada } from '../engine/loja.ts';
 import { ItemIcon } from './ItemIcon.tsx';
 import { SkinPreview } from './SkinPreview.tsx';
 import { ControlsPanel } from './ControlsPanel.tsx';
@@ -961,6 +963,32 @@ export function GameModal({
                         {preset.presetName}
                       </button>
                     ))}
+                    {/* Skins de Natal — só vestem depois de comprar na Loja
+                        por 50 moedas de ouro cada (a Loja só abre no lobby). */}
+                    {SKINS_NATAL.map((preset) => {
+                      const comprada = isSkinComprada(preset.presetName);
+                      return (
+                        <button
+                          key={preset.presetName}
+                          disabled={!comprada}
+                          title={
+                            comprada
+                              ? preset.presetName
+                              : `${preset.presetName} — compre na Loja (lobby) por 50 moedas de ouro`
+                          }
+                          onClick={() => setDraftSkin(preset)}
+                          className={`rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                            draftSkin.presetName === preset.presetName
+                              ? 'border-emerald-500 bg-emerald-500/15 text-white'
+                              : comprada
+                                ? 'border-white/10 bg-slate-950 text-slate-300 hover:border-white/25'
+                                : 'border-red-400/50 bg-red-500/10 text-red-200 opacity-80'
+                          }`}
+                        >
+                          {comprada ? `🎅 ${preset.presetName}` : `🔒 ${preset.presetName} — Loja: 50 🪙`}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -989,6 +1017,29 @@ export function GameModal({
                           {label}
                         </button>
                       ))}
+                      {/* Gorro de Natal: só depois de comprar uma skin de Natal */}
+                      {isSkinComprada('Papai Noel') || isSkinComprada('Mamãe Noel') ? (
+                        <button
+                          key="gorro_natal"
+                          onClick={() => setDraftSkin({ ...draftSkin, hatStyle: 'gorro_natal', presetName: 'Personalizado' })}
+                          className={`rounded-md border px-2 py-1 text-[11px] font-medium ${
+                            draftSkin.hatStyle === 'gorro_natal'
+                              ? 'border-emerald-500 bg-emerald-600 text-white'
+                              : 'border-white/10 bg-slate-950 text-slate-300'
+                          }`}
+                        >
+                          Gorro Natal
+                        </button>
+                      ) : (
+                        <button
+                          key="gorro_natal_locked"
+                          disabled
+                          title="Gorro de Natal — compre uma skin de Natal na Loja (lobby) por 50 moedas de ouro"
+                          className="rounded-md border border-red-400/50 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-200 opacity-80"
+                        >
+                          🔒 Gorro Natal
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -1017,6 +1068,51 @@ export function GameModal({
                           {label}
                         </button>
                       ))}
+                      {/* Camisas de Natal: só depois de comprar a skin de cada uma */}
+                      {isSkinComprada('Papai Noel') ? (
+                        <button
+                          key="papai_noel"
+                          onClick={() => setDraftSkin({ ...draftSkin, shirtStyle: 'papai_noel', presetName: 'Personalizado' })}
+                          className={`rounded-md border px-2 py-1 text-[11px] font-medium ${
+                            draftSkin.shirtStyle === 'papai_noel'
+                              ? 'border-emerald-500 bg-emerald-600 text-white'
+                              : 'border-white/10 bg-slate-950 text-slate-300'
+                          }`}
+                        >
+                          Papai Noel
+                        </button>
+                      ) : (
+                        <button
+                          key="papai_noel_locked"
+                          disabled
+                          title="Camisa Papai Noel — compre a skin na Loja (lobby) por 50 moedas de ouro"
+                          className="rounded-md border border-red-400/50 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-200 opacity-80"
+                        >
+                          🔒 Papai Noel
+                        </button>
+                      )}
+                      {isSkinComprada('Mamãe Noel') ? (
+                        <button
+                          key="mamae_noel"
+                          onClick={() => setDraftSkin({ ...draftSkin, shirtStyle: 'mamae_noel', presetName: 'Personalizado' })}
+                          className={`rounded-md border px-2 py-1 text-[11px] font-medium ${
+                            draftSkin.shirtStyle === 'mamae_noel'
+                              ? 'border-emerald-500 bg-emerald-600 text-white'
+                              : 'border-white/10 bg-slate-950 text-slate-300'
+                          }`}
+                        >
+                          Mamãe Noel
+                        </button>
+                      ) : (
+                        <button
+                          key="mamae_noel_locked"
+                          disabled
+                          title="Camisa Mamãe Noel — compre a skin na Loja (lobby) por 50 moedas de ouro"
+                          className="rounded-md border border-red-400/50 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-200 opacity-80"
+                        >
+                          🔒 Mamãe Noel
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

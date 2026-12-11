@@ -45,6 +45,7 @@ import { Check, Coins, Crown, Package, ShoppingBag, Store, X, XCircle } from 'lu
 import {
   buscarItemLoja,
   comprarItem,
+  isSkinComprada,
   listarPedidosDoJogador,
   listarPedidosPendentes,
   liberarPedido,
@@ -159,7 +160,11 @@ export function LojaEmBreve({
     }
     if (onRetirarItem) {
       onRetirarItem(item, pedido);
-      setMensagem(`"${item.nome}" retirado! Está no seu inventário.`);
+      setMensagem(
+        item.tipo === 'skin'
+          ? `"${item.nome}" desbloqueada! Veste na tela de Skin.`
+          : `"${item.nome}" retirado! Está no seu inventário.`,
+      );
     } else {
       // Sem o onRetirarItem o App.tsx ainda não liga a entrega: o pedido
       // fica marcado como retirado, mas o item não entra no inventário.
@@ -226,6 +231,8 @@ export function LojaEmBreve({
             <div className="grid gap-2 sm:grid-cols-2">
               {ITENS_LOJA.map((item) => {
                 const pendente = pedidoPendenteDoItem(item.id);
+                // Skin de Natal já comprada: não vende de novo.
+                const skinJaComprada = item.tipo === 'skin' && isSkinComprada(item.skinPreset);
                 return (
                   <div
                     key={item.id}
@@ -246,7 +253,11 @@ export function LojaEmBreve({
                         </div>
                       </div>
                     </div>
-                    {pendente ? (
+                    {skinJaComprada ? (
+                      <span className="shrink-0 rounded-lg border border-emerald-400/50 bg-emerald-500/15 px-3 py-1.5 text-center text-[11px] font-bold text-emerald-200">
+                        ✓ Já comprada
+                      </span>
+                    ) : pendente ? (
                       <span className="shrink-0 rounded-lg border border-amber-400/50 bg-amber-500/15 px-3 py-1.5 text-center text-[11px] font-bold text-amber-200">
                         Aguardando liberação do dono
                       </span>
@@ -299,7 +310,7 @@ export function LojaEmBreve({
                           onClick={() => handleRetirar(pedido)}
                           className="rounded-lg border border-emerald-400 bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-500"
                         >
-                          Retirar item
+                          {item?.tipo === 'skin' ? 'Retirar skin' : 'Retirar item'}
                         </button>
                       )}
                     </div>

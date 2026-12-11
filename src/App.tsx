@@ -75,6 +75,7 @@ import {
   type SpawnNaCama,
 } from './engine/dono.ts';
 import type { ItemLoja, PedidoLoja } from './engine/loja.ts';
+import { desbloquearSkin, isSkinComprada } from './engine/loja.ts';
 import { ItemIcon } from './components/ItemIcon.tsx';
 import { Minimap } from './components/Minimap.tsx';
 import { SkinPreview } from './components/SkinPreview.tsx';
@@ -127,6 +128,7 @@ import {
   type ShipwreckInfo,
   type ShirtStyle,
   SKIN_PRESETS,
+  SKINS_NATAL,
   type SkinConfig,
   VEHICLE_CATALOG,
   type VehicleType,
@@ -1180,8 +1182,26 @@ export default function App() {
   }, []);
 
   // Retirar: dá o item no inventário e cobra as moedas de ouro.
+  // Skin de Natal (tipo 'skin'): não vai para o inventário — desbloqueia
+  // a skin (localStorage), veste na hora e cobra as 50 moedas de ouro.
   const handleRetirarItemLoja = useCallback(
     (item: ItemLoja, pedido: PedidoLoja) => {
+      if (item.tipo === 'skin' && item.skinPreset) {
+        const preset = SKINS_NATAL.find((p) => p.presetName === item.skinPreset);
+        desbloquearSkin(item.skinPreset);
+        if (preset) {
+          setSkin(preset);
+          engineRef.current?.updateLocalLook(playerName, preset);
+        }
+        if (!creativeRef.current) {
+          setInventory((prev) => ({
+            ...prev,
+            [MOEDA_OURO_ID]: Math.max(0, (prev[MOEDA_OURO_ID] || 0) - pedido.preco),
+          }));
+        }
+        showToast(`Skin "${item.nome}" desbloqueada e vestida! 🎅`);
+        return;
+      }
       setInventory((prev) => {
         const next = { ...prev, [item.itemId]: (prev[item.itemId] || 0) + 1 };
         if (!creativeRef.current) {
@@ -1192,7 +1212,7 @@ export default function App() {
       ensureInHotbar(item.itemId);
       showToast(`"${item.nome}" no inventário!`);
     },
-    [ensureInHotbar, showToast],
+    [ensureInHotbar, playerName, showToast],
   );
 
   // Recarga via Pix: o jogador resgatou moedas de ouro confirmadas pelo dono.
@@ -2645,6 +2665,41 @@ export default function App() {
                       </div>
                     </div>
 
+                    {/* Skins de Natal — à venda na Loja por 50 moedas de ouro
+                        cada. Sem comprar, o botão abre a Loja. */}
+                    <div>
+                      <div className="mb-1 text-xs font-semibold text-slate-300">
+                        🎅 Skins de Natal — 50 moedas de ouro
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                        {SKINS_NATAL.map((preset) => {
+                          const comprada = isSkinComprada(preset.presetName);
+                          return (
+                            <button
+                              key={preset.presetName}
+                              onClick={() => {
+                                if (comprada) setSkin(preset);
+                                else setLojaAberta(true);
+                              }}
+                              className={`rounded-lg border px-2 py-1.5 text-left text-[11px] font-medium ${
+                                skin.presetName === preset.presetName
+                                  ? 'border-emerald-500 bg-emerald-500/20 text-white'
+                                  : comprada
+                                    ? 'border-white/10 bg-slate-950 text-slate-300'
+                                    : 'border-red-400/50 bg-red-500/10 text-red-200'
+                              }`}
+                            >
+                              {comprada ? `🎅 ${preset.presetName}` : `🔒 ${preset.presetName} — 50 🪙`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="mt-1 text-[10px] text-slate-400">
+                        Compra na Loja (botão LOJA da tela inicial): o dono libera o pedido e você retira
+                        a skin por 50 moedas de ouro.
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <div className="mb-1 text-[11px] font-semibold text-slate-300">Chapéu</div>
@@ -2670,6 +2725,28 @@ export default function App() {
                               {label}
                             </button>
                           ))}
+                          {/* Gorro de Natal: só depois de comprar uma skin de Natal */}
+                          {isSkinComprada('Papai Noel') || isSkinComprada('Mamãe Noel') ? (
+                            <button
+                              key="gorro_natal"
+                              onClick={() => setSkin({ ...skin, hatStyle: 'gorro_natal', presetName: 'Personalizado' })}
+                              className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                                skin.hatStyle === 'gorro_natal'
+                                  ? 'border-emerald-400 bg-emerald-600 text-white'
+                                  : 'border-white/10 bg-slate-950 text-slate-300'
+                              }`}
+                            >
+                              Gorro Natal
+                            </button>
+                          ) : (
+                            <button
+                              key="gorro_natal_locked"
+                              onClick={() => setLojaAberta(true)}
+                              className="rounded border border-red-400/50 bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-200"
+                            >
+                              🔒 Gorro Natal
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -2697,6 +2774,49 @@ export default function App() {
                               {label}
                             </button>
                           ))}
+                          {/* Camisas de Natal: só depois de comprar a skin de cada uma */}
+                          {isSkinComprada('Papai Noel') ? (
+                            <button
+                              key="papai_noel"
+                              onClick={() => setSkin({ ...skin, shirtStyle: 'papai_noel', presetName: 'Personalizado' })}
+                              className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                                skin.shirtStyle === 'papai_noel'
+                                  ? 'border-emerald-400 bg-emerald-600 text-white'
+                                  : 'border-white/10 bg-slate-950 text-slate-300'
+                              }`}
+                            >
+                              Papai Noel
+                            </button>
+                          ) : (
+                            <button
+                              key="papai_noel_locked"
+                              onClick={() => setLojaAberta(true)}
+                              className="rounded border border-red-400/50 bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-200"
+                            >
+                              🔒 Papai Noel
+                            </button>
+                          )}
+                          {isSkinComprada('Mamãe Noel') ? (
+                            <button
+                              key="mamae_noel"
+                              onClick={() => setSkin({ ...skin, shirtStyle: 'mamae_noel', presetName: 'Personalizado' })}
+                              className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                                skin.shirtStyle === 'mamae_noel'
+                                  ? 'border-emerald-400 bg-emerald-600 text-white'
+                                  : 'border-white/10 bg-slate-950 text-slate-300'
+                              }`}
+                            >
+                              Mamãe Noel
+                            </button>
+                          ) : (
+                            <button
+                              key="mamae_noel_locked"
+                              onClick={() => setLojaAberta(true)}
+                              className="rounded border border-red-400/50 bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-200"
+                            >
+                              🔒 Mamãe Noel
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
