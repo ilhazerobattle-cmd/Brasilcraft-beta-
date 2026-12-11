@@ -66,6 +66,7 @@ import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, JACARE_SPAWNS, type NpcProfile } from 
 import { createWorldMaterials, type WorldMaterials } from './textures.ts';
 import { ProximityVoiceManager } from './voiceChat.ts';
 import { getBindings, type ControlAction } from './controls.ts';
+import { blocosDaCasa, listarCasasDaVila } from './dono.ts';
 import { buildServerWsUrl } from './serverUrl.ts';
 
 export type TimePreset = 'auto' | 'amanhecer' | 'manha' | 'meio-dia' | 'tarde' | 'noite' | 'meia-noite';
@@ -1678,6 +1679,107 @@ export class BrasilWorldEngine {
     if (lz === 0) this.rebuildChunkMesh(cx, cz - 1);
     if (lz === CHUNK_SIZE - 1) this.rebuildChunkMesh(cx, cz + 1);
   }
+
+  // -------------------------------------------------------------------------
+  // Sistema do Dono (Painel do Dono) — métodos públicos usados pelo App.tsx.
+  // Sem eles o dono.ts só calculava planos e nada mudava no mundo.
+  // -------------------------------------------------------------------------
+
+  /** Lê o bloco numa posição (0 = ar). */
+  public lerBloco = (wx: number, wy: number, wz: number): number => this.getBlockAt(wx, wy, wz);
+
+  /** Coloca um bloco numa posição (0 = ar, apaga o bloco). */
+  public colocarBloco = (wx: number, wy: number, wz: number, blockId: number): void => {
+    this.setBlockLocal(wx, wy, wz, blockId);
+  };
+
+  /**
+   * Aplica vários blocos de uma vez, reconstruindo cada chunk afetado uma
+   * só vez (bem mais rápido que colocarBloco num loop, que reconstrói o
+   * chunk a cada bloco). Usado para mover casas e restaurar a vila.
+   */
+  public aplicarBlocosEmLote = (blocos: { x: number; y: number; z: number; bloco: number }[]): void => {
+    const chunks = new Set<string>();
+    for (const b of blocos) {
+      const bx = Math.floor(b.x);
+      const by = Math.floor(b.y);
+      const bz = Math.floor(b.z);
+      if (by < 1 || by >= WORLD_HEIGHT - 1) continue;
+      this.blockEdits.set(`${bx},${by},${bz}`, b.bloco);
+      const cx = Math.floor(bx / CHUNK_SIZE);
+      const cz = Math.floor(bz / CHUNK_SIZE);
+      const data = this.chunkData.get(this.chunkKey(cx, cz));
+      if (data) {
+        const lx = ((bx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+        const lz = ((bz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+        data[(by * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = b.bloco;
+      }
+      chunks.add(this.chunkKey(cx, cz));
+      const lx = ((bx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+      const lz = ((bz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+      if (lx === 0) chunks.add(this.chunkKey(cx - 1, cz));
+      if (lx === CHUNK_SIZE - 1) chunks.add(this.chunkKey(cx + 1, cz));
+      if (lz === 0) chunks.add(this.chunkKey(cx, cz - 1));
+      if (lz === CHUNK_SIZE - 1) chunks.add(this.chunkKey(cx, cz + 1));
+    }
+    if (this.playMode === 'offline') {
+      if (this.offlineSaveTimer) clearTimeout(this.offlineSaveTimer);
+      this.offlineSaveTimer = window.setTimeout(() => {
+        try {
+          const obj: Record<string, number> = {};
+          let count = 0;
+          for (const [k, v] of this.blockEdits.entries()) {
+            obj[k] = v;
+            if (++count > 8000) break;
+          }
+          localStorage.setItem(`brasilcraft_edits_${this.worldId}`, JSON.stringify(obj));
+        } catch {
+          // Storage full fallback
+        }
+      }, 600);
+    }
+    for (const key of chunks) {
+      const [cx, cz] = key.split(',').map(Number);
+      this.rebuildChunkMesh(cx, cz);
+    }
+  };
+
+  /** Remove os mobs da noite num raio do jogador. Devolve quantos saíram. */
+  public limparMobsPerto = (raio: number): number => {
+    const r2 = raio * raio;
+    let removidos = 0;
+    for (let i = this.mobs.length - 1; i >= 0; i--) {
+      const m = this.mobs[i];
+      const dx = m.x - this.pos.x;
+      const dz = m.z - this.pos.z;
+      if (dx * dx + dz * dz <= r2) {
+        this.scene.remove(m.rig.group);
+        this.mobs.splice(i, 1);
+        removidos++;
+      }
+    }
+    return removidos;
+  };
+
+  /**
+   * Restaura as 6 casas da Vila Brasilis (paredes, piso, telhado, porta,
+   * janelas, cama, fornalha, baú, churrasqueira e lampião) no lugar
+   * atual de cada uma (respeita as casas que o dono já moveu).
+   * Devolve quantos blocos foram recolocados.
+   */
+  public restaurarPracaEVila = (): number => {
+    const blocos: { x: number; y: number; z: number; bloco: number }[] = [];
+    for (const casa of listarCasasDaVila()) {
+      blocos.push(...blocosDaCasa(casa, casa.x, casa.z));
+    }
+    this.aplicarBlocosEmLote(blocos);
+    return blocos.length;
+  };
+
+  /** Recarrega os chunks ao redor de uma posição (a vila volta inteira). */
+  public recarregarChunksAoRedor = (x: number, z: number): void => {
+    this.updateChunksAround(x, z, true);
+  };
 
   private rebuildChunkMesh(cx: number, cz: number) {
     const key = this.chunkKey(cx, cz);

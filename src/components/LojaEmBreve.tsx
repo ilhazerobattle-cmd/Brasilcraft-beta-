@@ -69,6 +69,11 @@ interface LojaEmBreveProps {
   /** Chamado quando o jogador retira um item liberado (opcional — o App.tsx
    *  usa isto para colocar o item no inventário e cobrar as moedas). */
   onRetirarItem?: (item: ItemLoja, pedido: PedidoLoja) => void;
+  /** Opcional — chamado ANTES de retirar: devolve uma mensagem de erro
+   *  (ex: "faltam moedas") para cancelar a retirada sem consumir o pedido,
+   *  ou null para deixar retirar. O App.tsx usa isto para cobrar as moedas
+   *  de ouro antes de entregar o item. */
+  antesDeRetirar?: (item: ItemLoja, pedido: PedidoLoja) => string | null;
 }
 
 export function LojaEmBreve({
@@ -78,6 +83,7 @@ export function LojaEmBreve({
   isDono,
   jogadoresOnline = [],
   onRetirarItem,
+  antesDeRetirar,
 }: LojaEmBreveProps) {
   const [pendentes, setPendentes] = useState<PedidoLoja[]>([]);
   const [meusPedidos, setMeusPedidos] = useState<PedidoLoja[]>([]);
@@ -132,8 +138,22 @@ export function LojaEmBreve({
   };
 
   const handleRetirar = (pedido: PedidoLoja) => {
-    const item = retirarPedido(jogadorNome, pedido.id);
+    const item = buscarItemLoja(pedido.itemId);
     if (!item) {
+      setMensagem('Este pedido não está liberado ou já foi retirado.');
+      return;
+    }
+    // Checa antes de consumir o pedido (ex: o jogador precisa ter as
+    // moedas de ouro). Se voltar uma mensagem, não retira nada.
+    if (antesDeRetirar) {
+      const erro = antesDeRetirar(item, pedido);
+      if (erro) {
+        setMensagem(erro);
+        return;
+      }
+    }
+    const retirado = retirarPedido(jogadorNome, pedido.id);
+    if (!retirado) {
       setMensagem('Este pedido não está liberado ou já foi retirado.');
       return;
     }

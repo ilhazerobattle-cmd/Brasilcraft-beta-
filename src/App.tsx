@@ -31,6 +31,7 @@ import {
   Settings,
   Shield,
   Smartphone,
+  Store,
   Sun,
   Trash2,
   Trophy,
@@ -43,6 +44,10 @@ import {
   Lock,
 } from 'lucide-react';
 import { GameModal, type MenuTab } from './components/GameModal.tsx';
+import { LojaEmBreve } from './components/LojaEmBreve.tsx';
+import { PainelDono } from './components/PainelDono.tsx';
+import { consertarMundo, isDono, moverCasa, podeEntrar } from './engine/dono.ts';
+import type { ItemLoja, PedidoLoja } from './engine/loja.ts';
 import { ItemIcon } from './components/ItemIcon.tsx';
 import { Minimap } from './components/Minimap.tsx';
 import { SkinPreview } from './components/SkinPreview.tsx';
@@ -103,6 +108,8 @@ import {
 
 // Empty starting slots (0 = empty) just like Minecraft survival!
 const INITIAL_HOTBAR: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+// Id da Moeda de Ouro (GOLD_COIN em src/shared/types.ts) — moeda da loja.
+const MOEDA_OURO_ID = 133;
 const WORLDS_STORAGE_KEY = 'brasilcraft_worlds_v1';
 
 const DEFAULT_WORLDS: SavedWorldMeta[] = [
@@ -196,6 +203,8 @@ export default function App() {
   creativeRef.current = creativeMode;
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [lojaAberta, setLojaAberta] = useState(false);
+  const [painelDonoAberto, setPainelDonoAberto] = useState(false);
   const [menuDefaultTab, setMenuDefaultTab] = useState<MenuTab>('crafting');
   const [activeChest, setActiveChest] = useState<ShipwreckInfo | null>(null);
   const [hurtFlashVisible, setHurtFlashVisible] = useState(false);
@@ -305,6 +314,11 @@ export default function App() {
     nearbyFurnaceKey: null,
     hurtFlashAt: 0,
   });
+
+  // Sistema do dono: o painel 👑 Dono só aparece para o dono do mundo.
+  // hud.players inclui o jogador local (ver worldEngine.pushHudSnapshot).
+  const jogadoresOnline = hud.players.map((pl) => pl.name);
+  const euSouDono = isDono(playerName, jogadoresOnline);
 
   useEffect(() => {
     try {
@@ -720,6 +734,11 @@ export default function App() {
         requestLandscapeFullscreen();
       }
       const clean = playerName.trim() || 'Brasuca10';
+      // Sistema do dono: jogador banido não entra no mundo.
+      if (!podeEntrar(clean)) {
+        showToast('Você foi banido deste mundo.');
+        return;
+      }
       const targetMode: GameMode = world.gameMode || draftGameMode;
       setPlayerName(clean);
       setActiveWorldName(world.name);
@@ -800,6 +819,69 @@ export default function App() {
       engineRef.current.exitPointerLock();
     }
   }, []);
+
+  // --- Sistema do Dono (Painel do Dono) ---
+  const handleArrumarMundo = useCallback(() => {
+    const plano = consertarMundo({
+      jogadorX: hud.x,
+      jogadorZ: hud.z,
+      limparMobsPerto: (raio) => engineRef.current?.limparMobsPerto(raio) ?? 0,
+      restaurarPracaEVila: () => engineRef.current?.restaurarPracaEVila() ?? 0,
+      recarregarChunks: (x, z) => engineRef.current?.recarregarChunksAoRedor(x, z),
+    });
+    showToast(plano.resumo);
+    return plano.resumo;
+  }, [hud.x, hud.z, showToast]);
+
+  const handleMoverCasa = useCallback(
+    (id: string, novoX: number, novoZ: number) => {
+      const engine = engineRef.current;
+      const plano = moverCasa(
+        id,
+        novoX,
+        novoZ,
+        engine
+          ? {
+              lerBloco: (x, y, z) => engine.lerBloco(x, y, z),
+              colocarBloco: (x, y, z, b) => engine.colocarBloco(x, y, z, b),
+              aplicarEmLote: (blocos) => engine.aplicarBlocosEmLote(blocos),
+            }
+          : undefined,
+      );
+      const texto = plano.ok ? plano.resumo : plano.erro ?? plano.resumo;
+      showToast(texto);
+      return texto;
+    },
+    [showToast],
+  );
+
+  // --- Loja "EM BREVE" ---
+  // Antes de retirar: o jogador precisa ter as moedas de ouro do pedido.
+  // Devolve a mensagem de erro (e a retirada não acontece) ou null.
+  const handleAntesDeRetirarLoja = useCallback((item: ItemLoja, pedido: PedidoLoja) => {
+    if (creativeRef.current) return null;
+    const moedas = inventoryRef.current[MOEDA_OURO_ID] || 0;
+    if (moedas < pedido.preco) {
+      return `Você precisa de ${pedido.preco} moedas de ouro para retirar "${item.nome}" (você tem ${moedas}).`;
+    }
+    return null;
+  }, []);
+
+  // Retirar: dá o item no inventário e cobra as moedas de ouro.
+  const handleRetirarItemLoja = useCallback(
+    (item: ItemLoja, pedido: PedidoLoja) => {
+      setInventory((prev) => {
+        const next = { ...prev, [item.itemId]: (prev[item.itemId] || 0) + 1 };
+        if (!creativeRef.current) {
+          next[MOEDA_OURO_ID] = Math.max(0, (prev[MOEDA_OURO_ID] || 0) - pedido.preco);
+        }
+        return next;
+      });
+      ensureInHotbar(item.itemId);
+      showToast(`"${item.nome}" no inventário!`);
+    },
+    [ensureInHotbar, showToast],
+  );
 
   const handleFurnaceAddInput = useCallback(
     (itemId: number, count = 1) => {
@@ -1200,6 +1282,24 @@ export default function App() {
                 <Hammer className="h-3.5 w-3.5 text-amber-400" />
                 <span className="hidden sm:inline">Crafting</span>
               </button>
+              <button
+                onClick={() => setLojaAberta(true)}
+                className="flex items-center gap-1 rounded-md border border-amber-400/40 bg-slate-950/88 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
+              >
+                <Store className="h-3.5 w-3.5 text-amber-400" />
+                <span className="hidden sm:inline">Loja</span>
+              </button>
+              {euSouDono && (
+                <button
+                  onClick={() => setPainelDonoAberto(true)}
+                  title="Painel do Dono: banir, arrumar o mundo, mover casas e liberar pedidos"
+                  aria-label="Painel do Dono"
+                  className="flex items-center gap-1 rounded-md border border-amber-400 bg-amber-500 px-1.5 py-1 text-[10px] font-bold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
+                >
+                  <Crown className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Dono</span>
+                </button>
+              )}
               <button
                 onClick={handleToggleMenu}
                 className="flex items-center gap-1 rounded-md border border-white/15 bg-slate-950/88 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
@@ -2350,6 +2450,31 @@ export default function App() {
         hudEditMode={hudEditMode}
         onHudEditModeChange={setHudEditMode}
         onResetHudLayout={handleResetHudLayout}
+      />
+
+      {/* Loja "EM BREVE" — todo mundo vê e compra; o dono libera os pedidos */}
+      <LojaEmBreve
+        aberta={lojaAberta}
+        onFechar={() => setLojaAberta(false)}
+        jogadorNome={playerName}
+        isDono={euSouDono}
+        jogadoresOnline={jogadoresOnline}
+        onRetirarItem={handleRetirarItemLoja}
+        antesDeRetirar={handleAntesDeRetirarLoja}
+      />
+
+      {/* Painel do Dono — só abre pelo botão 👑 Dono, que só o dono vê */}
+      <PainelDono
+        aberta={painelDonoAberto}
+        onFechar={() => setPainelDonoAberto(false)}
+        jogadorNome={playerName}
+        jogadoresOnline={jogadoresOnline}
+        onArrumarMundo={handleArrumarMundo}
+        onMoverCasa={handleMoverCasa}
+        onAbrirLoja={() => {
+          setPainelDonoAberto(false);
+          setLojaAberta(true);
+        }}
       />
     </div>
   );

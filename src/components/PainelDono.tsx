@@ -1,0 +1,403 @@
+// ============================================================================
+// Brasilcraft — Painel do Dono (src/components/PainelDono.tsx)
+// ----------------------------------------------------------------------------
+// POR QUE ESTE ARQUIVO EXISTE
+//   O sistema de dono (banir, arrumar o mundo, mover casas, liberar pedidos)
+//   já existia em src/engine/dono.ts e src/engine/loja.ts, mas o App.tsx
+//   nunca importava nem renderizava nada dele — só tinha um campo solto
+//   "Chave do dono" no lobby. Por isso o Gilberto não via o sistema de dono
+//   em lugar nenhum do jogo. Este painel é o que faltava: ele aparece só
+//   para o dono (IIBERTOX, ou o primeiro jogador da sala quando ele não
+//   está), com um botão 👑 Dono bem visível no HUD do jogo.
+//
+// COMO O App.tsx USA (ver src/App.tsx):
+//   <PainelDono
+//     aberta={painelDonoAberto}
+//     onFechar={() => setPainelDonoAberto(false)}
+//     jogadorNome={playerName}
+//     jogadoresOnline={hud.players.map((p) => p.name)}
+//     onArrumarMundo={handleArrumarMundo}
+//     onMoverCasa={handleMoverCasa}
+//     onAbrirLoja={() => { setPainelDonoAberto(false); setLojaAberta(true); }}
+//   />
+//
+// O QUE ESTE PAINEL FAZ
+//   • Jogadores online: banir qualquer um (menos o próprio dono).
+//   • Banidos: lista com Desbanir.
+//   • Arrumar o mundo: mostra o plano e executa (limpa mobs perto,
+//     restaura as casas da vila, recarrega os chunks).
+//   • Mover casa: escolhe a casa e o novo X/Z, e move de verdade no mundo.
+//   • Pedidos da loja: pedidos pendentes com Liberar / Recusar, e botão
+//     para abrir a loja completa.
+//
+// AVISO: bans e pedidos ficam no localStorage DESTE aparelho — num
+// servidor online, o banimento de verdade precisa ir para o servidor.
+// ============================================================================
+
+import { useEffect, useState } from 'react';
+import {
+  Ban,
+  Check,
+  Crown,
+  Hammer,
+  Home,
+  ShoppingBag,
+  Store,
+  Undo2,
+  Users,
+  Wrench,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  banirJogador,
+  desbanirJogador,
+  isDono,
+  listarBanidos,
+  listarCasasDaVila,
+  normalizarNome,
+  reparosDoMundo,
+  type JogadorBanido,
+} from '../engine/dono.ts';
+import {
+  buscarItemLoja,
+  liberarPedido,
+  listarPedidosPendentes,
+  recusarPedido,
+  type PedidoLoja,
+} from '../engine/loja.ts';
+
+interface PainelDonoProps {
+  /** true = painel aberto na tela; false = escondido. */
+  aberta: boolean;
+  onFechar: () => void;
+  /** Nome do jogador que está vendo o painel (App.tsx: `playerName`). */
+  jogadorNome: string;
+  /** Nomes dos jogadores online (App.tsx: hud.players.map(p => p.name)). */
+  jogadoresOnline: string[];
+  /** Executa o "Arrumar o mundo" e devolve o resumo para mostrar. */
+  onArrumarMundo: () => string;
+  /** Move a casa e devolve o resumo (ou o erro) para mostrar. */
+  onMoverCasa: (id: string, novoX: number, novoZ: number) => string;
+  /** Abre a loja completa (o App.tsx fecha este painel e abre a loja). */
+  onAbrirLoja: () => void;
+}
+
+export function PainelDono({
+  aberta,
+  onFechar,
+  jogadorNome,
+  jogadoresOnline,
+  onArrumarMundo,
+  onMoverCasa,
+  onAbrirLoja,
+}: PainelDonoProps) {
+  const [banidos, setBanidos] = useState<JogadorBanido[]>([]);
+  const [pendentes, setPendentes] = useState<PedidoLoja[]>([]);
+  const [motivo, setMotivo] = useState('');
+  const [casaId, setCasaId] = useState('');
+  const [novoX, setNovoX] = useState('');
+  const [novoZ, setNovoZ] = useState('');
+  const [mensagem, setMensagem] = useState<string | null>(null);
+
+  const atualizar = () => {
+    setBanidos(listarBanidos());
+    setPendentes(listarPedidosPendentes());
+  };
+
+  useEffect(() => {
+    if (aberta) {
+      setMensagem(null);
+      atualizar();
+      const casas = listarCasasDaVila();
+      if (!casaId && casas.length > 0) setCasaId(casas[0].id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberta]);
+
+  if (!aberta) return null;
+
+  const casas = listarCasasDaVila();
+  const casaEscolhida = casas.find((c) => c.id === casaId) ?? casas[0];
+  const outrosOnline = jogadoresOnline.filter(
+    (n) => n && normalizarNome(n) !== normalizarNome(jogadorNome),
+  );
+
+  const handleBanir = (nome: string) => {
+    const res = banirJogador(nome, motivo || 'Sem motivo informado', jogadorNome);
+    setMensagem(
+      res
+        ? `"${res.nome}" foi banido.`
+        : 'Não foi possível banir (o dono não pode ser banido).',
+    );
+    setMotivo('');
+    atualizar();
+  };
+
+  const handleDesbanir = (nome: string) => {
+    setMensagem(
+      desbanirJogador(nome) ? `"${nome}" foi desbanido.` : 'Esse jogador não estava banido.',
+    );
+    atualizar();
+  };
+
+  const handleArrumar = () => {
+    setMensagem(onArrumarMundo());
+    atualizar();
+  };
+
+  const handleMover = () => {
+    if (!casaEscolhida) {
+      setMensagem('Escolha uma casa para mover.');
+      return;
+    }
+    const x = Number.parseInt(novoX, 10);
+    const z = Number.parseInt(novoZ, 10);
+    if (Number.isNaN(x) || Number.isNaN(z)) {
+      setMensagem('Digite o X e o Z do novo lugar da casa (só números).');
+      return;
+    }
+    setMensagem(onMoverCasa(casaEscolhida.id, x, z));
+    atualizar();
+  };
+
+  const handleLiberar = (pedido: PedidoLoja) => {
+    const res = liberarPedido(pedido.id, jogadorNome, jogadoresOnline);
+    setMensagem(
+      res.ok
+        ? `Pedido de "${buscarItemLoja(pedido.itemId)?.nome ?? pedido.itemId}" liberado para ${pedido.jogador}.`
+        : res.erro ?? 'Não foi possível liberar.',
+    );
+    atualizar();
+  };
+
+  const handleRecusar = (pedido: PedidoLoja) => {
+    const res = recusarPedido(pedido.id, jogadorNome, jogadoresOnline);
+    setMensagem(
+      res.ok
+        ? `Pedido de "${buscarItemLoja(pedido.itemId)?.nome ?? pedido.itemId}" recusado.`
+        : res.erro ?? 'Não foi possível recusar.',
+    );
+    atualizar();
+  };
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 p-2 sm:p-4">
+      <div className="flex max-h-[94dvh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-amber-400/40 bg-slate-900 text-slate-100 shadow-2xl">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2.5 sm:px-5 sm:py-3">
+          <div className="flex items-center gap-2">
+            <Crown className="h-5 w-5 text-amber-400" />
+            <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
+              Painel do Dono
+            </h2>
+            <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-bold text-amber-300">
+              Só o dono vê isto
+            </span>
+          </div>
+          <button
+            onClick={onFechar}
+            aria-label="Fechar painel do dono"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-slate-300 hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-5 overflow-y-auto p-3 sm:p-5">
+          <p className="text-xs text-slate-400">
+            Logado como <span className="font-bold text-white">{jogadorNome}</span>
+            {' — '}
+            {isDono(jogadorNome, jogadoresOnline)
+              ? 'você é o dono deste mundo.'
+              : 'este painel só aparece para o dono.'}
+          </p>
+
+          {mensagem && (
+            <div className="rounded-lg bg-emerald-600/25 px-3 py-2 text-sm font-semibold text-emerald-300">
+              {mensagem}
+            </div>
+          )}
+
+          {/* Jogadores online + banir */}
+          <div>
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-white">
+              <Users className="h-4 w-4 text-sky-400" /> Jogadores online
+            </h3>
+            {outrosOnline.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-white/15 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
+                Só você está online agora. Quando outros jogadores entrarem, eles
+                aparecem aqui para você banir.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {outrosOnline.map((nome) => (
+                  <div
+                    key={nome}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2"
+                  >
+                    <span className="text-sm font-bold text-white">{nome}</span>
+                    <button
+                      onClick={() => handleBanir(nome)}
+                      className="flex items-center gap-1 rounded-lg border border-red-400/60 bg-red-600/80 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-red-600"
+                    >
+                      <Ban className="h-3.5 w-3.5" /> Banir
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <input
+              type="text"
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              className="mt-2 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-amber-400"
+              placeholder="Motivo do banimento (opcional)"
+            />
+          </div>
+
+          {/* Banidos */}
+          {banidos.length > 0 && (
+            <div>
+              <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-white">
+                <Undo2 className="h-4 w-4 text-amber-400" /> Banidos
+              </h3>
+              <div className="space-y-2">
+                {banidos.map((b) => (
+                  <div
+                    key={b.nome}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2"
+                  >
+                    <div className="text-sm">
+                      <span className="font-bold text-white">{b.nome}</span>
+                      <span className="text-slate-400"> — {b.motivo}</span>
+                    </div>
+                    <button
+                      onClick={() => handleDesbanir(b.nome)}
+                      className="rounded-lg border border-emerald-400 bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-500"
+                    >
+                      Desbanir
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Arrumar o mundo */}
+          <div>
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-white">
+              <Wrench className="h-4 w-4 text-emerald-400" /> Arrumar o mundo
+            </h3>
+            <ul className="mb-2 list-disc space-y-0.5 pl-5 text-xs text-slate-300">
+              {reparosDoMundo().map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+            <button
+              onClick={handleArrumar}
+              className="flex items-center gap-1.5 rounded-lg border border-emerald-400 bg-emerald-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-emerald-500"
+            >
+              <Hammer className="h-4 w-4" /> Arrumar o mundo
+            </button>
+          </div>
+
+          {/* Mover casa */}
+          <div>
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-white">
+              <Home className="h-4 w-4 text-amber-400" /> Mover casa
+            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={casaEscolhida?.id ?? ''}
+                onChange={(e) => setCasaId(e.target.value)}
+                className="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-400"
+              >
+                {casas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome} (agora em {c.x}, {c.z})
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                value={novoX}
+                onChange={(e) => setNovoX(e.target.value)}
+                placeholder="Novo X"
+                className="w-24 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-400"
+              />
+              <input
+                type="number"
+                value={novoZ}
+                onChange={(e) => setNovoZ(e.target.value)}
+                placeholder="Novo Z"
+                className="w-24 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-400"
+              />
+              <button
+                onClick={handleMover}
+                className="rounded-lg border border-amber-400 bg-amber-500 px-4 py-2 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400"
+              >
+                Mover casa
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-slate-400">
+              O novo lugar precisa ficar dentro da Vila Brasilis (x -24 a 28,
+              z -22 a 22) e livre de outras casas.
+            </p>
+          </div>
+
+          {/* Pedidos da loja */}
+          <div>
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-white">
+              <ShoppingBag className="h-4 w-4 text-amber-400" /> Pedidos da loja para liberar
+            </h3>
+            {pendentes.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-white/15 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
+                Nenhum pedido esperando liberação.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {pendentes.map((pedido) => {
+                  const item = buscarItemLoja(pedido.itemId);
+                  return (
+                    <div
+                      key={pedido.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/30 bg-slate-950/70 px-3 py-2"
+                    >
+                      <div className="text-sm">
+                        <span className="font-bold text-white">{pedido.jogador}</span>
+                        <span className="text-slate-400"> quer </span>
+                        <span className="font-bold text-white">{item?.nome ?? pedido.itemId}</span>
+                        <span className="text-slate-400"> — {pedido.preco} moedas de ouro</span>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button
+                          onClick={() => handleLiberar(pedido)}
+                          className="flex items-center gap-1 rounded-lg border border-emerald-400 bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-500"
+                        >
+                          <Check className="h-3.5 w-3.5" /> Liberar
+                        </button>
+                        <button
+                          onClick={() => handleRecusar(pedido)}
+                          className="flex items-center gap-1 rounded-lg border border-red-400/60 bg-red-600/80 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-red-600"
+                        >
+                          <XCircle className="h-3.5 w-3.5" /> Recusar
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <button
+              onClick={onAbrirLoja}
+              className="mt-2 flex items-center gap-1.5 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-slate-800"
+            >
+              <Store className="h-4 w-4 text-amber-400" /> Abrir loja completa
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
