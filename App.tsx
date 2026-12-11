@@ -1,0 +1,2989 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Anchor,
+  ArrowDown,
+  ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  ArrowUp,
+  BedDouble,
+  Check,
+  Move,
+  Camera,
+  Car,
+  CloudLightning,
+  CloudRain,
+  Dices,
+  Download,
+  Droplets,
+  Feather,
+  Flame,
+  Gamepad2,
+  Gem,
+  Globe,
+  Hammer,
+  HardDrive,
+  Heart,
+  Maximize2,
+  Menu,
+  MessageCircle,
+  MessageSquare,
+  Mic,
+  MicOff,
+  Plane,
+  Play,
+  Plus,
+  QrCode,
+  RotateCcw,
+  Send,
+  Settings,
+  Shield,
+  Smartphone,
+  Store,
+  Sun,
+  Trash2,
+  Trophy,
+  User,
+  Utensils,
+  Volume2,
+  VolumeX,
+  X,
+  Crown,
+  Lock,
+} from 'lucide-react';
+import { GameModal, type MenuTab } from './components/GameModal.tsx';
+import { LojaEmBreve } from './components/LojaEmBreve.tsx';
+import { PainelDono } from './components/PainelDono.tsx';
+import { PainelPedidos } from './components/PainelPedidos.tsx';
+import { RecargaPix } from './components/RecargaPix.tsx';
+import { darOuro, interpretarDarouro, resgatarPresentesOuro } from './engine/recarga.ts';
+import {
+  buscarCasa,
+  consertarMundo,
+  definirDeslocamentoCama,
+  deslocamentoCama,
+  desmarcarSpawnNaCama,
+  isDono,
+  lerSpawnNaCama,
+  limparDeslocamentosCama,
+  limparSpawnNaCamaDe,
+  marcarSpawnNaCama,
+  moverCamaPasso,
+  moverCasa,
+  moverCasaPasso,
+  podeEntrar,
+  type SpawnNaCama,
+} from './engine/dono.ts';
+import type { ItemLoja, PedidoLoja } from './engine/loja.ts';
+import { ItemIcon } from './components/ItemIcon.tsx';
+import { Minimap } from './components/Minimap.tsx';
+import { SkinPreview } from './components/SkinPreview.tsx';
+import { TouchGamepadHud } from './components/TouchGamepadHud.tsx';
+import {
+  getTouchHudLayout,
+  HUD_SIZE_SCALE,
+  resetTouchHudLayout,
+  saveTouchHudLayout,
+  type HudOffset,
+  type HudSize,
+  type TouchHudLayout,
+} from './engine/touchHudLayout.ts';
+import {
+  alternarMusica,
+  getVolumeMusica,
+  iniciarMusicaLobby,
+  isMusicaLigada,
+  pararMusicaLobby,
+  setMusicaLigada,
+  setVolumeMusica,
+} from './engine/musicaLobby.ts';
+import { LobbyRoom } from './components/LobbyRoom.tsx';
+import { buildLobbyWsUrl } from './engine/serverUrl.ts';
+import { claimNick } from './engine/lobbyClient.ts';
+import { getDeviceToken, loadLockedNick, type LockedNick, saveLockedNick } from './engine/nick.ts';
+
+const CAMERA_NAMES: Record<CameraMode, string> = { first: '1ª pessoa', second: '2ª pessoa', third: '3ª pessoa' };
+const CAMERA_SHORT: Record<CameraMode, string> = { first: '1ª', second: '2ª', third: '3ª' };
+import { soundEngine } from './engine/audio.ts';
+import { BIOME_CATALOG, generateRandomSeed } from './engine/noise.ts';
+import { BrasilWorldEngine, type CameraMode, type HudSnapshot, type TimePreset } from './engine/worldEngine.ts';
+import {
+  type CraftingRecipe,
+  FURNACE_FUELS,
+  FURNACE_RECIPES,
+  FURNACE_SMELT_SECONDS,
+  INITIAL_INVENTORY,
+} from './shared/crafting.ts';
+import {
+  type ArmorLoadout,
+  type ArmorSlotType,
+  BIOME_TROPHIES,
+  type ChatMessage,
+  type FurnaceState,
+  type GameMode,
+  getItemInfo,
+  type HatStyle,
+  type SavedWorldMeta,
+  type ShipwreckInfo,
+  type ShirtStyle,
+  SKIN_PRESETS,
+  type SkinConfig,
+  VEHICLE_CATALOG,
+  type VehicleType,
+  type WeatherKind,
+} from './shared/types.ts';
+
+// Empty starting slots (0 = empty) just like Minecraft survival!
+const INITIAL_HOTBAR: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+// Id da Moeda de Ouro (GOLD_COIN em src/shared/types.ts) — moeda da loja.
+const MOEDA_OURO_ID = 133;
+const WORLDS_STORAGE_KEY = 'brasilcraft_worlds_v1';
+
+const DEFAULT_WORLDS: SavedWorldMeta[] = [
+  {
+    id: 'mundo-brasil-1',
+    name: 'Meu Mundo Brasil',
+    seed: 'BRASIL2026',
+    mode: 'offline',
+    createdAt: 1730000000000,
+  },
+];
+
+function loadSavedWorlds(): SavedWorldMeta[] {
+  try {
+    const raw = localStorage.getItem(WORLDS_STORAGE_KEY);
+    if (!raw) return DEFAULT_WORLDS;
+    const parsed = JSON.parse(raw) as SavedWorldMeta[];
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_WORLDS;
+  } catch {
+    return DEFAULT_WORLDS;
+  }
+}
+
+const MENU_SPLASHES = [
+  'Brasil de verdade!',
+  'Jogue com amigos!',
+  'Camisa 10!',
+  'Construa o Brasil!',
+  'Explore a Amazônia!',
+  'Feito com amor!',
+  'Tem praia também!',
+];
+
+const mcButton =
+  'flex h-11 w-full items-center justify-center border-2 border-black bg-[#7a7a7a] px-3 text-base font-black uppercase tracking-wide text-white [text-shadow:2px_2px_0_#3a3a3a] shadow-[inset_2px_2px_0_#b5b5b5,inset_-3px_-3px_0_#4a4a4a] transition-colors hover:bg-[#8f8f8f] hover:[text-shadow:2px_2px_0_#3a3a3a,0_0_6px_#ffffff] active:translate-y-px active:shadow-[inset_2px_2px_0_#4a4a4a,inset_-2px_-2px_0_#b5b5b5] disabled:opacity-50 sm:h-12';
+
+export default function App() {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<BrasilWorldEngine | null>(null);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [entered, setEntered] = useState(false);
+  const [lobbyView, setLobbyView] = useState<'home' | 'worlds' | 'skin' | 'settings'>('home');
+  const [lockedNick, setLockedNick] = useState<LockedNick | null>(loadLockedNick);
+  const [playerName, setPlayerName] = useState(() => loadLockedNick()?.nick ?? 'Brasuca10');
+  const [splash] = useState(() => MENU_SPLASHES[Math.floor(Math.random() * MENU_SPLASHES.length)]);
+  const [nickDraft, setNickDraft] = useState('');
+  const [nickOwnerKey, setNickOwnerKey] = useState('');
+  const [nickError, setNickError] = useState('');
+  const [nickBusy, setNickBusy] = useState(false);
+  const [skin, setSkin] = useState<SkinConfig>(SKIN_PRESETS[0]);
+  const [creditsOpen, setCreditsOpen] = useState(false);
+  // Brasil Quest: vitória final (Rei Boitatá derrotado)
+  const [questComplete, setQuestComplete] = useState(false);
+  const [victoryOpen, setVictoryOpen] = useState(false);
+  const [armor, setArmor] = useState<ArmorLoadout>({ helmet: 0, chestplate: 0, leggings: 0, boots: 0 });
+  const armorRef = useRef(armor);
+  armorRef.current = armor;
+  const [localPlayerId, setLocalPlayerId] = useState<string | null>(null);
+
+  // Worlds & Seed State
+  const [savedWorlds, setSavedWorlds] = useState<SavedWorldMeta[]>(loadSavedWorlds);
+  const [playMode, setPlayMode] = useState<'offline' | 'online'>('offline');
+  const [draftGameMode, setDraftGameMode] = useState<GameMode>('survival');
+  const [draftWorldName, setDraftWorldName] = useState('Nova Aventura');
+  const [draftSeed, setDraftSeed] = useState(() => generateRandomSeed());
+  const [activeWorldName, setActiveWorldName] = useState('Meu Mundo Brasil');
+  const [activeWorldId, setActiveWorldId] = useState<string | null>(null);
+
+  // Settings State
+  const [timePreset, setTimePreset] = useState<TimePreset>('auto');
+  const [autoWeather, setAutoWeather] = useState(true);
+  const [renderDistance, setRenderDistance] = useState(5);
+  const [landscapeLock, setLandscapeLock] = useState(true);
+
+  const [hotbar, setHotbar] = useState<number[]>(INITIAL_HOTBAR);
+  const hotbarRef = useRef(hotbar);
+  hotbarRef.current = hotbar;
+
+  const [offhandItem, setOffhandItem] = useState<number>(0);
+  const offhandRef = useRef(offhandItem);
+  offhandRef.current = offhandItem;
+
+  const [activeSlot, setActiveSlot] = useState(0);
+  const activeSlotRef = useRef(activeSlot);
+  activeSlotRef.current = activeSlot;
+
+  const [inventory, setInventory] = useState<Record<number, number>>(INITIAL_INVENTORY);
+  const inventoryRef = useRef(inventory);
+  inventoryRef.current = inventory;
+
+  const [creativeMode, setCreativeMode] = useState(false);
+  const creativeRef = useRef(creativeMode);
+  creativeRef.current = creativeMode;
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [lojaAberta, setLojaAberta] = useState(false);
+  // Recarga via Pix (moedas de ouro) — abre pelo botão do lobby.
+  const [recargaAberta, setRecargaAberta] = useState(false);
+  // NICK e pedidos (ADICIONAR) agora ficam na tela do lobby (home), como
+  // no print do Gilberto — o nick saiu da tela de Skin e a loja saiu do
+  // HUD dentro do jogo.
+  const [nickAberto, setNickAberto] = useState(false);
+  const [pedidosAberto, setPedidosAberto] = useState(false);
+  const [painelDonoAberto, setPainelDonoAberto] = useState(false);
+  // Mover clicando (jeito novo do Gilberto — sem digitar coordenada):
+  // o dono toca na casa/cama no mundo e empurra com as setinhas.
+  const [modoMover, setModoMover] = useState<'nenhum' | 'casa' | 'cama'>('nenhum');
+  const [alvoMover, setAlvoMover] = useState<{ tipo: 'casa' | 'cama'; casaId: string; nome: string } | null>(null);
+  // Posição de onde a casa/cama estava quando foi selecionada (para o Cancelar voltar).
+  const [alvoOriginal, setAlvoOriginal] = useState<{ x: number; z: number; dx: number; dz: number } | null>(null);
+  // Spawn marcado na cama (clicou na cama = spawn marcado ali).
+  const [spawnNaCama, setSpawnNaCama] = useState<SpawnNaCama | null>(null);
+  const modoMoverRef = useRef(modoMover);
+  modoMoverRef.current = modoMover;
+  const alvoMoverRef = useRef(alvoMover);
+  alvoMoverRef.current = alvoMover;
+  const alvoOriginalRef = useRef(alvoOriginal);
+  alvoOriginalRef.current = alvoOriginal;
+  const spawnNaCamaRef = useRef(spawnNaCama);
+  spawnNaCamaRef.current = spawnNaCama;
+  const repetirMoverRef = useRef<number | null>(null);
+  // O motor chama isto quando o jogador toca numa casa/cama no mundo.
+  // É uma ref porque o motor é criado uma vez só, no useEffect.
+  const pickHandlerRef = useRef<
+    ((alvo: { tipo: 'casa' | 'cama'; casaId: string } | null) => void) | null
+  >(null);
+  const [menuDefaultTab, setMenuDefaultTab] = useState<MenuTab>('crafting');
+  const [activeChest, setActiveChest] = useState<ShipwreckInfo | null>(null);
+  const [hurtFlashVisible, setHurtFlashVisible] = useState(false);
+  const lastHurtAtRef = useRef(0);
+
+  const [furnace, setFurnace] = useState<FurnaceState>({
+    key: 'menu',
+    inputItem: 0,
+    inputCount: 0,
+    fuelItem: 0,
+    fuelCount: 0,
+    outputItem: 0,
+    outputCount: 0,
+    burnLeft: 0,
+    burnTotal: 0,
+    smeltProgress: 0,
+  });
+
+  const [muted, setMuted] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [npcDialog, setNpcDialog] = useState<{ name: string; role: string; line: string } | null>(null);
+  const [victoryDismissed, setVictoryDismissed] = useState(false);
+  const [touchHudMode, setTouchHudMode] = useState<'auto' | 'on' | 'off'>('auto');
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(false);
+  // Personalização do HUD do celular (tamanho médio por padrão, posição salva).
+  const [touchHudLayout, setTouchHudLayout] = useState<TouchHudLayout>(() => getTouchHudLayout());
+  const [hudEditMode, setHudEditMode] = useState(false);
+
+  const handleHudSizeChange = (size: HudSize) => {
+    const next = { ...touchHudLayout, size };
+    setTouchHudLayout(next);
+    saveTouchHudLayout(next);
+  };
+
+  const handleHudOffsetChange = (group: 'stick' | 'actions', offset: HudOffset) => {
+    const next = { ...touchHudLayout, [group]: offset };
+    setTouchHudLayout(next);
+    saveTouchHudLayout(next);
+  };
+
+  const handleResetHudLayout = () => {
+    setTouchHudLayout(resetTouchHudLayout());
+    setHudEditMode(false);
+  };
+
+  // Música do lobby (forró/xote procedural): toca no lobby, para ao entrar.
+  const [musicaOn, setMusicaOn] = useState(() => isMusicaLigada());
+  const [volMusica, setVolMusica] = useState(() => getVolumeMusica());
+  useEffect(() => {
+    if (!entered) iniciarMusicaLobby();
+  }, [entered]);
+
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatDraft, setChatDraft] = useState('');
+  const [serverUrl, setServerUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem('brasilcraft_server_url') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  const [hud, setHud] = useState<HudSnapshot>({
+    x: 2,
+    y: 19,
+    z: 2,
+    yaw: 0,
+    biome: BIOME_CATALOG.vila,
+    cameraMode: 'third',
+    inVehicle: null,
+    nearbyVehicle: null,
+    nearbyNpc: null,
+    playerCount: 1,
+    players: [],
+    vehicles: [],
+    connected: false,
+    worldMode: 'offline',
+    worldSeed: 'BRASIL2026',
+    timeOfDay: 0.38,
+    timePhase: 'Manhã',
+    pointerLocked: false,
+    weather: 'sol',
+    collectedTrophies: [],
+    boostActive: false,
+    gamepadConnected: false,
+    gamepadName: null,
+    voiceActive: false,
+    voiceSpeaking: false,
+    nearbySpeakers: [],
+    miningProgress: 0,
+    hp: 20,
+    maxHp: 20,
+    defense: 0,
+    armor: { helmet: 0, chestplate: 0, leggings: 0, boots: 0 },
+    gameMode: 'survival',
+    isFlying: false,
+    hunger: 20,
+    maxHunger: 20,
+    saturation: 5,
+    oxygen: 300,
+    maxOxygen: 300,
+    underwater: false,
+    shieldBlocking: false,
+    nearbyChest: null,
+    nearbyFurnaceKey: null,
+    hurtFlashAt: 0,
+    questStage: 0,
+    questLabel: 'Brasil Quest: entre na Dimensão Sombria',
+  });
+
+  // Sistema do dono: o painel 👑 Dono só aparece para o dono do mundo.
+  // hud.players inclui o jogador local (ver worldEngine.pushHudSnapshot).
+  const jogadoresOnline = hud.players.map((pl) => pl.name);
+  const euSouDono = isDono(playerName, jogadoresOnline);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WORLDS_STORAGE_KEY, JSON.stringify(savedWorlds));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [savedWorlds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('brasilcraft_server_url', serverUrl);
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [serverUrl]);
+
+  useEffect(() => {
+    const checkTouch = () => {
+      const hasTouch =
+        typeof window !== 'undefined' &&
+        ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 820);
+      setIsTouchDevice(hasTouch);
+      if (typeof window !== 'undefined') {
+        setIsPortrait(window.innerHeight > window.innerWidth);
+      }
+    };
+    checkTouch();
+    window.addEventListener('resize', checkTouch);
+    window.addEventListener('orientationchange', checkTouch);
+    return () => {
+      window.removeEventListener('resize', checkTouch);
+      window.removeEventListener('orientationchange', checkTouch);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!landscapeLock) return;
+    try {
+      const orient = screen.orientation as { lock?: (mode: string) => Promise<void> } | undefined;
+      orient?.lock?.('landscape').catch(() => {});
+    } catch {
+      // Ignore if browser blocks orientation lock before user gesture
+    }
+  }, [landscapeLock]);
+
+  // Furnace continuous smelting loop (250ms tick)
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setFurnace((prev) => {
+        if (prev.burnLeft <= 0 && (prev.inputCount <= 0 || prev.fuelCount <= 0)) {
+          if (prev.smeltProgress > 0) return { ...prev, smeltProgress: 0 };
+          return prev;
+        }
+        const dt = 0.25;
+        let { inputItem, inputCount, fuelItem, fuelCount, outputItem, outputCount, burnLeft, burnTotal, smeltProgress } = prev;
+        const recipe = FURNACE_RECIPES.find((r) => r.inputId === inputItem);
+        const canSmelt = Boolean(recipe && inputCount > 0 && (outputItem === 0 || outputItem === recipe.outputId));
+
+        if (canSmelt && burnLeft <= 0 && fuelCount > 0 && FURNACE_FUELS[fuelItem]) {
+          fuelCount -= 1;
+          burnTotal = FURNACE_FUELS[fuelItem];
+          burnLeft = burnTotal;
+          if (fuelCount === 0) fuelItem = 0;
+        }
+
+        if (burnLeft > 0) {
+          burnLeft = Math.max(0, burnLeft - dt);
+          if (canSmelt && recipe) {
+            smeltProgress += dt;
+            if (smeltProgress >= FURNACE_SMELT_SECONDS) {
+              smeltProgress = 0;
+              inputCount -= 1;
+              if (inputCount === 0) inputItem = 0;
+              outputItem = recipe.outputId;
+              outputCount += recipe.outputCount;
+            }
+          } else {
+            smeltProgress = 0;
+          }
+        } else {
+          smeltProgress = 0;
+        }
+
+        return {
+          ...prev,
+          inputItem,
+          inputCount,
+          fuelItem,
+          fuelCount,
+          outputItem,
+          outputCount,
+          burnLeft,
+          burnTotal,
+          smeltProgress,
+        };
+      });
+    }, 250);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (hud.hurtFlashAt > lastHurtAtRef.current) {
+      lastHurtAtRef.current = hud.hurtFlashAt;
+      setHurtFlashVisible(true);
+      const t = window.setTimeout(() => setHurtFlashVisible(false), 260);
+      return () => clearTimeout(t);
+    }
+  }, [hud.hurtFlashAt]);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((curr) => (curr === msg ? null : curr));
+    }, 3200);
+  }, []);
+
+
+  const requestLandscapeFullscreen = useCallback(() => {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } catch {
+      // Ignore fullscreen restriction inside iframe
+    }
+    try {
+      const orient = screen.orientation as { lock?: (mode: string) => Promise<void> } | undefined;
+      orient?.lock?.('landscape').catch(() => {});
+    } catch {
+      // Ignore orientation lock restriction
+    }
+  }, []);
+
+  const ensureInHotbar = useCallback((itemId: number) => {
+    if (!itemId) return;
+    setHotbar((prev) => {
+      if (prev.includes(itemId) || offhandRef.current === itemId) return prev;
+      const curActive = prev[activeSlotRef.current];
+      const emptyIdx = curActive === 0 ? activeSlotRef.current : prev.indexOf(0);
+      if (emptyIdx === -1) return prev;
+      const next = [...prev];
+      next[emptyIdx] = itemId;
+      return next;
+    });
+  }, []);
+
+  const handleSwapOffhand = useCallback(() => {
+    const slotIdx = activeSlotRef.current;
+    const mainId = hotbarRef.current[slotIdx];
+    const offId = offhandRef.current;
+    setHotbar((prev) => {
+      const next = [...prev];
+      next[slotIdx] = offId;
+      return next;
+    });
+    setOffhandItem(mainId);
+  }, []);
+
+  const handleEquipArmor = useCallback(
+    (slot: ArmorSlotType, itemId: number) => {
+      const prevItem = armorRef.current[slot];
+      if (itemId === prevItem) return;
+      const creative = creativeRef.current;
+      if (itemId > 0 && !creative) {
+        const have = inventoryRef.current[itemId] || 0;
+        if (have <= 0) {
+          showToast('Você não tem esta armadura no inventário.');
+          return;
+        }
+      }
+      if (!creative) {
+        setInventory((prevInv) => {
+          const next = { ...prevInv };
+          if (itemId > 0) next[itemId] = Math.max(0, (next[itemId] || 0) - 1);
+          if (prevItem > 0) next[prevItem] = (next[prevItem] || 0) + 1;
+          return next;
+        });
+      }
+      setArmor((prev) => {
+        const next: ArmorLoadout = { ...prev, [slot]: itemId };
+        engineRef.current?.setArmor(next);
+        return next;
+      });
+      if (itemId > 0) {
+        const info = getItemInfo(itemId);
+        if (info) showToast(`Armadura equipada: ${info.name}`);
+      }
+    },
+    [showToast],
+  );
+
+  const handleEquipArmorSet = useCallback(
+    (setId: number, on: boolean) => {
+      const def = getItemInfo(setId);
+      const set = def?.armorSet;
+      if (!set) return;
+      const prevArmor = armorRef.current;
+      const setPieces = [set.helmet, set.chestplate, set.leggings, set.boots];
+      const wearingAll = setPieces.every(
+        (id, i) => [prevArmor.helmet, prevArmor.chestplate, prevArmor.leggings, prevArmor.boots][i] === id,
+      );
+      const wearingAny = setPieces.some(
+        (id, i) => [prevArmor.helmet, prevArmor.chestplate, prevArmor.leggings, prevArmor.boots][i] === id,
+      );
+      const creative = creativeRef.current;
+      if (on) {
+        // Conjunto já todo vestido: não consome outro item do inventário.
+        if (wearingAll) return;
+        if (!creative && (inventoryRef.current[setId] || 0) <= 0) {
+          showToast('Você não tem este conjunto no inventário.');
+          return;
+        }
+      } else {
+        // Nenhuma peça do conjunto vestida: nada a remover e nada a devolver.
+        if (!wearingAny) return;
+      }
+      if (!creative) {
+        setInventory((prevInv) => {
+          const next = { ...prevInv };
+          if (on) {
+            next[setId] = Math.max(0, (next[setId] || 0) - 1);
+            // Peças antigas diferentes das do conjunto voltam ao inventário.
+            const oldPieces = [prevArmor.helmet, prevArmor.chestplate, prevArmor.leggings, prevArmor.boots];
+            oldPieces.forEach((oldId, i) => {
+              if (oldId > 0 && oldId !== setPieces[i]) {
+                next[oldId] = (next[oldId] || 0) + 1;
+              }
+            });
+          } else if (wearingAll) {
+            // Só devolve o conjunto inteiro se as 4 peças estavam vestidas;
+            // peças já removidas antes (uma a uma) já voltaram ao inventário.
+            next[setId] = (next[setId] || 0) + 1;
+          }
+          return next;
+        });
+      }
+      setArmor((prev) => {
+        const next: ArmorLoadout = on
+          ? { helmet: set.helmet, chestplate: set.chestplate, leggings: set.leggings, boots: set.boots }
+          : {
+              helmet: prev.helmet === set.helmet ? 0 : prev.helmet,
+              chestplate: prev.chestplate === set.chestplate ? 0 : prev.chestplate,
+              leggings: prev.leggings === set.leggings ? 0 : prev.leggings,
+              boots: prev.boots === set.boots ? 0 : prev.boots,
+            };
+        engineRef.current?.setArmor(next);
+        return next;
+      });
+      if (on) {
+        setOffhandItem(set.shield);
+        showToast(`Armadura completa vestida: ${def?.name}`);
+      } else {
+        setOffhandItem((prev) => (prev === set.shield ? 0 : prev));
+        showToast('Armadura completa removida');
+      }
+    },
+    [showToast],
+  );
+
+  useEffect(() => {
+    const el = mountRef.current;
+    if (!el) return;
+
+    const engine = new BrasilWorldEngine(el, 'Brasuca10', SKIN_PRESETS[0], {
+      onHudUpdate: (snap) => setHud(snap),
+      onBossDefeated: () => setCreditsOpen(true),
+      // Zerou o Brasil Quest: abre a tela de vitória com os créditos
+      onQuestComplete: () => {
+        setQuestComplete(true);
+        setVictoryOpen(true);
+      },
+      // Altar Final: o jogador tem a Chave do Brasil?
+      onCheckHasItems: (ids) => ids.every((id) => (inventoryRef.current[id] || 0) > 0),
+      onConsumeItems: (ids) => {
+        setInventory((prev) => {
+          const next = { ...prev };
+          for (const id of ids) {
+            next[id] = Math.max(0, (next[id] || 0) - 1);
+          }
+          return next;
+        });
+        setHotbar((prev) => prev.map((id) => (ids.includes(id) && (inventoryRef.current[id] || 0) <= 1 ? 0 : id)));
+        setOffhandItem((prev) => (ids.includes(prev) && (inventoryRef.current[prev] || 0) <= 1 ? 0 : prev));
+      },
+      onChatMessage: (msg) => setChatMessages((prev) => [...prev.slice(-45), msg]),
+      onChatHistory: (msgs) => setChatMessages(msgs),
+      onPlayerId: (id) => setLocalPlayerId(id),
+      onToggleMenu: () => {
+        setMenuOpen((prev) => {
+          const next = !prev;
+          engine.menuOpen = next;
+          if (next) engine.exitPointerLock();
+          return next;
+        });
+      },
+      onFocusChat: () => {
+        setChatOpen(true);
+        engine.chatFocused = true;
+        setTimeout(() => chatInputRef.current?.focus(), 20);
+      },
+      onItemCollected: (itemId, count) => {
+        setInventory((prev) => ({
+          ...prev,
+          [itemId]: (prev[itemId] || 0) + count,
+        }));
+        ensureInHotbar(itemId);
+      },
+      onItemDropped: (itemId) => {
+        if (creativeRef.current) return true;
+        const curr = inventoryRef.current[itemId] || 0;
+        if (curr <= 0) return false;
+        const remaining = curr - 1;
+        setInventory((prev) => ({ ...prev, [itemId]: remaining }));
+        if (remaining <= 0) {
+          setHotbar((prev) => prev.map((id) => (id === itemId ? 0 : id)));
+          setOffhandItem((prev) => (prev === itemId ? 0 : prev));
+        }
+        return true;
+      },
+      onBlockPlaced: (blockId, source) => {
+        if (creativeRef.current) return true;
+        const curr = inventoryRef.current[blockId] || 0;
+        if (curr <= 0) {
+          showToast('Sem este bloco! Quebre recursos ou fabrique no Crafting (Tab).');
+          return false;
+        }
+        const remaining = curr - 1;
+        setInventory((prev) => ({ ...prev, [blockId]: remaining }));
+        if (remaining <= 0) {
+          if (source === 'offhand') {
+            setOffhandItem(0);
+          } else {
+            setHotbar((prev) => {
+              const next = [...prev];
+              if (next[activeSlotRef.current] === blockId) next[activeSlotRef.current] = 0;
+              return next;
+            });
+          }
+        }
+        return true;
+      },
+      onSwapOffhand: handleSwapOffhand,
+      onMiningBlocked: (reason) => {
+        showToast(reason);
+      },
+      onTrophyCollected: (_id, name) => {
+        showToast(`Troféu coletado: ${name}!`);
+      },
+      onVehicleUsed: () => {},
+      onNpcTalk: (name, role, line) => {
+        setNpcDialog({ name, role, line });
+        window.setTimeout(() => {
+          setNpcDialog((curr) => (curr && curr.line === line ? null : curr));
+        }, 6500);
+      },
+      onCycleHotbar: (dir) => {
+        setActiveSlot((prev) => (prev + (dir > 0 ? 1 : 8)) % 9);
+      },
+      onPlayerStatusMsg: (msg) => {
+        showToast(msg);
+      },
+      // O dono tocou numa casa/cama no mundo (ou qualquer jogador tocou numa cama).
+      onPickCasaOuCama: (alvo) => {
+        pickHandlerRef.current?.(alvo);
+      },
+      onOpenChest: (chest) => {
+        setActiveChest(chest);
+      },
+      onOpenFurnace: (furnaceKey) => {
+        setFurnace((prev) => ({ ...prev, key: furnaceKey }));
+        setMenuDefaultTab('fornalha');
+        setMenuOpen(true);
+        engine.menuOpen = true;
+      },
+      onConsumeItem: (itemId) => {
+        if (creativeRef.current) return true;
+        const curr = inventoryRef.current[itemId] || 0;
+        if (curr <= 0) return false;
+        const remaining = curr - 1;
+        setInventory((prev) => ({ ...prev, [itemId]: remaining }));
+        if (remaining <= 0) {
+          setHotbar((prev) => prev.map((id) => (id === itemId ? 0 : id)));
+          setOffhandItem((prev) => (prev === itemId ? 0 : prev));
+        }
+        return true;
+      },
+    });
+    engine.menuOpen = true;
+    engineRef.current = engine;
+
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+    };
+  }, [ensureInHotbar, handleSwapOffhand, showToast]);
+
+  useEffect(() => {
+    engineRef.current?.setHeldBlock(hotbar[activeSlot]);
+  }, [hotbar, activeSlot]);
+
+  useEffect(() => {
+    engineRef.current?.setOffhandItem(offhandItem);
+  }, [offhandItem]);
+
+  useEffect(() => {
+    engineRef.current?.setCreativeMode(creativeMode);
+  }, [creativeMode]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!entered || menuOpen || chatOpen) return;
+      if (e.code.startsWith('Digit')) {
+        const idx = Number(e.code.replace('Digit', '')) - 1;
+        if (idx >= 0 && idx < 9) setActiveSlot(idx);
+      }
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (!entered || menuOpen || chatOpen) return;
+      setActiveSlot((prev) => (prev + (e.deltaY > 0 ? 1 : 8)) % 9);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('wheel', onWheel, { passive: true });
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('wheel', onWheel);
+    };
+  }, [entered, menuOpen, chatOpen]);
+
+  const enterWorld = useCallback(
+    (world: { mode: 'offline' | 'online'; seed: string; id: string; name: string; gameMode?: GameMode }) => {
+      soundEngine.unlockAudio();
+      pararMusicaLobby();
+      if (landscapeLock) {
+        requestLandscapeFullscreen();
+      }
+      const clean = playerName.trim() || 'Brasuca10';
+      // Sistema do dono: jogador banido não entra no mundo.
+      if (!podeEntrar(clean)) {
+        showToast('Você foi banido deste mundo.');
+        return;
+      }
+      const targetMode: GameMode = world.gameMode || draftGameMode;
+      setPlayerName(clean);
+      setActiveWorldName(world.name);
+      setActiveWorldId(world.id);
+      setCreativeMode(targetMode === 'creative');
+      setActiveChest(null);
+      setEntered(true);
+      setMenuOpen(false);
+      // /darouro: presentes de ouro guardados para este jogador entram agora.
+      const ouroPresente = resgatarPresentesOuro(clean);
+      if (ouroPresente > 0) {
+        setInventory((prev) => ({
+          ...prev,
+          [MOEDA_OURO_ID]: (prev[MOEDA_OURO_ID] || 0) + ouroPresente,
+        }));
+        showToast(`Você recebeu ${ouroPresente} moedas de ouro do dono!`);
+      }
+      if (engineRef.current) {
+        engineRef.current.configureWorld({
+          mode: world.mode,
+          seed: world.seed,
+          worldId: world.id,
+          gameMode: targetMode,
+          serverUrl,
+        });
+        engineRef.current.setTimeConfig(timePreset);
+        engineRef.current.setAutoWeather(autoWeather);
+        engineRef.current.setRenderDistance(renderDistance);
+        engineRef.current.setArmor(armor);
+        engineRef.current.menuOpen = false;
+        engineRef.current.updateLocalLook(clean, skin);
+        // Spawn marcado na cama: o jogador acorda na cama, não na Amazônia.
+        const spawnCama = lerSpawnNaCama(clean);
+        if (spawnCama) {
+          engineRef.current.definirSpawnNaCama(spawnCama.x, spawnCama.z, spawnCama.casaId);
+          engineRef.current.irParaSpawnNaCama();
+          setSpawnNaCama(spawnCama);
+        }
+      }
+      showToast(
+        `${targetMode === 'creative' ? 'Criativo' : 'Sobrevivência'} · ${world.mode === 'offline' ? 'Offline' : 'Online'} · Seed ${world.seed}`,
+      );
+    },
+    [
+      armor,
+      autoWeather,
+      draftGameMode,
+      landscapeLock,
+      playerName,
+      renderDistance,
+      requestLandscapeFullscreen,
+      serverUrl,
+      showToast,
+      skin,
+      timePreset,
+    ],
+  );
+
+  const handleCreateAndPlay = useCallback(() => {
+    const cleanSeed = (draftSeed || generateRandomSeed()).trim().toUpperCase();
+    const cleanName = draftWorldName.trim() || `Mundo ${cleanSeed.slice(0, 4)}`;
+    const newWorld: SavedWorldMeta = {
+      id: `world-${Date.now()}`,
+      name: cleanName,
+      seed: playMode === 'online' ? 'BRASIL2026' : cleanSeed,
+      mode: playMode,
+      gameMode: draftGameMode,
+      createdAt: Date.now(),
+    };
+    setSavedWorlds((prev) => [newWorld, ...prev.slice(0, 11)]);
+    enterWorld(newWorld);
+  }, [draftGameMode, draftSeed, draftWorldName, enterWorld, playMode]);
+
+  const handleDeleteWorld = useCallback((id: string) => {
+    try {
+      localStorage.removeItem(`brasilcraft_edits_${id}`);
+      localStorage.removeItem(`brasilcraft_chests_${id}`);
+    } catch {
+      // Ignore
+    }
+    setSavedWorlds((prev) => {
+      const next = prev.filter((w) => w.id !== id);
+      return next.length > 0 ? next : DEFAULT_WORLDS;
+    });
+  }, []);
+
+  const enterDefaultWorld = useCallback(() => enterWorld(savedWorlds[0]), [enterWorld, savedWorlds]);
+
+  const openMenuTab = useCallback((tab: MenuTab) => {
+    setMenuDefaultTab(tab);
+    setMenuOpen(true);
+    if (engineRef.current) {
+      engineRef.current.menuOpen = true;
+      engineRef.current.exitPointerLock();
+    }
+  }, []);
+
+  // --- Sistema do Dono (Painel do Dono) ---
+  const handleArrumarMundo = useCallback(() => {
+    // "Arrumar o mundo" volta as camas para o lugar padrão da casa.
+    limparDeslocamentosCama();
+    const plano = consertarMundo({
+      jogadorX: hud.x,
+      jogadorZ: hud.z,
+      limparMobsPerto: (raio) => engineRef.current?.limparMobsPerto(raio) ?? 0,
+      restaurarPracaEVila: () => engineRef.current?.restaurarPracaEVila() ?? 0,
+      recarregarChunks: (x, z) => engineRef.current?.recarregarChunksAoRedor(x, z),
+    });
+    // Se o spawn estava marcado numa cama, a marca acompanha a cama
+    // de volta para o lugar padrão.
+    const spawn = spawnNaCamaRef.current;
+    if (spawn) {
+      const novo = marcarSpawnNaCama(playerName, spawn.casaId);
+      if (novo) {
+        setSpawnNaCama(novo);
+        engineRef.current?.definirSpawnNaCama(novo.x, novo.z, novo.casaId);
+      }
+    }
+    showToast(plano.resumo);
+    return plano.resumo;
+  }, [hud.x, hud.z, playerName, showToast]);
+
+  // --- Mover clicando + spawn na cama (jeito novo, sem coordenada) ---
+  const motorBlocos = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return undefined;
+    return {
+      lerBloco: (x: number, y: number, z: number) => engine.lerBloco(x, y, z),
+      colocarBloco: (x: number, y: number, z: number, b: number) => engine.colocarBloco(x, y, z, b),
+      aplicarEmLote: (blocos: { x: number; y: number; z: number; bloco: number }[]) =>
+        engine.aplicarBlocosEmLote(blocos),
+    };
+  }, []);
+
+  const sairModoMover = useCallback(() => {
+    if (repetirMoverRef.current !== null) {
+      window.clearInterval(repetirMoverRef.current);
+      repetirMoverRef.current = null;
+    }
+    setModoMover('nenhum');
+    setAlvoMover(null);
+    setAlvoOriginal(null);
+    engineRef.current?.limparDestaque();
+    if (engineRef.current) engineRef.current.modoSelecao = 'nenhum';
+  }, []);
+
+  /** Dono aperta "Mover casa clicando" / "Mover cama clicando" no Painel do Dono. */
+  const iniciarModoMover = useCallback(
+    (tipo: 'casa' | 'cama') => {
+      if (!euSouDono) {
+        showToast('Só o dono pode mover casas e camas.');
+        return;
+      }
+      sairModoMover();
+      setModoMover(tipo);
+      setPainelDonoAberto(false);
+      if (engineRef.current) engineRef.current.modoSelecao = tipo;
+      showToast(
+        tipo === 'casa'
+          ? '🏠 Toque numa casa da vila para selecionar ela.'
+          : '🛏️ Toque numa cama dentro de uma casa para selecionar ela.',
+      );
+    },
+    [euSouDono, sairModoMover, showToast],
+  );
+
+  /** Empurra a casa/cama selecionada 1 bloco para o lado (setinha). */
+  const empurrarAlvoMover = useCallback(
+    (dx: number, dz: number) => {
+      const alvo = alvoMoverRef.current;
+      const engine = engineRef.current;
+      if (!alvo || !engine) return;
+      if (alvo.tipo === 'casa') {
+        const plano = moverCasaPasso(alvo.casaId, dx, dz, motorBlocos());
+        if (!plano.ok) {
+          showToast(plano.erro ?? 'Não dá para mover para aí.');
+          return;
+        }
+        engine.atualizarCamasDasCasas();
+        engine.definirDestaque(alvo);
+      } else {
+        const res = moverCamaPasso(alvo.casaId, dx, dz);
+        if (!res.ok) {
+          showToast(res.erro ?? 'Não dá para mover a cama para aí.');
+          return;
+        }
+        engine.atualizarCamasDasCasas();
+        engine.definirDestaque(alvo);
+      }
+      // A cama vai junto com a casa (ou foi ela que andou): se o spawn
+      // estava marcado nesta cama, a marca acompanha a cama nova.
+      const spawn = spawnNaCamaRef.current;
+      if (spawn && spawn.casaId === alvo.casaId) {
+        const novo = marcarSpawnNaCama(playerName, alvo.casaId);
+        if (novo) {
+          setSpawnNaCama(novo);
+          engine.definirSpawnNaCama(novo.x, novo.z, novo.casaId);
+        }
+      }
+    },
+    [motorBlocos, playerName, showToast],
+  );
+
+  /** Segurar a setinha empurra várias vezes (1 bloco a cada 200 ms). */
+  const iniciarRepetirEmpurrar = useCallback(
+    (dx: number, dz: number) => {
+      empurrarAlvoMover(dx, dz);
+      if (repetirMoverRef.current !== null) window.clearInterval(repetirMoverRef.current);
+      repetirMoverRef.current = window.setInterval(() => empurrarAlvoMover(dx, dz), 200);
+    },
+    [empurrarAlvoMover],
+  );
+
+  const pararRepetirEmpurrar = useCallback(() => {
+    if (repetirMoverRef.current !== null) {
+      window.clearInterval(repetirMoverRef.current);
+      repetirMoverRef.current = null;
+    }
+  }, []);
+
+  /** Confirmar: a casa/cama fica onde está (já foi salva a cada empurrão). */
+  const confirmarModoMover = useCallback(() => {
+    const alvo = alvoMoverRef.current;
+    sairModoMover();
+    showToast(
+      alvo
+        ? alvo.tipo === 'casa'
+          ? `🏠 "${alvo.nome}" ficou no lugar novo!`
+          : `🛏️ Cama da "${alvo.nome}" ficou no lugar novo!`
+        : 'Modo mover fechado.',
+    );
+  }, [sairModoMover, showToast]);
+
+  /** Cancelar: volta a casa/cama para onde estava quando foi selecionada. */
+  const cancelarModoMover = useCallback(() => {
+    const alvo = alvoMoverRef.current;
+    const orig = alvoOriginalRef.current;
+    const engine = engineRef.current;
+    if (alvo && orig && engine) {
+      if (alvo.tipo === 'casa') {
+        moverCasa(alvo.casaId, orig.x, orig.z, motorBlocos());
+        engine.atualizarCamasDasCasas();
+      } else {
+        definirDeslocamentoCama(alvo.casaId, orig.dx, orig.dz);
+        engine.atualizarCamasDasCasas();
+      }
+    }
+    sairModoMover();
+    showToast('Cancelado — a casa/cama voltou para onde estava.');
+  }, [motorBlocos, sairModoMover, showToast]);
+
+  /** O dono (ou qualquer jogador) tocou numa casa/cama no mundo. */
+  const handlePickCasaOuCama = useCallback(
+    (alvo: { tipo: 'casa' | 'cama'; casaId: string } | null) => {
+      const modo = modoMoverRef.current;
+      const engine = engineRef.current;
+      // Modo mover: selecionar a casa ou a cama tocada.
+      if (modo !== 'nenhum') {
+        if (!alvo) {
+          showToast('Não achei casa nem cama aí — toca na casa ou na cama.');
+          return;
+        }
+        if (alvo.tipo !== modo) {
+          showToast(
+            modo === 'casa'
+              ? 'Isso é uma cama — para mover a casa, toca na parede ou no telhado dela.'
+              : 'Isso é uma casa — para mover a cama, entra na casa e toca na cama.',
+          );
+          return;
+        }
+        const casa = buscarCasa(alvo.casaId);
+        if (!casa) return;
+        const nome = alvo.tipo === 'casa' ? casa.nome : `Cama da ${casa.nome}`;
+        setAlvoMover({ tipo: alvo.tipo, casaId: alvo.casaId, nome });
+        if (alvo.tipo === 'casa') {
+          setAlvoOriginal({ x: casa.x, z: casa.z, dx: 0, dz: 0 });
+        } else {
+          const d = deslocamentoCama(alvo.casaId);
+          setAlvoOriginal({ x: casa.x, z: casa.z, dx: d.dx, dz: d.dz });
+        }
+        engine?.definirDestaque(alvo);
+        showToast(
+          alvo.tipo === 'casa'
+            ? `🏠 "${casa.nome}" selecionada! Empurra com as setinhas, 1 bloco por toque.`
+            : `🛏️ Cama da "${casa.nome}" selecionada! Empurra com as setinhas, 1 bloco por toque.`,
+        );
+        return;
+      }
+      // Jogo normal: clicou na cama = spawn marcado naquela cama, na hora.
+      if (alvo?.tipo === 'cama') {
+        const reg = marcarSpawnNaCama(playerName, alvo.casaId);
+        if (!reg) return;
+        setSpawnNaCama(reg);
+        engine?.definirSpawnNaCama(reg.x, reg.z, reg.casaId);
+        showToast(`🛏️ Spawn marcado nesta cama! Quando você morrer, renasce aqui (${reg.nomeCasa}).`);
+      }
+    },
+    [playerName, showToast],
+  );
+
+  // O motor (criado uma vez só) chama sempre a versão atual deste handler.
+  pickHandlerRef.current = handlePickCasaOuCama;
+
+  /** Tirar a marca do spawn na cama (botão no chip do HUD). */
+  const handleDesmarcarSpawn = useCallback(() => {
+    desmarcarSpawnNaCama(playerName);
+    engineRef.current?.limparSpawnNaCama();
+    setSpawnNaCama(null);
+    showToast('Spawn na cama desmarcado — você volta a nascer na Amazônia.');
+  }, [playerName, showToast]);
+
+  /** O dono tira a marca do spawn na cama de outro jogador (Painel do Dono). */
+  const handleLimparSpawnDe = useCallback(
+    (jogadorAlvo: string) => {
+      const tirou = limparSpawnNaCamaDe(jogadorAlvo);
+      if (tirou && spawnNaCamaRef.current?.jogador.toLowerCase() === jogadorAlvo.toLowerCase()) {
+        engineRef.current?.limparSpawnNaCama();
+        setSpawnNaCama(null);
+      }
+      return tirou
+        ? `Spawn na cama de "${jogadorAlvo}" desmarcado.`
+        : `"${jogadorAlvo}" não tinha spawn marcado na cama.`;
+    },
+    [],
+  );
+
+  // --- Loja "EM BREVE" ---
+  // Antes de retirar: o jogador precisa ter as moedas de ouro do pedido.
+  // Devolve a mensagem de erro (e a retirada não acontece) ou null.
+  const handleAntesDeRetirarLoja = useCallback((item: ItemLoja, pedido: PedidoLoja) => {
+    if (creativeRef.current) return null;
+    const moedas = inventoryRef.current[MOEDA_OURO_ID] || 0;
+    if (moedas < pedido.preco) {
+      return `Você precisa de ${pedido.preco} moedas de ouro para retirar "${item.nome}" (você tem ${moedas}).`;
+    }
+    return null;
+  }, []);
+
+  // Retirar: dá o item no inventário e cobra as moedas de ouro.
+  const handleRetirarItemLoja = useCallback(
+    (item: ItemLoja, pedido: PedidoLoja) => {
+      setInventory((prev) => {
+        const next = { ...prev, [item.itemId]: (prev[item.itemId] || 0) + 1 };
+        if (!creativeRef.current) {
+          next[MOEDA_OURO_ID] = Math.max(0, (prev[MOEDA_OURO_ID] || 0) - pedido.preco);
+        }
+        return next;
+      });
+      ensureInHotbar(item.itemId);
+      showToast(`"${item.nome}" no inventário!`);
+    },
+    [ensureInHotbar, showToast],
+  );
+
+  // Recarga via Pix: o jogador resgatou moedas de ouro confirmadas pelo dono.
+  const handleCreditarOuro = useCallback(
+    (quantidade: number) => {
+      setInventory((prev) => ({
+        ...prev,
+        [MOEDA_OURO_ID]: (prev[MOEDA_OURO_ID] || 0) + quantidade,
+      }));
+      ensureInHotbar(MOEDA_OURO_ID);
+      showToast(`+${quantidade} moedas de ouro!`);
+    },
+    [ensureInHotbar, showToast],
+  );
+
+  const handleFurnaceAddInput = useCallback(
+    (itemId: number, count = 1) => {
+      if (!creativeRef.current) {
+        const have = inventoryRef.current[itemId] || 0;
+        if (have < count) return;
+      }
+      if (furnace.inputCount > 0 && furnace.inputItem !== itemId) {
+        showToast('Retire ou termine o item atual da fornalha primeiro!');
+        return;
+      }
+      if (!creativeRef.current) {
+        setInventory((prev) => {
+          const rem = Math.max(0, (prev[itemId] || 0) - count);
+          if (rem === 0) {
+            setHotbar((h) => h.map((id) => (id === itemId ? 0 : id)));
+            setOffhandItem((o) => (o === itemId ? 0 : o));
+          }
+          return { ...prev, [itemId]: rem };
+        });
+      }
+      setFurnace((prev) => ({
+        ...prev,
+        inputItem: itemId,
+        inputCount: prev.inputCount + count,
+      }));
+    },
+    [furnace.inputCount, furnace.inputItem, showToast],
+  );
+
+  const handleFurnaceAddFuel = useCallback(
+    (itemId: number, count = 1) => {
+      if (!creativeRef.current) {
+        const have = inventoryRef.current[itemId] || 0;
+        if (have < count) return;
+      }
+      if (furnace.fuelCount > 0 && furnace.fuelItem !== itemId) {
+        showToast('Retire ou termine o combustível atual primeiro!');
+        return;
+      }
+      if (!creativeRef.current) {
+        setInventory((prev) => {
+          const rem = Math.max(0, (prev[itemId] || 0) - count);
+          if (rem === 0) {
+            setHotbar((h) => h.map((id) => (id === itemId ? 0 : id)));
+            setOffhandItem((o) => (o === itemId ? 0 : o));
+          }
+          return { ...prev, [itemId]: rem };
+        });
+      }
+      setFurnace((prev) => ({
+        ...prev,
+        fuelItem: itemId,
+        fuelCount: prev.fuelCount + count,
+      }));
+    },
+    [furnace.fuelCount, furnace.fuelItem, showToast],
+  );
+
+  const handleFurnaceCollect = useCallback(() => {
+    if (furnace.outputCount <= 0 || !furnace.outputItem) return;
+    const itemId = furnace.outputItem;
+    const count = furnace.outputCount;
+    setInventory((prev) => ({ ...prev, [itemId]: (prev[itemId] || 0) + count }));
+    ensureInHotbar(itemId);
+    soundEngine.playPickup();
+    setFurnace((prev) => ({ ...prev, outputItem: 0, outputCount: 0 }));
+    const info = getItemInfo(itemId);
+    if (info) showToast(`Coletado da Fornalha: ${count}x ${info.name}`);
+  }, [ensureInHotbar, furnace.outputCount, furnace.outputItem, showToast]);
+
+  const handleFurnaceClear = useCallback(() => {
+    setFurnace((prev) => {
+      if (prev.inputCount > 0 && prev.inputItem) {
+        setInventory((inv) => ({ ...inv, [prev.inputItem]: (inv[prev.inputItem] || 0) + prev.inputCount }));
+        ensureInHotbar(prev.inputItem);
+      }
+      if (prev.fuelCount > 0 && prev.fuelItem) {
+        setInventory((inv) => ({ ...inv, [prev.fuelItem]: (inv[prev.fuelItem] || 0) + prev.fuelCount }));
+        ensureInHotbar(prev.fuelItem);
+      }
+      return { ...prev, inputItem: 0, inputCount: 0, fuelItem: 0, fuelCount: 0, smeltProgress: 0 };
+    });
+  }, [ensureInHotbar]);
+
+  const handleToggleMenu = useCallback(() => {
+    setMenuOpen((prev) => {
+      const next = !prev;
+      if (engineRef.current) {
+        engineRef.current.menuOpen = next;
+        if (next) engineRef.current.exitPointerLock();
+      }
+      return next;
+    });
+  }, []);
+
+  const handleAssignHotbar = useCallback((slotIdx: number, itemId: number) => {
+    setHotbar((prev) => {
+      const next = [...prev];
+      next[slotIdx] = itemId;
+      return next;
+    });
+  }, []);
+
+  const handleCraft = useCallback(
+    (recipe: CraftingRecipe) => {
+      const curr = inventoryRef.current;
+      for (const ing of recipe.ingredients) {
+        if ((curr[ing.blockId] || 0) < ing.count) return;
+      }
+      setInventory((prev) => {
+        const next = { ...prev };
+        for (const ing of recipe.ingredients) {
+          next[ing.blockId] = Math.max(0, (next[ing.blockId] || 0) - ing.count);
+        }
+        if (recipe.outputBlockId && recipe.outputCount) {
+          next[recipe.outputBlockId] = (next[recipe.outputBlockId] || 0) + recipe.outputCount;
+        }
+        return next;
+      });
+      soundEngine.playCraft();
+
+      if (recipe.outputBlockId) {
+        const info = getItemInfo(recipe.outputBlockId);
+        if (info?.armorSet) {
+          handleEquipArmorSet(recipe.outputBlockId, true);
+        } else if (info?.kind === 'armor' && info.armorSlot) {
+          handleEquipArmor(info.armorSlot, recipe.outputBlockId);
+        } else {
+          ensureInHotbar(recipe.outputBlockId);
+        }
+      }
+
+      if (recipe.spawnVehicle) {
+        engineRef.current?.spawnVehicleAhead(recipe.spawnVehicle);
+        showToast(`${VEHICLE_CATALOG[recipe.spawnVehicle].label} montado à sua frente!`);
+      } else if (recipe.specialEffect === 'turbo_boots') {
+        engineRef.current?.activateBoost(60);
+        showToast('Elixir ativado! Super velocidade e salto por 60s.');
+      } else {
+        showToast(`Fabricado: ${recipe.name}`);
+      }
+    },
+    [ensureInHotbar, handleEquipArmor, handleEquipArmorSet, showToast],
+  );
+
+  const handleSpawnVehicle = useCallback((type: VehicleType, color: string) => {
+    engineRef.current?.spawnVehicleAhead(type, color);
+  }, []);
+
+  const handleSaveLook = useCallback(
+    (newName: string, newSkin: SkinConfig) => {
+      // Com nick travado, o nome é sempre o travado.
+      const clean = lockedNick ? lockedNick.nick : newName.trim() || 'Brasuca10';
+      setPlayerName(clean);
+      setSkin(newSkin);
+      engineRef.current?.updateLocalLook(clean, newSkin);
+    },
+    [lockedNick],
+  );
+
+  const handleClaimNick = useCallback(async () => {
+    const nick = nickDraft.trim();
+    if (nick.length < 3 || nickBusy) return;
+    setNickBusy(true);
+    setNickError('');
+    try {
+      const res = await claimNick(buildLobbyWsUrl(serverUrl), getDeviceToken(), nick, nickOwnerKey.trim());
+      saveLockedNick(res);
+      setLockedNick(res);
+      setPlayerName(res.nick);
+      setNickDraft('');
+      setNickOwnerKey('');
+      engineRef.current?.updateLocalLook(res.nick, skin);
+      showToast(`Nick travado: ${res.nick}`);
+    } catch (err) {
+      setNickError(err instanceof Error ? err.message : 'Não foi possível travar o nick.');
+    } finally {
+      setNickBusy(false);
+    }
+  }, [nickDraft, nickOwnerKey, nickBusy, serverUrl, skin, showToast]);
+
+  const handleTeleport = useCallback((x: number, z: number) => {
+    engineRef.current?.teleportTo(x, z);
+  }, []);
+
+  const handleChangeWeather = useCallback((w: WeatherKind) => {
+    engineRef.current?.setWeather(w, true);
+  }, []);
+
+  const handleChangeTimePreset = useCallback((p: TimePreset) => {
+    setTimePreset(p);
+    engineRef.current?.setTimeConfig(p);
+  }, []);
+
+  const handleToggleAutoWeather = useCallback(() => {
+    setAutoWeather((prev) => {
+      const next = !prev;
+      engineRef.current?.setAutoWeather(next);
+      return next;
+    });
+  }, []);
+
+  const handleChangeRenderDistance = useCallback((r: number) => {
+    setRenderDistance(r);
+    engineRef.current?.setRenderDistance(r);
+  }, []);
+
+  const cycleWeather = () => {
+    const order: WeatherKind[] = ['sol', 'chuva', 'tempestade'];
+    const next = order[(order.indexOf(hud.weather) + 1) % order.length];
+    handleChangeWeather(next);
+  };
+
+  const handleSendChat = (e: React.FormEvent) => {
+    e.preventDefault();
+    const txt = chatDraft.trim();
+    if (txt) {
+      // Comando /darouro — só o dono dá moedas de ouro para um jogador
+      // (ex: /darouro Maria 100). Não vai para o chat como mensagem.
+      const comando = interpretarDarouro(txt);
+      if (comando) {
+        if ('erro' in comando) {
+          showToast(comando.erro);
+        } else {
+          const r = darOuro(playerName, comando.alvo, comando.quantidade, jogadoresOnline);
+          if (!r.ok) {
+            showToast(r.erro ?? 'Não foi possível dar as moedas de ouro.');
+          } else if (r.paraSiMesmo) {
+            handleCreditarOuro(comando.quantidade);
+          } else {
+            showToast(
+              `${comando.quantidade} moedas de ouro enviadas para "${comando.alvo}". Ele recebe ao entrar no mundo.`,
+            );
+          }
+        }
+      } else {
+        engineRef.current?.sendChat(txt);
+      }
+    }
+    setChatDraft('');
+    setChatOpen(false);
+    if (engineRef.current) {
+      engineRef.current.chatFocused = false;
+    }
+  };
+
+  const toggleMute = () => {
+    const next = !soundEngine.muted;
+    soundEngine.setMuted(next);
+    setMuted(next);
+    // O mudo geral também cala a música do lobby (ela usa outro AudioContext).
+    // Parar não apaga a preferência: ao desmutar no lobby, a música volta
+    // só se o jogador não tinha desligado ela no botão de música.
+    if (next) {
+      pararMusicaLobby();
+    } else if (!entered && isMusicaLigada()) {
+      iniciarMusicaLobby();
+    }
+  };
+
+  const handleToggleVoice = async () => {
+    if (!engineRef.current) return;
+    const ok = await engineRef.current.toggleVoiceChat();
+    if (!ok && !hud.voiceActive) {
+      showToast('Permita o uso do microfone para conversar por aproximação!');
+    } else if (ok) {
+      showToast('Chat de voz por aproximação ativado (28m de alcance).');
+    } else {
+      showToast('Microfone desligado.');
+    }
+  };
+
+  const timeLabel = (() => {
+    const h = Math.floor(hud.timeOfDay * 24);
+    const m = Math.floor(((hud.timeOfDay * 24) % 1) * 60);
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  })();
+
+  const weatherLabel =
+    hud.weather === 'sol' ? 'Sol' : hud.weather === 'chuva' ? 'Chuva' : 'Tempestade';
+
+  const WeatherIcon =
+    hud.weather === 'sol' ? Sun : hud.weather === 'chuva' ? CloudRain : CloudLightning;
+
+  const wonGame = hud.collectedTrophies.length >= BIOME_TROPHIES.length;
+  const showTouchHud = touchHudMode === 'on' || (touchHudMode === 'auto' && isTouchDevice);
+
+  const cycleTouchHud = () => {
+    setTouchHudMode((prev) => (prev === 'auto' ? 'on' : prev === 'on' ? 'off' : 'auto'));
+  };
+
+  const offhandInfo = getItemInfo(offhandItem);
+  const mainInfo = getItemInfo(hotbar[activeSlot]);
+  const holdingFood = mainInfo?.kind === 'food' || offhandInfo?.kind === 'food';
+  const holdingPotion = mainInfo?.kind === 'potion' || offhandInfo?.kind === 'potion';
+  const hasShield = mainInfo?.kind === 'shield' || offhandInfo?.kind === 'shield';
+  const offhandCount = offhandItem === 0 ? '' : creativeMode ? '∞' : inventory[offhandItem] || 0;
+  const heartsCount = Math.ceil(hud.hp / 2);
+  const hungerCount = Math.ceil(hud.hunger / 2);
+  const bubblesCount = Math.ceil((hud.oxygen / Math.max(1, hud.maxOxygen)) * 10);
+
+  return (
+    <div className="relative h-[100dvh] w-screen overflow-hidden bg-slate-950">
+      {/* Dedicated WebGL Mount Container */}
+      <div ref={mountRef} className="fixed inset-0 z-0" />
+
+      {/* Underwater Blue Atmosphere Tint */}
+      {entered && hud.underwater && (
+        <div className="pointer-events-none fixed inset-0 z-10 bg-sky-900/40 ring-inset ring-8 ring-cyan-500/20" />
+      )}
+
+      {/* Brief Damage Red Vignette */}
+      {entered && hurtFlashVisible && (
+        <div className="pointer-events-none fixed inset-0 z-10 bg-rose-600/30 transition-opacity" />
+      )}
+
+      {/* Center Crosshair */}
+      {entered && !menuOpen && !chatOpen && !hud.inVehicle && (
+        <div className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center">
+          <div className="relative h-5 w-5">
+            <div className="absolute left-1/2 top-0 h-5 w-0.5 -translate-x-1/2 bg-white/80" />
+            <div className="absolute left-0 top-1/2 h-0.5 w-5 -translate-y-1/2 bg-white/80" />
+          </div>
+        </div>
+      )}
+
+      {creditsOpen && (
+        <div className="fixed inset-0 z-[120] overflow-hidden bg-black text-center text-white">
+          <div className="credits-roll absolute inset-x-0 bottom-0 px-6 font-display">
+            <div className="mb-16 text-4xl font-black text-emerald-300">BrasilCraft</div>
+            <div className="mb-10 text-xl">Você zerou o BrasilCraft!</div>
+            <div className="mb-3 text-sm text-slate-400">Criado por</div>
+            <div className="mb-2 text-2xl font-bold">Gilberto — IIBERTOX</div>
+            <div className="mb-10 text-sm text-slate-400">© 2026 Gilberto — Brasilcraft criado por Gilberto. Todos os direitos reservados.</div>
+            <div className="mb-3 text-sm text-slate-400">Dimensões, portais e o Boitatá</div>
+            <div className="mb-10 text-lg">Obrigado por explorar cada canto</div>
+            <div className="mb-16 text-xl">Obrigado por jogar!</div>
+          </div>
+          <button
+            onClick={() => setCreditsOpen(false)}
+            className="absolute bottom-4 right-4 rounded-lg border border-white/20 bg-slate-900/80 px-4 py-2 text-sm font-semibold"
+          >
+            Voltar ao jogo
+          </button>
+        </div>
+      )}
+      {/* Vitória do Brasil Quest: zerou o jogo — prêmios lendários + créditos */}
+      {victoryOpen && (
+        <div className="fixed inset-0 z-[130] overflow-y-auto bg-black/95 px-6 py-10 text-center text-white">
+          <div className="mx-auto max-w-lg">
+            <div className="mb-2 text-5xl">🏆</div>
+            <div className="mb-2 font-display text-3xl font-black text-amber-300">VOCÊ ZEROU O BRASIL QUEST!</div>
+            <div className="mb-6 text-lg text-emerald-300">O Rei Boitatá caiu. Você é uma Lenda do Brasil!</div>
+            <div className="mb-2 text-sm text-slate-400">Recompensas lendárias (pegue os itens que caíram do Rei Boitatá):</div>
+            <div className="mb-6 space-y-1 text-base font-bold">
+              <div>👑 Coroa do Brasil</div>
+              <div>⚔️ Espada Lendária do Brasil</div>
+              <div>🛡️ Peitoral Lendário do Brasil</div>
+              <div className="text-amber-300">★ Título: Lenda do Brasil ★</div>
+            </div>
+            <div className="mb-2 text-2xl font-black">BrasilCraft</div>
+            <div className="mb-1 text-sm text-slate-400">Criado por</div>
+            <div className="mb-1 text-xl font-bold">Gilberto — IIBERTOX</div>
+            <div className="mb-8 text-xs text-slate-400">© 2026 Gilberto. Brasilcraft é um jogo criado por Gilberto. Todos os direitos reservados.</div>
+            <button
+              onClick={() => setVictoryOpen(false)}
+              className="rounded-lg border border-amber-400/60 bg-amber-500/20 px-6 py-2.5 text-sm font-bold text-amber-200 hover:bg-amber-500/30"
+            >
+              Voltar ao jogo
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Landscape Prompt when held vertically on Mobile */}
+      {isTouchDevice && isPortrait && landscapeLock && (
+        <button
+          onClick={requestLandscapeFullscreen}
+          className="fixed left-1/2 top-2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-lg border border-amber-400/70 bg-slate-950/95 px-3 py-1.5 text-[11px] font-bold text-amber-200 shadow-2xl hover:bg-slate-900"
+        >
+          <span>Tela em Paisagem (Clique para Deitar)</span>
+        </button>
+      )}
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="pointer-events-none fixed left-1/2 top-16 z-30 -translate-x-1/2 rounded-lg border border-emerald-400/50 bg-slate-950/95 px-3.5 py-1.5 text-center text-xs font-semibold text-emerald-300 shadow-xl">
+          {toast}
+        </div>
+      )}
+
+      {/* Top HUD Bar */}
+      {entered && (
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-2 sm:p-3.5">
+          {/* Top-Left: Biome, Clock/Phase, Coordinates, Seed/Mode */}
+          <div className="pointer-events-auto flex max-w-[44vw] flex-col gap-0.5 rounded-md border border-white/15 bg-slate-950/88 px-2 py-1 shadow-lg sm:max-w-none sm:px-2 sm:py-1">
+            <div className="flex flex-wrap items-center gap-1 text-[10px] font-medium text-slate-200 sm:text-[11px]">
+              <span className="font-display font-bold text-white">{activeWorldName}</span>
+              <span className="text-slate-500">·</span>
+              <span className="font-semibold" style={{ color: hud.biome.accent }}>
+                {hud.biome.name}
+              </span>
+              <span className="text-slate-500">·</span>
+              <span className="font-mono-hud text-amber-200">
+                {timeLabel} ({hud.timePhase})
+              </span>
+            </div>
+            <div className="mt-0.5 flex items-center gap-1 text-[9px] font-bold text-amber-300 sm:text-[10px]">
+              <span>🏆 {hud.questLabel}</span>
+            </div>
+            <div className="hidden flex-wrap items-center gap-x-2 gap-y-0 text-[9px] text-slate-400 sm:flex sm:text-[10px]">
+              <span className="font-mono-hud text-slate-200">
+                X {hud.x} · Y {hud.y} · Z {hud.z}
+              </span>
+              <button
+                onClick={() => openMenuTab('mapa')}
+                className="flex items-center gap-1 font-mono-hud text-amber-300 hover:text-amber-200"
+              >
+                <Trophy className="h-3 w-3" />
+                <span>{hud.collectedTrophies.length}/5</span>
+              </button>
+              {hud.worldMode === 'online' && (
+                <span className={hud.connected ? 'text-emerald-400' : 'text-amber-400'}>
+                  {hud.connected ? `${hud.playerCount} online` : 'Reconectando'}
+                </span>
+              )}
+              {hud.gamepadConnected && (
+                <span title={hud.gamepadName || 'Controle Bluetooth'} className="text-sky-300">
+                  <Gamepad2 className="h-3 w-3" />
+                </span>
+              )}
+              {hud.boostActive && <span className="font-semibold text-fuchsia-300">Turbo</span>}
+            </div>
+
+            {spawnNaCama && (
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-sky-200">
+                <BedDouble className="h-3 w-3 text-sky-300" />
+                <span>🛏️ Spawn marcado: {spawnNaCama.nomeCasa}</span>
+                <button
+                  onClick={handleDesmarcarSpawn}
+                  className="rounded border border-sky-400/50 bg-sky-950/80 px-1.5 py-0.5 text-[9px] font-bold text-sky-200 hover:bg-sky-900"
+                >
+                  Tirar
+                </button>
+              </div>
+            )}
+
+            {hud.nearbySpeakers.length > 0 && (
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-emerald-300">
+                <Mic className="h-3 w-3" />
+                <span>{hud.nearbySpeakers.map((s) => `${s.name} (${s.distance}m)`).join(', ')}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Top-Right: Action Controls & Radar Minimap */}
+          <div className="pointer-events-auto flex flex-col items-end gap-1.5">
+            <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
+              <button
+                onClick={() => openMenuTab('crafting')}
+                className="flex items-center gap-1 rounded-md border border-white/15 bg-slate-950/88 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
+              >
+                <Hammer className="h-3.5 w-3.5 text-amber-400" />
+                <span className="hidden sm:inline">Crafting</span>
+              </button>
+              {/* A Loja saiu do HUD em jogo: ela só abre pelo botão LOJA da tela inicial (lobby). */}
+              {euSouDono && (
+                <button
+                  onClick={() => setPainelDonoAberto(true)}
+                  title="Painel do Dono: banir, arrumar o mundo, mover casas e liberar pedidos"
+                  aria-label="Painel do Dono"
+                  className="flex items-center gap-1 rounded-md border border-amber-400 bg-amber-500 px-1.5 py-1 text-[10px] font-bold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
+                >
+                  <Crown className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Dono</span>
+                </button>
+              )}
+              <button
+                onClick={handleToggleMenu}
+                className="flex items-center gap-1 rounded-md border border-white/15 bg-slate-950/88 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
+              >
+                <Menu className="h-3.5 w-3.5 text-emerald-400" />
+                <span className="hidden sm:inline">Menu</span>
+              </button>
+              <button
+                onClick={() => engineRef.current?.toggleCameraMode()}
+                title={`Câmera: ${CAMERA_NAMES[hud.cameraMode]} (trocar)`}
+                aria-label={`Câmera: ${CAMERA_NAMES[hud.cameraMode]} (trocar)`}
+                className="flex h-7 items-center gap-0.5 rounded-lg border border-white/15 bg-slate-950/88 px-1.5 text-slate-200 hover:bg-slate-900 sm:h-8"
+              >
+                <Camera className="h-3.5 w-3.5 text-sky-400" />
+                <span className="font-mono-hud text-[10px] font-bold text-sky-200">{CAMERA_SHORT[hud.cameraMode]}</span>
+              </button>
+              <button
+                onClick={handleToggleVoice}
+                title="Chat de Voz por Aproximação"
+                className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap shrink-0 sm:text-xs ${
+                  hud.voiceActive
+                    ? hud.voiceSpeaking
+                      ? 'border-emerald-400 bg-emerald-500/35 text-emerald-100'
+                      : 'border-emerald-400/60 bg-emerald-600/20 text-emerald-200'
+                    : 'border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900'
+                }`}
+              >
+                {hud.voiceActive ? (
+                  <Mic className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <MicOff className="h-3.5 w-3.5 text-slate-400" />
+                )}
+              </button>
+              <button
+                onClick={cycleTouchHud}
+                title={`Botões na tela: ${touchHudMode === 'auto' ? 'automático' : touchHudMode === 'on' ? 'ligados' : 'desligados'} (trocar)`}
+                aria-label={`Botões na tela: ${touchHudMode === 'auto' ? 'automático' : touchHudMode === 'on' ? 'ligados' : 'desligados'} (trocar)`}
+                className={`flex h-7 w-7 items-center justify-center rounded-lg border sm:h-8 sm:w-8 ${
+                  showTouchHud
+                    ? 'border-emerald-400/60 bg-emerald-600/25 text-emerald-200'
+                    : 'border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900'
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={requestLandscapeFullscreen}
+                title="Tela Cheia Paisagem"
+                aria-label="Tela Cheia Paisagem"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 sm:h-8 sm:w-8"
+              >
+                <Maximize2 className="h-3.5 w-3.5 text-sky-300" />
+              </button>
+              <button
+                onClick={() => engineRef.current?.unstuck()}
+                title="Destravar personagem (R)"
+                aria-label="Destravar personagem"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 sm:h-8 sm:w-8"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-amber-300" />
+              </button>
+              <button
+                onClick={toggleMute}
+                aria-label={muted ? 'Ativar som' : 'Silenciar som'}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 sm:h-8 sm:w-8"
+              >
+                {muted ? (
+                  <VolumeX className="h-3.5 w-3.5 text-rose-400" />
+                ) : (
+                  <Volume2 className="h-3.5 w-3.5 text-emerald-400" />
+                )}
+              </button>
+            </div>
+            <div className={showTouchHud ? 'hidden' : 'hidden sm:block'}>
+              <Minimap
+                playerX={hud.x}
+                playerZ={hud.z}
+                playerYaw={hud.yaw}
+                players={hud.players}
+                vehicles={hud.vehicles}
+                localPlayerId={localPlayerId}
+                collectedTrophies={hud.collectedTrophies}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom-Left: Live Multiplayer Chat */}
+      {entered && (
+        <div
+          className={`pointer-events-auto fixed left-3 z-20 flex w-64 max-w-[34vw] flex-col gap-1.5 ${
+            showTouchHud ? 'bottom-44 hidden sm:flex' : 'bottom-3'
+          }`}
+        >
+          <div className="max-h-28 space-y-1 overflow-y-auto rounded-lg border border-white/10 bg-slate-950/82 p-2 text-[11px]">
+            {chatMessages.slice(-4).map((m) => (
+              <div key={m.id} className="leading-snug">
+                {m.system ? (
+                  <span className="text-amber-300">{m.text}</span>
+                ) : (
+                  <>
+                    <span className="font-semibold text-emerald-400">{m.senderName}: </span>
+                    <span className="text-slate-100">{m.text}</span>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {chatOpen ? (
+            <form onSubmit={handleSendChat} className="flex items-center gap-1.5">
+              <input
+                ref={chatInputRef}
+                type="text"
+                value={chatDraft}
+                maxLength={180}
+                onChange={(e) => setChatDraft(e.target.value)}
+                onBlur={() => {
+                  setChatOpen(false);
+                  if (engineRef.current) engineRef.current.chatFocused = false;
+                }}
+                placeholder="Digite no chat..."
+                className="flex-1 rounded-lg border border-emerald-500/60 bg-slate-950/95 px-2.5 py-1.5 text-xs text-white outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Enviar mensagem"
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-500"
+              >
+                <Send className="h-3.5 w-3.5" />
+              </button>
+            </form>
+          ) : (
+            <button
+              onClick={() => {
+                setChatOpen(true);
+                if (engineRef.current) {
+                  engineRef.current.chatFocused = true;
+                  engineRef.current.exitPointerLock();
+                }
+                setTimeout(() => chatInputRef.current?.focus(), 20);
+              }}
+              className="flex w-fit items-center gap-1.5 rounded-lg border border-white/10 bg-slate-950/82 px-2.5 py-1 text-[11px] text-slate-300 hover:text-white"
+            >
+              <MessageSquare className="h-3 w-3" />
+              <span>Chat (T)</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Mobile & Emulator Touch HUD */}
+      <TouchGamepadHud
+        visible={entered && !menuOpen && !chatOpen && !activeChest && showTouchHud}
+        inVehicle={hud.inVehicle}
+        hasNearbyAction={Boolean(hud.nearbyVehicle || hud.nearbyChest || hud.nearbyFurnaceKey || hud.nearbyNpc)}
+        nearbyLabel={
+          hud.nearbyVehicle
+            ? 'Entrar (E)'
+            : hud.nearbyChest
+              ? 'Abrir Baú (E)'
+              : hud.nearbyFurnaceKey
+                ? 'Fornalha (E)'
+                : 'Falar (E)'
+        }
+        creativeMode={creativeMode}
+        isFlying={hud.isFlying}
+        underwater={hud.underwater}
+        holdingFood={holdingFood || holdingPotion}
+        hasShield={hasShield}
+        hudScale={HUD_SIZE_SCALE[touchHudLayout.size]}
+        editMode={hudEditMode}
+        stickOffset={touchHudLayout.stick}
+        actionsOffset={touchHudLayout.actions}
+        onOffsetChange={handleHudOffsetChange}
+        onMove={(mx, my) => engineRef.current?.setTouchInput(mx, my)}
+        onBreakHold={(held) => engineRef.current?.setMiningHeld(held)}
+        onShieldHold={(held) => engineRef.current?.setTouchShieldHeld(held)}
+        onVirtualKey={(code, pressed) => engineRef.current?.setVirtualKey(code, pressed)}
+        onAction={(action) => engineRef.current?.triggerTouchAction(action)}
+      />
+
+      {/* Bottom-Center: Nearby Prompts + Hearts/Hunger/Oxygen + Left-Hand Offhand & Hotbar */}
+      {entered && (
+        <div className="pointer-events-none fixed bottom-1.5 left-1/2 z-20 flex w-full max-w-[98vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3 sm:w-auto">
+          {npcDialog && (
+            <div className="pointer-events-auto flex max-w-md items-start gap-2.5 rounded-xl border border-emerald-400/50 bg-slate-950/95 px-3.5 py-2.5 shadow-2xl">
+              <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-display font-bold text-emerald-300">{npcDialog.name}</span>
+                  <span className="text-slate-400">· {npcDialog.role}</span>
+                </div>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-100">{npcDialog.line}</p>
+              </div>
+              <button
+                onClick={() => setNpcDialog(null)}
+                aria-label="Fechar conversa"
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {hud.nearbyVehicle && !hud.inVehicle && (
+            <button
+              onClick={() => engineRef.current?.triggerTouchAction('vehicle')}
+              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-amber-400/50 bg-slate-950/92 px-3.5 py-1.5 text-xs font-semibold text-amber-300 shadow-lg hover:bg-slate-900"
+            >
+              {VEHICLE_CATALOG[hud.nearbyVehicle.type].category === 'aviao' ? (
+                <Plane className="h-3.5 w-3.5" />
+              ) : VEHICLE_CATALOG[hud.nearbyVehicle.type].category === 'barco' ? (
+                <Anchor className="h-3.5 w-3.5" />
+              ) : (
+                <Car className="h-3.5 w-3.5" />
+              )}
+              <span>
+                [E] Entrar no {VEHICLE_CATALOG[hud.nearbyVehicle.type].label}
+              </span>
+            </button>
+          )}
+
+          {modoMover !== 'nenhum' && (
+            <div className="pointer-events-auto flex flex-col items-center gap-1.5 rounded-xl border border-amber-400/60 bg-slate-950/95 px-3 py-2 shadow-2xl">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                <Move className="h-4 w-4 text-amber-400" />
+                <span>
+                  {alvoMover
+                    ? `${alvoMover.tipo === 'casa' ? '🏠' : '🛏️'} ${alvoMover.nome} — empurra com as setinhas`
+                    : modoMover === 'casa'
+                      ? '🏠 Toque numa casa da vila para selecionar ela'
+                      : '🛏️ Entre numa casa e toque na cama para selecionar ela'}
+                </span>
+              </div>
+              {alvoMover && (
+                <>
+                  <div className="grid grid-cols-3 gap-1">
+                    <span />
+                    <button
+                      aria-label="Mover para trás (norte)"
+                      onPointerDown={() => iniciarRepetirEmpurrar(0, -1)}
+                      onPointerUp={pararRepetirEmpurrar}
+                      onPointerLeave={pararRepetirEmpurrar}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
+                    >
+                      <ArrowUp className="h-5 w-5" />
+                    </button>
+                    <span />
+                    <button
+                      aria-label="Mover para a esquerda (oeste)"
+                      onPointerDown={() => iniciarRepetirEmpurrar(-1, 0)}
+                      onPointerUp={pararRepetirEmpurrar}
+                      onPointerLeave={pararRepetirEmpurrar}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
+                    >
+                      <ArrowLeft className="h-5 w-5" />
+                    </button>
+                    <button
+                      aria-label="Mover para baixo (sul)"
+                      onPointerDown={() => iniciarRepetirEmpurrar(0, 1)}
+                      onPointerUp={pararRepetirEmpurrar}
+                      onPointerLeave={pararRepetirEmpurrar}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
+                    >
+                      <ArrowDown className="h-5 w-5" />
+                    </button>
+                    <button
+                      aria-label="Mover para a direita (leste)"
+                      onPointerDown={() => iniciarRepetirEmpurrar(1, 0)}
+                      onPointerUp={pararRepetirEmpurrar}
+                      onPointerLeave={pararRepetirEmpurrar}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
+                    >
+                      <ArrowRight className="h-5 w-5" />
+                    </button>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={confirmarModoMover}
+                      className="flex items-center gap-1 rounded-lg border border-emerald-400 bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+                    >
+                      <Check className="h-4 w-4" /> Confirmar
+                    </button>
+                    <button
+                      onClick={cancelarModoMover}
+                      className="flex items-center gap-1 rounded-lg border border-red-400/60 bg-red-600/80 px-4 py-2 text-xs font-bold text-white hover:bg-red-600"
+                    >
+                      <X className="h-4 w-4" /> Cancelar
+                    </button>
+                  </div>
+                  <span className="text-[10px] text-slate-400">
+                    1 toque = 1 bloco · segurar anda mais · sem digitar número nenhum
+                  </span>
+                </>
+              )}
+              {!alvoMover && (
+                <button
+                  onClick={sairModoMover}
+                  className="flex items-center gap-1 rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+                >
+                  <X className="h-3.5 w-3.5" /> Sair do modo mover
+                </button>
+              )}
+            </div>
+          )}
+
+          {!hud.inVehicle && !hud.nearbyVehicle && hud.nearbyChest && (
+            <button
+              onClick={() => setActiveChest(hud.nearbyChest)}
+              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3.5 py-1.5 text-xs font-bold text-amber-200 shadow-lg hover:bg-amber-900"
+            >
+              <Gem className="h-3.5 w-3.5 text-amber-400" />
+              <span>
+                [E] {hud.nearbyChest.looted ? `Baú Saqueado (${hud.nearbyChest.name})` : `Abrir Tesouro: ${hud.nearbyChest.name}`}
+              </span>
+            </button>
+          )}
+
+          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && hud.nearbyFurnaceKey && (
+            <button
+              onClick={() => openMenuTab('fornalha')}
+              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-orange-400/60 bg-slate-950/92 px-3.5 py-1.5 text-xs font-bold text-orange-300 shadow-lg hover:bg-slate-900"
+            >
+              <Flame className="h-3.5 w-3.5 text-orange-400" />
+              <span>[E / Dir.] Abrir Fornalha de Pedra</span>
+            </button>
+          )}
+
+          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyFurnaceKey && hud.nearbyNpc && (
+            <button
+              onClick={() => engineRef.current?.talkToNearbyNpc()}
+              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-emerald-400/50 bg-slate-950/92 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 shadow-lg hover:bg-slate-900"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span>[E] Falar com {hud.nearbyNpc.name}</span>
+            </button>
+          )}
+
+          {!hud.inVehicle && (holdingFood || holdingPotion) && !creativeMode && (holdingPotion || hud.hunger < hud.maxHunger) && (
+            <button
+              onClick={() => engineRef.current?.eatHeldFood()}
+              className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-orange-400/50 bg-orange-950/90 px-3 py-1 text-[11px] font-bold text-orange-200 hover:bg-orange-900"
+            >
+              <Utensils className="h-3 w-3 text-orange-400" />
+              <span>
+                [Dir. / Q] {holdingPotion ? `Usar ${mainInfo?.kind === 'potion' ? mainInfo.name : offhandInfo?.name}` : `Comer ${mainInfo?.kind === 'food' ? mainInfo.name : offhandInfo?.name}`}
+              </span>
+            </button>
+          )}
+
+          {hud.inVehicle ? (
+            <div className="pointer-events-auto flex items-center gap-4 rounded-xl border border-white/15 bg-slate-950/92 px-4 py-2 shadow-xl sm:gap-5 sm:px-5 sm:py-2.5">
+              <div>
+                <div className="text-[10px] font-medium text-slate-400">Veículo</div>
+                <div className="font-display text-xs font-bold text-white sm:text-sm">
+                  {VEHICLE_CATALOG[hud.inVehicle.type].label}
+                </div>
+              </div>
+              <div className="h-7 w-px bg-white/10" />
+              <div>
+                <div className="text-[10px] font-medium text-slate-400">Velocidade</div>
+                <div className="font-mono-hud text-sm font-bold text-emerald-400 sm:text-base">
+                  {Math.round(Math.abs(hud.inVehicle.speed) * 3.6)} km/h
+                </div>
+              </div>
+              {VEHICLE_CATALOG[hud.inVehicle.type].category === 'aviao' ? (
+                <>
+                  <div className="h-7 w-px bg-white/10" />
+                  <div>
+                    <div className="text-[10px] font-medium text-slate-400">Altitude</div>
+                    <div className="font-mono-hud text-sm font-bold text-sky-400 sm:text-base">
+                      {Math.max(0, Math.round(hud.inVehicle.y - 14))} m
+                    </div>
+                  </div>
+                </>
+              ) : null}
+              <button
+                onClick={() => engineRef.current?.triggerTouchAction('vehicle')}
+                className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 whitespace-nowrap shrink-0"
+              >
+                Sair (E)
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-1">
+              {/* Survival Hearts, Armor Defense, Shield Guard, Hunger & Underwater Oxygen */}
+              <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-lg border border-white/10 bg-slate-950/88 px-2.5 py-1 shadow">
+                <div className="flex items-center gap-0.5" title={`Vida: ${hud.hp}/${hud.maxHp}`}>
+                  {Array.from({ length: 10 }).map((_, idx) => {
+                    const filled = idx < heartsCount;
+                    return (
+                      <Heart
+                        key={idx}
+                        className={`h-2.5 w-2.5 sm:h-3 sm:w-3 ${
+                          filled ? 'fill-rose-500 text-rose-400' : 'text-slate-700'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+
+                {!creativeMode && (
+                  <div
+                    className="flex items-center gap-0.5 border-l border-white/10 pl-2"
+                    title={`Fome: ${hud.hunger}/${hud.maxHunger} · Saturação ${hud.saturation.toFixed(1)}`}
+                  >
+                    {Array.from({ length: 10 }).map((_, idx) => {
+                      const filled = idx < hungerCount;
+                      return (
+                        <Utensils
+                          key={idx}
+                          className={`h-2.5 w-2.5 sm:h-3 sm:w-3 ${
+                            filled ? 'text-amber-400' : 'text-slate-700'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+
+                {hud.underwater && !creativeMode && (
+                  <div
+                    className="flex items-center gap-0.5 border-l border-white/10 pl-2"
+                    title={`Oxigênio: ${Math.round((hud.oxygen / hud.maxOxygen) * 100)}%`}
+                  >
+                    {Array.from({ length: 10 }).map((_, idx) => {
+                      const filled = idx < bubblesCount;
+                      return (
+                        <Droplets
+                          key={idx}
+                          className={`h-2.5 w-2.5 sm:h-3 sm:w-3 ${
+                            filled ? 'fill-cyan-400 text-cyan-300' : 'text-slate-700'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+
+                <button
+                  onClick={() => openMenuTab('blocos')}
+                  title="Abrir Armadura 3D & Modo de Jogo"
+                  className="flex items-center gap-1 border-l border-white/10 pl-2 text-[10px] font-bold text-sky-300 hover:text-sky-200 sm:text-xs"
+                >
+                  <Shield className="h-3 w-3 text-sky-400" />
+                  <span className="font-mono-hud">+{hud.defense}</span>
+                </button>
+
+                {hud.shieldBlocking && (
+                  <span className="text-[10px] font-extrabold text-cyan-300">Defendendo</span>
+                )}
+                {creativeMode && (
+                  <button
+                    onClick={() => engineRef.current?.toggleFly()}
+                    className="flex items-center gap-1 border-l border-white/10 pl-2 text-[10px] font-bold text-sky-300"
+                  >
+                    <Feather className="h-3 w-3" />
+                    <span>{hud.isFlying ? 'Voando' : 'Criativo'}</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Left-Hand Offhand & 9 Hotbar Slots — tamanho médio único (32 px) */}
+              <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-white/15 bg-slate-950/92 p-1 shadow-xl sm:gap-1.5 sm:p-1.5">
+                <button
+                  onClick={handleSwapOffhand}
+                  title={`Mão Esquerda (F): ${offhandInfo?.name || 'Vazia'}`}
+                  className="relative flex h-8 w-8 items-center justify-center rounded-md border border-sky-400/50 bg-slate-900 hover:border-sky-300"
+                >
+                  {offhandItem ? (
+                    <ItemIcon itemId={offhandItem} sizeClass="h-5 w-5" />
+                  ) : (
+                    <Shield className="h-4 w-4 text-sky-400/60" />
+                  )}
+                  <span className="font-mono-hud absolute left-1 top-0.5 text-[9px] font-bold text-sky-300">
+                    F
+                  </span>
+                  {offhandCount !== '' && (
+                    <span className="font-mono-hud absolute bottom-0.5 right-1 text-[9px] font-bold text-sky-200">
+                      {offhandCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  onClick={handleSwapOffhand}
+                  title="Trocar mão direita/esquerda (F)"
+                  className="hidden h-8 w-4 items-center justify-center text-slate-400 hover:text-white sm:flex"
+                >
+                  <ArrowLeftRight className="h-3 w-3" />
+                </button>
+
+                {hotbar.map((bid, idx) => {
+                  const info = getItemInfo(bid);
+                  const active = idx === activeSlot;
+                  const count = bid === 0 ? '' : creativeMode ? '∞' : inventory[bid] || 0;
+                  return (
+                    <button
+                      key={idx}
+                      onClick={() => setActiveSlot(idx)}
+                      title={info ? `${info.name} (${count})` : `Slot ${idx + 1} (Vazio)`}
+                      className={`relative flex h-8 w-8 items-center justify-center rounded-md border transition-transform ${
+                        active
+                          ? '-translate-y-1 border-emerald-400 bg-emerald-500/20'
+                          : 'border-white/10 bg-slate-900 hover:border-white/25'
+                      }`}
+                    >
+                      {bid > 0 && <ItemIcon itemId={bid} sizeClass="h-5 w-5" />}
+                      <span className="font-mono-hud absolute left-1 top-0.5 text-[9px] text-slate-500">
+                        {idx + 1}
+                      </span>
+                      {count !== '' && (
+                        <span className="font-mono-hud absolute bottom-0.5 right-1 text-[9px] font-bold text-emerald-300">
+                          {count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Victory Modal when all 5 Biome Trophies are collected */}
+      {wonGame && !victoryDismissed && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-amber-400/50 bg-slate-900 p-5 text-center shadow-2xl">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-500/20 text-amber-400">
+              <Trophy className="h-8 w-8" />
+            </div>
+            <h2 className="font-display mt-3 text-xl font-extrabold text-white">
+              Você Venceu o BrasilCraft!
+            </h2>
+            <p className="mt-1.5 text-xs text-slate-300 sm:text-sm">
+              Parabéns, <span className="font-semibold text-emerald-400">{playerName}</span>! Você conquistou todos os 5 Troféus dos Biomas Brasileiros.
+            </p>
+            <div className="mt-5 flex items-center justify-center gap-3">
+              <button
+                onClick={() => setVictoryDismissed(true)}
+                className="rounded-lg border border-white/15 bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700"
+              >
+                Continuar Explorando
+              </button>
+              <button
+                onClick={() => {
+                  engineRef.current?.resetTrophies();
+                  setVictoryDismissed(false);
+                }}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+              >
+                Jogar Novamente
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Compact, Spacious Landscape Lobby Overlay */}
+      {/* Menu principal estilo Minecraft */}
+      {!entered && lobbyView === 'home' && (
+        <div className="fixed inset-0 z-30 flex select-none flex-col items-center justify-center overflow-y-auto font-display text-white mc-panorama">
+          <div className="pointer-events-none absolute inset-0 mc-blocks opacity-40" />
+          <div className="pointer-events-none absolute left-[8%] top-[10%] h-6 w-32 rounded-full bg-white/70 blur-[1px]" />
+          <div className="pointer-events-none absolute right-[12%] top-[16%] h-5 w-24 rounded-full bg-white/60 blur-[1px]" />
+
+          {/* Topo: jogador */}
+          <div className="absolute left-3 top-3 flex items-center gap-2 border-2 border-black bg-[#2b2b2b]/85 px-2.5 py-1.5 text-sm font-bold shadow-[inset_2px_2px_0_#4a4a4a]">
+            <span className="flex h-7 w-7 items-center justify-center bg-[#3aa0ff] text-xs font-black">
+              {(playerName || 'B').charAt(0).toUpperCase()}
+            </span>
+            {lockedNick?.owner && (
+              <span className="bg-amber-400 px-1 text-[10px] font-black text-black">DONO</span>
+            )}
+          </div>
+
+          {/* Lado esquerdo: NICK e LOJA, como no print do Gilberto */}
+          <div className="absolute left-3 top-[28%] flex w-[150px] flex-col gap-2.5 sm:w-[170px]">
+            <button onClick={() => setNickAberto(true)} className={mcButton}>
+              <User className="mr-2 h-5 w-5" /> Nick
+            </button>
+            <button onClick={() => setLojaAberta(true)} className={mcButton}>
+              <Store className="mr-2 h-5 w-5" /> Loja
+            </button>
+            <button onClick={() => setRecargaAberta(true)} className={mcButton}>
+              <QrCode className="mr-2 h-5 w-5" /> Recarga Pix
+            </button>
+          </div>
+
+          {/* Lado direito: ADICIONAR — abre os pedidos da loja */}
+          <div className="absolute right-3 top-[28%] flex w-[150px] flex-col gap-2.5 sm:w-[170px]">
+            <button onClick={() => setPedidosAberto(true)} className={mcButton}>
+              <Plus className="mr-2 h-5 w-5" /> Adicionar
+            </button>
+          </div>
+
+          {/* Logo e frase */}
+          <div className="relative mb-6 text-center sm:mb-8">
+            <h1 className="text-5xl font-black uppercase leading-none tracking-wider [text-shadow:4px_4px_0_#2a2a2a,0_0_24px_rgba(0,0,0,0.35)] sm:text-7xl [@media(max-height:500px)]:text-4xl">
+              <span className="text-white">Brasil</span>
+              <span className="text-[#7cd33a]">Craft</span>
+            </h1>
+            <div className="mc-splash absolute right-0 -top-4 whitespace-nowrap text-sm font-black text-[#ffff00] [text-shadow:2px_2px_0_#3f3f00] sm:-right-10 sm:text-xl">
+              {splash}
+            </div>
+          </div>
+
+          {/* Botões */}
+          <div className="flex w-[min(80vw,320px)] flex-col gap-2.5 sm:w-[340px] [@media(max-height:500px)]:gap-1.5">
+            <button
+              onClick={() => setLobbyView('worlds')}
+              className={mcButton}
+            >
+              Jogar
+            </button>
+            <button
+              onClick={enterDefaultWorld}
+              className={mcButton}
+            >
+              Jogar Agora
+            </button>
+            <div className="grid grid-cols-2 gap-2.5 [&_button]:text-xs sm:[&_button]:text-base">
+              <button onClick={() => setLobbyView('skin')} className={mcButton}>
+                Skin
+              </button>
+              <button onClick={() => setLobbyView('settings')} className={mcButton}>
+                Configurações
+              </button>
+            </div>
+          </div>
+
+          {/* Rodapé: mundo padrão e status */}
+          <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold [text-shadow:1px_1px_0_#000]">
+            <span className="text-white/90">
+              Mundo padrão: <span className="text-[#ffff55]">{savedWorlds[0].name}</span>{' '}
+              <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
+            </span>
+            <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
+              {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Painel NICK — abre pelo botão NICK da tela inicial (o nick saiu da tela de Skin) */}
+      {!entered && lobbyView === 'home' && nickAberto && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-slate-900/95 p-4 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-base font-extrabold text-white">
+                <User className="h-5 w-5 text-sky-400" /> Seu Nick
+              </h2>
+              <button
+                onClick={() => setNickAberto(false)}
+                aria-label="Fechar nick"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950 text-slate-200 hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {lockedNick ? (
+              <div className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm">
+                <Lock className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                <span className="truncate font-bold text-white">{lockedNick.nick}</span>
+                {lockedNick.owner && (
+                  <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">DONO</span>
+                )}
+                <span className="ml-auto text-[11px] text-slate-400">travado</span>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    maxLength={16}
+                    value={nickDraft}
+                    onChange={(e) => {
+                      setNickDraft(e.target.value);
+                      setNickError('');
+                    }}
+                    className="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-emerald-500"
+                    placeholder="3 a 16 letras ou números"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleClaimNick}
+                    disabled={nickBusy || nickDraft.trim().length < 3}
+                    className="flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                    <span>{nickBusy ? 'Travando...' : 'Travar nick'}</span>
+                  </button>
+                </div>
+                {nickDraft.trim().toLowerCase() === 'iibertox' && (
+                  <input
+                    type="password"
+                    value={nickOwnerKey}
+                    onChange={(e) => setNickOwnerKey(e.target.value)}
+                    className="w-full rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-amber-300"
+                    placeholder="Chave do dono"
+                  />
+                )}
+                {nickError && <p className="text-xs text-amber-300">{nickError}</p>}
+                <p className="text-[11px] text-slate-400">
+                  Depois de travado, o nick não pode ser trocado neste aparelho.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!entered && lobbyView !== 'home' && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/70 p-2 sm:p-4">
+          <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-900/95 shadow-2xl">
+            {/* Compact Lobby Top Bar */}
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
+              <div className="flex items-center gap-2.5">
+                {(
+                  <button
+                    onClick={() => setLobbyView('home')}
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950 text-slate-200 hover:bg-white/10"
+                    aria-label="Voltar ao início"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </button>
+                )}
+                <div>
+                  <h1 className="font-display text-lg font-extrabold tracking-tight text-white sm:text-xl">
+                    BrasilCraft
+                  </h1>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs">
+                <span className="hidden rounded-md border border-white/10 bg-slate-950 px-2 py-1 font-mono-hud text-[11px] text-slate-300 sm:inline">
+                  {playerName || 'Brasuca10'}
+                </span>
+              </div>
+            </div>
+
+            {/* Lobby Body */}
+            <div className="flex-1 overflow-y-auto p-3.5 sm:p-5">
+              {lobbyView === 'worlds' && (
+                <div className="space-y-4">
+                  {/* Offline vs Online Selector */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => setPlayMode('offline')}
+                      className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-bold transition-colors sm:text-sm ${
+                        playMode === 'offline'
+                          ? 'border-emerald-400 bg-emerald-600/25 text-white'
+                          : 'border-white/10 bg-slate-950 text-slate-300'
+                      }`}
+                    >
+                      <HardDrive className="h-4 w-4 text-emerald-400" />
+                      <span>Jogar Offline</span>
+                    </button>
+                    <button
+                      onClick={() => setPlayMode('online')}
+                      className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-bold transition-colors sm:text-sm ${
+                        playMode === 'online'
+                          ? 'border-sky-400 bg-sky-600/25 text-white'
+                          : 'border-white/10 bg-slate-950 text-slate-300'
+                      }`}
+                    >
+                      <Globe className="h-4 w-4 text-sky-400" />
+                      <span>Jogar Online ({hud.connected ? `${hud.playerCount} online` : 'Multiplayer'})</span>
+                    </button>
+                  </div>
+
+                  {playMode === 'online' && (
+                    <LobbyRoom
+                      url={buildLobbyWsUrl(serverUrl)}
+                      playerName={playerName || 'Brasuca10'}
+                      avatar={skin.presetName}
+                      onStart={(g) =>
+                        enterWorld({
+                          mode: 'online',
+                          seed: 'BRASIL2026',
+                          id: `sala-${g.gameCode}`,
+                          name: `Sala ${g.gameCode}`,
+                          gameMode: draftGameMode,
+                        })
+                      }
+                    />
+                  )}
+
+                  {/* Create New World + Random Seed + Survival/Creative Mode */}
+                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3.5">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">
+                        {playMode === 'offline'
+                          ? 'Criar Novo Mundo Offline (Montanhas, Biomas, Cavernas & Naufrágios)'
+                          : 'Entrar no Servidor Multiplayer Online'}
+                      </span>
+                      <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-slate-900 p-0.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setDraftGameMode('survival')}
+                          className={`rounded-md px-2.5 py-1 font-bold transition-colors ${
+                            draftGameMode === 'survival'
+                              ? 'bg-amber-600 text-white'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          Sobrevivência
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDraftGameMode('creative')}
+                          className={`rounded-md px-2.5 py-1 font-bold transition-colors ${
+                            draftGameMode === 'creative'
+                              ? 'bg-sky-600 text-white'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          Criativo
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1fr_auto]">
+                      <input
+                        type="text"
+                        maxLength={24}
+                        value={draftWorldName}
+                        onChange={(e) => setDraftWorldName(e.target.value)}
+                        placeholder="Nome do Mundo"
+                        className="rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                      />
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          maxLength={18}
+                          disabled={playMode === 'online'}
+                          value={playMode === 'online' ? 'BRASIL2026' : draftSeed}
+                          onChange={(e) => setDraftSeed(e.target.value.toUpperCase())}
+                          placeholder="Semente (Seed)"
+                          className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 font-mono-hud text-xs text-amber-200 outline-none focus:border-emerald-500 disabled:opacity-60"
+                        />
+                        {playMode === 'offline' && (
+                          <button
+                            type="button"
+                            onClick={() => setDraftSeed(generateRandomSeed())}
+                            title="Gerar Semente Aleatória"
+                            className="flex h-8 w-9 shrink-0 items-center justify-center rounded-lg border border-amber-400/40 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30"
+                          >
+                            <Dices className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        onClick={handleCreateAndPlay}
+                        className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0"
+                      >
+                        {playMode === 'offline' ? 'Criar & Jogar' : 'Conectar & Jogar'}
+                      </button>
+                    </div>
+                    {playMode === 'online' && (
+                      <div className="mt-2.5 flex flex-col gap-1 sm:flex-row sm:items-center">
+                        <span className="text-[11px] font-semibold text-sky-300 whitespace-nowrap">
+                          Servidor (APK / Amigos):
+                        </span>
+                        <input
+                          type="text"
+                          value={serverUrl}
+                          onChange={(e) => setServerUrl(e.target.value)}
+                          placeholder="Automático (ou cole ex.: https://seu-servidor.com / 192.168.0.10:3000)"
+                          className="w-full rounded-lg border border-sky-400/30 bg-slate-900 px-3 py-1.5 font-mono-hud text-[11px] text-sky-100 outline-none focus:border-sky-400"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Saved Worlds List */}
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-semibold text-slate-300">Seus Mundos Salvos</div>
+                    <div className="grid max-h-40 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+                      {savedWorlds.map((w) => (
+                        <div
+                          key={w.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/75 px-3 py-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-bold text-white">{w.name}</div>
+                            <div className="font-mono-hud text-[10px] text-slate-400">
+                              {w.gameMode === 'creative' ? 'Criativo' : 'Sobrev.'} · {w.mode === 'offline' ? 'Offline' : 'Online'} · {w.seed}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() => enterWorld(w)}
+                              className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
+                            >
+                              Jogar
+                            </button>
+                            {savedWorlds.length > 1 && (
+                              <button
+                                onClick={() => handleDeleteWorld(w.id)}
+                                aria-label="Excluir mundo"
+                                className="rounded-md border border-white/10 p-1 text-slate-400 hover:text-rose-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {lobbyView === 'skin' && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-[190px_1fr]">
+                  <SkinPreview skin={skin} name={playerName} armor={armor} compact />
+                  <div className="space-y-3">
+                    <div>
+                      <div className="mb-1 text-xs font-semibold text-slate-300">Skins Prontas</div>
+                      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                        {SKIN_PRESETS.map((preset) => (
+                          <button
+                            key={preset.presetName}
+                            onClick={() => setSkin(preset)}
+                            className={`rounded-lg border px-2 py-1.5 text-left text-[11px] font-medium ${
+                              skin.presetName === preset.presetName
+                                ? 'border-emerald-500 bg-emerald-500/20 text-white'
+                                : 'border-white/10 bg-slate-950 text-slate-300'
+                            }`}
+                          >
+                            {preset.presetName}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <div className="mb-1 text-[11px] font-semibold text-slate-300">Chapéu</div>
+                        <div className="flex flex-wrap gap-1">
+                          {(
+                            [
+                              ['none', 'Nenhum'],
+                              ['bone', 'Boné'],
+                              ['palha', 'Palha'],
+                              ['cangaceiro', 'Cangaceiro'],
+                              ['piloto', 'Piloto'],
+                            ] as [HatStyle, string][]
+                          ).map(([id, label]) => (
+                            <button
+                              key={id}
+                              onClick={() => setSkin({ ...skin, hatStyle: id, presetName: 'Personalizado' })}
+                              className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                                skin.hatStyle === id
+                                  ? 'border-emerald-400 bg-emerald-600 text-white'
+                                  : 'border-white/10 bg-slate-950 text-slate-300'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="mb-1 text-[11px] font-semibold text-slate-300">Camisa</div>
+                        <div className="flex flex-wrap gap-1">
+                          {(
+                            [
+                              ['selecao', 'Brasil 10'],
+                              ['floral', 'Praia'],
+                              ['rubronegro', 'Rubro'],
+                              ['explorador', 'Selva'],
+                              ['aviador', 'Piloto'],
+                            ] as [ShirtStyle, string][]
+                          ).map(([id, label]) => (
+                            <button
+                              key={id}
+                              onClick={() => setSkin({ ...skin, shirtStyle: id, presetName: 'Personalizado' })}
+                              className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                                skin.shirtStyle === id
+                                  ? 'border-emerald-400 bg-emerald-600 text-white'
+                                  : 'border-white/10 bg-slate-950 text-slate-300'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end pt-1">
+                      <button
+                        onClick={() => setLobbyView('home')}
+                        className="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
+                      >
+                        Salvar & Voltar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {lobbyView === 'settings' && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {/* Landscape Fullscreen */}
+                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
+                    <div className="text-xs font-bold text-white">Tela Paisagem (Horizontal)</div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      Ativa tela cheia e trava em paisagem ao entrar.
+                    </p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <button
+                        onClick={() => setLandscapeLock((v) => !v)}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+                          landscapeLock
+                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                            : 'border-white/10 bg-slate-900 text-slate-300'
+                        }`}
+                      >
+                        {landscapeLock ? 'Auto Paisagem: Ligado' : 'Auto Paisagem: Desligado'}
+                      </button>
+                      <button
+                        onClick={requestLandscapeFullscreen}
+                        className="rounded-md border border-sky-400/40 bg-sky-600/20 px-2.5 py-1 text-[11px] font-semibold text-sky-200"
+                      >
+                        Ativar Agora
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Time of Day */}
+                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
+                    <div className="text-xs font-bold text-white">Ciclo Dia / Noite</div>
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {(
+                        [
+                          ['auto', 'Automático'],
+                          ['amanhecer', 'Amanhecer'],
+                          ['meio-dia', 'Meio-dia'],
+                          ['tarde', 'Tarde'],
+                          ['noite', 'Noite'],
+                          ['meia-noite', 'Meia-noite'],
+                        ] as [TimePreset, string][]
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          onClick={() => handleChangeTimePreset(id)}
+                          className={`rounded border px-2 py-1 text-[10px] font-semibold ${
+                            timePreset === id
+                              ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                              : 'border-white/10 bg-slate-900 text-slate-300'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Auto Weather & Sound */}
+                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
+                    <div className="text-xs font-bold text-white">Clima & Áudio</div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        onClick={handleToggleAutoWeather}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+                          autoWeather
+                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                            : 'border-white/10 bg-slate-900 text-slate-300'
+                        }`}
+                      >
+                        {autoWeather ? 'Clima Automático: On' : 'Clima Automático: Off'}
+                      </button>
+                      <button
+                        onClick={toggleMute}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+                          !muted
+                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                            : 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                        }`}
+                      >
+                        {muted ? 'Som: Mudo' : 'Som: Ativado'}
+                      </button>
+                      <button
+                        onClick={() => setMusicaOn(alternarMusica())}
+                        aria-label={musicaOn ? 'Desligar música do lobby' : 'Ligar música do lobby'}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+                          musicaOn
+                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                            : 'border-white/10 bg-slate-900 text-slate-300'
+                        }`}
+                      >
+                        {musicaOn ? 'Música do lobby: Ligada' : 'Música do lobby: Desligada'}
+                      </button>
+                      <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+                        Volume da música
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={volMusica}
+                          aria-label="Volume da música do lobby"
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            setVolumeMusica(v);
+                            setVolMusica(v);
+                          }}
+                          className="w-24 accent-emerald-500"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Render Distance & Touch HUD */}
+                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
+                    <div className="text-xs font-bold text-white">Desempenho & Controles</div>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] text-slate-400">Visão:</span>
+                      {[3, 5, 7].map((r) => (
+                        <button
+                          key={r}
+                          onClick={() => handleChangeRenderDistance(r)}
+                          className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                            renderDistance === r
+                              ? 'border-emerald-400 bg-emerald-500/20 text-white'
+                              : 'border-white/10 bg-slate-900 text-slate-300'
+                          }`}
+                        >
+                          {r === 3 ? 'Curta' : r === 5 ? 'Média' : 'Longa'}
+                        </button>
+                      ))}
+                      <button
+                        onClick={cycleTouchHud}
+                        className="rounded border border-white/15 bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-sky-200"
+                      >
+                        Touch: {touchHudMode === 'auto' ? 'Auto' : touchHudMode === 'on' ? 'On' : 'Off'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sunken Shipwreck Treasure Chest Modal (Rare Minerals & Gold ONLY) */}
+      {activeChest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-amber-400/50 bg-slate-900 p-5 shadow-2xl">
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <Gem className="h-5 w-5 text-amber-400" />
+                <div>
+                  <h3 className="font-display text-sm font-bold text-white sm:text-base">{activeChest.name}</h3>
+                  <p className="text-[11px] text-amber-300">Baú do Naufrágio — Minérios Raros & Moedas de Ouro</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setActiveChest(null)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 text-slate-300 hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2">
+              {activeChest.loot.map((item) => {
+                const info = getItemInfo(item.itemId);
+                if (!info) return null;
+                return (
+                  <div
+                    key={item.itemId}
+                    className="flex items-center justify-between rounded-xl border border-amber-400/20 bg-slate-950 px-3 py-2"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <ItemIcon itemId={item.itemId} sizeClass="h-7 w-7" />
+                      <span className="text-xs font-bold text-white sm:text-sm">{info.name}</span>
+                    </div>
+                    <span className="font-mono-hud rounded bg-amber-500/20 px-2 py-0.5 text-xs font-extrabold text-amber-300">
+                      x{item.count}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                onClick={() => setActiveChest(null)}
+                className="rounded-lg border border-white/15 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/10"
+              >
+                Fechar
+              </button>
+              <button
+                disabled={activeChest.looted}
+                onClick={() => {
+                  const ok = engineRef.current?.collectShipwreckChest(activeChest.id);
+                  if (ok) {
+                    showToast(`Tesouro coletado de ${activeChest.name}!`);
+                  }
+                  setActiveChest(null);
+                }}
+                className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
+              >
+                {activeChest.looted ? 'Tesouro Já Coletado' : 'Coletar Todo o Tesouro'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unified Menu Modal */}
+      <GameModal
+        open={menuOpen}
+        initialTab={menuDefaultTab}
+        onClose={handleToggleMenu}
+        hotbar={hotbar}
+        offhandItem={offhandItem}
+        activeSlot={activeSlot}
+        inventory={inventory}
+        armor={armor}
+        onEquipArmor={handleEquipArmor}
+        onEquipArmorSet={handleEquipArmorSet}
+        creativeMode={creativeMode}
+        onToggleCreative={() => setCreativeMode((c) => !c)}
+        onCraft={handleCraft}
+        furnace={furnace}
+        onFurnaceAddInput={handleFurnaceAddInput}
+        onFurnaceAddFuel={handleFurnaceAddFuel}
+        onFurnaceCollect={handleFurnaceCollect}
+        onFurnaceClear={handleFurnaceClear}
+        onAssignHotbarSlot={handleAssignHotbar}
+        onAssignOffhand={(itemId) => setOffhandItem(itemId)}
+        onSpawnVehicle={handleSpawnVehicle}
+        playerName={playerName}
+        skin={skin}
+        onSaveLook={handleSaveLook}
+        onTeleport={handleTeleport}
+        weather={hud.weather}
+        onChangeWeather={handleChangeWeather}
+        autoWeather={autoWeather}
+        onToggleAutoWeather={handleToggleAutoWeather}
+        timePreset={timePreset}
+        onChangeTimePreset={handleChangeTimePreset}
+        worldMode={hud.worldMode}
+        worldSeed={hud.worldSeed}
+        collectedTrophies={hud.collectedTrophies}
+        nameLocked={Boolean(lockedNick)}
+        savedWorlds={savedWorlds}
+        activeWorldId={activeWorldId}
+        onDeleteWorld={handleDeleteWorld}
+        onlineNames={hud.players.map((p) => p.name)}
+        gamepadConnected={hud.gamepadConnected}
+        gamepadName={hud.gamepadName}
+        cameraLabel={`Câmera: ${CAMERA_NAMES[hud.cameraMode]}`}
+        touchHudOn={showTouchHud}
+        onToggleCamera={() => engineRef.current?.toggleCameraMode()}
+        onCycleTouchHud={cycleTouchHud}
+        onFullscreen={requestLandscapeFullscreen}
+        onUnstuck={() => engineRef.current?.unstuck()}
+        hudSize={touchHudLayout.size}
+        onHudSizeChange={handleHudSizeChange}
+        hudEditMode={hudEditMode}
+        onHudEditModeChange={setHudEditMode}
+        onResetHudLayout={handleResetHudLayout}
+      />
+
+      {/* Loja "EM BREVE" — só abre pelo botão LOJA da tela inicial (lobby) */}
+      <LojaEmBreve
+        aberta={lojaAberta}
+        onFechar={() => setLojaAberta(false)}
+        jogadorNome={playerName}
+        isDono={euSouDono}
+        jogadoresOnline={jogadoresOnline}
+        onRetirarItem={handleRetirarItemLoja}
+        antesDeRetirar={handleAntesDeRetirarLoja}
+      />
+
+      {/* Recarga via Pix — abre pelo botão do lobby, ao lado da Loja */}
+      <RecargaPix
+        aberta={recargaAberta}
+        onFechar={() => setRecargaAberta(false)}
+        jogadorNome={playerName}
+        isDono={euSouDono}
+        jogadoresOnline={jogadoresOnline}
+        onCreditarOuro={handleCreditarOuro}
+      />
+
+      {/* Painel de pedidos (ADICIONAR) — abre pelo botão ADICIONAR da tela inicial */}
+      <PainelPedidos
+        aberta={pedidosAberto}
+        onFechar={() => setPedidosAberto(false)}
+        jogadorNome={playerName}
+        isDono={euSouDono}
+        jogadoresOnline={jogadoresOnline}
+      />
+
+      {/* Painel do Dono — só abre pelo botão 👑 Dono, que só o dono vê */}
+      <PainelDono
+        aberta={painelDonoAberto}
+        onFechar={() => setPainelDonoAberto(false)}
+        jogadorNome={playerName}
+        jogadoresOnline={jogadoresOnline}
+        onArrumarMundo={handleArrumarMundo}
+        onIniciarModoMover={iniciarModoMover}
+        onLimparSpawnDe={handleLimparSpawnDe}
+      />
+    </div>
+  );
+}
