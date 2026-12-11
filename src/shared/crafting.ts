@@ -451,6 +451,18 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 1,
   },
   {
+    id: 'rec-livro-portais',
+    name: 'Guia dos Portais (livro)',
+    description: 'Livro que ensina tudo sobre os dois portais: como abrir, para onde levam e como voltar. Pegue na mão e toque em Ler.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 3 },
+      { blockId: ITEM_IDS.COURO, count: 1 },
+    ],
+    outputBlockId: ITEM_IDS.LIVRO_PORTAIS,
+    outputCount: 1,
+  },
+  {
     id: 'rec-portal-tesouro',
     name: 'Portal do Tesouro',
     description: 'Leva à Dimensão do Tesouro, cheia de ilhas, minérios e perigos. Coloque no chão para entrar.',

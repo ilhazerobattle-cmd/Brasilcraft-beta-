@@ -374,6 +374,19 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
       perna.position.set(lx, 0.035, lz);
       g.add(perna);
     }
+  } else if (itemId === ITEM_IDS.LIVRO_PORTAIS) {
+    // Guia dos Portais na mão: livro 3D de verdade — capa marrom com a
+    // textura dos dois portais na frente, páginas claras e lombada.
+    const capa = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.07), iconMat);
+    capa.position.y = 0.18;
+    const paginas = new THREE.Mesh(
+      new THREE.BoxGeometry(0.235, 0.315, 0.05),
+      new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.9 }),
+    );
+    paginas.position.set(0.012, 0.18, -0.012);
+    const lombada = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.34, 0.075), accentMat);
+    lombada.position.set(-0.125, 0.18, 0);
+    g.add(paginas, capa, lombada);
   } else if (info.kind === 'food' || info.kind === 'potion' || info.kind === 'material') {
     // Comida, poção e material na mão com a TEXTURA PRÓPRIA de cada um
     // (desenho pixel a pixel em equipmentTextures.ts), igual ao item do

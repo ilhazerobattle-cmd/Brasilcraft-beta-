@@ -212,6 +212,8 @@ export const ITEM_IDS = {
   BATATA_ASSADA: 208,
   // Máquina de cortar árvores (motosserra), pedido do Gilberto.
   MOTOSSERRA: 216,
+  // Livro Guia dos Portais (pedido do Gilberto): ensina os dois portais.
+  LIVRO_PORTAIS: 217,
 } as const;
 
 export type ItemKind =
@@ -1264,6 +1266,10 @@ ITEM_DEFS[ITEM_IDS.PENA] = {
 ITEM_DEFS[ITEM_IDS.MOTOSSERRA] = {
   id: ITEM_IDS.MOTOSSERRA, name: 'Motosserra', kind: 'axe', tier: 3, materialTier: 'iron',
   damage: 6, miningSpeed: 16, placeable: false, previewColor: '#f97316', accentColor: '#334155',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_PORTAIS] = {
+  id: ITEM_IDS.LIVRO_PORTAIS, name: 'Guia dos Portais', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#7c2d12', accentColor: '#facc15',
 };
 ITEM_DEFS[ITEM_IDS.ENXADA] = {
   id: ITEM_IDS.ENXADA, name: 'Enxada', kind: 'shovel', tier: 1, materialTier: 'wood',

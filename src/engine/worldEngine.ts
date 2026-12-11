@@ -187,6 +187,8 @@ export interface WorldCallbacks {
     centroX: number; centroZ: number; y: number; chave: string;
   }) => void;
   onOpenFurnace?: (furnaceKey: string) => void;
+  /** O jogador usou o livro Guia dos Portais na mão: abrir a leitura. */
+  onOpenBook?: () => void;
   onConsumeItem?: (itemId: number) => boolean;
   /** Balde encheu/esvaziou: troca 1 unidade de fromId por toId na mão (main/offhand). */
   onBucketSwap?: (fromId: number, toId: number, source: 'main' | 'offhand') => boolean;
@@ -1294,6 +1296,8 @@ export class BrasilWorldEngine {
         this.requestPointerLock();
       }
     } else if (e.button === 2) {
+      // Livro na mão: botão direito abre a leitura do Guia dos Portais.
+      if (this.tentarAbrirLivro()) return;
       // Com item de colocar na mão, botão direito coloca o bloco —
       // não abre o baú/fornalha mirado (dá para botar a fornalha
       // encostada no baú). Sem pointer lock, coloca ao soltar o
@@ -1406,6 +1410,7 @@ export class BrasilWorldEngine {
     } else if (this.codeIs(e.code, 'horn') && this.activeVehicleId) {
       soundEngine.playHorn();
     } else if (this.codeIs(e.code, 'place') && !this.activeVehicleId) {
+      if (this.tentarAbrirLivro()) return;
       // Tecla de colocar com bloco na mão coloca; baú abre no E ou
       // clicando direto nele.
       if (this.temItemDeColocarNaMao()) this.placeBlockAtTarget();
@@ -2273,6 +2278,21 @@ export class BrasilWorldEngine {
   }
 
   /** Abre um baú de madeira: som, sai do pointer lock e chama a tela. */
+  /** Livro Guia dos Portais na mão (principal ou secundária)? */
+  public temLivroNaMao(): boolean {
+    return this.heldBlock === ITEM_IDS.LIVRO_PORTAIS ||
+      this.offhandItem === ITEM_IDS.LIVRO_PORTAIS;
+  }
+
+  /** Usar o livro: abre a tela de leitura (App). True se abriu. */
+  public tentarAbrirLivro(): boolean {
+    if (!this.temLivroNaMao() || this.menuOpen || this.activeVehicleId) return false;
+    this.handSwing = 1.0;
+    this.exitPointerLock();
+    this.callbacks.onOpenBook?.();
+    return true;
+  }
+
   public abrirBau(bauKey: string): void {
     this.miningHeld = false;
     this.rightMouseDown = false;
@@ -2495,7 +2515,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '☀️ Versão claro-minecraft: dia claro igual ao Minecraft, cor viva sem estourar a saturação!',
+        : '📖 Versão livro-portais: fabrique o Guia dos Portais (3 tábuas + 1 couro) e leia como abrir os dois portais!',
     );
     this.pushHudSnapshot(true);
   }
@@ -2825,6 +2845,8 @@ export class BrasilWorldEngine {
     } else if (action === 'break') {
       this.breakTargetBlockInstant();
     } else if (action === 'place') {
+      // Livro na mão: o botão de usar abre a leitura do Guia dos Portais.
+      if (this.tentarAbrirLivro()) return;
       // Botão Colocar = intenção de colocar. Com fornalha/bloco na mão
       // ele coloca no chão mirado, mesmo com um baú do lado — antes
       // qualquer baú PERTO roubava o clique e abria no lugar de
@@ -6549,7 +6571,8 @@ export class BrasilWorldEngine {
         if (this.padJust('mine')) this.setMiningHeld(true);
         if (this.padReleased('mine')) this.setMiningHeld(false);
         if (this.padJust('place')) {
-          if (this.temItemDeColocarNaMao()) this.placeBlockAtTarget();
+          if (this.tentarAbrirLivro()) { /* livro aberto */ }
+          else if (this.temItemDeColocarNaMao()) this.placeBlockAtTarget();
           else {
             const bauKey = this.findTargetedBauKey();
             if (bauKey) this.abrirBau(bauKey);

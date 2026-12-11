@@ -319,6 +319,26 @@ function desenharItemProprio(
     px(ctx, 7, 10, '#22c55e', 2, 2);
     return true;
   }
+  if (itemId === I.LIVRO_PORTAIS) {
+    // Guia dos Portais: capa marrom de couro, páginas claras do lado,
+    // portal verde/dourado e portal roxo desenhados na capa.
+    px(ctx, 3, 2, '#fef3c7', 10, 12); // páginas
+    px(ctx, 2, 1, main, 11, 13); // capa
+    px(ctx, 2, 1, lo, 2, 13); // lombada
+    px(ctx, 2, 1, accent, 11, 1);
+    px(ctx, 2, 13, accent, 11, 1);
+    px(ctx, 12, 2, '#fef3c7', 1, 11); // borda das páginas
+    // Portal do Tesouro (verde com dourado) na capa
+    px(ctx, 5, 4, '#15803d', 3, 6);
+    px(ctx, 6, 5, '#22c55e', 1, 4);
+    px(ctx, 5, 4, '#facc15', 3, 1);
+    // Portal Sombrio (roxo com vermelho) na capa
+    px(ctx, 9, 4, '#3b0764', 3, 6);
+    px(ctx, 10, 5, '#7e22ce', 1, 4);
+    px(ctx, 9, 4, '#f87171', 3, 1);
+    px(ctx, 5, 11, accent, 7, 1); // faixa dourada do título
+    return true;
+  }
   if (itemId === I.ENXADA) {
     // Enxada: cabo comprido e lâmina virada para baixo.
     for (let i = 0; i <= 10; i++) {

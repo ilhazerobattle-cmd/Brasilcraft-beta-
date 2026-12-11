@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ArrowUp,
   BedDouble,
+  BookOpen,
   Check,
   Move,
   Camera,
@@ -153,6 +154,7 @@ import {
   type FurnaceState,
   type GameMode,
   getItemInfo,
+  ITEM_IDS,
   type HatStyle,
   type SavedWorldMeta,
   type ShipwreckInfo,
@@ -167,6 +169,87 @@ import {
 
 // Empty starting slots (0 = empty) just like Minecraft survival!
 const INITIAL_HOTBAR: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+// Páginas do livro Guia dos Portais — escrito igual ao jogo de verdade:
+// receitas do Crafting (Especiais), Altar do Tesouro dropando a Chave
+// Sombria ao quebrar, e os portais de retorno que já nascem nas dimensões.
+const PAGINAS_LIVRO_PORTAIS: { titulo: string; desenho: string; cor: string; linhas: string[] }[] = [
+  {
+    titulo: '📖 Guia dos Portais',
+    desenho: '🟢🟡  🟣🔴',
+    cor: '#facc15',
+    linhas: [
+      'Neste mundo tem DOIS portais:',
+      '🟢 Portal do Tesouro — verde com dourado. Leva para a Dimensão do Tesouro.',
+      '🟣 Portal Sombrio — roxo com vermelho. Leva para a Dimensão Sombria, onde mora o Boitatá.',
+      'A ordem certa é: primeiro o Tesouro, depois o Sombrio. É no Tesouro que você pega a Chave Sombria.',
+      'Vira a página que eu te ensino passo a passo. 👉',
+    ],
+  },
+  {
+    titulo: '🟢 Portal do Tesouro — como abrir',
+    desenho: '🟩🟨\n🟩🟨',
+    cor: '#22c55e',
+    linhas: [
+      '1) Junta os materiais:',
+      '• 4 Topázios — veio de topázio bem fundo na caverna. Só quebra com Picareta de Diamante.',
+      '• 4 Barras de Ouro — veio de ouro na caverna, com Picareta de Ferro. Já cai a barra pronta.',
+      '2) Abre o Crafting → Especiais → Portal do Tesouro.',
+      '3) Pega o portal na mão, mira no chão e toca em Colocar.',
+      '4) Anda para dentro do portal verde... e você aparece na Dimensão do Tesouro! ✨',
+    ],
+  },
+  {
+    titulo: '✨ Dimensão do Tesouro',
+    desenho: '🏝️ 💎 🪙',
+    cor: '#facc15',
+    linhas: [
+      'É um céu dourado cheio de ilhas flutuantes.',
+      'Nas ilhas tem minério de ouro, diamante e topázio, árvore dourada, Erva Dourada e Cogumelo Dourado (para poções).',
+      '⚠️ Cuidado: entre as ilhas é vazio. Se cair, você se machuca. Anda com calma!',
+      '🔑 Perto de onde você chega tem o Altar do Tesouro, dourado. Quebra ele com a picareta: cai a CHAVE SOMBRIA. Pega ela!',
+      '🔵 Para voltar: entra no Portal de Retorno, o azul, pertinho de onde você chegou. Você volta perto do portal que colocou no mundo.',
+    ],
+  },
+  {
+    titulo: '🟣 Portal Sombrio — como abrir',
+    desenho: '🟪🟥\n🟪🟥',
+    cor: '#a855f7',
+    linhas: [
+      '1) Junta os materiais:',
+      '• 1 Chave Sombria — a que caiu do Altar do Tesouro (página anterior).',
+      '• 8 Topázios — junta nas ilhas da Dimensão do Tesouro, que lá tem bastante.',
+      '2) Abre o Crafting → Especiais → Portal Sombrio.',
+      '3) Pega o portal na mão, mira no chão e toca em Colocar.',
+      '4) Anda para dentro do portal roxo... e você aparece na Dimensão Sombria! 🌑',
+      'Antes de ir: leva espada, armadura e comida. Lá tem perigo!',
+    ],
+  },
+  {
+    titulo: '🌑 Dimensão Sombria',
+    desenho: '🐍🔥 🌌',
+    cor: '#a855f7',
+    linhas: [
+      'É uma arena fechada, de noite roxa para sempre.',
+      '🐍 Lá mora o BOITATÁ, a cobra de fogo guardiã da dimensão. Ele vem para cima de você!',
+      'Tem Flor da Sombra e Cogumelo Sombrio para fazer poções, e o Altar Final no meio da arena.',
+      'Derrotando o Boitatá, ele dropa 12 topázios e acende o Altar Final da Brasil Quest.',
+      '🔙 Para voltar: entra no portal VERDE na beira da arena. Ele te leva para a Dimensão do Tesouro. De lá, entra no portal AZUL e volta para o mundo.',
+    ],
+  },
+  {
+    titulo: '💡 Dicas dos portais',
+    desenho: '📖✨',
+    cor: '#38bdf8',
+    linhas: [
+      '• O portal fica onde você colocou. Quebrando ele, você pega o portal de volta para usar em outro lugar.',
+      '• Voltando do Tesouro, você aparece pertinho do portal que colocou no mundo. Coloca ele num lugar seguro!',
+      '• Os portais funcionam no mundo offline. No online eles ainda não sincronizam.',
+      '• Leva comida e poção: Poção de Força (Erva + Cogumelo Dourados) ajuda muito contra o Boitatá.',
+      'Boa viagem, aventureiro! 🗺️',
+    ],
+  },
+];
+
 // Id da Moeda de Ouro (GOLD_COIN em src/shared/types.ts) — moeda da loja.
 const MOEDA_OURO_ID = 133;
 const WORLDS_STORAGE_KEY = 'brasilcraft_worlds_v1';
@@ -318,6 +401,8 @@ export default function App() {
   const [activeBau, setActiveBau] = useState<{ key: string; itens: Record<number, number> } | null>(null);
   const activeBauRef = useRef(activeBau);
   activeBauRef.current = activeBau;
+  // Livro Guia dos Portais aberto (página atual da leitura).
+  const [livroPagina, setLivroPagina] = useState<number | null>(null);
   const [hurtFlashVisible, setHurtFlashVisible] = useState(false);
   const lastHurtAtRef = useRef(0);
 
@@ -882,6 +967,9 @@ export default function App() {
       },
       onOpenChest: (chest) => {
         setActiveChest(chest);
+      },
+      onOpenBook: () => {
+        setLivroPagina(0);
       },
       onOpenBau: (bauKey) => {
         setActiveBau({ key: bauKey, itens: engine.itensDoBau(bauKey) });
@@ -2274,6 +2362,16 @@ export default function App() {
             </button>
           )}
 
+          {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_PORTAIS || offhandItem === ITEM_IDS.LIVRO_PORTAIS) && (
+            <button
+              onClick={() => setLivroPagina(0)}
+              className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-amber-400" />
+              <span>📖 Ler o Guia dos Portais</span>
+            </button>
+          )}
+
           {!hud.inVehicle && (holdingFood || holdingPotion) && !creativeMode && (holdingPotion || hud.hunger < hud.maxHunger) && (
             <button
               onClick={() => engineRef.current?.eatHeldFood()}
@@ -2588,7 +2686,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">claro-minecraft · 11/12</span>
+              Versão: <span className="text-[#55ffff]">livro-portais · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
@@ -3389,6 +3487,67 @@ export default function App() {
               >
                 {activeChest.looted ? 'Tesouro Já Coletado' : 'Coletar Todo o Tesouro'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+
+      {/* Livro Guia dos Portais: leitura com páginas para folhear */}
+      {livroPagina !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3">
+          <div className="flex max-h-[92vh] w-full max-w-md flex-col rounded-2xl border-4 border-amber-700 bg-[#fdf6d8] p-4 shadow-2xl sm:p-5">
+            <div className="flex items-start justify-between gap-2 border-b-2 border-amber-700/30 pb-2">
+              <h3 className="font-display text-base font-extrabold text-amber-900 sm:text-lg">
+                {PAGINAS_LIVRO_PORTAIS[livroPagina].titulo}
+              </h3>
+              <button
+                onClick={() => setLivroPagina(null)}
+                aria-label="Fechar livro"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-700/40 text-amber-900 hover:bg-amber-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div
+              className="my-3 whitespace-pre-line rounded-xl border-2 py-3 text-center text-3xl leading-tight"
+              style={{ borderColor: PAGINAS_LIVRO_PORTAIS[livroPagina].cor, background: '#fffbeb' }}
+            >
+              {PAGINAS_LIVRO_PORTAIS[livroPagina].desenho}
+            </div>
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+              {PAGINAS_LIVRO_PORTAIS[livroPagina].linhas.map((linha, i) => (
+                <p key={i} className="text-sm font-semibold leading-relaxed text-amber-950">
+                  {linha}
+                </p>
+              ))}
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-2 border-t-2 border-amber-700/30 pt-3">
+              <button
+                onClick={() => setLivroPagina((p) => Math.max(0, (p ?? 0) - 1))}
+                disabled={livroPagina === 0}
+                className="flex items-center gap-1 rounded-lg border border-amber-700/50 px-3 py-2 text-xs font-extrabold text-amber-900 enabled:hover:bg-amber-200 disabled:opacity-40"
+              >
+                <ArrowLeft className="h-4 w-4" /> Anterior
+              </button>
+              <span className="text-xs font-extrabold text-amber-800">
+                Página {livroPagina + 1} de {PAGINAS_LIVRO_PORTAIS.length}
+              </span>
+              {livroPagina < PAGINAS_LIVRO_PORTAIS.length - 1 ? (
+                <button
+                  onClick={() => setLivroPagina((p) => Math.min(PAGINAS_LIVRO_PORTAIS.length - 1, (p ?? 0) + 1))}
+                  className="flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-2 text-xs font-extrabold text-white hover:bg-amber-500"
+                >
+                  Próxima <ArrowRight className="h-4 w-4" />
+                </button>
+              ) : (
+                <button
+                  onClick={() => setLivroPagina(null)}
+                  className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white hover:bg-emerald-500"
+                >
+                  <Check className="h-4 w-4" /> Fechar livro
+                </button>
+              )}
             </div>
           </div>
         </div>
