@@ -63,11 +63,13 @@ import {
   getTerrainHeight,
   getWorldSeed,
   setWorldSeed,
+  dentroDaVilaProtegida,
+  blocosMuralhaVila,
   WATER_LEVEL,
   WORLD_HEIGHT,
 } from './noise.ts';
 import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, JACARE_SPAWNS, type NpcProfile } from './npcs.ts';
-import { ANIMAL_BEHAVIOR, ANIMAL_SPAWNS, type AnimalKind } from './animais.ts';
+import { ANIMAL_BEHAVIOR, ANIMAL_SPAWNS, sortearCorLaOvelha, type AnimalKind } from './animais.ts';
 import {
   AQUATIC_BEHAVIOR,
   AQUATIC_SPAWNS,
@@ -160,6 +162,8 @@ export interface WorldCallbacks {
   onOpenChest?: (chest: ShipwreckInfo) => void;
   /** O dono tocou numa casa/cama no mundo (modo mover, ou clique na cama). */
   onPickCasaOuCama?: (alvo: { tipo: 'casa' | 'cama'; casaId: string } | null) => void;
+  /** O jogador quebrou a cama de uma casa (segurando o botão de quebrar). */
+  onBedBroken?: (casaId: string) => void;
   onOpenFurnace?: (furnaceKey: string) => void;
   onConsumeItem?: (itemId: number) => boolean;
 }
@@ -377,6 +381,10 @@ export class BrasilWorldEngine {
   // casa da vila, cada uma de uma cor. Guardadas por id da casa para
   // acompanharem a casa quando o dono move ela.
   private bedMeshes = new Map<string, THREE.Group>();
+  // Camas quebradas pelo jogador (ids das casas): a cama some da casa e
+  // ele pega o item Cama Brasileira. Fica salvo neste aparelho, por
+  // mundo; o "Arrumar o mundo" do dono traz as camas de volta.
+  private camasQuebradas = new Set<string>();
   private collectedTrophies = new Set<string>();
   private soccerBall!: THREE.Mesh;
   private ballPos = new THREE.Vector3(-12, BASE_GROUND_Y + 1.36, -10);
@@ -826,7 +834,13 @@ export class BrasilWorldEngine {
     // Animais do mundo: porco, macaco, galinha, cavalo, ovelha, vaca,
     // burro, cachorro, gato, pato, cabra e onça (ver animais.ts).
     ANIMAL_SPAWNS.forEach((spawn, idx) => {
-      const rig = createAnimalModel(spawn.kind);
+      // Ovelha nasce com a cor da lã sorteada: branca, preta, marrom,
+      // cinza ou rosa — e a dourada rara, que pode ou não aparecer (2%).
+      const corLa = spawn.kind === 'ovelha' ? sortearCorLaOvelha() : null;
+      const rig = createAnimalModel(
+        spawn.kind,
+        corLa ? { woolColor: corLa.hex, woolRare: corLa.nome === 'dourada rara' } : undefined,
+      );
       const gy = this.findSpawnGroundY(spawn.x, spawn.z);
       rig.group.position.set(spawn.x, gy, spawn.z);
       this.scene.add(rig.group);
@@ -1377,6 +1391,27 @@ export class BrasilWorldEngine {
    * de madeira (y = 19). É só visual — não é bloco sólido, então o
    * jogador não trava nem treme ao passar por ela.
    */
+  private chaveCamasQuebradas() {
+    return `brasilcraft_camas_quebradas_${this.worldId}`;
+  }
+
+  private carregarCamasQuebradas() {
+    try {
+      const raw = localStorage.getItem(this.chaveCamasQuebradas());
+      this.camasQuebradas = new Set(raw ? (JSON.parse(raw) as string[]) : []);
+    } catch {
+      this.camasQuebradas = new Set();
+    }
+  }
+
+  private salvarCamasQuebradas() {
+    try {
+      localStorage.setItem(this.chaveCamasQuebradas(), JSON.stringify(Array.from(this.camasQuebradas)));
+    } catch {
+      // Storage full fallback
+    }
+  }
+
   private posicionarCamasDasCasas() {
     const casas = listarCasasDaVila();
     casas.forEach((casa, i) => {
@@ -1392,6 +1427,8 @@ export class BrasilWorldEngine {
       }
       const posCama = posicaoCama(casa);
       group.position.set(posCama.x, BASE_GROUND_Y + 1, posCama.z);
+      // Cama que o jogador quebrou não aparece (ele já pegou o item).
+      group.visible = !this.camasQuebradas.has(casa.id);
     });
   }
 
@@ -1476,6 +1513,8 @@ export class BrasilWorldEngine {
   }) {
     this.playMode = opts.mode;
     this.worldId = opts.worldId || (opts.mode === 'online' ? 'online-default' : 'offline-default');
+    this.carregarCamasQuebradas();
+    this.posicionarCamasDasCasas();
     if (opts.serverUrl !== undefined) {
       this.serverUrl = opts.serverUrl.trim();
     }
@@ -1708,6 +1747,19 @@ export class BrasilWorldEngine {
     const ponto = new THREE.Vector3();
     let melhor: { tipo: 'casa' | 'cama'; casaId: string; dist: number } | null = null;
     for (const casa of listarCasasDaVila()) {
+      if (this.camasQuebradas.has(casa.id)) {
+        // Cama quebrada não existe mais: só a casa pode ser tocada.
+        const caixaCasaQuebrada = new THREE.Box3(
+          new THREE.Vector3(casa.x - 1, CHAO_DA_VILA_Y, casa.z - 1),
+          new THREE.Vector3(casa.x + casa.largura + 1, BASE_GROUND_Y + 8, casa.z + casa.profundidade + 1),
+        );
+        const hitCasaQuebrada = ray.ray.intersectBox(caixaCasaQuebrada, ponto);
+        if (hitCasaQuebrada) {
+          const dist = hitCasaQuebrada.distanceTo(ray.ray.origin);
+          if (!melhor || dist < melhor.dist) melhor = { tipo: 'casa', casaId: casa.id, dist };
+        }
+        continue;
+      }
       const pos = posicaoCama(casa);
       const caixaCama = new THREE.Box3(
         new THREE.Vector3(pos.x - 0.6, BASE_GROUND_Y + 0.9, pos.z - 1.1),
@@ -2240,8 +2292,13 @@ export class BrasilWorldEngine {
     for (const casa of listarCasasDaVila()) {
       blocos.push(...blocosDaCasa(casa, casa.x, casa.z));
     }
+    // A muralha de proteção da vila volta junto (se alguém quebrou um pedaço).
+    blocos.push(...blocosMuralhaVila());
     this.aplicarBlocosEmLote(blocos);
-    // As camas 3D não são blocos: recoloca elas nas casas restauradas.
+    // As camas 3D não são blocos: recoloca elas nas casas restauradas,
+    // inclusive as que o jogador tinha quebrado.
+    this.camasQuebradas.clear();
+    this.salvarCamasQuebradas();
     this.posicionarCamasDasCasas();
     return blocos.length;
   };
@@ -2715,8 +2772,77 @@ export class BrasilWorldEngine {
     this.finishBreakBlock(x, y, z, prevId);
   }
 
+  /**
+   * Cama de casa na mira e perto do jogador (para quebrar segurando o
+   * botão de quebrar, igual a um bloco). A cama é um modelo 3D visual,
+   * não um bloco — por isso ela tem este caminho próprio de quebra.
+   */
+  private camaNaMira(): { casaId: string; x: number; z: number } | null {
+    if (this.dimension !== 'overworld' || this.modoSelecao !== 'nenhum') return null;
+    const alvo = this.pickCasaOuCama(window.innerWidth / 2, window.innerHeight / 2);
+    if (!alvo || alvo.tipo !== 'cama') return null;
+    const casa = listarCasasDaVila().find((c) => c.id === alvo.casaId);
+    if (!casa) return null;
+    const pos = posicaoCama(casa);
+    if (Math.hypot(this.pos.x - pos.x, this.pos.z - pos.z) > 5) return null;
+    return { casaId: casa.id, x: pos.x, z: pos.z };
+  }
+
+  /** Quebra a cama da casa: ela some e o jogador pega o item da cama. */
+  private quebrarCama(casaId: string, x: number, z: number) {
+    this.camasQuebradas.add(casaId);
+    this.salvarCamasQuebradas();
+    const group = this.bedMeshes.get(casaId);
+    if (group) group.visible = false;
+    soundEngine.playBreak();
+    this.addExhaustion(0.04);
+    this.spawnBlockDebris(Math.floor(x), BASE_GROUND_Y + 1, Math.floor(z), BLOCK_IDS.BED, 12);
+    this.spawnDroppedItem(BLOCK_IDS.BED, 1, x, BASE_GROUND_Y + 1.6, z, 0, 1.2, 0, true);
+    this.callbacks.onBedBroken?.(casaId);
+  }
+
   private updateMining(dt: number) {
     const isMining = this.miningHeld && !this.menuOpen && !this.chatFocused && !this.activeVehicleId;
+    // Cama na mira: segurar o botão de quebrar quebra a cama (dureza 1,
+    // igual ao bloco Cama Brasileira; machado quebra mais rápido).
+    if (isMining) {
+      const cama = this.camaNaMira();
+      if (cama) {
+        const key = `cama:${cama.casaId}`;
+        if (key !== this.miningTargetKey) {
+          this.miningTargetKey = key;
+          this.mineProgress = 0;
+          this.mineHitTimer = 0;
+        }
+        const tool = getItemInfo(this.heldBlock);
+        let speedMult = 1.0;
+        if (this.creativeMode) speedMult = 12;
+        else if (tool && tool.kind === 'axe') speedMult = tool.miningSpeed;
+        this.mineProgress += dt * speedMult;
+        this.mineHitTimer -= dt;
+        if (this.mineHitTimer <= 0) {
+          this.mineHitTimer = 0.17;
+          this.handSwing = 0.85;
+          soundEngine.playMiningHit();
+          this.spawnBlockDebris(Math.floor(cama.x), BASE_GROUND_Y + 1, Math.floor(cama.z), BLOCK_IDS.BED, 3);
+        }
+        const stage = Math.min(9, Math.max(0, Math.floor(this.mineProgress * 10)));
+        const crackMat = this.crackMesh.material as THREE.MeshBasicMaterial;
+        if (crackMat.map !== this.crackTextures[stage]) {
+          crackMat.map = this.crackTextures[stage];
+          crackMat.needsUpdate = true;
+        }
+        this.crackMesh.position.set(cama.x, BASE_GROUND_Y + 1.3, cama.z);
+        this.crackMesh.visible = true;
+        if (this.mineProgress >= 1) {
+          this.mineProgress = 0;
+          this.miningTargetKey = '';
+          this.crackMesh.visible = false;
+          this.quebrarCama(cama.casaId, cama.x, cama.z);
+        }
+        return;
+      }
+    }
     if (!isMining || !this.targetBlock) {
       this.mineProgress = 0;
       this.miningTargetKey = '';
@@ -4088,7 +4214,11 @@ export class BrasilWorldEngine {
         const surfY = this.getWalkableGroundY(sx, sz, this.pos.y);
         const insideCave = surfY < getTerrainHeight(Math.floor(sx), Math.floor(sz)) - 3;
         const hasFloor = this.isSolidAt(Math.floor(sx), Math.floor(surfY) - 1, Math.floor(sz));
-        if (hasFloor && surfY > WATER_LEVEL && (isNight || insideCave)) {
+        // Proteção da Vila Brasilis: mob hostil não nasce dentro da muralha
+        // (na superfície; caverna embaixo da vila continua perigosa).
+        const dentroDaVila =
+          this.dimension === 'overworld' && !insideCave && dentroDaVilaProtegida(sx, sz);
+        if (hasFloor && surfY > WATER_LEVEL && (isNight || insideCave) && !dentroDaVila) {
           const roll = Math.random();
           const kind: NightMobKind = roll < 0.45 ? 'zombie' : roll < 0.78 ? 'skeleton' : 'spider';
           const maxHp = kind === 'spider' ? 14 : kind === 'skeleton' ? 16 : 20;
@@ -4171,8 +4301,23 @@ export class BrasilWorldEngine {
         }
       }
 
-      const nx = m.x + moveX;
-      const nz = m.z + moveZ;
+      let nx = m.x + moveX;
+      let nz = m.z + moveZ;
+      // Proteção da Vila Brasilis: quem está fora da muralha não entra
+      // (nem pelo portão — a vila é área segura). Boss de dimensão não
+      // é afetado. Se um mob já estiver dentro (ex: nasceu antes da
+      // muralha), ele pode sair, mas não voltar.
+      if (
+        this.dimension === 'overworld' &&
+        m.kind !== 'boss' &&
+        m.kind !== 'finalboss' &&
+        !dentroDaVilaProtegida(m.x, m.z) &&
+        dentroDaVilaProtegida(nx, nz)
+      ) {
+        nx = m.x;
+        nz = m.z;
+        walking = false;
+      }
       const stepY = this.tryEntityStepY(nx, nz, m.y, m.y, 0.34);
       if (stepY !== null) {
         m.x = nx;

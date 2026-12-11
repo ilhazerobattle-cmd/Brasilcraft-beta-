@@ -60,6 +60,7 @@ export const TILE_INDEX = {
   PLANTA_SOMBRIA: 50,
   COGUMELO_SOMBRIO: 51,
   ALTAR_FINAL: 52,
+  CHEST_TOP_ABERTO: 53,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -137,7 +138,8 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
     case BLOCK_IDS.BED:
       return TILE_INDEX.BED;
     case BLOCK_IDS.CHEST:
-      return TILE_INDEX.CHEST;
+      // Tampa aberta: de cima dá para ver dentro do baú.
+      return faceDir === 'top' ? TILE_INDEX.CHEST_TOP_ABERTO : TILE_INDEX.CHEST;
     case BLOCK_IDS.GRILL:
       return TILE_INDEX.GRILL;
     case BLOCK_IDS.CROP_MILHO:
@@ -533,12 +535,45 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return noiseByte(x, y, 40) > 0.7 ? '#f1f5f9' : '#e2e8f0';
   });
 
+  // Baú bonitinho, parecendo ABERTO: tampa de madeira levantada na
+  // parte de cima, uma fresta escura entre a tampa e o corpo, ferragens
+  // douradas nos cantos e fechadura dourada no centro.
   drawTile(ctx, TILE_INDEX.CHEST, (x, y) => {
-    // Fechadura dourada no centro
-    if (x >= 7 && x <= 8 && y >= 6 && y <= 9) return '#facc15';
-    // Listras horizontais mais escuras entre as tabuas
+    // Ferragens douradas nos 4 cantos
+    if ((x <= 1 || x >= 14) && (y <= 1 || y >= 14)) return '#d97706';
+    // Tampa aberta (faixa de madeira mais clara no topo)
+    if (y <= 2) return noiseByte(x, y, 41) > 0.55 ? '#c98a4b' : '#a06a3b';
+    // Fresta escura da tampa aberta (o vão de dentro do baú)
+    if (y === 3) return x >= 2 && x <= 13 ? '#1c0f05' : '#5d3413';
+    if (y === 4) return x >= 3 && x <= 12 ? '#2a1808' : '#7c4a21';
+    // Fechadura dourada no centro, com o buraquinho da chave
+    if (x >= 7 && x <= 8 && y >= 7 && y <= 10) {
+      if (x === 7 && y === 8) return '#78350f';
+      return '#facc15';
+    }
+    // Cintas verticais de ferro dos lados
+    if (x === 1 || x === 14) return '#57534e';
+    // Listras horizontais mais escuras entre as tábuas
     if (y % 4 === 0) return '#5d3413';
     return noiseByte(x, y, 41) > 0.6 ? '#a06a3b' : '#8d5b32';
+  });
+
+  // Topo do baú aberto: borda de madeira e o interior escuro com
+  // moedinhas de ouro e joias brilhando dentro.
+  drawTile(ctx, TILE_INDEX.CHEST_TOP_ABERTO, (x, y) => {
+    // Borda de madeira do baú
+    if (x <= 1 || x >= 14 || y <= 1 || y >= 14) {
+      if ((x <= 1 || x >= 14) && (y <= 1 || y >= 14)) return '#d97706';
+      return noiseByte(x, y, 45) > 0.55 ? '#a06a3b' : '#7c4a21';
+    }
+    // Moedas de ouro e joias dentro do baú
+    const r = noiseByte(x, y, 46);
+    if (r > 0.9) return '#fde047';
+    if (r > 0.8) return '#facc15';
+    if (r > 0.76) return '#34d399';
+    if (r > 0.72) return '#f472b6';
+    // Interior escuro do baú
+    return r > 0.4 ? '#3a2410' : '#241505';
   });
 
   drawTile(ctx, TILE_INDEX.GRILL, (x, y) => {

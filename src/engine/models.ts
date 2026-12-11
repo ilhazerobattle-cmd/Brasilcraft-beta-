@@ -1573,7 +1573,7 @@ const ANIMAL_VISUAL: Record<AnimalKind, AnimalVisual> = {
   onca: { body: [0.5, 0.5, 1.1], bodyColor: '#d97706', headColor: '#d97706', legColor: '#92400e', headPos: [0, 0.68, 0.58], headSize: [0.36, 0.34, 0.4], legSize: [0.13, 0.3, 0.13], legCount: 4, snout: '#78350f', ears: 'curta', tail: 'comprida' },
 };
 
-export function createAnimalModel(kind: AnimalKind) {
+export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: string; woolRare?: boolean }) {
   const v = ANIMAL_VISUAL[kind];
   const group = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: v.bodyColor, roughness: 0.9 });
@@ -1588,7 +1588,13 @@ export function createAnimalModel(kind: AnimalKind) {
   group.add(body);
 
   if (v.wool) {
-    const woolMat = new THREE.MeshStandardMaterial({ color: v.wool, roughness: 1 });
+    const woolMat = new THREE.MeshStandardMaterial({
+      color: opcoes?.woolColor ?? v.wool,
+      roughness: 1,
+      // Lã dourada rara brilha um pouquinho, para dar para reconhecer.
+      emissive: opcoes?.woolRare ? '#b45309' : '#000000',
+      emissiveIntensity: opcoes?.woolRare ? 0.45 : 0,
+    });
     const wool = new THREE.Mesh(new THREE.BoxGeometry(v.body[0] + 0.12, v.body[1] + 0.1, v.body[2] + 0.08), woolMat);
     wool.position.set(0, bodyY + 0.04, 0);
     wool.castShadow = true;
@@ -1596,6 +1602,21 @@ export function createAnimalModel(kind: AnimalKind) {
   }
 
   const head = new THREE.Mesh(new THREE.BoxGeometry(...v.headSize), headMat);
+  if (v.wool) {
+    // Topete de lã na cabeça, da mesma cor da lã do corpo.
+    const tuft = new THREE.Mesh(
+      new THREE.BoxGeometry(v.headSize[0] + 0.08, 0.14, v.headSize[2] + 0.04),
+      new THREE.MeshStandardMaterial({
+        color: opcoes?.woolColor ?? v.wool,
+        roughness: 1,
+        emissive: opcoes?.woolRare ? '#b45309' : '#000000',
+        emissiveIntensity: opcoes?.woolRare ? 0.45 : 0,
+      }),
+    );
+    tuft.position.set(v.headPos[0], v.headPos[1] + v.headSize[1] / 2 + 0.05, v.headPos[2]);
+    tuft.castShadow = true;
+    group.add(tuft);
+  }
   head.position.set(...v.headPos);
   head.castShadow = true;
   group.add(head);
@@ -2155,7 +2176,23 @@ export function createShipwreckModel(): ShipwreckRig {
   lock.position.set(0, 0.04, 0.84);
   chestLid.add(lidBox, lock);
 
-  chestGroup.add(chestBase, chestBand, chestLid);
+  // Tesouro aparecendo dentro do baú: montinho de ouro e joias, com a
+  // tampa já entreaberta (bonitinho, parecendo aberto). Ao saquear,
+  // markLooted abre a tampa de vez.
+  const tesouro = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.18, 0.62), goldTrimMat);
+  tesouro.position.y = 0.66;
+  const joiaVerde = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.11, 0),
+    new THREE.MeshStandardMaterial({ color: '#10b981', emissive: '#065f46', emissiveIntensity: 0.7 }),
+  );
+  joiaVerde.position.set(-0.28, 0.8, 0.05);
+  const joiaRosa = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.09, 0),
+    new THREE.MeshStandardMaterial({ color: '#ec4899', emissive: '#831843', emissiveIntensity: 0.7 }),
+  );
+  joiaRosa.position.set(0.3, 0.79, -0.08);
+  chestLid.rotation.x = -0.42;
+  chestGroup.add(chestBase, chestBand, tesouro, joiaVerde, joiaRosa, chestLid);
   wreckBody.add(keel, brokenMast, crossBeam, chestGroup);
   group.add(wreckBody);
 

@@ -38,6 +38,30 @@ export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   onca: 'Onça-pintada',
 };
 
+// Cores de lã das ovelhas (pedido do Gilberto): branca, preta, marrom,
+// cinza e rosa — e uma RARA dourada, que pode ou não aparecer (2% de
+// chance por ovelha, igual à ovelha rosa rara do Minecraft).
+export const CORES_LA_OVELHA = [
+  { nome: 'branca', hex: '#f8fafc', chance: 0.38 },
+  { nome: 'preta', hex: '#27272a', chance: 0.15 },
+  { nome: 'marrom', hex: '#8a5a2b', chance: 0.15 },
+  { nome: 'cinza', hex: '#9ca3af', chance: 0.15 },
+  { nome: 'rosa', hex: '#f9a8d4', chance: 0.15 },
+  { nome: 'dourada rara', hex: '#facc15', chance: 0.02 },
+] as const;
+
+export type CorLaOvelha = (typeof CORES_LA_OVELHA)[number];
+
+/** Sorteia a cor da lã de uma ovelha (a dourada é rara: 2%). */
+export function sortearCorLaOvelha(aleatorio: number = Math.random()): CorLaOvelha {
+  let acumulado = 0;
+  for (const cor of CORES_LA_OVELHA) {
+    acumulado += cor.chance;
+    if (aleatorio < acumulado) return cor;
+  }
+  return CORES_LA_OVELHA[0];
+}
+
 export interface AnimalSpawn {
   id: string;
   kind: AnimalKind;
@@ -76,6 +100,8 @@ export const ANIMAL_SPAWNS: AnimalSpawn[] = [
   { id: 'ove-1', kind: 'ovelha', x: 16, z: -8 },
   { id: 'ove-2', kind: 'ovelha', x: -18, z: 14 },
   { id: 'ove-3', kind: 'ovelha', x: 6, z: -14 },
+  { id: 'ove-8', kind: 'ovelha', x: 18, z: 2 },
+  { id: 'ove-9', kind: 'ovelha', x: -20, z: 2 },
   { id: 'cav-1', kind: 'cavalo', x: -20, z: -10 },
   { id: 'cav-2', kind: 'cavalo', x: 22, z: -6 },
   { id: 'bur-1', kind: 'burro', x: -10, z: -16 },
@@ -97,6 +123,8 @@ export const ANIMAL_SPAWNS: AnimalSpawn[] = [
   { id: 'vac-4', kind: 'vaca', x: 70, z: 70 },
   { id: 'ove-4', kind: 'ovelha', x: 55, z: 85 },
   { id: 'ove-5', kind: 'ovelha', x: 90, z: 65 },
+  { id: 'ove-10', kind: 'ovelha', x: 70, z: 90 },
+  { id: 'ove-11', kind: 'ovelha', x: 45, z: 75 },
   { id: 'cab-1', kind: 'cabra', x: 75, z: 55 },
   // --- Pantanal: pato e porco na beira da água ---
   { id: 'pat-1', kind: 'pato', x: 180, z: 165 },
@@ -119,4 +147,5 @@ export const ANIMAL_SPAWNS: AnimalSpawn[] = [
   { id: 'cav-5', kind: 'cavalo', x: -40, z: 60 },
   { id: 'vac-5', kind: 'vaca', x: -52, z: 70 },
   { id: 'ove-7', kind: 'ovelha', x: -30, z: 78 },
+  { id: 'ove-12', kind: 'ovelha', x: -38, z: 66 },
 ];

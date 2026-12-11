@@ -223,6 +223,9 @@ export default function App() {
   offhandRef.current = offhandItem;
 
   const [activeSlot, setActiveSlot] = useState(0);
+  // Nome do item na mão (igual ao Minecraft): aparece acima da barra de
+  // itens quando pega/troca o item e some depois de ~2 segundos.
+  const [nomeItemNaMao, setNomeItemNaMao] = useState<{ nome: string; chave: number } | null>(null);
   const activeSlotRef = useRef(activeSlot);
   activeSlotRef.current = activeSlot;
 
@@ -767,6 +770,18 @@ export default function App() {
       onPickCasaOuCama: (alvo) => {
         pickHandlerRef.current?.(alvo);
       },
+      // O jogador quebrou a cama de uma casa segurando o botão de quebrar.
+      onBedBroken: (casaId) => {
+        const spawn = spawnNaCamaRef.current;
+        if (spawn && spawn.casaId === casaId) {
+          desmarcarSpawnNaCama(spawn.jogador);
+          engineRef.current?.limparSpawnNaCama();
+          setSpawnNaCama(null);
+          showToast('🛏️ Você quebrou a cama e pegou ela! O spawn marcado nela foi desmarcado.');
+        } else {
+          showToast('🛏️ Você quebrou a cama e pegou ela!');
+        }
+      },
       onOpenChest: (chest) => {
         setActiveChest(chest);
       },
@@ -801,6 +816,23 @@ export default function App() {
   useEffect(() => {
     engineRef.current?.setHeldBlock(hotbar[activeSlot]);
   }, [hotbar, activeSlot]);
+
+  // Mostra o nome do item na mão ao pegar/trocar de slot (some em ~2 s).
+  const itemNaMaoId = hotbar[activeSlot];
+  useEffect(() => {
+    if (!entered || !itemNaMaoId) {
+      setNomeItemNaMao(null);
+      return;
+    }
+    const info = getItemInfo(itemNaMaoId);
+    if (!info) {
+      setNomeItemNaMao(null);
+      return;
+    }
+    setNomeItemNaMao({ nome: info.name, chave: Date.now() });
+    const t = window.setTimeout(() => setNomeItemNaMao(null), 2200);
+    return () => window.clearTimeout(t);
+  }, [itemNaMaoId, entered]);
 
   useEffect(() => {
     engineRef.current?.setOffhandItem(offhandItem);
@@ -2187,6 +2219,19 @@ export default function App() {
                     <Feather className="h-3 w-3" />
                     <span>{hud.isFlying ? 'Voando' : 'Criativo'}</span>
                   </button>
+                )}
+              </div>
+
+              {/* Nome do item na mão (aparece ao pegar/trocar, igual ao Minecraft) */}
+              <div className="pointer-events-none flex h-6 items-end justify-center">
+                {nomeItemNaMao && (
+                  <span
+                    key={nomeItemNaMao.chave}
+                    className="rounded-md bg-slate-950/75 px-2.5 py-0.5 font-display text-xs font-bold text-white shadow-lg sm:text-sm"
+                    style={{ textShadow: '1px 1px 0 rgba(0,0,0,0.8)' }}
+                  >
+                    {nomeItemNaMao.nome}
+                  </span>
                 )}
               </div>
 

@@ -633,6 +633,92 @@ function stampHouse(
   setLocal(blocks, cx, cz, doorX + 1, baseY, hz + d, BLOCK_IDS.GRILL);
 }
 
+
+// ============================================================================
+// Proteção da Vila Brasilis (pedido do Gilberto: "falta a proteção na
+// cidade na vila"): muralha de pedra e madeira ao redor das casas, da
+// praça e do campinho, com portões nas estradas/caminhos e lampiões nos
+// postes. Mobs hostis não nascem nem entram aqui dentro (o motor usa
+// dentroDaVilaProtegida para barrar eles — ver worldEngine.ts).
+// Retângulo x -24..28, z -24..21: a parede leste (x=28) é a própria
+// borda da segunda plantação, e os portões ficam nos caminhos que já
+// existiam (plantação ao sul, plantação a leste, estrada a oeste/leste
+// e pista de pouso ao norte), para ninguém ficar preso.
+// ============================================================================
+export const VILA_PROTEGIDA = { xMin: -24, xMax: 28, zMin: -24, zMax: 21 } as const;
+
+/** O ponto (x,z) está dentro da muralha da Vila Brasilis? */
+export function dentroDaVilaProtegida(x: number, z: number): boolean {
+  return (
+    x >= VILA_PROTEGIDA.xMin &&
+    x <= VILA_PROTEGIDA.xMax &&
+    z >= VILA_PROTEGIDA.zMin &&
+    z <= VILA_PROTEGIDA.zMax
+  );
+}
+
+interface BlocoMuralha {
+  x: number;
+  y: number;
+  z: number;
+  bloco: number;
+}
+
+/** Portões da muralha: vãos de 3 blocos nos caminhos/estradas da vila. */
+function ehPortaoDaVila(wx: number, wz: number): boolean {
+  const { xMin, xMax, zMin, zMax } = VILA_PROTEGIDA;
+  if (wz === zMax && wx >= -1 && wx <= 1) return true; // sul: caminho da plantação
+  if (wz === zMin && wx >= 14 && wx <= 16) return true; // norte: estrada da pista
+  if (wx === xMin && wz >= 6 && wz <= 8) return true; // oeste: estrada
+  if (wx === xMax && wz >= 6 && wz <= 8) return true; // leste: estrada do píer
+  if (wx === xMax && wz >= -11 && wz <= -9) return true; // leste: caminho da 2ª plantação
+  return false;
+}
+
+/**
+ * Lista todos os blocos da muralha (para o "Arrumar o mundo" recolocar a
+ * proteção se alguém quebrar um pedaço dela). Parede de 3 blocos de
+ * altura: base de pedra, meio de tábuas e topo de telha; a cada 8
+ * blocos um poste de pedra com lampião em cima. Nos portões sobra só o
+ * arco de telha por cima (dá para passar andando e de veículo baixo).
+ */
+export function blocosMuralhaVila(): BlocoMuralha[] {
+  const { xMin, xMax, zMin, zMax } = VILA_PROTEGIDA;
+  const blocos: BlocoMuralha[] = [];
+  const por = (wx: number, wz: number) => {
+    const h = Math.max(BASE_GROUND_Y, getTerrainHeight(wx, wz));
+    if (ehPortaoDaVila(wx, wz)) {
+      // Portão aberto: limpa a passagem e deixa o arco por cima.
+      for (let y = h + 1; y <= h + 3; y++) blocos.push({ x: wx, y, z: wz, bloco: BLOCK_IDS.AIR });
+      blocos.push({ x: wx, y: h + 4, z: wz, bloco: BLOCK_IDS.CLAY_TILE });
+      return;
+    }
+    const ehPoste = (wx + wz) % 8 === 0;
+    blocos.push({ x: wx, y: h + 1, z: wz, bloco: BLOCK_IDS.STONE });
+    blocos.push({ x: wx, y: h + 2, z: wz, bloco: ehPoste ? BLOCK_IDS.STONE : BLOCK_IDS.WOOD_PLANKS });
+    blocos.push({ x: wx, y: h + 3, z: wz, bloco: ehPoste ? BLOCK_IDS.LANTERN : BLOCK_IDS.CLAY_TILE });
+  };
+  for (let wx = xMin; wx <= xMax; wx++) {
+    por(wx, zMin);
+    por(wx, zMax);
+  }
+  for (let wz = zMin + 1; wz <= zMax - 1; wz++) {
+    por(xMin, wz);
+    por(xMax, wz);
+  }
+  return blocos;
+}
+
+function stampMuralhaVila(blocks: Uint8Array, cx: number, cz: number) {
+  const startX = cx * CHUNK_SIZE;
+  const startZ = cz * CHUNK_SIZE;
+  const { xMin, xMax, zMin, zMax } = VILA_PROTEGIDA;
+  if (startX + CHUNK_SIZE < xMin || startX > xMax || startZ + CHUNK_SIZE < zMin || startZ > zMax) return;
+  for (const b of blocosMuralhaVila()) {
+    setLocal(blocks, cx, cz, b.x, b.y, b.z, b.bloco as BlockId);
+  }
+}
+
 // Cemitério subterrâneo: sala escavada DEBAIXO da superfície (y 4..8), nunca na terra.
 // Retângulo x -54..-42, z -54..-42, com poço de entrada 2x2 em (-48,-54).
 function stampCemiterioSubterraneo(blocks: Uint8Array, cx: number, cz: number) {
@@ -1077,6 +1163,8 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
   // Cemitério subterrâneo (sala em y 4..8, debaixo da superfície) + plantação ao sul da vila
   stampCemiterioSubterraneo(blocks, cx, cz);
   stampPlantacao(blocks, cx, cz);
+  // Proteção da vila por último: a parede leste é a borda da 2ª plantação.
+  stampMuralhaVila(blocks, cx, cz);
 
   // 2b. Expanded Highways, Pier Copacabana, Amazonia Bridge, Sertão Outpost, Serra Mirante & Farol Island
   if (startX + CHUNK_SIZE >= -126 && startX <= -18 && startZ + CHUNK_SIZE >= 5 && startZ <= 25) {
