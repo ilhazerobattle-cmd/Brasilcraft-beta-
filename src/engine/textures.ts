@@ -283,6 +283,9 @@ export interface WorldMaterials {
   atlasTexture: THREE.CanvasTexture;
   opaqueMaterial: THREE.MeshStandardMaterial;
   waterMaterial: THREE.MeshStandardMaterial;
+  // Textura própria da água (fora do atlas): é ela que o motor desloca
+  // a cada frame para as listras de onda andarem na superfície.
+  waterTexture: THREE.CanvasTexture;
   glassMaterial: THREE.MeshStandardMaterial;
 }
 
@@ -439,8 +442,8 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   // Água estilo Minecraft: azul #3f76e4 com listras de onda mais claras,
   // como a água do Minecraft (faixas horizontais que lembram ondas).
   drawTile(ctx, TILE_INDEX.WATER, (x, y) => {
-    const wave = (y % 4 === 0 && (x + Math.floor(y / 4)) % 3 === 0) || (y % 4 === 2 && x % 5 === 0);
-    if (wave) return '#5b8def';
+    const wave = (y % 4 === 0 && (x + Math.floor(y / 4)) % 3 !== 2) || (y % 4 === 2 && x % 5 === 0);
+    if (wave) return '#8fc1ff';
     const r = noiseByte(x, y, 19);
     return r > 0.6 ? '#4a80e8' : '#3f76e4';
   });
@@ -799,9 +802,45 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     metalness: 0.05,
   });
 
-  // Água cor do Minecraft (#3f76e4): azul vivo, transparente, com brilho.
+  // Água cor do Minecraft (#3f76e4) COM ondas de verdade: textura própria
+  // de 32x32 (fora do atlas, para poder repetir e deslocar sem mexer nos
+  // outros blocos) com listras claras onduladas. Antes o material era só
+  // a cor chapada, sem map — a listra desenhada no atlas nunca aparecia e
+  // a superfície ficava parada. O motor desloca o offset desta textura a
+  // cada frame (atualizarOndasAgua), então as ondinhas andam no mar, no
+  // rio, nas lagoas e nos canais. Custo: uma texturinha, nada por frame
+  // além de dois números — leve para o Moto G9.
+  const waterCanvas = document.createElement('canvas');
+  waterCanvas.width = 32;
+  waterCanvas.height = 32;
+  const wctx = waterCanvas.getContext('2d')!;
+  for (let py = 0; py < 32; py++) {
+    for (let px = 0; px < 32; px++) {
+      // Faixas onduladas: a altura da listra sobe e desce com o x, e o
+      // padrão fecha nas bordas (32 é múltiplo do período) para repetir
+      // sem costura quando a textura anda.
+      const onda = Math.sin((px / 32) * Math.PI * 4) * 1.6;
+      const faixa = ((py + onda) % 8 + 8) % 8;
+      let cor: string;
+      if (faixa < 1.1 && noiseByte(px, py, 41) > 0.25) cor = '#bfe0ff';
+      else if (faixa < 2.2) cor = '#8fc1ff';
+      else if (faixa < 3.1) cor = '#5b8def';
+      else cor = noiseByte(px, py, 19) > 0.6 ? '#4a80e8' : '#3f76e4';
+      wctx.fillStyle = cor;
+      wctx.fillRect(px, py, 1, 1);
+    }
+  }
+  const waterTexture = new THREE.CanvasTexture(waterCanvas);
+  waterTexture.colorSpace = THREE.SRGBColorSpace;
+  waterTexture.wrapS = THREE.RepeatWrapping;
+  waterTexture.wrapT = THREE.RepeatWrapping;
+  waterTexture.magFilter = THREE.NearestFilter;
+  waterTexture.minFilter = THREE.NearestMipmapLinearFilter;
+  waterTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  waterTexture.needsUpdate = true;
+
   const waterMaterial = new THREE.MeshStandardMaterial({
-    color: 0x3f76e4,
+    map: waterTexture,
     roughness: 0.12,
     metalness: 0.05,
     transparent: true,
@@ -823,6 +862,7 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     atlasTexture,
     opaqueMaterial,
     waterMaterial,
+    waterTexture,
     glassMaterial,
   };
 }

@@ -93,6 +93,7 @@ export function buildChunkMesh(
 
   const watPos: number[] = [];
   const watNorm: number[] = [];
+  const watUv: number[] = [];
   const watIdx: number[] = [];
 
   const glsPos: number[] = [];
@@ -347,6 +348,13 @@ export function buildChunkMesh(
               const c = face.corners[cIdx];
               watPos.push(lx + c[0], y + c[1] + (c[1] === 1 ? topDrop : 0), lz + c[2]);
               watNorm.push(face.dir[0], face.dir[1], face.dir[2]);
+              // UV pela posição no mundo (1 textura de ondas a cada 2
+              // blocos): o desenho das ondas fica contínuo entre blocos e
+              // chunks, sem esticar, e anda junto quando o motor desloca
+              // o offset da textura. Sem UV a água era só cor chapada.
+              if (face.dir[1] !== 0) watUv.push((wx + c[0]) * 0.5, (wz + c[2]) * 0.5);
+              else if (face.dir[0] !== 0) watUv.push((wz + c[2]) * 0.5, (y + c[1]) * 0.5);
+              else watUv.push((wx + c[0]) * 0.5, (y + c[1]) * 0.5);
             }
             watIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
             continue;
@@ -414,6 +422,7 @@ export function buildChunkMesh(
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(watPos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(watNorm, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(watUv, 2));
     geo.setIndex(watIdx);
     geo.computeBoundingSphere();
 

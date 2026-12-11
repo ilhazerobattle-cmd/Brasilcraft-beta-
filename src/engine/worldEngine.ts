@@ -1526,6 +1526,25 @@ export class BrasilWorldEngine {
     }
   }
 
+  // Ondas na água, igual ao Minecraft: as listras claras da textura da
+  // água andam pela superfície (offset) e a superfície sobe/desce de
+  // leve, tudo junto para não abrir degrau entre chunks. Vale para mar,
+  // rio Amazonas, lagoas do Pantanal e canais — é o mesmo material.
+  // Custo quase zero (dois números + a altura das malhas de água já
+  // existentes); no Modo de Otimização as listras andam mais devagar e
+  // a superfície fica parada. Água simples (aguaBonita desligada)
+  // continua com as listras andando, só perde a transparência/brilho.
+  private atualizarOndasAgua(elapsed: number) {
+    const tex = this.materials?.waterTexture;
+    if (!tex) return;
+    const velocidade = this.modoOtimizacao ? 0.45 : 1;
+    tex.offset.set((elapsed * 0.07 * velocidade) % 1, (elapsed * 0.03 * velocidade) % 1);
+    const sobeDesce = this.modoOtimizacao ? 0 : Math.sin(elapsed * 1.5) * 0.035;
+    for (const cm of this.chunkMeshes.values()) {
+      if (cm.waterMesh) cm.waterMesh.position.y = sobeDesce;
+    }
+  }
+
   // Monitor de FPS: se o jogo ficar abaixo de ~24 FPS por 2 s, baixa um
   // nível temporário; se ficar acima de ~50 FPS, volta um nível. Só mexe
   // no temporário — nunca na escolha salva do jogador.
@@ -4678,6 +4697,7 @@ export class BrasilWorldEngine {
       // Fila de chunks com orçamento menor por frame: andar pelo mundo
       // não dá mais aquela travadinha de construir vários chunks de uma vez.
       this.processChunkQueue(this.modoOtimizacao ? 2 : 3);
+      this.atualizarOndasAgua(elapsed);
       this.updateWorldProps(dt, elapsed);
       this.updatePlantacoes(dt);
       this.updateNightMobs(dt, elapsed, daylight);
