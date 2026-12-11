@@ -355,6 +355,8 @@ export class BrasilWorldEngine {
   // escorrida viraria fonte infinita.
   private fluidCells = new Map<string, { id: number; nivel: number; caindo: boolean }>();
   private fluidCellsByDim = new Map<DimensionId, Map<string, { id: number; nivel: number; caindo: boolean }>>();
+  // Quantas águas de caverna a limpeza tirou do mundo salvo (prova na tela).
+  private aguasCavernaRemovidas = 0;
   // Fila de células de fluido para atualizar (só perto de onde mudou
   // bloco/água — nunca varre o mundo inteiro, para não pesar no Moto G9).
   private fluidQueue = new Map<string, { x: number; y: number; z: number; at: number }>();
@@ -2357,6 +2359,12 @@ export class BrasilWorldEngine {
     this.chunkData.clear();
     this.chunkQueue = [];
     this.blockEdits.clear();
+    // Estado velho de outra sessão/dimensão não pode voltar: sem isto,
+    // edições/fluidos guardados por dimensão sobreviviam à troca de mundo.
+    this.blockEditsByDim.clear();
+    this.fluidCellsByDim.clear();
+    this.dimension = 'overworld';
+    this.aguasCavernaRemovidas = 0;
     this.fluidQueue.clear();
     this.fluidChunksSujos.clear();
     this.carregarFluidos();
@@ -2388,6 +2396,7 @@ export class BrasilWorldEngine {
             if (this.ehCelulaDeCaverna(ex, ey, ez)) {
               this.blockEdits.set(k, BLOCK_IDS.AIR);
               this.fluidCells.delete(k);
+              this.aguasCavernaRemovidas++;
               limpouEdicao = true;
             }
           }
@@ -2412,6 +2421,11 @@ export class BrasilWorldEngine {
     this.fallPeakY = this.pos.y;
     this.initShipwrecks();
     this.repositionPropsOnGround();
+    if (this.aguasCavernaRemovidas > 0) {
+      this.callbacks.onPlayerStatusMsg?.(
+        `🏜️ Caverna seca v3: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`,
+      );
+    }
     this.pushHudSnapshot(true);
   }
 
@@ -3025,6 +3039,7 @@ export class BrasilWorldEngine {
               }
               if (!this.aguaProibidaNaCelula(wx, y, wz, temSolidoAcima)) continue;
               data[idx] = BLOCK_IDS.AIR;
+              this.aguasCavernaRemovidas++;
               const ekey = `${wx},${y},${wz}`;
               if (this.blockEdits.get(ekey) === BLOCK_IDS.WATER) {
                 this.blockEdits.set(ekey, BLOCK_IDS.AIR);
