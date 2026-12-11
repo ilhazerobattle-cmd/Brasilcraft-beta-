@@ -22,6 +22,17 @@ const RTC_CONFIG: RTCConfiguration = {
 };
 
 const MAX_VOICE_DISTANCE = 28;
+
+/** Ambiente de quem está falando/ouvindo: muda o efeito da voz sozinho. */
+export type VoiceEnvironment = 'normal' | 'caverna' | 'agua';
+
+interface VoiceFxChain {
+  input: GainNode;
+  lowpass: BiquadFilterNode;
+  dry: GainNode;
+  convolver: ConvolverNode;
+  wet: GainNode;
+}
 const FULL_VOLUME_DISTANCE = 4;
 
 export class ProximityVoiceManager {
@@ -30,6 +41,17 @@ export class ProximityVoiceManager {
   private analyser: AnalyserNode | null = null;
   private analyserBins: Uint8Array<ArrayBuffer> | null = null;
   private peers = new Map<string, PeerEntry>();
+  // Efeito de ambiente da voz (pedido do Gilberto): na caverna a voz
+  // ganha eco/reverb; embaixo d'água fica abafada; fora disso, normal.
+  // Vale para a voz que chega (quem fala com ele) e para a voz que sai
+  // (a dele, processada antes de enviar). Leve: um filtro + um reverb
+  // curtinho por cadeia, sem atrasar a voz. Para todos os celulares.
+  private environment: VoiceEnvironment = 'normal';
+  private fxIn: VoiceFxChain | null = null;
+  private fxOut: VoiceFxChain | null = null;
+  private fxOutDest: MediaStreamAudioDestinationNode | null = null;
+  private micSource: MediaStreamAudioSourceNode | null = null;
+  private updateCounter = 0;
 
   public active = false;
   public speaking = false;
@@ -46,6 +68,77 @@ export class ProximityVoiceManager {
   ) {
     this.onSendSignal = onSendSignal;
     this.onStatusChange = onStatusChange;
+  }
+
+  /** Resposta de impulso curtinha (1,8 s) para o eco de caverna. */
+  private makeCaveImpulse(ctx: AudioContext): AudioBuffer {
+    const rate = ctx.sampleRate;
+    const len = Math.floor(rate * 1.8);
+    const buffer = ctx.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buffer.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        // Eco que some aos poucos, com umas repetições de pedra.
+        const echo = 0.55 * Math.exp(-t * 4.2) + 0.3 * Math.exp(-Math.abs(t - 0.18) * 22) + 0.18 * Math.exp(-Math.abs(t - 0.42) * 26);
+        data[i] = (Math.random() * 2 - 1) * echo;
+      }
+    }
+    return buffer;
+  }
+
+  private makeFxChain(ctx: AudioContext, destination: AudioNode): VoiceFxChain {
+    const input = ctx.createGain();
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = 18000;
+    const dry = ctx.createGain();
+    dry.gain.value = 1;
+    const convolver = ctx.createConvolver();
+    convolver.buffer = this.makeCaveImpulse(ctx);
+    const wet = ctx.createGain();
+    wet.gain.value = 0;
+    input.connect(lowpass);
+    lowpass.connect(dry);
+    dry.connect(destination);
+    lowpass.connect(convolver);
+    convolver.connect(wet);
+    wet.connect(destination);
+    const chain = { input, lowpass, dry, convolver, wet };
+    this.applyEnvironmentToChain(chain, ctx);
+    return chain;
+  }
+
+  private applyEnvironmentToChain(chain: VoiceFxChain, ctx: AudioContext) {
+    const now = ctx.currentTime;
+    // Caverna: eco de pedra. Água: abafado (corta o agudo). Normal: limpo.
+    const cfg =
+      this.environment === 'caverna'
+        ? { freq: 6500, dry: 0.85, wet: 0.5 }
+        : this.environment === 'agua'
+          ? { freq: 420, dry: 0.95, wet: 0.06 }
+          : { freq: 18000, dry: 1, wet: 0 };
+    chain.lowpass.frequency.setTargetAtTime(cfg.freq, now, 0.12);
+    chain.dry.gain.setTargetAtTime(cfg.dry, now, 0.12);
+    chain.wet.gain.setTargetAtTime(cfg.wet, now, 0.12);
+  }
+
+  /** O motor chama isto conforme o lugar: caverna, embaixo d'água ou normal. */
+  public setEnvironment(env: VoiceEnvironment) {
+    if (env === this.environment) return;
+    this.environment = env;
+    if (!this.ctx) return;
+    if (this.fxIn) this.applyEnvironmentToChain(this.fxIn, this.ctx);
+    if (this.fxOut) this.applyEnvironmentToChain(this.fxOut, this.ctx);
+  }
+
+  public getEnvironment(): VoiceEnvironment {
+    return this.environment;
+  }
+
+  /** Stream que vai para os outros: a voz já com o efeito do ambiente. */
+  private streamParaEnviar(): MediaStream | null {
+    return this.fxOutDest?.stream ?? this.localStream;
   }
 
   private ensureAudioContext(): AudioContext | null {
@@ -87,19 +180,30 @@ export class ProximityVoiceManager {
       const ctx = this.ensureAudioContext();
       if (ctx) {
         const src = ctx.createMediaStreamSource(stream);
+        this.micSource = src;
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
         src.connect(analyser);
         this.analyser = analyser;
         this.analyserBins = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+        // Voz que sai passa pelo efeito do ambiente antes de enviar.
+        try {
+          this.fxOutDest = ctx.createMediaStreamDestination();
+          this.fxOut = this.makeFxChain(ctx, this.fxOutDest);
+          src.connect(this.fxOut.input);
+        } catch {
+          this.fxOut = null;
+          this.fxOutDest = null;
+        }
       }
       this.active = true;
       this.speaking = false;
       this.onStatusChange(true, false);
 
+      const enviar = this.streamParaEnviar() ?? stream;
       for (const [, peer] of this.peers) {
-        for (const track of stream.getAudioTracks()) {
-          peer.pc.addTrack(track, stream);
+        for (const track of enviar.getAudioTracks()) {
+          peer.pc.addTrack(track, enviar);
         }
       }
       return true;
@@ -122,6 +226,10 @@ export class ProximityVoiceManager {
     }
     this.analyser = null;
     this.analyserBins = null;
+    try { this.micSource?.disconnect(); } catch { /* já desligado */ }
+    this.micSource = null;
+    this.fxOut = null;
+    this.fxOutDest = null;
     this.onStatusChange(false, false);
   }
 
@@ -142,7 +250,8 @@ export class ProximityVoiceManager {
     const panner = ctx.createStereoPanner();
     panner.pan.value = 0;
     gain.connect(panner);
-    panner.connect(ctx.destination);
+    if (!this.fxIn) this.fxIn = this.makeFxChain(ctx, ctx.destination);
+    panner.connect(this.fxIn.input);
 
     // Muted hidden <audio> keeps Chrome decoding incoming WebRTC RTP audio streams
     const audioEl = document.createElement('audio');
@@ -159,9 +268,10 @@ export class ProximityVoiceManager {
       makingOffer: false,
     };
 
-    if (this.localStream) {
-      for (const track of this.localStream.getAudioTracks()) {
-        pc.addTrack(track, this.localStream);
+    const enviar = this.streamParaEnviar();
+    if (enviar) {
+      for (const track of enviar.getAudioTracks()) {
+        pc.addTrack(track, enviar);
       }
     }
 
@@ -223,7 +333,7 @@ export class ProximityVoiceManager {
       if (this.active || p.voiceActive) {
         const existed = this.peers.has(pid);
         const peer = this.getOrCreatePeer(pid);
-        if (peer && !existed && this.localId && this.localId < pid && this.localStream) {
+        if (peer && !existed && this.localId && this.localId < pid && this.streamParaEnviar()) {
           // Deterministic polite/impolite offerer order prevents glare
           peer.pc.createOffer()
             .then((offer) => peer.pc.setLocalDescription(offer))
@@ -294,7 +404,11 @@ export class ProximityVoiceManager {
       }
     }
 
-    // 2. Spatial proximity gain + stereo pan for all remote peers
+    // 2. Spatial proximity gain + stereo pan for all remote peers.
+    // Espaçado de 3 em 3 frames: o volume/pan anda suave do mesmo
+    // jeito (setTargetAtTime) e sobra CPU em qualquer celular.
+    this.updateCounter++;
+    if (this.updateCounter % 3 !== 0) return;
     const nearby: { id: string; name: string; distance: number }[] = [];
     const rightX = Math.cos(listenerYaw);
     const rightZ = -Math.sin(listenerYaw);
@@ -342,6 +456,9 @@ export class ProximityVoiceManager {
       entry.audioEl.srcObject = null;
     }
     this.peers.clear();
+    this.fxIn = null;
+    this.fxOut = null;
+    this.fxOutDest = null;
     if (this.ctx) {
       this.ctx.close().catch(() => {});
       this.ctx = null;

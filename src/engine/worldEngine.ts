@@ -341,6 +341,8 @@ export class BrasilWorldEngine {
   private fpsTempo = 0;
   private fpsJanelasBoas = 0;
   private frameContador = 0;
+  private ambienceAcc = 0;
+  private ultimoSobeDesce = 999;
   private distanciaCulling = 64;
   private configRender: ConfigRenderizacao = { ...CONFIG_RENDER_PADRAO };
   private ultimoFrameMs = 0;
@@ -1632,8 +1634,11 @@ export class BrasilWorldEngine {
     const velocidade = this.modoOtimizacao ? 0.45 : 1;
     tex.offset.set((elapsed * 0.07 * velocidade) % 1, (elapsed * 0.03 * velocidade) % 1);
     const sobeDesce = this.modoOtimizacao ? 0 : Math.sin(elapsed * 1.5) * 0.035;
-    for (const cm of this.chunkMeshes.values()) {
-      if (cm.waterMesh) cm.waterMesh.position.y = sobeDesce;
+    if (Math.abs(sobeDesce - this.ultimoSobeDesce) > 0.004) {
+      this.ultimoSobeDesce = sobeDesce;
+      for (const cm of this.chunkMeshes.values()) {
+        if (cm.waterMesh) cm.waterMesh.position.y = sobeDesce;
+      }
     }
   }
 
@@ -2112,11 +2117,16 @@ export class BrasilWorldEngine {
     if (this.modoOtimizacao || this.isSoftwareGl || this.menuOpen) return;
     this.fpsFrames++;
     this.fpsTempo += dt;
-    if (this.fpsTempo < 1.2) return;
+    if (this.fpsTempo < 0.9) return;
     const fps = this.fpsFrames / this.fpsTempo;
     this.fpsFrames = 0;
     this.fpsTempo = 0;
-    if (fps < 26 && this.autoNivel < 2) {
+    if (fps < 18 && this.autoNivel < 2) {
+      // Celular fraco/travando: alivia de uma vez, sem esperar congelar.
+      this.autoNivel = 2;
+      this.fpsJanelasBoas = 0;
+      this.aplicarQualidade();
+    } else if (fps < 28 && this.autoNivel < 2) {
       this.autoNivel++;
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
@@ -2521,7 +2531,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '👑 Versão lendario-dourado: o Guardião Dourado guarda a arena dourada na Dimensão do Tesouro — derrote ele pelo equipamento lendário dourado!',
+        : '🎙️ Versão som-voz-efeitos: volumes de música e ambiente nas Configurações, renderização ajustável e voz com eco na caverna e abafada embaixo d\'água!',
     );
     this.pushHudSnapshot(true);
   }
@@ -5739,8 +5749,14 @@ export class BrasilWorldEngine {
       this.monitorarFps(dt);
 
       this.pollGamepad(dt);
-      const currentBiome = getBiomeAt(this.pos.x, this.pos.z);
-      soundEngine.updateBiomeAmbience(dt, currentBiome, this.getTimeOfDay(), this.weather);
+      // Som do ambiente 4x por segundo (era todo frame): passarinho,
+      // vento e onda não precisam de 60 atualizações por segundo.
+      this.ambienceAcc += dt;
+      if (this.ambienceAcc >= 0.25) {
+        const currentBiome = getBiomeAt(this.pos.x, this.pos.z);
+        soundEngine.updateBiomeAmbience(this.ambienceAcc, currentBiome, this.getTimeOfDay(), this.weather);
+        this.ambienceAcc = 0;
+      }
 
       this.damageCooldown = Math.max(0, this.damageCooldown - dt);
       this.attackCooldown = Math.max(0, this.attackCooldown - dt);
@@ -5866,6 +5882,12 @@ export class BrasilWorldEngine {
       }
 
       this.updateMining(dt);
+      // Efeito de chat de voz pelo ambiente: embaixo d'água a voz fica
+      // abafada, na caverna ganha eco, fora disso normal. Pega sozinho
+      // ao entrar/sair, para a voz dele e de quem fala com ele.
+      this.voice.setEnvironment(
+        underwater ? 'agua' : inCave || this.dimension === 'sombria' ? 'caverna' : 'normal',
+      );
       this.voice.update(this.pos.x, this.pos.y, this.pos.z, this.yaw, this.remotePlayers);
 
       const now = performance.now();
@@ -5911,8 +5933,13 @@ export class BrasilWorldEngine {
         this.pushHudSnapshot(false);
       }
 
-      // Sombra redesenhada a cada 3 frames (o sol anda devagar).
-      if (this.frameContador % 3 === 0) this.renderer.shadowMap.needsUpdate = true;
+      // Sombra redesenhada a cada 3 frames (o sol anda devagar); se a
+      // qualidade automática aliviou, a cada 6; fundo na caverna, onde
+      // a sombra do sol nem aparece, não redesenha à toa.
+      const intervaloSombra = this.autoNivel >= 1 ? 6 : 3;
+      if (!inCave && this.frameContador % intervaloSombra === 0) {
+        this.renderer.shadowMap.needsUpdate = true;
+      }
       this.renderer.render(this.scene, this.camera);
 
       if (this.isSoftwareGl) {
@@ -6147,18 +6174,25 @@ export class BrasilWorldEngine {
       }
     }
 
-    // Waving Brazil Flag
-    const flagPos = this.flagModel.flag.geometry.attributes.position;
-    for (let i = 0; i < flagPos.count; i++) {
-      const fx = flagPos.getX(i);
-      const pin = (fx + 1.2) / 2.4;
-      flagPos.setZ(i, Math.sin(elapsed * 4.5 - fx * 2.2) * 0.18 * pin);
+    // Waving Brazil Flag (geometria de 3 em 3 frames: o ondular
+    // continua igual e sobra CPU em qualquer celular)
+    if (this.frameContador % 3 === 0) {
+      const flagPos = this.flagModel.flag.geometry.attributes.position;
+      for (let i = 0; i < flagPos.count; i++) {
+        const fx = flagPos.getX(i);
+        const pin = (fx + 1.2) / 2.4;
+        flagPos.setZ(i, Math.sin(elapsed * 4.5 - fx * 2.2) * 0.18 * pin);
+      }
+      flagPos.needsUpdate = true;
     }
-    flagPos.needsUpdate = true;
 
-    // Circling Toucans
+    // Circling Toucans (longe, atualiza de 4 em 4 frames com o tempo
+    // acumulado — o voo continua no mesmo ritmo)
     for (const b of this.toucans) {
-      b.angle += b.speed * dt;
+      const distTucano = Math.hypot(this.pos.x - b.cx, this.pos.z - b.cz);
+      if (distTucano > this.distanciaCulling && this.frameContador % 4 !== 0) continue;
+      const dtTucano = distTucano > this.distanciaCulling ? dt * 4 : dt;
+      b.angle += b.speed * dtTucano;
       const nx = b.cx + Math.cos(b.angle) * b.radius;
       const nz = b.cz + Math.sin(b.angle) * b.radius;
       b.rig.group.position.set(nx, b.y + Math.sin(elapsed * 2 + b.angle) * 0.8, nz);
@@ -6721,7 +6755,12 @@ export class BrasilWorldEngine {
   }
 
   private updateDroppedItems(dt: number, elapsed: number) {
+    const dtBaseItem = dt;
     for (const [id, ent] of this.droppedItems.entries()) {
+      // Item longe: física de 3 em 3 frames com o tempo acumulado.
+      const longeItem = Math.hypot(this.pos.x - ent.state.x, this.pos.z - ent.state.z) > 32;
+      if (longeItem && this.frameContador % 3 !== 0) continue;
+      dt = longeItem ? dtBaseItem * 3 : dtBaseItem;
       ent.age += dt;
       if (ent.age > 120) {
         this.removeDroppedItem(id);
@@ -7702,7 +7741,11 @@ export class BrasilWorldEngine {
         rig.group.position.z = THREE.MathUtils.damp(rig.group.position.z, target.z, 12, dt);
         rig.group.rotation.y = target.yaw + Math.PI;
         rig.head.rotation.x = -player.pitch * 0.6;
-        rig.animate(elapsed, player.walking, player.swimming, false, false);
+        // Jogador longe: animação de 3 em 3 frames (nem dá para ver).
+        const longeRemoto = Math.hypot(this.pos.x - target.x, this.pos.z - target.z) > this.distanciaCulling;
+        if (!longeRemoto || this.frameContador % 3 === 0) {
+          rig.animate(elapsed, player.walking, player.swimming, false, false);
+        }
       }
     }
   }

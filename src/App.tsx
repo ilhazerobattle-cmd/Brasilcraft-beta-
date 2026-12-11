@@ -463,6 +463,7 @@ export default function App() {
   // Música do lobby (forró/xote procedural): toca no lobby, para ao entrar.
   const [musicaOn, setMusicaOn] = useState(() => isMusicaLigada());
   const [volMusica, setVolMusica] = useState(() => getVolumeMusica());
+  const [volAmbiente, setVolAmbiente] = useState(() => soundEngine.getVolumeAmbiente());
   useEffect(() => {
     if (!entered) iniciarMusicaLobby();
   }, [entered]);
@@ -2720,7 +2721,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">lendario-dourado · 11/12</span>
+              Versão: <span className="text-[#55ffff]">som-voz-efeitos · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
@@ -3388,7 +3389,13 @@ export default function App() {
 
                   {/* Auto Weather & Sound */}
                   <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
-                    <div className="text-xs font-bold text-white">Clima & Áudio</div>
+                    <div className="text-xs font-bold text-white">🎵 Som, Música & Ambiente</div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      Aumenta ou abaixa a música e o som do ambiente (chuva, natureza,
+                      passarinhos). Fica salvo neste aparelho, para cada jogador.
+                      No chat de voz, o efeito pega sozinho: eco na caverna e voz
+                      abafada embaixo d'água.
+                    </p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <button
                         onClick={handleToggleAutoWeather}
@@ -3421,21 +3428,38 @@ export default function App() {
                       >
                         {musicaOn ? 'Música do lobby: Ligada' : 'Música do lobby: Desligada'}
                       </button>
-                      <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300">
-                        Volume da música
+                      <label className="flex w-full items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+                        🎵 Volume da música: {Math.round(volMusica * 100)}%
                         <input
                           type="range"
                           min={0}
                           max={1}
                           step={0.05}
                           value={volMusica}
-                          aria-label="Volume da música do lobby"
+                          aria-label="Volume da música"
                           onChange={(e) => {
                             const v = Number(e.target.value);
                             setVolumeMusica(v);
                             setVolMusica(v);
                           }}
-                          className="w-24 accent-emerald-500"
+                          className="min-w-0 flex-1 accent-emerald-500"
+                        />
+                      </label>
+                      <label className="flex w-full items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+                        🌧️ Volume do ambiente: {Math.round(volAmbiente * 100)}%
+                        <input
+                          type="range"
+                          min={0}
+                          max={1.5}
+                          step={0.05}
+                          value={volAmbiente}
+                          aria-label="Volume do som do ambiente"
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            soundEngine.setVolumeAmbiente(v);
+                            setVolAmbiente(v);
+                          }}
+                          className="min-w-0 flex-1 accent-sky-500"
                         />
                       </label>
                     </div>

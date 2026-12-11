@@ -15,6 +15,46 @@ class SoundEngine {
   private wakeFilter: BiquadFilterNode | null = null;
   private wakeGain: GainNode | null = null;
   private currentWeather: WeatherKind = 'sol';
+  // Volume do som do ambiente (chuva, natureza, passarinhos, trovão):
+  // escolha do jogador, salva neste aparelho — vale para qualquer
+  // celular, cada jogador ajusta o seu. 1 = como sempre foi; dá para
+  // aumentar até 1.5 ou abaixar até 0 sem mexer nos outros sons.
+  private volumeAmbiente = SoundEngine.carregarVolumeAmbiente();
+  private ambienteGain: GainNode | null = null;
+
+  private static carregarVolumeAmbiente(): number {
+    try {
+      const v = Number(localStorage.getItem('brasilcraft_volume_ambiente'));
+      if (Number.isFinite(v) && v >= 0) return Math.min(1.5, v);
+    } catch { /* sem localStorage: usa o padrão */ }
+    return 1;
+  }
+
+  public getVolumeAmbiente(): number {
+    return this.volumeAmbiente;
+  }
+
+  public setVolumeAmbiente(v: number) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) return;
+    this.volumeAmbiente = Math.min(1.5, Math.max(0, v));
+    try {
+      localStorage.setItem('brasilcraft_volume_ambiente', String(this.volumeAmbiente));
+    } catch { /* salva se der */ }
+    if (this.ctx && this.ambienteGain) {
+      this.ambienteGain.gain.setTargetAtTime(this.volumeAmbiente, this.ctx.currentTime, 0.05);
+    }
+  }
+
+  /** Saída dos sons de ambiente: passa pelo volume do ambiente. */
+  private destinoAmbiente(): AudioNode | null {
+    if (!this.ctx) return null;
+    if (!this.ambienteGain) {
+      this.ambienteGain = this.ctx.createGain();
+      this.ambienteGain.gain.value = this.volumeAmbiente;
+      this.ambienteGain.connect(this.ctx.destination);
+    }
+    return this.ambienteGain;
+  }
   private currentBiome: BiomeId = 'vila';
   private biomeTimer = 1.2;
 
@@ -70,7 +110,7 @@ class SoundEngine {
 
     rainSrc.connect(rainFilter);
     rainFilter.connect(rainGain);
-    rainGain.connect(ctx.destination);
+    rainGain.connect(this.destinoAmbiente() ?? ctx.destination);
     rainSrc.start();
 
     this.rainFilter = rainFilter;
@@ -91,7 +131,7 @@ class SoundEngine {
 
     natureSrc.connect(natureFilter);
     natureFilter.connect(natureGain);
-    natureGain.connect(ctx.destination);
+    natureGain.connect(this.destinoAmbiente() ?? ctx.destination);
     natureSrc.start();
 
     this.natureFilter = natureFilter;
@@ -294,7 +334,7 @@ class SoundEngine {
       gain.gain.linearRampToValueAtTime(0.042, now + n.t + 0.018);
       gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.dur);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.destinoAmbiente() ?? this.ctx.destination);
       osc.start(now + n.t);
       osc.stop(now + n.t + n.dur + 0.01);
     }
@@ -317,7 +357,7 @@ class SoundEngine {
       gain.gain.linearRampToValueAtTime(vol, t + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.destinoAmbiente() ?? this.ctx.destination);
       osc.start(t);
       osc.stop(t + 0.095);
     }
@@ -338,7 +378,7 @@ class SoundEngine {
       gain.gain.linearRampToValueAtTime(0.028, t + 0.008);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.036);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.destinoAmbiente() ?? this.ctx.destination);
       osc.start(t);
       osc.stop(t + 0.04);
     }
@@ -371,7 +411,7 @@ class SoundEngine {
     lfoGain.connect(mainGain.gain);
     osc.connect(filter);
     filter.connect(mainGain);
-    mainGain.connect(this.ctx.destination);
+    mainGain.connect(this.destinoAmbiente() ?? this.ctx.destination);
 
     osc.start(now);
     lfo.start(now);
@@ -392,7 +432,7 @@ class SoundEngine {
     gain.gain.linearRampToValueAtTime(0.032, now + 0.06);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.destinoAmbiente() ?? this.ctx.destination);
     osc.start(now);
     osc.stop(now + 0.45);
   }
@@ -413,7 +453,7 @@ class SoundEngine {
       gain.gain.linearRampToValueAtTime(0.035, now + offset + 0.04);
       gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.2);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.destinoAmbiente() ?? this.ctx.destination);
       osc.start(now + offset);
       osc.stop(now + offset + 0.21);
     }
@@ -459,7 +499,7 @@ class SoundEngine {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.destinoAmbiente() ?? ctx.destination);
     src.start(now);
   }
 
