@@ -103,6 +103,13 @@ export class CeuBonito {
   private nuvens: { mesh: THREE.Mesh; baseX: number; z: number }[] = [];
   private nuvemMat: THREE.MeshBasicMaterial;
   private simplificado = false;
+  private nuvensLigadas = true;
+
+  /** Configuração de Renderização: nuvens ligadas/desligadas. */
+  setNuvens(on: boolean) {
+    this.nuvensLigadas = on;
+    for (const n of this.nuvens) n.mesh.visible = on && !this.simplificado;
+  }
 
   /** Modo de Otimização: esconde estrelas e nuvens (sol, lua e degradê ficam). */
   setSimplificado(on: boolean) {
@@ -111,7 +118,7 @@ export class CeuBonito {
       this.estrelas.visible = false;
       for (const n of this.nuvens) n.mesh.visible = false;
     } else {
-      for (const n of this.nuvens) n.mesh.visible = true;
+      for (const n of this.nuvens) n.mesh.visible = this.nuvensLigadas;
     }
   }
   private sunDir = new THREE.Vector3(0, 1, 0);
@@ -350,7 +357,7 @@ export class CeuBonito {
 
     // Nuvens: brancas de dia, rosinhas no pôr do sol, escurinhas de noite
     for (const n of this.nuvens) {
-      if (this.simplificado) break;
+      if (this.simplificado || !this.nuvensLigadas) break;
       const x = ((n.baseX + elapsed * 1.6 + 230) % 460) - 230;
       n.mesh.position.x = x;
       n.mesh.position.z = n.z;

@@ -108,7 +108,36 @@ const CAMERA_NAMES: Record<CameraMode, string> = { first: '1ª pessoa', second: 
 const CAMERA_SHORT: Record<CameraMode, string> = { first: '1ª', second: '2ª', third: '3ª' };
 import { soundEngine } from './engine/audio.ts';
 import { BIOME_CATALOG, generateRandomSeed } from './engine/noise.ts';
-import { BrasilWorldEngine, type CameraMode, type HudSnapshot, type TimePreset } from './engine/worldEngine.ts';
+import {
+  BrasilWorldEngine,
+  CONFIG_RENDER_PADRAO,
+  type CameraMode,
+  type ConfigRenderizacao,
+  type HudSnapshot,
+  type TimePreset,
+} from './engine/worldEngine.ts';
+
+// Presets da Configuração de Renderização (igual ao Minecraft):
+// Baixo = bem leve, Médio = padrão otimizado do Moto G9, Alto = bonito.
+const PRESETS_RENDER: Record<ConfigRenderizacao['graficos'], ConfigRenderizacao> = {
+  baixo: {
+    distanciaChunks: 3, graficos: 'baixo', sombras: false, escalaResolucao: 0.7,
+    particulas: 'baixo', nuvens: false, aguaBonita: false, distanciaEntidades: 48, fpsMaximo: 30,
+  },
+  medio: { ...CONFIG_RENDER_PADRAO },
+  alto: {
+    distanciaChunks: 6, graficos: 'alto', sombras: true, escalaResolucao: 1,
+    particulas: 'alto', nuvens: true, aguaBonita: true, distanciaEntidades: 82, fpsMaximo: 0,
+  },
+};
+
+function carregarConfigRender(): ConfigRenderizacao {
+  try {
+    const raw = localStorage.getItem('brasilcraft_config_render');
+    if (raw) return { ...CONFIG_RENDER_PADRAO, ...(JSON.parse(raw) as Partial<ConfigRenderizacao>) };
+  } catch { /* usa o padrão */ }
+  return { ...CONFIG_RENDER_PADRAO };
+}
 import {
   type CraftingRecipe,
   FURNACE_FUELS,
@@ -212,7 +241,7 @@ export default function App() {
   // Settings State
   const [timePreset, setTimePreset] = useState<TimePreset>('auto');
   const [autoWeather, setAutoWeather] = useState(true);
-  const [renderDistance, setRenderDistance] = useState(5);
+  const [configRender, setConfigRender] = useState<ConfigRenderizacao>(carregarConfigRender);
   // Modo de Otimização: escolha do jogador, salva no aparelho. Ligado, o
   // jogo fica bem leve no celular; desligado, volta ao visual bonito.
   // O jogo nunca desfaz essa escolha sozinho.
@@ -997,7 +1026,7 @@ export default function App() {
         });
         engineRef.current.setTimeConfig(timePreset);
         engineRef.current.setAutoWeather(autoWeather);
-        engineRef.current.setRenderDistance(renderDistance);
+        engineRef.current.setConfigRenderizacao(configRender);
         engineRef.current.setModoOtimizacao(modoOtimizacao);
         engineRef.current.setArmor(armor);
         engineRef.current.menuOpen = false;
@@ -1018,10 +1047,10 @@ export default function App() {
       armor,
       autoWeather,
       draftGameMode,
+      configRender,
       landscapeLock,
       modoOtimizacao,
       playerName,
-      renderDistance,
       requestLandscapeFullscreen,
       serverUrl,
       showToast,
@@ -1564,23 +1593,45 @@ export default function App() {
     });
   }, []);
 
-  const handleChangeRenderDistance = useCallback((r: number) => {
-    setRenderDistance(r);
-    engineRef.current?.setRenderDistance(r);
+  // Configuração de Renderização: salva e aplica na hora, sem sair do jogo.
+  const aplicarConfigRender = useCallback((cfg: ConfigRenderizacao) => {
+    setConfigRender(cfg);
+    try {
+      localStorage.setItem('brasilcraft_config_render', JSON.stringify(cfg));
+    } catch { /* vale só nesta sessão */ }
+    engineRef.current?.setConfigRenderizacao(cfg);
   }, []);
 
+  const handlePresetRender = useCallback(
+    (g: ConfigRenderizacao['graficos']) => aplicarConfigRender({ ...PRESETS_RENDER[g] }),
+    [aplicarConfigRender],
+  );
+
+  // Modo de Otimização integrado: ligar baixa tudo de uma vez para o leve
+  // (preset Baixo) guardando a configuração anterior; desligar restaura.
   const handleToggleModoOtimizacao = useCallback(() => {
     setModoOtimizacao((prev) => {
       const next = !prev;
       try {
         localStorage.setItem('brasilcraft_modo_otimizacao', next ? '1' : '0');
-      } catch {
-        /* sem armazenamento: vale só nesta sessão */
+        if (next) {
+          localStorage.setItem('brasilcraft_config_antes_modo', JSON.stringify(configRender));
+        }
+      } catch { /* sem armazenamento */ }
+      if (next) {
+        aplicarConfigRender({ ...PRESETS_RENDER.baixo });
+      } else {
+        let anterior: ConfigRenderizacao = { ...CONFIG_RENDER_PADRAO };
+        try {
+          const raw = localStorage.getItem('brasilcraft_config_antes_modo');
+          if (raw) anterior = { ...CONFIG_RENDER_PADRAO, ...(JSON.parse(raw) as Partial<ConfigRenderizacao>) };
+        } catch { /* padrão */ }
+        aplicarConfigRender(anterior);
       }
       engineRef.current?.setModoOtimizacao(next);
       return next;
     });
-  }, []);
+  }, [aplicarConfigRender, configRender]);
 
   const cycleWeather = () => {
     const order: WeatherKind[] = ['sol', 'chuva', 'tempestade'];
@@ -3025,6 +3076,126 @@ export default function App() {
                       {modoOtimizacao ? '🚀 Modo de Otimização: LIGADO' : 'Modo de Otimização: Desligado'}
                     </button>
                   </div>
+
+                  {/* Configuração de Renderização — igual à do Minecraft */}
+                  <div className="rounded-xl border border-sky-400/40 bg-slate-950/80 p-3 sm:col-span-2">
+                    <div className="text-sm font-extrabold text-white">🖥️ Configuração de Renderização</div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      Ajusta os gráficos do jogo. Aplica na hora e fica salvo neste aparelho.
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-semibold text-slate-300">Gráficos:</span>
+                      {(
+                        [
+                          ['baixo', 'Baixo (leve)'],
+                          ['medio', 'Médio (otimizado)'],
+                          ['alto', 'Alto (bonito)'],
+                        ] as [ConfigRenderizacao['graficos'], string][]
+                      ).map(([g, label]) => (
+                        <button
+                          key={g}
+                          onClick={() => handlePresetRender(g)}
+                          className={`rounded border px-2.5 py-1 text-[11px] font-bold ${
+                            configRender.graficos === g
+                              ? 'border-sky-400 bg-sky-500/25 text-sky-100'
+                              : 'border-white/10 bg-slate-900 text-slate-300'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="text-[11px] font-semibold text-slate-300">
+                        Distância de renderização: {configRender.distanciaChunks} chunks
+                        <input
+                          type="range" min={2} max={7} step={1}
+                          value={configRender.distanciaChunks}
+                          aria-label="Distância de renderização em chunks"
+                          onChange={(e) => aplicarConfigRender({ ...configRender, distanciaChunks: Number(e.target.value) })}
+                          className="mt-1 w-full accent-sky-500"
+                        />
+                      </label>
+                      <label className="text-[11px] font-semibold text-slate-300">
+                        Resolução: {Math.round(configRender.escalaResolucao * 100)}%
+                        <input
+                          type="range" min={50} max={100} step={10}
+                          value={Math.round(configRender.escalaResolucao * 100)}
+                          aria-label="Escala de resolução"
+                          onChange={(e) => aplicarConfigRender({ ...configRender, escalaResolucao: Number(e.target.value) / 100 })}
+                          className="mt-1 w-full accent-sky-500"
+                        />
+                      </label>
+                      <label className="text-[11px] font-semibold text-slate-300">
+                        Animais e entidades longe: até {configRender.distanciaEntidades} m
+                        <input
+                          type="range" min={32} max={96} step={8}
+                          value={configRender.distanciaEntidades}
+                          aria-label="Distância das entidades"
+                          onChange={(e) => aplicarConfigRender({ ...configRender, distanciaEntidades: Number(e.target.value) })}
+                          className="mt-1 w-full accent-sky-500"
+                        />
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-semibold text-slate-300">FPS máximo:</span>
+                        {[30, 60, 0].map((f) => (
+                          <button
+                            key={f}
+                            onClick={() => aplicarConfigRender({ ...configRender, fpsMaximo: f })}
+                            className={`rounded border px-2 py-0.5 text-[11px] font-bold ${
+                              configRender.fpsMaximo === f
+                                ? 'border-sky-400 bg-sky-500/25 text-sky-100'
+                                : 'border-white/10 bg-slate-900 text-slate-300'
+                            }`}
+                          >
+                            {f === 0 ? 'Livre' : f}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        onClick={() => aplicarConfigRender({ ...configRender, sombras: !configRender.sombras })}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${configRender.sombras ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200' : 'border-white/10 bg-slate-900 text-slate-300'}`}
+                      >
+                        Sombras: {configRender.sombras ? 'Ligadas' : 'Desligadas'}
+                      </button>
+                      <button
+                        onClick={() => aplicarConfigRender({ ...configRender, nuvens: !configRender.nuvens })}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${configRender.nuvens ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200' : 'border-white/10 bg-slate-900 text-slate-300'}`}
+                      >
+                        Nuvens: {configRender.nuvens ? 'Ligadas' : 'Desligadas'}
+                      </button>
+                      <button
+                        onClick={() => aplicarConfigRender({ ...configRender, aguaBonita: !configRender.aguaBonita })}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${configRender.aguaBonita ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200' : 'border-white/10 bg-slate-900 text-slate-300'}`}
+                      >
+                        Água: {configRender.aguaBonita ? 'Bonita' : 'Simples'}
+                      </button>
+                      <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-300">
+                        Partículas:
+                        {(
+                          [
+                            ['baixo', 'Poucas'],
+                            ['medio', 'Médias'],
+                            ['alto', 'Muitas'],
+                          ] as [ConfigRenderizacao['particulas'], string][]
+                        ).map(([pp, label]) => (
+                          <button
+                            key={pp}
+                            onClick={() => aplicarConfigRender({ ...configRender, particulas: pp })}
+                            className={`rounded border px-2 py-0.5 text-[11px] font-bold ${
+                              configRender.particulas === pp
+                                ? 'border-sky-400 bg-sky-500/25 text-sky-100'
+                                : 'border-white/10 bg-slate-900 text-slate-300'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </span>
+                    </div>
+                  </div>
                   {/* Landscape Fullscreen */}
                   <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
                     <div className="text-xs font-bold text-white">Tela Paisagem (Horizontal)</div>
@@ -3139,20 +3310,6 @@ export default function App() {
                   <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
                     <div className="text-xs font-bold text-white">Desempenho & Controles</div>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] text-slate-400">Visão:</span>
-                      {[3, 5, 7].map((r) => (
-                        <button
-                          key={r}
-                          onClick={() => handleChangeRenderDistance(r)}
-                          className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
-                            renderDistance === r
-                              ? 'border-emerald-400 bg-emerald-500/20 text-white'
-                              : 'border-white/10 bg-slate-900 text-slate-300'
-                          }`}
-                        >
-                          {r === 3 ? 'Curta' : r === 5 ? 'Média' : 'Longa'}
-                        </button>
-                      ))}
                       <button
                         onClick={cycleTouchHud}
                         className="rounded border border-white/15 bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-sky-200"

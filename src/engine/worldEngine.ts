@@ -193,6 +193,32 @@ export interface WorldCallbacks {
 }
 
 const BASE_CHUNK_RADIUS = 5; // 11x11 chunks (176x176 blocks) around player on hardware GPU
+
+/** Configuração de Renderização (igual à do Minecraft), salva pelo jogador. */
+export interface ConfigRenderizacao {
+  distanciaChunks: number; // 2..7
+  graficos: 'baixo' | 'medio' | 'alto';
+  sombras: boolean;
+  escalaResolucao: number; // 0.5..1
+  particulas: 'baixo' | 'medio' | 'alto';
+  nuvens: boolean;
+  aguaBonita: boolean;
+  distanciaEntidades: number; // metros, 32..96
+  fpsMaximo: number; // 30, 60 ou 0 = livre
+}
+
+/** Padrão bem otimizado para o Moto G9 do Gilberto. */
+export const CONFIG_RENDER_PADRAO: ConfigRenderizacao = {
+  distanciaChunks: 4,
+  graficos: 'medio',
+  sombras: true,
+  escalaResolucao: 1,
+  particulas: 'medio',
+  nuvens: true,
+  aguaBonita: true,
+  distanciaEntidades: 64,
+  fpsMaximo: 60,
+};
 const RAIN_COUNT = 1050;
 
 const _v1 = new THREE.Vector3();
@@ -311,7 +337,9 @@ export class BrasilWorldEngine {
   private fpsTempo = 0;
   private fpsJanelasBoas = 0;
   private frameContador = 0;
-  private distanciaCulling = 82;
+  private distanciaCulling = 64;
+  private configRender: ConfigRenderizacao = { ...CONFIG_RENDER_PADRAO };
+  private ultimoFrameMs = 0;
   private chunkData = new Map<string, Uint8Array>();
   private chunkMeshes = new Map<string, ChunkMeshGroup>();
   private chunkQueue: { cx: number; cz: number }[] = [];
@@ -1441,16 +1469,21 @@ export class BrasilWorldEngine {
   }
 
   // Aplica resolução/sombra/filtro/culling conforme o modo + nível automático.
+  /** Configuração de Renderização: aplica na hora, sem sair do jogo. */
+  public setConfigRenderizacao(cfg: ConfigRenderizacao) {
+    this.configRender = { ...cfg };
+    this.renderDistanceEscolhida = Math.max(2, Math.min(7, Math.round(cfg.distanciaChunks)));
+    this.aplicarQualidade();
+    this.aplicarRaioChunks();
+  }
+
   private aplicarQualidade() {
     if (!this.renderer) return;
+    const cfg = this.configRender;
     const nivel = this.modoOtimizacao ? 2 : this.autoNivel;
-    const dpr = this.isSoftwareGl
-      ? 1
-      : nivel === 2
-        ? Math.min(window.devicePixelRatio, 0.85)
-        : nivel === 1
-          ? Math.min(window.devicePixelRatio, 1)
-          : Math.min(window.devicePixelRatio, 1.25);
+    const tetoDpr =
+      nivel === 2 ? 0.85 : nivel === 1 ? 1 : 1.25 * cfg.escalaResolucao;
+    const dpr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, tetoDpr);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(
       this.container.clientWidth || window.innerWidth,
@@ -1460,17 +1493,37 @@ export class BrasilWorldEngine {
     // a cada frame no celular; nos níveis leves ele sai.
     this.renderer.domElement.style.filter = nivel === 0 ? 'saturate(0.82)' : 'none';
     if (this.sunLight) {
-      this.sunLight.castShadow = !this.isSoftwareGl && nivel < 2;
-      const tam = nivel === 1 ? 512 : 768;
+      this.sunLight.castShadow = !this.isSoftwareGl && cfg.sombras && nivel < 2;
+      const tam = nivel === 1 || cfg.graficos === 'baixo' ? 512 : cfg.graficos === 'alto' ? 1024 : 768;
       if (this.sunLight.shadow.mapSize.width !== tam) {
         this.sunLight.shadow.mapSize.set(tam, tam);
         this.sunLight.shadow.map?.dispose();
         this.sunLight.shadow.map = null;
       }
     }
+    const tipoSombra = cfg.graficos === 'baixo' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    if (this.renderer.shadowMap.type !== tipoSombra) {
+      this.renderer.shadowMap.type = tipoSombra;
+      this.scene?.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(m)) m.forEach((x) => (x.needsUpdate = true));
+        else if (m) m.needsUpdate = true;
+      });
+    }
     this.renderer.shadowMap.needsUpdate = true;
-    this.distanciaCulling = nivel === 2 ? 52 : nivel === 1 ? 64 : 82;
+    this.distanciaCulling =
+      nivel === 2 ? Math.min(cfg.distanciaEntidades, 52) : nivel === 1 ? Math.min(cfg.distanciaEntidades, 64) : cfg.distanciaEntidades;
     this.ceu?.setSimplificado(nivel === 2);
+    this.ceu?.setNuvens(cfg.nuvens);
+    // Água bonita = transparente com brilho; simples = opaca e barata.
+    if (this.materials?.waterMaterial) {
+      const agua = this.materials.waterMaterial;
+      const bonita = cfg.aguaBonita && nivel < 2;
+      agua.transparent = bonita;
+      agua.opacity = bonita ? 0.78 : 1;
+      agua.roughness = bonita ? 0.12 : 0.9;
+      agua.needsUpdate = true;
+    }
   }
 
   // Monitor de FPS: se o jogo ficar abaixo de ~24 FPS por 2 s, baixa um
@@ -4262,6 +4315,14 @@ export class BrasilWorldEngine {
   }
 
   private spawnSmoke(x: number, y: number, z: number, kind: 'white' | 'green' | 'yellow') {
+    // Partículas na Configuração de Renderização: baixo = pouca fumaça.
+    const fator =
+      this.modoOtimizacao || this.configRender.particulas === 'baixo'
+        ? 0.3
+        : this.configRender.particulas === 'medio'
+          ? 0.65
+          : 1;
+    if (Math.random() > fator) return;
     if (this.smokeParticles.length > 55) return;
     const mat = kind === 'green' ? this.smokeMatGreen : kind === 'yellow' ? this.smokeMatYellow : this.smokeMatWhite;
     const mesh = new THREE.Mesh(this.smokeGeo, mat);
@@ -4503,6 +4564,16 @@ export class BrasilWorldEngine {
   private startLoop() {
     const tick = () => {
       if (this.disposed) return;
+      // FPS máximo da Configuração de Renderização (30/60/livre).
+      const fpsMax = this.modoOtimizacao ? 30 : this.configRender.fpsMaximo;
+      if (fpsMax > 0 && !this.isSoftwareGl) {
+        const agoraMs = performance.now();
+        if (agoraMs - this.ultimoFrameMs < 1000 / fpsMax - 1) {
+          this.frameId = requestAnimationFrame(tick);
+          return;
+        }
+        this.ultimoFrameMs = agoraMs;
+      }
       const dt = Math.min(0.05, this.clock.getDelta());
       const elapsed = this.clock.elapsedTime;
       this.frameContador++;
@@ -4845,7 +4916,9 @@ export class BrasilWorldEngine {
       const cz = this.camera.position.z;
 
       const arr = this.rainPositions;
-      const fatorChuva = this.modoOtimizacao ? 0.35 : this.autoNivel === 2 ? 0.5 : 1;
+      const fatorParticulas =
+        this.configRender.particulas === 'baixo' ? 0.35 : this.configRender.particulas === 'medio' ? 0.7 : 1;
+      const fatorChuva = this.modoOtimizacao ? 0.35 : this.autoNivel === 2 ? Math.min(fatorParticulas, 0.5) : fatorParticulas;
       const activeCount = Math.floor((isStorm ? RAIN_COUNT : RAIN_COUNT * 0.55) * fatorChuva);
       this.rainLines.geometry.setDrawRange(0, activeCount * 2);
 
