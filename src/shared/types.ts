@@ -137,6 +137,10 @@ export const ITEM_IDS = {
   CAPACETE_QUARTZO_ROSA: 166,
   // Chave para invocar o Rei Boitatá no Altar Final
   CHAVE_DO_BRASIL: 167,
+  // Baldes (ids altos para não colidir com farms/pás/baú em andamento)
+  BUCKET: 195,
+  WATER_BUCKET: 196,
+  LAVA_BUCKET: 197,
   // Pás para cavar o chão (pedra/ferro/ouro/diamante; a de madeira é a 105).
   // IDs 209+ para não colidir com lã/comidas/sementes da farm (168-208).
   STONE_SHOVEL: 209,
@@ -155,7 +159,8 @@ export type ItemKind =
   | 'shield'
   | 'armor'
   | 'food'
-  | 'potion';
+  | 'potion'
+  | 'bucket';
 export type ArmorSlotType = 'helmet' | 'chestplate' | 'leggings' | 'boots';
 export type EquipmentTier = 'wood' | 'stone' | 'iron' | 'gold' | 'diamond' | 'emerald' | 'explorer';
 export type GameMode = 'survival' | 'creative';
@@ -514,6 +519,39 @@ export const ITEM_DEFS: Record<number, ItemDef> = {
     placeable: false,
     previewColor: '#facc15',
     accentColor: '#854d0e',
+  },
+  [ITEM_IDS.BUCKET]: {
+    id: ITEM_IDS.BUCKET,
+    name: 'Balde',
+    kind: 'bucket',
+    tier: 2,
+    materialTier: 'iron',
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#b6c2cf',
+    accentColor: '#64748b',
+  },
+  [ITEM_IDS.WATER_BUCKET]: {
+    id: ITEM_IDS.WATER_BUCKET,
+    name: 'Balde de Água',
+    kind: 'bucket',
+    tier: 2,
+    materialTier: 'iron',
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#b6c2cf',
+    accentColor: '#3f76e4',
+  },
+  [ITEM_IDS.LAVA_BUCKET]: {
+    id: ITEM_IDS.LAVA_BUCKET,
+    name: 'Balde de Lava',
+    kind: 'bucket',
+    tier: 2,
+    materialTier: 'iron',
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#b6c2cf',
+    accentColor: '#f97316',
   },
   [ITEM_IDS.EMERALD]: {
     id: ITEM_IDS.EMERALD,
