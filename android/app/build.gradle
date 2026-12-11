@@ -17,8 +17,8 @@ android {
         // da agua na caverna nunca chegava no celular. Fallback agora e
         // data+revisao (2026121104), bem acima de 1; se o workflow um dia
         // definir a variavel, ela tem que ser maior que isto.
-        versionCode (System.getenv("BRASILCRAFT_VERSION_CODE") ?: "2026121113").toInteger()
-        versionName "agachar-morte"
+        versionCode (System.getenv("BRASILCRAFT_VERSION_CODE") ?: "2026121114").toInteger()
+        versionName "agachar-minecraft"
     }
 
     // Assinatura debug FIXA (keystore em debug.keystore.b64, decodificada

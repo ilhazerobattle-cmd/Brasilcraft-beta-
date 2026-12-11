@@ -472,26 +472,33 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
     roughness: 0.75,
   });
 
-  // Legs (pivot at hip y = 0.75)
-  const leftLeg = new THREE.Group();
-  leftLeg.position.set(-0.14, 0.75, 0);
-  const legGeo = new THREE.BoxGeometry(0.24, 0.62, 0.24);
-  const lLegMesh = new THREE.Mesh(legGeo, pantsMat);
-  lLegMesh.position.y = -0.31;
-  lLegMesh.castShadow = true;
+  // Pernas em dois segmentos (coxa + canela, joelho no meio), pivô da
+  // coxa no quadril (y = 0.75) e pivô da canela no joelho (y = 0.38).
+  // É isso que permite agachar de verdade: o quadril desce, o joelho
+  // dobra para frente e o pé continua plantado no chão, igual ao
+  // Minecraft — em vez do corpo inteiro afundar no chão.
+  const thighGeo = new THREE.BoxGeometry(0.24, 0.4, 0.24);
+  const shinGeo = new THREE.BoxGeometry(0.22, 0.32, 0.22);
   const shoeGeo = new THREE.BoxGeometry(0.25, 0.13, 0.28);
-  const lShoe = new THREE.Mesh(shoeGeo, shoeMat);
-  lShoe.position.set(0, -0.68, 0.02);
-  leftLeg.add(lLegMesh, lShoe);
-
-  const rightLeg = new THREE.Group();
-  rightLeg.position.set(0.14, 0.75, 0);
-  const rLegMesh = new THREE.Mesh(legGeo, pantsMat);
-  rLegMesh.position.y = -0.31;
-  rLegMesh.castShadow = true;
-  const rShoe = new THREE.Mesh(shoeGeo, shoeMat);
-  rShoe.position.set(0, -0.68, 0.02);
-  rightLeg.add(rLegMesh, rShoe);
+  const buildLeg = (x: number) => {
+    const leg = new THREE.Group();
+    leg.position.set(x, 0.75, 0);
+    const thigh = new THREE.Mesh(thighGeo, pantsMat);
+    thigh.position.y = -0.19;
+    thigh.castShadow = true;
+    const shin = new THREE.Group();
+    shin.position.y = -0.37;
+    const shinMesh = new THREE.Mesh(shinGeo, pantsMat);
+    shinMesh.position.y = -0.15;
+    shinMesh.castShadow = true;
+    const shoe = new THREE.Mesh(shoeGeo, shoeMat);
+    shoe.position.set(0, -0.31, 0.02);
+    shin.add(shinMesh, shoe);
+    leg.add(thigh, shin);
+    return { leg, shin };
+  };
+  const { leg: leftLeg, shin: leftShin } = buildLeg(-0.14);
+  const { leg: rightLeg, shin: rightShin } = buildLeg(0.14);
 
   // Torso (y = 0.75 to 1.43)
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.68, 0.28), shirtMat);
@@ -629,14 +636,24 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   bodyInner.position.y = -0.9;
   body.add(bodyInner);
   group.add(body);
-  bodyInner.add(leftLeg, rightLeg, torso, leftArm, rightArm, head);
+  // Tronco/braços/cabeça num grupo só, com pivô no quadril (y = 0.75):
+  // agachando, o grupo inteiro desce e inclina para frente junto —
+  // antes só a malha do tronco girava no próprio centro e a cabeça e
+  // os braços ficavam parados, por isso a pose quase não aparecia.
+  const upper = new THREE.Group();
+  upper.position.y = 0.75;
+  const upperInner = new THREE.Group();
+  upperInner.position.y = -0.75;
+  upper.add(upperInner);
+  upperInner.add(torso, leftArm, rightArm, head);
+  bodyInner.add(leftLeg, rightLeg, upper);
 
   const helmetArmorGroup = new THREE.Group();
   head.add(helmetArmorGroup);
 
   const chestArmorGroup = new THREE.Group();
   chestArmorGroup.position.set(0, 1.09, 0);
-  bodyInner.add(chestArmorGroup);
+  upperInner.add(chestArmorGroup);
 
   const leftPauldronGroup = new THREE.Group();
   leftArm.add(leftPauldronGroup);
@@ -644,9 +661,9 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   rightArm.add(rightPauldronGroup);
 
   const leftBootGroup = new THREE.Group();
-  leftLeg.add(leftBootGroup);
+  leftShin.add(leftBootGroup);
   const rightBootGroup = new THREE.Group();
-  rightLeg.add(rightBootGroup);
+  rightShin.add(rightBootGroup);
   const leftLegArmorGroup = new THREE.Group();
   leftLeg.add(leftLegArmorGroup);
   const rightLegArmorGroup = new THREE.Group();
@@ -732,12 +749,12 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
         roughness: lgInfo.tier >= 3 ? 0.3 : 0.6,
         metalness: lgInfo.tier >= 3 ? 0.6 : 0.15,
       });
-      const legGeo = new THREE.BoxGeometry(0.27, 0.5, 0.27);
+      const legGeo = new THREE.BoxGeometry(0.27, 0.4, 0.27);
       const legPlateL = new THREE.Mesh(legGeo, mat);
-      legPlateL.position.set(0, -0.25, 0);
+      legPlateL.position.set(0, -0.19, 0);
       leftLegArmorGroup.add(legPlateL);
       const legPlateR = new THREE.Mesh(legGeo, mat);
-      legPlateR.position.set(0, -0.25, 0);
+      legPlateR.position.set(0, -0.19, 0);
       rightLegArmorGroup.add(legPlateR);
     }
 
@@ -751,10 +768,10 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       });
       const bGeo = new THREE.BoxGeometry(0.28, 0.26, 0.32);
       const lb = new THREE.Mesh(bGeo, mat);
-      lb.position.set(0, -0.61, 0.02);
+      lb.position.set(0, -0.24, 0.02);
       leftBootGroup.add(lb);
       const rb = new THREE.Mesh(bGeo, mat);
-      rb.position.set(0, -0.61, 0.02);
+      rb.position.set(0, -0.24, 0.02);
       rightBootGroup.add(rb);
     }
   };
@@ -834,11 +851,18 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       rightArm.rotation.z = 0;
       leftLeg.rotation.z = 0;
       rightLeg.rotation.z = 0;
+      leftShin.rotation.set(0, 0, 0);
+      rightShin.rotation.set(0, 0, 0);
+      leftLeg.position.y = 0.75;
+      rightLeg.position.y = 0.75;
+      upper.rotation.set(0, 0, 0);
+      upper.position.y = 0.75;
       torso.rotation.set(0, 0, 0);
       torso.position.y = 1.09;
       head.position.y = 1.43;
 
       if (sitting) {
+        crouchBlend = 0;
         swimBlend = 0;
         swimPitch = 0;
         body.rotation.set(0, 0, 0);
@@ -870,21 +894,65 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
         rightArm.rotation.z = 0.15;
       }
 
-      // Pose de agachar: corpo abaixa, tronco inclina pra frente, pernas
-      // dobram e braços descem — entrando e saindo suave (crouchBlend).
-      crouchBlend = THREE.MathUtils.damp(crouchBlend, crouching && !swimming ? 1 : 0, 12, dt);
-      if (crouchBlend > 0.01 && !swimming) {
-        const c = crouchBlend;
-        body.position.y = 0.9 - 0.34 * c;
-        torso.rotation.x = 0.42 * c;
-        head.position.y = 1.43 - 0.1 * c;
-        head.rotation.x = headBaseRotX - 0.25 * c;
-        const passo = walking ? Math.sin(time * 6) * 0.3 : 0;
-        leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, -0.85 + passo, c);
-        rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, -0.85 - passo, c);
-        leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, 0.35 - passo * 0.6, c);
-        rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, 0.35 + passo * 0.6, c);
-        if (nameSprite) nameSprite.position.set(0, 2.25 - 0.4 * c, 0);
+      // Pose de agachar igual ao Minecraft (sneak): o quadril desce,
+      // tronco/cabeça/braços inclinam para frente como um bloco só, os
+      // joelhos dobram com os pés plantados no chão e os braços ficam
+      // pendurados. A silhueta cai ~0,38 — óbvia de frente, de lado e
+      // de costas. Entrada/saída suave com smoothstep, sem tremedeira.
+      crouchBlend = THREE.MathUtils.damp(crouchBlend, crouching && !swimming ? 1 : 0, 10, dt);
+      if (crouchBlend < 0.002 && !crouching) crouchBlend = 0;
+      if (crouchBlend > 0 && !swimming) {
+        const c = crouchBlend * crouchBlend * (3 - 2 * crouchBlend);
+        const hipY = THREE.MathUtils.lerp(0.75, 0.54, c);
+        const lean = 0.68 * c;
+        upper.position.y = hipY;
+        upper.rotation.x = lean;
+        // Cabeça acompanha o tronco, mas compensa parte da inclinação
+        // para continuar olhando para frente, como no Minecraft.
+        head.rotation.x = headBaseRotX - 0.34 * c;
+        // Braços pendurados (quase verticais no mundo, mãos um pouco
+        // para trás), balançando devagar ao andar agachado.
+        const passo = walking ? Math.sin(time * 5.2) : 0;
+        const bracoAlvo = -lean + 0.26 * c;
+        leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, bracoAlvo - passo * 0.22, c);
+        rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, bracoAlvo + passo * 0.22, c);
+        if (mining) {
+          // Minerando agachado, o braço direito continua batendo.
+          rightArm.rotation.x = -lean - 0.95 - Math.abs(Math.sin(time * 18)) * 0.85;
+        }
+        // Pernas: resolve coxa/canela para o pé ficar no alvo (plantado
+        // no chão parado; passinho curto e baixo andando agachado).
+        const solveLeg = (footY: number, footZ: number) => {
+          const L1 = 0.37;
+          const L2 = 0.37;
+          const dy = hipY - footY;
+          const dist = Math.min(L1 + L2 - 0.005, Math.max(0.2, Math.hypot(dy, footZ)));
+          const toFoot = Math.atan2(-footZ, dy);
+          const alpha = Math.acos(
+            THREE.MathUtils.clamp((L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist), -1, 1),
+          );
+          const thigh = toFoot - alpha;
+          const kneeY = hipY - L1 * Math.cos(thigh);
+          const kneeZ = -L1 * Math.sin(thigh);
+          const shinWorld = Math.atan2(-(footZ - kneeZ), kneeY - footY);
+          return { thigh, shin: shinWorld - thigh };
+        };
+        const pe = (fase: number) => {
+          if (!walking) return { y: 0, z: 0 };
+          const s = Math.sin(time * 5.2 + fase);
+          return { z: s * 0.19, y: Math.max(0, Math.cos(time * 5.2 + fase)) * 0.06 };
+        };
+        const peL = pe(0);
+        const peR = pe(Math.PI);
+        const legL = solveLeg(peL.y, peL.z);
+        const legR = solveLeg(peR.y, peR.z);
+        leftLeg.position.y = hipY;
+        rightLeg.position.y = hipY;
+        leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, legL.thigh, c);
+        rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, legR.thigh, c);
+        leftShin.rotation.x = legL.shin * c;
+        rightShin.rotation.x = legR.shin * c;
+        if (nameSprite) nameSprite.position.set(0, 2.25 - 0.45 * c, 0.28 * c);
       }
 
       // Animação de nadar de verdade: entrando na água o corpo deita
@@ -897,7 +965,9 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
         swimPitch = 0;
         body.rotation.set(0, 0, 0);
         body.position.y = 0.9;
-        if (nameSprite) nameSprite.position.set(0, 2.25, 0);
+        // Não reseta a pose de agachar aqui: era este reset que anulava
+        // o abaixamento todo quadro e o personagem quase não agachava.
+        if (nameSprite && crouchBlend <= 0) nameSprite.position.set(0, 2.25, 0);
         return;
       }
       const moving = walking;
@@ -951,6 +1021,8 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       rightLeg.rotation.x = lerpAngle(rightLeg.rotation.x, swimRightLegX, b);
       leftLeg.rotation.z = THREE.MathUtils.lerp(leftLeg.rotation.z, swimLeftLegZ, b);
       rightLeg.rotation.z = THREE.MathUtils.lerp(rightLeg.rotation.z, swimRightLegZ, b);
+      leftShin.rotation.x *= 1 - b;
+      rightShin.rotation.x *= 1 - b;
     },
   };
 }

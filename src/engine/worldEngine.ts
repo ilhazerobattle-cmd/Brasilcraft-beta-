@@ -2543,7 +2543,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🧎 Versão agachar-morte: botão Agachar no HUD (segura para não cair da borda e fazer pontezinha de bloco) e tela de morte com Jogar de novo / Sair!',
+        : '🧎 Versão agachar-minecraft: animação de agachar igual ao Minecraft — corpo abaixa de verdade, tronco inclina e joelho dobra, com a câmera descendo junto!',
     );
     this.pushHudSnapshot(true);
   }
@@ -3773,7 +3773,7 @@ export class BrasilWorldEngine {
 
   private raycastVoxel(): { x: number; y: number; z: number; nx: number; ny: number; nz: number } | null {
     const eyeX = this.pos.x;
-    const eyeY = this.pos.y + 1.62 - 0.34 * this.agacharBlend;
+    const eyeY = this.pos.y + 1.62 - 0.36 * (this.agacharBlend * this.agacharBlend * (3 - 2 * this.agacharBlend));
     const eyeZ = this.pos.z;
 
     const cp = Math.cos(this.pitch);
@@ -4631,7 +4631,7 @@ export class BrasilWorldEngine {
   /** Raio que para no primeiro bloco sólido OU fluido (o raycastVoxel ignora água). */
   private raycastBucketTarget(): { x: number; y: number; z: number; nx: number; ny: number; nz: number; blockId: number } | null {
     const eyeX = this.pos.x;
-    const eyeY = this.pos.y + 1.62 - 0.34 * this.agacharBlend;
+    const eyeY = this.pos.y + 1.62 - 0.36 * (this.agacharBlend * this.agacharBlend * (3 - 2 * this.agacharBlend));
     const eyeZ = this.pos.z;
     const cp = Math.cos(this.pitch);
     const dx = -Math.sin(this.yaw) * cp;
@@ -4922,8 +4922,18 @@ export class BrasilWorldEngine {
       const dirZ = dirX === 0 ? Math.sign(difZ) : 0;
       const olharX = -Math.sin(this.yaw);
       const olharZ = -Math.cos(this.yaw);
-      const bx = this.targetBlock.x + dirX;
-      const bz = this.targetBlock.z + dirZ;
+      // A mira costuma cair no topo um bloco antes da borda: anda na
+      // direção da borda até a primeira célula livre no nível do chão.
+      let bx = this.targetBlock.x + dirX;
+      let bz = this.targetBlock.z + dirZ;
+      for (
+        let i = 0;
+        i < 3 && this.getBlockAt(bx, ty - 1, bz) !== BLOCK_IDS.AIR;
+        i++
+      ) {
+        bx += dirX;
+        bz += dirZ;
+      }
       if (
         (Math.abs(difX) > 0.25 || Math.abs(difZ) > 0.25) &&
         dirX * olharX + dirZ * olharZ < 0 &&
@@ -7092,7 +7102,7 @@ export class BrasilWorldEngine {
     // Agachado só no chão, fora da água e sem voar. Na água/voando, o
     // mesmo botão continua sendo Descer, como sempre foi.
     this.agachado = wantDown && this.onGround && !inWater && !this.isFlying;
-    this.agacharBlend = THREE.MathUtils.damp(this.agacharBlend, this.agachado ? 1 : 0, 12, dt);
+    this.agacharBlend = THREE.MathUtils.damp(this.agacharBlend, this.agachado ? 1 : 0, 10, dt);
     // Respingo ao nadar se mexendo perto da superfície (cabeça fora).
     this.swimSplashTimer -= dt;
     if (
@@ -7242,7 +7252,7 @@ export class BrasilWorldEngine {
     }
 
     const eyeX = this.pos.x;
-    const eyeY = this.pos.y + 1.62 - 0.34 * this.agacharBlend;
+    const eyeY = this.pos.y + 1.62 - 0.36 * (this.agacharBlend * this.agacharBlend * (3 - 2 * this.agacharBlend));
     const eyeZ = this.pos.z;
 
     if (this.cameraMode === 'first') {
@@ -7258,7 +7268,7 @@ export class BrasilWorldEngine {
       const bobX = Math.cos(this.walkPhase) * 0.018;
       const bobY = Math.abs(Math.sin(this.walkPhase)) * 0.022;
       const guardLift = this.shieldBlocking ? 0.14 : 0;
-      this.fpHand.rightGroup.position.set(bobX, -bobY - this.handSwing * 0.12 + (getItemInfo(this.heldBlock)?.kind === 'shield' ? guardLift : 0), -this.handSwing * 0.14);
+      this.fpHand.rightGroup.position.set(bobX, -bobY - this.handSwing * 0.12 - 0.07 * this.agacharBlend + (getItemInfo(this.heldBlock)?.kind === 'shield' ? guardLift : 0), -this.handSwing * 0.14);
       this.fpHand.rightGroup.rotation.set(-this.handSwing * 0.85, 0, 0);
       this.fpHand.leftGroup.position.set(-bobX * 0.6, -bobY * 0.7 + (getItemInfo(this.offhandItem)?.kind === 'shield' ? guardLift : 0), guardLift * 0.4);
       this.fpHand.group.visible = true;
