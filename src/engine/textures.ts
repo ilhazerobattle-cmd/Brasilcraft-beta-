@@ -310,6 +310,11 @@ export interface WorldMaterials {
   // Textura própria da água (fora do atlas): é ela que o motor desloca
   // a cada frame para as listras de onda andarem na superfície.
   waterTexture: THREE.CanvasTexture;
+  // Lava bonitinha igual ao Minecraft: textura própria pixelada
+  // (crosta vermelha escura, laranja vivo, veios amarelos e bolhas),
+  // fora do atlas para andar devagar sem mexer nos outros blocos.
+  lavaMaterial: THREE.MeshStandardMaterial;
+  lavaTexture: THREE.CanvasTexture;
   glassMaterial: THREE.MeshStandardMaterial;
 }
 
@@ -984,6 +989,71 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     side: THREE.DoubleSide,
   });
 
+  // Lava estilo Minecraft, desenhada por nós: crosta vermelho-escura
+  // rachada, laranja vivo, veios amarelos quentes e bolhinhas claras.
+  // Textura própria 32x32 (fora do atlas, igual à da água) para o
+  // motor deslocar o offset bem devagar — a lava parece borbulhar e
+  // escorrer sem custo por frame. O padrão usa ruído em grade grossa
+  // (células de 4px) para as manchas ficarem grandes e legíveis, e
+  // fecha nas bordas usando coordenadas espelhadas (sem costura).
+  const lavaCanvas = document.createElement('canvas');
+  lavaCanvas.width = 32;
+  lavaCanvas.height = 32;
+  const lctx = lavaCanvas.getContext('2d')!;
+  // Ruído de valor que FECHA nas bordas (grade com volta): manchas
+  // orgânicas de crosta e lava quente sem costura e sem desenho
+  // repetido de tapete quando a textura repete no mar de lava.
+  const ruidoFechado = (px: number, py: number, celulas: number, seed: number) => {
+    const gx = (px / 32) * celulas;
+    const gy = (py / 32) * celulas;
+    const x0 = Math.floor(gx);
+    const y0 = Math.floor(gy);
+    const fx = gx - x0;
+    const fy = gy - y0;
+    const suave = (t: number) => t * t * (3 - 2 * t);
+    const canto = (cx: number, cy: number) =>
+      noiseByte(((cx % celulas) + celulas) % celulas, ((cy % celulas) + celulas) % celulas, seed);
+    const topo = canto(x0, y0) + (canto(x0 + 1, y0) - canto(x0, y0)) * suave(fx);
+    const base = canto(x0, y0 + 1) + (canto(x0 + 1, y0 + 1) - canto(x0, y0 + 1)) * suave(fx);
+    return topo + (base - topo) * suave(fy);
+  };
+  for (let py = 0; py < 32; py++) {
+    for (let px = 0; px < 32; px++) {
+      const mancha = ruidoFechado(px, py, 4, 61) * 0.65 + ruidoFechado(px, py, 8, 63) * 0.35;
+      const detalhe = noiseByte(px, py, 62);
+      let cor: string;
+      if (mancha > 0.78) cor = detalhe > 0.35 ? '#fde047' : '#facc15'; // ponto mais quente
+      else if (mancha > 0.66) cor = detalhe > 0.5 ? '#fb923c' : '#f97316';
+      else if (mancha < 0.3) cor = detalhe > 0.55 ? '#991b1b' : '#7f1d1d'; // crosta escura
+      else if (mancha < 0.44) cor = detalhe > 0.5 ? '#dc2626' : '#b91c1c';
+      else cor = detalhe > 0.6 ? '#ea580c' : '#f97316';
+      if (detalhe > 0.96 && mancha > 0.5) cor = '#fef08a'; // bolhinha clara
+      lctx.fillStyle = cor;
+      lctx.fillRect(px, py, 1, 1);
+    }
+  }
+  const lavaTexture = new THREE.CanvasTexture(lavaCanvas);
+  lavaTexture.colorSpace = THREE.SRGBColorSpace;
+  lavaTexture.wrapS = THREE.RepeatWrapping;
+  lavaTexture.wrapT = THREE.RepeatWrapping;
+  lavaTexture.magFilter = THREE.NearestFilter;
+  lavaTexture.minFilter = THREE.NearestMipmapLinearFilter;
+  lavaTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  lavaTexture.needsUpdate = true;
+
+  // Lava brilha sozinha (emissive com a própria textura): o mar de
+  // lava, o lago do vulcão e os rios ficam laranja vivo mesmo no
+  // escuro da caverna, igual ao Minecraft.
+  const lavaMaterial = new THREE.MeshStandardMaterial({
+    map: lavaTexture,
+    emissive: 0xffffff,
+    emissiveMap: lavaTexture,
+    emissiveIntensity: 0.65,
+    roughness: 0.55,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  });
+
   const glassMaterial = new THREE.MeshStandardMaterial({
     color: 0xbae6fd,
     roughness: 0.1,
@@ -999,6 +1069,8 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     waterMaterial,
     waterFlowMaterial,
     waterTexture,
+    lavaMaterial,
+    lavaTexture,
     glassMaterial,
   };
 }

@@ -77,6 +77,8 @@ export interface ChunkMeshGroup {
   waterMesh: THREE.Mesh | null;
   // Água caindo/escorrendo, sem ondas e sem o sobe-e-desce da superfície.
   flowWaterMesh: THREE.Mesh | null;
+  // Lava (malha própria, textura borbulhando que anda devagar).
+  lavaMesh: THREE.Mesh | null;
   glassMesh: THREE.Mesh | null;
 }
 
@@ -107,6 +109,11 @@ export function buildChunkMesh(
   const flowPos: number[] = [];
   const flowNorm: number[] = [];
   const flowIdx: number[] = [];
+
+  const lavPos: number[] = [];
+  const lavNorm: number[] = [];
+  const lavUv: number[] = [];
+  const lavIdx: number[] = [];
 
   const glsPos: number[] = [];
   const glsNorm: number[] = [];
@@ -506,23 +513,22 @@ export function buildChunkMesh(
               }
               (escorrendo ? flowIdx : watIdx).push(base, base + 1, base + 2, base, base + 2, base + 3);
             } else {
-              // Lava escorrendo também baixa a superfície (textura do
-              // atlas, brilho forte como antes).
-              const uvOff = (blockId * 3 + FACE_KIND_IDX[face.faceKind]) * 4;
-              const u0 = UV_TABLE[uvOff];
-              const v0 = UV_TABLE[uvOff + 1];
-              const u1 = UV_TABLE[uvOff + 2];
-              const v1 = UV_TABLE[uvOff + 3];
-              const base = opPos.length / 3;
+              // Lava em malha própria, igual à água: superfície baixa
+              // conforme o nível escorrendo, UV pela posição no mundo
+              // (1 textura a cada 4 blocos, contínua entre blocos e
+              // chunks) e textura borbulhando que o motor desloca bem
+              // devagar. Antes era o tile parado do atlas.
+              const base = lavPos.length / 3;
               for (let cIdx = 0; cIdx < 4; cIdx++) {
                 const c = face.corners[cIdx];
                 const cy = c[1] === 1 ? alturaPropria : baseY;
-                opPos.push(lx + c[0], y + cy, lz + c[2]);
-                opNorm.push(face.dir[0], face.dir[1], face.dir[2]);
-                opCol.push(1.5, 1.5, 1.5);
+                lavPos.push(lx + c[0], y + cy, lz + c[2]);
+                lavNorm.push(face.dir[0], face.dir[1], face.dir[2]);
+                if (face.dir[1] !== 0) lavUv.push((wx + c[0]) * 0.25, (wz + c[2]) * 0.25);
+                else if (face.dir[0] !== 0) lavUv.push((wz + c[2]) * 0.25, (y + cy) * 0.25);
+                else lavUv.push((wx + c[0]) * 0.25, (y + cy) * 0.25);
               }
-              opUv.push(u0, v0, u1, v0, u1, v1, u0, v1);
-              opIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+              lavIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
             }
             continue;
           }
@@ -613,6 +619,19 @@ export function buildChunkMesh(
     group.add(flowWaterMesh);
   }
 
+  let lavaMesh: THREE.Mesh | null = null;
+  if (lavPos.length > 0) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(lavPos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(lavNorm, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(lavUv, 2));
+    geo.setIndex(lavIdx);
+    geo.computeBoundingSphere();
+
+    lavaMesh = new THREE.Mesh(geo, materials.lavaMaterial);
+    group.add(lavaMesh);
+  }
+
   let glassMesh: THREE.Mesh | null = null;
   if (glsPos.length > 0) {
     const geo = new THREE.BufferGeometry();
@@ -626,12 +645,13 @@ export function buildChunkMesh(
     group.add(glassMesh);
   }
 
-  return { group, opaqueMesh, waterMesh, flowWaterMesh, glassMesh };
+  return { group, opaqueMesh, waterMesh, flowWaterMesh, lavaMesh, glassMesh };
 }
 
 export function disposeChunkMesh(cm: ChunkMeshGroup) {
   if (cm.opaqueMesh) cm.opaqueMesh.geometry.dispose();
   if (cm.waterMesh) cm.waterMesh.geometry.dispose();
   if (cm.flowWaterMesh) cm.flowWaterMesh.geometry.dispose();
+  if (cm.lavaMesh) cm.lavaMesh.geometry.dispose();
   if (cm.glassMesh) cm.glassMesh.geometry.dispose();
 }

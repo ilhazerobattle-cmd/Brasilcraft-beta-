@@ -141,6 +141,8 @@ export interface HudSnapshot {
   oxygen: number;
   maxOxygen: number;
   underwater: boolean;
+  /** Dentro da lava: App mostra o brilho laranja de queimadura. */
+  naLava: boolean;
   /** Agachar alternando ligado (botão Agachar aceso no HUD). */
   agachado: boolean;
   shieldBlocking: boolean;
@@ -362,6 +364,7 @@ export class BrasilWorldEngine {
   private frameContador = 0;
   private ambienceAcc = 0;
   private ultimoSobeDesce = 999;
+  private ultimoLavaSobe = 999;
   private distanciaCulling = 64;
   private configRender: ConfigRenderizacao = { ...CONFIG_RENDER_PADRAO };
   private ultimoFrameMs = 0;
@@ -446,6 +449,9 @@ export class BrasilWorldEngine {
   private drownTimer = 0;
   private wasInWater = false;
   private swimSplashTimer = 0;
+  private wasInLava = false;
+  private lavaBurnTimer = 0;
+  private lavaBolhaTimer = 0;
   private fallPeakY = BASE_GROUND_Y + 2;
   private shieldBlocking = false;
   private rightMouseDown = false;
@@ -1679,6 +1685,20 @@ export class BrasilWorldEngine {
         if (cm.waterMesh) cm.waterMesh.position.y = sobeDesce;
       }
     }
+    // Lava borbulhando: a textura anda bem devagar (lava é grossa,
+    // igual ao Minecraft) e a superfície sobe/desce um tiquinho,
+    // mais lento que a água. Custo: dois números por frame.
+    const lavaTex = this.materials?.lavaTexture;
+    if (lavaTex) {
+      lavaTex.offset.set((elapsed * 0.012 * velocidade) % 1, (elapsed * 0.008 * velocidade) % 1);
+      const lavaSobe = this.modoOtimizacao ? 0 : Math.sin(elapsed * 0.7) * 0.018;
+      if (Math.abs(lavaSobe - this.ultimoLavaSobe) > 0.003) {
+        this.ultimoLavaSobe = lavaSobe;
+        for (const cm of this.chunkMeshes.values()) {
+          if (cm.lavaMesh) cm.lavaMesh.position.y = lavaSobe;
+        }
+      }
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -1969,6 +1989,24 @@ export class BrasilWorldEngine {
       this.porBlocoFluido(x, y, z, BLOCK_IDS.AIR, null);
       this.acordarFluidosAoRedor(x, y, z);
       return;
+    }
+    // Lava encostando em água vira PEDRA VULCÂNICA sólida e fixa
+    // (igual ao Minecraft: lava + água = pedra; ninguém atravessa).
+    // Vale para os dois lados: a célula que atualizar primeiro
+    // solidifica e para o encontro ali.
+    {
+      const outro = id === BLOCK_IDS.LAVA ? BLOCK_IDS.WATER : BLOCK_IDS.LAVA;
+      const encostou =
+        this.getBlockAt(x, y - 1, z) === outro ||
+        this.getBlockAt(x + 1, y, z) === outro ||
+        this.getBlockAt(x - 1, y, z) === outro ||
+        this.getBlockAt(x, y, z + 1) === outro ||
+        this.getBlockAt(x, y, z - 1) === outro;
+      if (encostou) {
+        this.porBlocoFluido(x, y, z, BLOCK_IDS.BASALT, null);
+        this.acordarFluidosAoRedor(x, y, z);
+        return;
+      }
     }
     const passo = this.passoFluido(id);
     const maximo = this.nivelMaxFluido(id);
@@ -2625,7 +2663,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '⛏️ Versão mobs-caverna-mina: aranha, esqueleto de arco e zumbi nas cavernas, e mina abandonada com trilhos, carrinhos e baús de itens especiais!',
+        : '🔥 Versão lava-bonitinha: lava igual ao Minecraft, bonitinha borbulhando, com física — dentro dela anda devagar e queima até morrer se não sair! Lava com água vira pedra vulcânica.',
     );
     this.pushHudSnapshot(true);
   }
@@ -5998,6 +6036,29 @@ export class BrasilWorldEngine {
         this.drownTimer = 0;
       }
 
+      // Lava igual ao Minecraft: dentro dela queima sem parar até
+      // morrer se não sair. Dano a cada 0,5 s, armadura protege um
+      // pouco (mesma conta do corpo a corpo), criativo não queima.
+      const naLava = !this.morto && !this.activeVehicleId && this.isPlayerInLava();
+      if (naLava && !this.creativeMode) {
+        this.lavaBurnTimer += dt;
+        if (this.lavaBurnTimer >= 0.5) {
+          this.lavaBurnTimer = 0;
+          const def = this.getTotalDefense();
+          const dmg = Math.max(1, Math.round(3 * (1 - Math.min(0.75, def * 0.042))));
+          this.applyPlayerDamage(dmg, 'Você se queimou na lava! 🔥');
+        }
+      } else {
+        this.lavaBurnTimer = 0;
+      }
+      // Bolhinhas na superfície da lava por perto (mar de lava,
+      // vulcão): de tempos em tempos, leve para qualquer celular.
+      this.lavaBolhaTimer -= dt;
+      if (this.lavaBolhaTimer <= 0 && !this.menuOpen) {
+        this.lavaBolhaTimer = this.modoOtimizacao ? 0.9 : 0.45;
+        this.spawnBolhasLava();
+      }
+
       // Gentle Minecraft hunger regen & starvation
       if (!this.morto && this.hp < this.maxHp && this.damageCooldown <= 0 && (this.creativeMode || this.hunger >= 18)) {
         this.regenTimer += dt;
@@ -6975,12 +7036,18 @@ export class BrasilWorldEngine {
       const by = Math.floor(m.y);
       const inWater = m.y <= WATER_LEVEL || this.getBlockAt(bx, by + 1, bz) === BLOCK_IDS.WATER;
       const underRoof = this.isSolidAt(bx, by + 2, bz) || this.isSolidAt(bx, by + 3, bz);
-      const onFire = burnKind && dayLight > 0.5 && m.y >= terrainY - 1 && !inWater && !underRoof;
+      // Mob dentro da lava queima até morrer, igual ao Minecraft
+      // (bosses são imunes: Boitatá é cobra de fogo).
+      const naLavaMob =
+        m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss' &&
+        (this.getBlockAt(bx, by, bz) === BLOCK_IDS.LAVA ||
+          this.getBlockAt(bx, by + 1, bz) === BLOCK_IDS.LAVA);
+      const onFire = naLavaMob || (burnKind && dayLight > 0.5 && m.y >= terrainY - 1 && !inWater && !underRoof);
       m.rig.setBurning(onFire);
       if (onFire) {
         m.burnTimer += dt;
         m.hitFlashUntil = nowMs + 120;
-        m.hp -= MOB_BURN_DPS * dt;
+        m.hp -= (naLavaMob ? MOB_BURN_DPS * 2.5 : MOB_BURN_DPS) * dt;
         if (m.hp <= 0) {
           this.scene.remove(m.rig.group);
           this.mobs.splice(i, 1);
@@ -7327,6 +7394,51 @@ export class BrasilWorldEngine {
     return this.getBlockAt(this.pos.x, this.pos.y + 1.55, this.pos.z) === BLOCK_IDS.WATER;
   }
 
+  // Lava de verdade no corpo do jogador (pernas ou peito), igual à
+  // água: mar de lava da caverna, lago/rios do vulcão e lava de balde.
+  private isPlayerInLava(): boolean {
+    return (
+      this.getBlockAt(this.pos.x, this.pos.y + 0.35, this.pos.z) === BLOCK_IDS.LAVA ||
+      this.getBlockAt(this.pos.x, this.pos.y + 0.95, this.pos.z) === BLOCK_IDS.LAVA
+    );
+  }
+
+  // Bolhinhas de lava subindo perto do jogador (superfície da lava
+  // num raio curto): poucas partículas laranja/amarelas reaproveitando
+  // as de detrito, respeitando partículas / Modo de Otimização.
+  private spawnBolhasLava() {
+    const poucas = this.modoOtimizacao || this.configRender.particulas === 'baixo';
+    const tentativas = poucas ? 4 : 8;
+    for (let i = 0; i < tentativas; i++) {
+      if (this.debrisParticles.length > 70) break;
+      const bx = Math.floor(this.pos.x) + Math.floor(Math.random() * 13) - 6;
+      const bz = Math.floor(this.pos.z) + Math.floor(Math.random() * 13) - 6;
+      // Acha a superfície da lava na coluna (perto da altura do jogador)
+      for (let by = Math.floor(this.pos.y) + 3; by >= Math.floor(this.pos.y) - 6; by--) {
+        if (this.getBlockAt(bx, by, bz) !== BLOCK_IDS.LAVA) continue;
+        if (this.getBlockAt(bx, by + 1, bz) !== BLOCK_IDS.AIR) break;
+        const mat = new THREE.MeshBasicMaterial({
+          color: Math.random() > 0.5 ? '#fbbf24' : '#f97316',
+          transparent: true,
+          opacity: 0.9,
+        });
+        const mesh = new THREE.Mesh(this.debrisGeo, mat);
+        mesh.scale.setScalar(0.4 + Math.random() * 0.35);
+        mesh.position.set(bx + 0.2 + Math.random() * 0.6, by + 0.9, bz + 0.2 + Math.random() * 0.6);
+        this.scene.add(mesh);
+        this.debrisParticles.push({
+          mesh,
+          vx: (Math.random() - 0.5) * 0.4,
+          vy: 1.1 + Math.random() * 0.9,
+          vz: (Math.random() - 0.5) * 0.4,
+          life: 0,
+          maxLife: 0.5 + Math.random() * 0.4,
+        });
+        break;
+      }
+    }
+  }
+
   // Respingo leve ao nadar na superfície: poucas gotinhas claras
   // reaproveitando as partículas de detrito, respeitando a
   // configuração de partículas / Modo de Otimização.
@@ -7409,10 +7521,18 @@ export class BrasilWorldEngine {
     if (inWater && !this.wasInWater && this.vel.y < -2.8) {
       soundEngine.playSplash();
     }
-    if (inWater || this.isFlying) {
+    // Lava igual ao Minecraft: entra e se move devagar dentro dela
+    // (física igual à da água, só que grossa e queimando).
+    const inLava = this.isPlayerInLava();
+    if (inLava && !this.wasInLava && !this.creativeMode) {
+      soundEngine.playLavaSizzle();
+      this.callbacks.onPlayerStatusMsg?.('🔥 Você está na lava! Sai daí!');
+    }
+    if (inWater || inLava || this.isFlying) {
       this.fallPeakY = this.pos.y;
     }
     this.wasInWater = inWater;
+    this.wasInLava = inLava;
     const wantUp = activeInput && (this.keyHeld('jump') || this.gpJump);
     const wantDown = activeInput && (this.keyHeld('down') || this.gpDown);
     // Agachar ALTERNANDO: no chão seco, apertar Agachar (botão do
@@ -7421,7 +7541,7 @@ export class BrasilWorldEngine {
     // Descer segurando (wantDown acima) e NÃO alterna: o aperto é
     // descartado ali e não vira agachar ao pousar/sair da água.
     if (this.agacharPendenteAte > 0) {
-      if (activeInput && performance.now() <= this.agacharPendenteAte && this.onGround && !inWater && !this.isFlying) {
+      if (activeInput && performance.now() <= this.agacharPendenteAte && this.onGround && !inWater && !inLava && !this.isFlying) {
         this.agacharAlternado = !this.agacharAlternado;
       }
       this.agacharPendenteAte = 0;
@@ -7429,11 +7549,11 @@ export class BrasilWorldEngine {
     // Pular ou correr levanta do agachar, igual Minecraft. Entrar na
     // água ou voar também desliga (sair da água não volta agachado).
     const querCorrer = activeInput && (this.keyHeld('boost') || this.gpBoost) && (Math.abs(moveF) > 0.05 || Math.abs(moveR) > 0.05);
-    if (inWater || this.isFlying || (wantUp && this.onGround) || querCorrer) {
+    if (inWater || inLava || this.isFlying || (wantUp && this.onGround) || querCorrer) {
       this.agacharAlternado = false;
     }
-    // Agachado só no chão, fora da água e sem voar.
-    this.agachado = this.agacharAlternado && this.onGround && !inWater && !this.isFlying;
+    // Agachado só no chão, fora da água/lava e sem voar.
+    this.agachado = this.agacharAlternado && this.onGround && !inWater && !inLava && !this.isFlying;
     this.agacharBlend = THREE.MathUtils.damp(this.agacharBlend, this.agachado ? 1 : 0, 10, dt);
     // Respingo ao nadar se mexendo perto da superfície (cabeça fora).
     this.swimSplashTimer -= dt;
@@ -7448,7 +7568,10 @@ export class BrasilWorldEngine {
     }
 
     const sprinting = !this.agachado && activeInput && (this.keyHeld('boost') || this.gpBoost) && (this.creativeMode || this.hunger > 6);
-    const baseSpd = this.isFlying ? (sprinting ? 17.0 : 11.2) : inWater ? (sprinting ? 7.2 : 5.2) : sprinting ? 10.6 : 7.0;
+    const baseSpd = this.isFlying ? (sprinting ? 17.0 : 11.2)
+      : inLava ? (sprinting ? 3.6 : 2.7)
+      : inWater ? (sprinting ? 7.2 : 5.2)
+      : sprinting ? 10.6 : 7.0;
     const potionSpeedMult = performance.now() < this.potionVelocidadeUntil ? 1.5 : 1;
     // Agachado anda devagarinho (pontezinha com calma), igual Minecraft.
     const maxSpeed = (boosted ? baseSpd * 1.45 : baseSpd) * bootsBonus * potionSpeedMult * (this.agachado ? 0.34 : 1);
@@ -7469,6 +7592,17 @@ export class BrasilWorldEngine {
 
     if (this.isFlying && this.creativeMode) {
       this.vel.y = THREE.MathUtils.damp(this.vel.y, (wantUp ? 9.0 : 0) - (wantDown ? 9.0 : 0), 12, dt);
+    } else if (inLava) {
+      // Nadando na lava: grossa, afunda e sobe bem devagar — dá para
+      // tentar sair segurando pular, mas queimando o tempo todo.
+      if (wantUp) {
+        this.vel.y = THREE.MathUtils.damp(this.vel.y, 2.4, 6, dt);
+      } else if (wantDown) {
+        this.vel.y = THREE.MathUtils.damp(this.vel.y, -2.0, 6, dt);
+      } else {
+        this.vel.y -= 1.7 * dt;
+        this.vel.y = Math.max(this.vel.y, -1.15);
+      }
     } else if (inWater) {
       if (wantUp) {
         this.vel.y = 4.9;
@@ -7505,7 +7639,7 @@ export class BrasilWorldEngine {
     if (!this.collidesPlayer(nextX, this.pos.y, this.pos.z)) {
       this.pos.x = nextX;
       if (passoX === 0 && this.vel.x !== 0) this.vel.x = 0;
-    } else if ((this.onGround || inWater) && !this.collidesPlayer(nextX, this.pos.y + 1.05, this.pos.z)) {
+    } else if ((this.onGround || inWater || inLava) && !this.collidesPlayer(nextX, this.pos.y + 1.05, this.pos.z)) {
       this.pos.x = nextX;
       // Subida suave em degrau/móvel baixo (cama, fornalha, baú): antes era um
       // teleporte instantâneo de +1.02 num só quadro, e o personagem subia e
@@ -7523,7 +7657,7 @@ export class BrasilWorldEngine {
     if (!this.collidesPlayer(this.pos.x, this.pos.y, nextZ)) {
       this.pos.z = nextZ;
       if (passoZ === 0 && this.vel.z !== 0) this.vel.z = 0;
-    } else if ((this.onGround || inWater) && !this.collidesPlayer(this.pos.x, this.pos.y + 1.05, nextZ)) {
+    } else if ((this.onGround || inWater || inLava) && !this.collidesPlayer(this.pos.x, this.pos.y + 1.05, nextZ)) {
       this.pos.z = nextZ;
       // Subida suave (mesmo motivo do eixo X): sem teleporte de +1.02.
       this.vel.y = Math.max(this.vel.y, 5.5);
@@ -7537,7 +7671,7 @@ export class BrasilWorldEngine {
     if (!this.collidesPlayer(this.pos.x, nextY, this.pos.z)) {
       this.pos.y = nextY;
       this.onGround = false;
-      if (!inWater && !this.isFlying) {
+      if (!inWater && !inLava && !this.isFlying) {
         this.fallPeakY = Math.max(this.fallPeakY, this.pos.y);
       }
     } else {
@@ -7546,7 +7680,7 @@ export class BrasilWorldEngine {
         if (hitTop !== null) {
           this.pos.y = hitTop + 0.002;
         }
-        if (!wasOnGround && !inWater && !this.isFlying && !this.creativeMode) {
+        if (!wasOnGround && !inWater && !inLava && !this.isFlying && !this.creativeMode) {
           const drop = this.fallPeakY - this.pos.y;
           if (drop > 3.25) {
             const bootsSave = this.armor.boots > 0 ? 1 : 0;
@@ -8323,6 +8457,7 @@ export class BrasilWorldEngine {
       oxygen: Math.round(this.oxygen),
       maxOxygen: this.maxOxygen,
       underwater: !this.activeVehicleId && this.isHeadUnderwater(),
+      naLava: !this.activeVehicleId && this.isPlayerInLava(),
       agachado: this.agacharAlternado,
       shieldBlocking: this.shieldBlocking,
       nearbyChest,
