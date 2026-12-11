@@ -60,6 +60,8 @@ import {
   getTerrainHeight,
   getWorldSeed,
   setWorldSeed,
+  VOLCANO_CENTER,
+  VOLCANO_PEAK_Y,
   WATER_LEVEL,
   WORLD_HEIGHT,
 } from './noise.ts';
@@ -302,6 +304,28 @@ export class BrasilWorldEngine {
   public maxOxygen = 300;
   private drownTimer = 0;
   private wasInWater = false;
+  // Lava queima: 4 de dano por segundo enquanto o jogador está na lava.
+  private lavaHurtTimer = 0;
+  // Física da água e da lava: células de fluido que podem escorrer
+  // (ativadas quando um bloco perto delas é quebrado ou colocado).
+  // Cada uma guarda a distância da fonte, para a água não alagar o mapa
+  // inteiro: água escorre até 4 blocos para os lados, lava até 2.
+  private fluidosAtivos = new Map<string, { x: number; y: number; z: number; id: number; dist: number }>();
+  private aguaTimer = 0;
+  private lavaTimer = 0;
+  private aplicandoFluido = false;
+  // Erupção do vulcão: o vulcão entra em erupção de tempos em tempos,
+  // solta pedrinhas de lava e a lava desce a encosta bem devagarzinho.
+  private erupcaoEm = 240 + Math.random() * 180;
+  private erupcaoAtiva = false;
+  private erupcaoFalta = 0;
+  private erupcaoAviso = false;
+  private erupcaoPedraTimer = 0;
+  private erupcaoLavaTimer = 0;
+  private erupcaoFluxos = [26, 26, 26];
+  private erupcaoFluxosAng = [0.7, 2.5, 4.4];
+  // Fumaça do vulcão: sobe da cratera quando o jogador está por perto.
+  private volcanoSmokeTimer = 0;
   private fallPeakY = BASE_GROUND_Y + 2;
   private shieldBlocking = false;
   private rightMouseDown = false;
@@ -1894,6 +1918,10 @@ export class BrasilWorldEngine {
     if (lx === CHUNK_SIZE - 1) this.rebuildChunkMesh(cx + 1, cz);
     if (lz === 0) this.rebuildChunkMesh(cx, cz - 1);
     if (lz === CHUNK_SIZE - 1) this.rebuildChunkMesh(cx, cz + 1);
+
+    // Quebrou ou colocou um bloco: a água e a lava perto daqui acordam
+    // e começam a escorrer para encher o buraco.
+    if (!this.aplicandoFluido) this.ativarFluidosPerto(bx, by, bz);
   }
 
   // -------------------------------------------------------------------------
@@ -1957,6 +1985,9 @@ export class BrasilWorldEngine {
     for (const key of chunks) {
       const [cx, cz] = key.split(',').map(Number);
       this.rebuildChunkMesh(cx, cz);
+    }
+    if (!this.aplicandoFluido) {
+      for (const b of blocos) this.ativarFluidosPerto(Math.floor(b.x), Math.floor(b.y), Math.floor(b.z));
     }
   };
 
@@ -3123,6 +3154,28 @@ export class BrasilWorldEngine {
         this.drownTimer = 0;
       }
 
+      // Lava queima: pisou na lava (no vulcão ou nas poças das cavernas),
+      // perde 4 de vida por segundo, como no Minecraft. No criativo não queima.
+      const feetBlock = this.getBlockAt(
+        Math.floor(this.pos.x),
+        Math.floor(this.pos.y + 0.3),
+        Math.floor(this.pos.z),
+      );
+      const bodyBlock = this.getBlockAt(
+        Math.floor(this.pos.x),
+        Math.floor(this.pos.y + 1.2),
+        Math.floor(this.pos.z),
+      );
+      if (!this.creativeMode && (feetBlock === BLOCK_IDS.LAVA || bodyBlock === BLOCK_IDS.LAVA)) {
+        this.lavaHurtTimer += dt;
+        if (this.lavaHurtTimer >= 1.0) {
+          this.lavaHurtTimer = 0;
+          this.applyPlayerDamage(4, 'Você caiu na lava e foi derrotado!');
+        }
+      } else {
+        this.lavaHurtTimer = 0;
+      }
+
       // Gentle Minecraft hunger regen & starvation
       if (this.hp < this.maxHp && this.damageCooldown <= 0 && (this.creativeMode || this.hunger >= 18)) {
         this.regenTimer += dt;
@@ -3426,7 +3479,230 @@ export class BrasilWorldEngine {
     this.sunLight.target.updateMatrixWorld();
   }
 
+
+  // -------------------------------------------------------------------------
+  // Física da água e da lava + erupção do vulcão
+  // -------------------------------------------------------------------------
+
+  /** Lê um bloco só se o chunk já está carregado (não gera chunk novo). */
+  private lerBlocoCarregado(x: number, y: number, z: number): number | null {
+    if (y < 0 || y >= WORLD_HEIGHT) return null;
+    const cx = Math.floor(x / CHUNK_SIZE);
+    const cz = Math.floor(z / CHUNK_SIZE);
+    const data = this.chunkData.get(this.chunkKey(cx, cz));
+    if (!data) return null;
+    const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+    const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+    return data[(y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
+  }
+
+  /** Acorda uma célula de fluido para escorrer (se ainda não estava ativa). */
+  private ativarFluido(x: number, y: number, z: number, id: number, dist: number): void {
+    const key = `${x},${y},${z}`;
+    if (!this.fluidosAtivos.has(key)) this.fluidosAtivos.set(key, { x, y, z, id, dist });
+  }
+
+  /**
+   * Acorda a água e a lava perto de um bloco que mudou: quando o jogador
+   * quebra um bloco, a água e a lava ao redor começam a escorrer para
+   * encher o buraco, como água e lava de verdade.
+   */
+  private ativarFluidosPerto(bx: number, by: number, bz: number): void {
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dz = -2; dz <= 2; dz++) {
+          const id = this.lerBlocoCarregado(bx + dx, by + dy, bz + dz);
+          if (id === BLOCK_IDS.WATER || id === BLOCK_IDS.LAVA) {
+            this.ativarFluido(bx + dx, by + dy, bz + dz, id, 0);
+          }
+        }
+      }
+    }
+  }
+
+  /** Relógio dos fluidos: água escorre rápido, lava bem devagar. */
+  private updateFluidos(dt: number): void {
+    this.aguaTimer -= dt;
+    this.lavaTimer -= dt;
+    if (this.aguaTimer <= 0) {
+      this.aguaTimer = 0.2;
+      this.processarFluidos(BLOCK_IDS.WATER, 4);
+    }
+    if (this.lavaTimer <= 0) {
+      this.lavaTimer = 1.0;
+      this.processarFluidos(BLOCK_IDS.LAVA, 2);
+    }
+  }
+
+  /**
+   * Um passo da física de um fluido: cada célula ativa tenta primeiro
+   * cair (encher o buraco de baixo) e, se não dá para cair, escorre para
+   * os lados — mas só até uma certa distância da fonte, para não alagar
+   * o mapa inteiro. A lava usa o mesmo código, só que o relógio dela
+   * anda 5x mais devagar (1 s contra 0,2 s da água).
+   */
+  private processarFluidos(id: number, maxDist: number): void {
+    if (this.fluidosAtivos.size === 0) return;
+    const mudancas: { x: number; y: number; z: number; bloco: number }[] = [];
+    const paraRemover: string[] = [];
+    let processadas = 0;
+    for (const [key, c] of this.fluidosAtivos) {
+      if (c.id !== id) continue;
+      if (++processadas > 150) break;
+      const atual = this.lerBlocoCarregado(c.x, c.y, c.z);
+      if (atual !== id) {
+        paraRemover.push(key);
+        continue;
+      }
+      let mexeu = false;
+      const abaixo = this.lerBlocoCarregado(c.x, c.y - 1, c.z);
+      if (abaixo === BLOCK_IDS.AIR) {
+        // Cai e enche o buraco de baixo (a célula de cima continua cheia).
+        mudancas.push({ x: c.x, y: c.y - 1, z: c.z, bloco: id });
+        this.ativarFluido(c.x, c.y - 1, c.z, id, 0);
+        mexeu = true;
+      } else if (abaixo !== null && c.dist < maxDist) {
+        // Não dá para cair: escorre para um lado (um lado por passo).
+        const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        const giro = (c.x * 31 + c.z * 17 + c.y) % 4;
+        for (let i = 0; i < 4; i++) {
+          const [dx, dz] = dirs[(giro + i) % 4];
+          const nx = c.x + dx;
+          const nz = c.z + dz;
+          if (this.lerBlocoCarregado(nx, c.y, nz) === BLOCK_IDS.AIR) {
+            mudancas.push({ x: nx, y: c.y, z: nz, bloco: id });
+            this.ativarFluido(nx, c.y, nz, id, c.dist + 1);
+            mexeu = true;
+            break;
+          }
+        }
+      }
+      if (!mexeu) paraRemover.push(key);
+    }
+    for (const key of paraRemover) this.fluidosAtivos.delete(key);
+    if (mudancas.length > 0) {
+      this.aplicandoFluido = true;
+      try {
+        this.aplicarBlocosEmLote(mudancas);
+      } finally {
+        this.aplicandoFluido = false;
+      }
+    }
+  }
+
+  /** Relógio da erupção: aviso, erupção e o descanso depois dela. */
+  private updateVulcao(dt: number): void {
+    if (!this.erupcaoAtiva) {
+      this.erupcaoEm -= dt;
+      if (this.erupcaoEm <= 10 && !this.erupcaoAviso) {
+        this.erupcaoAviso = true;
+        this.callbacks.onPlayerStatusMsg?.('O vulcão está tremendo... ele vai entrar em erupção!');
+      }
+      if (this.erupcaoEm <= 0) {
+        this.erupcaoAtiva = true;
+        this.erupcaoFalta = 30;
+        this.erupcaoFluxos = [26, 26, 26];
+        this.callbacks.onPlayerStatusMsg?.('O VULCÃO ENTROU EM ERUPÇÃO! Cuidado com as pedras de lava!');
+      }
+      return;
+    }
+    this.erupcaoFalta -= dt;
+    // Pedrinhas de lava voando da cratera.
+    this.erupcaoPedraTimer -= dt;
+    if (this.erupcaoPedraTimer <= 0) {
+      this.erupcaoPedraTimer = 0.12;
+      this.spawnPedraDeLava();
+    }
+    // A lava desce a encosta bem devagarzinho: a cada 2,5 s cada rio
+    // de lava avança só 1 bloco, igual lava de verdade.
+    this.erupcaoLavaTimer -= dt;
+    if (this.erupcaoLavaTimer <= 0) {
+      this.erupcaoLavaTimer = 2.5;
+      this.avancarRiosDeLava();
+    }
+    if (this.erupcaoFalta <= 0) {
+      this.erupcaoAtiva = false;
+      this.erupcaoAviso = false;
+      this.erupcaoEm = 240 + Math.random() * 180;
+      this.callbacks.onPlayerStatusMsg?.('O vulcão se acalmou... por enquanto.');
+    }
+  }
+
+  /** Uma pedrinha de lava voando: sai da cratera para cima e cai com gravidade. */
+  private spawnPedraDeLava(): void {
+    if (this.debrisParticles.length > 70) return;
+    const cores = ['#f97316', '#ef4444', '#fde047', '#ea580c'];
+    const cor = cores[Math.floor(Math.random() * cores.length)];
+    const mat = new THREE.MeshBasicMaterial({ color: cor });
+    const mesh = new THREE.Mesh(this.debrisGeo, mat);
+    const px = VOLCANO_CENTER.x + (Math.random() - 0.5) * 6;
+    const pz = VOLCANO_CENTER.z + (Math.random() - 0.5) * 6;
+    mesh.position.set(px, VOLCANO_PEAK_Y + 1, pz);
+    this.scene.add(mesh);
+    this.debrisParticles.push({
+      mesh,
+      vx: (Math.random() - 0.5) * 14,
+      vy: 9 + Math.random() * 8,
+      vz: (Math.random() - 0.5) * 14,
+      life: 0,
+      maxLife: 2 + Math.random() * 0.8,
+    });
+  }
+
+  /**
+   * Faz os 3 rios de lava do vulcão avançarem 1 bloco encosta abaixo.
+   * A lava desce lenta: 1 bloco a cada 2,5 s por rio, e para no pé do vulcão.
+   */
+  private avancarRiosDeLava(): void {
+    const mudancas: { x: number; y: number; z: number; bloco: number }[] = [];
+    for (let i = 0; i < 3; i++) {
+      if (this.erupcaoFluxos[i] >= 34) continue;
+      this.erupcaoFluxos[i] += 1;
+      const d = this.erupcaoFluxos[i];
+      const ang = this.erupcaoFluxosAng[i];
+      const x = Math.round(VOLCANO_CENTER.x + Math.cos(ang) * d);
+      const z = Math.round(VOLCANO_CENTER.z + Math.sin(ang) * d);
+      const y = getTerrainHeight(x, z);
+      if (this.lerBlocoCarregado(x, y, z) === BLOCK_IDS.LAVA) continue;
+      mudancas.push({ x, y, z, bloco: BLOCK_IDS.LAVA });
+    }
+    if (mudancas.length > 0) {
+      this.aplicandoFluido = true;
+      try {
+        this.aplicarBlocosEmLote(mudancas);
+      } finally {
+        this.aplicandoFluido = false;
+      }
+    }
+  }
+
   private updateWorldProps(dt: number, elapsed: number) {
+    // Física da água e da lava + erupção do vulcão (todo quadro).
+    this.updateFluidos(dt);
+    this.updateVulcao(dt);
+    // Ondas na água: cada pedaço de água (por chunk) sobe e desce devagar,
+    // como as ondas do mar — a água do Minecraft é azul e se mexe.
+    for (const [key, cm] of this.chunkMeshes.entries()) {
+      if (!cm.waterMesh) continue;
+      const [ccx, ccz] = key.split(',').map(Number);
+      cm.waterMesh.position.y = Math.sin(elapsed * 1.3 + ccx * 0.9 + ccz * 0.7) * 0.05;
+    }
+
+    // Fumaça do vulcão: quando o jogador está perto do vulcão, fumaça
+    // branca sobe da cratera de tempos em tempos.
+    this.volcanoSmokeTimer -= dt;
+    if (this.volcanoSmokeTimer <= 0) {
+      const distVolcano = Math.hypot(this.pos.x - VOLCANO_CENTER.x, this.pos.z - VOLCANO_CENTER.z);
+      if (distVolcano < 90) {
+        this.volcanoSmokeTimer = this.erupcaoAtiva ? 0.15 : 0.45;
+        const ox = (Math.random() - 0.5) * 4;
+        const oz = (Math.random() - 0.5) * 4;
+        this.spawnSmoke(VOLCANO_CENTER.x + ox, VOLCANO_PEAK_Y + 1, VOLCANO_CENTER.z + oz, 'white');
+      } else {
+        this.volcanoSmokeTimer = 1;
+      }
+    }
+
     // Rotate underwater shipwreck beacons
     for (const sw of this.shipwrecks) {
       if (!sw.info.looted) {

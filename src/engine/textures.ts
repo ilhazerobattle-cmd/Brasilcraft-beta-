@@ -50,6 +50,8 @@ export const TILE_INDEX = {
   GRILL: 40,
   CROP: 41,
   TOMBSTONE: 42,
+  LAVA: 43,
+  BASALT: 44,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -136,6 +138,10 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.CROP;
     case BLOCK_IDS.TOMBSTONE:
       return TILE_INDEX.TOMBSTONE;
+    case BLOCK_IDS.LAVA:
+      return TILE_INDEX.LAVA;
+    case BLOCK_IDS.BASALT:
+      return TILE_INDEX.BASALT;
     default:
       return TILE_INDEX.STONE;
   }
@@ -353,9 +359,13 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return noiseByte(x, y, 18) > 0.7 ? '#4bb54e' : '#3b9c3f';
   });
 
+  // Água estilo Minecraft: azul #3f76e4 com listras de onda mais claras,
+  // como a água do Minecraft (faixas horizontais que lembram ondas).
   drawTile(ctx, TILE_INDEX.WATER, (x, y) => {
+    const wave = (y % 4 === 0 && (x + Math.floor(y / 4)) % 3 === 0) || (y % 4 === 2 && x % 5 === 0);
+    if (wave) return '#5b8def';
     const r = noiseByte(x, y, 19);
-    return r > 0.7 ? '#38bdf8' : '#0ea5e9';
+    return r > 0.6 ? '#4a80e8' : '#3f76e4';
   });
 
   drawTile(ctx, TILE_INDEX.GLASS, (x, y) => {
@@ -502,6 +512,27 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return '#9ca3af';
   });
 
+  // Lava estilo Minecraft: laranja vivo com veios amarelos que lembram
+  // lava borbulhando, e manchas vermelhas mais escuras.
+  drawTile(ctx, TILE_INDEX.LAVA, (x, y) => {
+    const vein = (x * 3 + y * 5) % 7 === 0 || (x + y * 2) % 9 === 0;
+    if (vein) return '#fde047';
+    const r = noiseByte(x, y, 45);
+    if (r > 0.75) return '#fb923c';
+    if (r < 0.25) return '#dc2626';
+    return '#f97316';
+  });
+
+  // Pedra vulcânica (basalto): cinza bem escuro, quase preto, com
+  // pontinhos de cinza — o chão de cinzas ao redor do vulcão.
+  drawTile(ctx, TILE_INDEX.BASALT, (x, y) => {
+    const r = noiseByte(x, y, 46);
+    if (r > 0.85) return '#78716c';
+    if (r < 0.2) return '#1c1917';
+    if (r > 0.6) return '#57534e';
+    return '#44403c';
+  });
+
   const atlasTexture = new THREE.CanvasTexture(canvas);
   atlasTexture.colorSpace = THREE.SRGBColorSpace;
   atlasTexture.magFilter = THREE.NearestFilter;
@@ -516,12 +547,13 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     metalness: 0.05,
   });
 
+  // Água cor do Minecraft (#3f76e4): azul vivo, transparente, com brilho.
   const waterMaterial = new THREE.MeshStandardMaterial({
-    color: 0x189ad3,
-    roughness: 0.15,
-    metalness: 0.1,
+    color: 0x3f76e4,
+    roughness: 0.12,
+    metalness: 0.05,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.78,
     depthWrite: false,
     side: THREE.DoubleSide,
   });

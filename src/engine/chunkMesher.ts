@@ -179,7 +179,9 @@ export function buildChunkMesh(
           const u1 = UV_TABLE[uvOff + 2];
           const v1 = UV_TABLE[uvOff + 3];
           const base = opPos.length / 3;
-          const boost = blockId === BLOCK_IDS.LANTERN ? 1.25 : face.shade;
+          // Lava brilha forte (como a lanterna, mas mais): o lago de lava
+          // e os rios do vulcão ficam laranja vivo mesmo dentro da caverna.
+          const boost = blockId === BLOCK_IDS.LANTERN ? 1.25 : blockId === BLOCK_IDS.LAVA ? 1.5 : face.shade;
 
           for (let cIdx = 0; cIdx < 4; cIdx++) {
             const c = face.corners[cIdx];

@@ -15,7 +15,14 @@ export type BiomeId =
   | 'pampa'
   | 'cerrado'
   | 'mata-atlantica'
-  | 'caatinga';
+  | 'caatinga'
+  | 'vulcao';
+
+// Vulcão do Sertão: bioma vulcânico fixo no sudoeste do mapa.
+// Centro (-170, 150), raio 30, pico em y ~48 com cratera e lago de lava.
+export const VOLCANO_CENTER = { x: -170, z: 150 };
+export const VOLCANO_RADIUS = 30;
+export const VOLCANO_PEAK_Y = 48;
 
 export interface BiomeInfo {
   id: BiomeId;
@@ -84,6 +91,12 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     name: 'Caatinga',
     subtitle: 'Sertão nordestino de terra seca',
     accent: '#b45309',
+  },
+  vulcao: {
+    id: 'vulcao',
+    name: 'Vulcão do Sertão',
+    subtitle: 'Bioma vulcânico com lava, cinzas e cratera',
+    accent: '#ea580c',
   },
 };
 
@@ -211,6 +224,8 @@ export function getBiomeAt(x: number, z: number): BiomeId {
     if (x > 34 && z > -14) return 'praia';
     return 'vila';
   }
+  // Bioma do vulcão (zona fixa): cone vulcânico com lava, independente do patch/noise
+  if (Math.hypot(x - VOLCANO_CENTER.x, z - VOLCANO_CENTER.z) < VOLCANO_RADIUS + 4) return 'vulcao';
   // Keep main trophy & road landmarks predictable while adding seeded macro variation further out
   const distCore = Math.hypot(x, z);
   const warp = distCore > 145 ? (fbm2D((x + seedOffsetX) * 0.008, (z + seedOffsetZ) * 0.008, 2) - 0.5) * 40 : 0;
@@ -333,12 +348,20 @@ export function getTerrainHeight(x: number, z: number): number {
   } else if (biome === 'caatinga') {
     // Chão seco e irregular do sertão nordestino
     targetH = BASE_GROUND_Y + 1 + (n1 - 0.4) * 9 + ridgeSignal * 5;
+  } else if (biome === 'vulcao') {
+    // Cone do vulcão: sobe do chão (y 18) até o pico (y ~48) no centro,
+    // com a encosta levemente irregular.
+    const d = Math.hypot(x - VOLCANO_CENTER.x, z - VOLCANO_CENTER.z);
+    const cone = Math.max(0, 1 - d / VOLCANO_RADIUS);
+    targetH = BASE_GROUND_Y + cone * (VOLCANO_PEAK_Y - BASE_GROUND_Y) + (n2 - 0.5) * 2;
   }
 
   return Math.max(7, Math.min(WORLD_HEIGHT - 8, Math.round(lerp(BASE_GROUND_Y, targetH, blend))));
 }
 
 export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | null {
+  // No vulcão não nasce árvore: só pedra vulcânica, cinzas e lava.
+  if (biome === 'vulcao') return null;
   const r = hash2D(rx * 17 + 3, rz * 31 + 9);
   if (biome === 'vila') {
     if (rx >= -20 && rx <= 20 && rz >= -20 && rz <= 20) return null;
@@ -376,6 +399,8 @@ export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): 'ip
 }
 
 function isProtectedFromCaves(wx: number, wz: number): boolean {
+  // Cone do vulcão fica maciço (sem cavernas furando a cratera)
+  if (Math.hypot(wx - VOLCANO_CENTER.x, wz - VOLCANO_CENTER.z) < 12) return true;
   if (wx >= -22 && wx <= 54 && wz >= -36 && wz <= 22) return true;
   if (wx >= -124 && wx <= -102 && wz >= 5 && wz <= 25) return true;
   if (wx >= -10 && wx <= 10 && wz >= 120 && wz <= 138) return true;
@@ -679,13 +704,17 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
         } else if (y < h - 3) {
           block = BLOCK_IDS.STONE;
         } else if (y < h) {
-          if (h >= 37 || steepCliff) {
+          if (biome === 'vulcao') {
+            block = hash2D(wx * 3 + 1, wz * 3 + 2) > 0.45 ? BLOCK_IDS.BASALT : BLOCK_IDS.STONE;
+          } else if (h >= 37 || steepCliff) {
             block = BLOCK_IDS.STONE;
           } else {
             block = biome === 'praia' ? BLOCK_IDS.SAND : BLOCK_IDS.DIRT;
           }
         } else if (y === h) {
-          if (h >= 41) {
+          if (biome === 'vulcao') {
+            block = BLOCK_IDS.BASALT;
+          } else if (h >= 41) {
             block = BLOCK_IDS.SNOW_PEAK;
           } else if (h >= 35 && steepCliff) {
             block = BLOCK_IDS.STONE;
@@ -716,7 +745,10 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
             const cavernBoost = isDeepBand ? 0.03 : 0;
             const deepThreshold = isDeepBand ? 0.06 + cavernBoost : 0.055;
             const carveSurface = !protectedZone && y >= h - 3 && Math.abs(wx) > 26 && Math.abs(wz) > 26;
-            if ((c1 < deepThreshold && c2 < 0.14) || (carveSurface && c1 < 0.045 && c2 < 0.08)) {
+            // Câmaras fundas e amplas: na faixa mais profunda (y 2..6) o
+            // túnel é mais largo, então a caverna desce mais e abre salões.
+            const deepChamber = y >= 2 && y <= 6 && c1 < 0.09 && c2 < 0.18;
+            if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || (carveSurface && c1 < 0.045 && c2 < 0.08)) {
               block = BLOCK_IDS.AIR;
             }
           }
@@ -756,6 +788,87 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
 
         if (block !== BLOCK_IDS.AIR) {
           blocks[(y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = block;
+        }
+      }
+    }
+  }
+
+
+  // 1b. Cavernas: paredes de pedra viram terra, água drenada, lava no fundo
+  // e um pouquinho de água no alto da caverna.
+  // (O cemitério subterrâneo é uma sala construída e não muda: continua de pedra.)
+  for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    const wx = startX + lx;
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      const wz = startZ + lz;
+      const h = getTerrainHeight(wx, wz);
+      if (wx >= -56 && wx <= -40 && wz >= -56 && wz <= -40) continue;
+      for (let y = 2; y <= 16; y++) {
+        if (y > h - 2) continue;
+        const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+        const b = blocks[idx];
+        // Tira a água das cavernas: água presa debaixo da terra some.
+        if (b === BLOCK_IDS.WATER) {
+          blocks[idx] = BLOCK_IDS.AIR;
+          continue;
+        }
+        if (b !== BLOCK_IDS.AIR) continue;
+        const below = y > 0 ? blocks[((y - 1) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] : BLOCK_IDS.STONE;
+        const floorSolid = below !== BLOCK_IDS.AIR && below !== BLOCK_IDS.WATER;
+        // Poça de lava no canto mais profundo da caverna (y 2..3, no chão).
+        // Só em alguns cantos (manchas esparsas), não no chão inteiro.
+        if (floorSolid && y <= 3 && valueNoise3D(wx * 0.31 + 9.1, y * 0.31, wz * 0.31 - 4.4) > 0.8 && hash3D(wx * 7, y * 11, wz * 13) > 0.55) {
+          blocks[idx] = BLOCK_IDS.LAVA;
+          continue;
+        }
+        // Um pouquinho de água no alto da caverna (y 12..14, poça rasa no chão).
+        if (floorSolid && y >= 12 && y <= 14 && hash3D(wx * 13, y * 7, wz * 17) > 0.88) {
+          blocks[idx] = BLOCK_IDS.WATER;
+          continue;
+        }
+        // Paredes da caverna: pedra ao redor do ar vira terra.
+        const dirs: [number, number, number][] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+        for (const [dx, dy, dz] of dirs) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= WORLD_HEIGHT) continue;
+          const nlx = lx + dx;
+          const nlz = lz + dz;
+          if (nlx < 0 || nlx >= CHUNK_SIZE || nlz < 0 || nlz >= CHUNK_SIZE) continue;
+          const nIdx = (ny * CHUNK_SIZE + nlz) * CHUNK_SIZE + nlx;
+          if (blocks[nIdx] === BLOCK_IDS.STONE) blocks[nIdx] = BLOCK_IDS.DIRT;
+        }
+      }
+    }
+  }
+
+  // 1c. Vulcão: cratera com lago de lava e rios de lava descendo a encosta.
+  if (
+    startX + CHUNK_SIZE >= VOLCANO_CENTER.x - VOLCANO_RADIUS - 2 &&
+    startX <= VOLCANO_CENTER.x + VOLCANO_RADIUS + 2 &&
+    startZ + CHUNK_SIZE >= VOLCANO_CENTER.z - VOLCANO_RADIUS - 2 &&
+    startZ <= VOLCANO_CENTER.z + VOLCANO_RADIUS + 2
+  ) {
+    const lavaFlows = [0.7, 2.5, 4.4];
+    for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+      const wx = startX + lx;
+      for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+        const wz = startZ + lz;
+        const d = Math.hypot(wx - VOLCANO_CENTER.x, wz - VOLCANO_CENTER.z);
+        if (d > VOLCANO_RADIUS + 2) continue;
+        const h = getTerrainHeight(wx, wz);
+        // Cratera: afunda o topo do cone e enche de lava.
+        if (d < 6) {
+          for (let y = h - 4; y <= h; y++) setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.AIR);
+          setLocal(blocks, cx, cz, wx, h - 5, wz, BLOCK_IDS.LAVA);
+          continue;
+        }
+        // Rios de lava descendo a encosta em 3 direções fixas.
+        const ang = Math.atan2(wz - VOLCANO_CENTER.z, wx - VOLCANO_CENTER.x);
+        for (const flowAng of lavaFlows) {
+          const diff = Math.atan2(Math.sin(ang - flowAng), Math.cos(ang - flowAng));
+          if (Math.abs(diff) < 0.09 && d >= 6 && d <= 26) {
+            setLocal(blocks, cx, cz, wx, h, wz, BLOCK_IDS.LAVA);
+          }
         }
       }
     }
@@ -1038,6 +1151,7 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Chapada do Sertão', x: -112, z: 12, desc: 'Terra roxa, cânions e cavernas' },
   { name: 'Mirante da Serra', x: 2, z: 122, desc: 'Montanhas nevadas e araucárias' },
   { name: 'Pântano do Jacaré', x: 195, z: 175, desc: 'Pântano alagado com jacarés e capivaras' },
+  { name: 'Vulcão do Sertão', x: -170, z: 150, desc: 'Bioma vulcânico com lava, cratera e pedra vulcânica' },
 ];
 
 

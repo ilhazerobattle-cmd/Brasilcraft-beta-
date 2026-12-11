@@ -40,6 +40,8 @@ export const BLOCK_IDS = {
   CROP_MILHO: 38,
   CROP_MANDIOCA: 39,
   TOMBSTONE: 40,
+  LAVA: 41,
+  BASALT: 42,
 } as const;
 
 export type BlockId = (typeof BLOCK_IDS)[keyof typeof BLOCK_IDS];
@@ -799,6 +801,8 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.CROP_MILHO]: { hardness: 0.5, preferredTool: 'any', minPickaxeTier: 0 },
   [BLOCK_IDS.CROP_MANDIOCA]: { hardness: 0.5, preferredTool: 'any', minPickaxeTier: 0 },
   [BLOCK_IDS.TOMBSTONE]: { hardness: 1.6, preferredTool: 'pickaxe', minPickaxeTier: 1 },
+  [BLOCK_IDS.LAVA]: { hardness: 99, preferredTool: 'any', minPickaxeTier: 99 },
+  [BLOCK_IDS.BASALT]: { hardness: 1.7, preferredTool: 'pickaxe', minPickaxeTier: 1 },
 };
 
 export function getItemInfo(id: number): ItemDef | null {
@@ -883,8 +887,8 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
     transparent: true,
     solid: false,
     liquid: true,
-    previewColor: '#1ca3cc',
-    accentColor: '#0e7490',
+    previewColor: '#3f76e4',
+    accentColor: '#2f66d0',
   },
   [BLOCK_IDS.LOG_PAU_BRASIL]: {
     id: 6,
@@ -1201,6 +1205,26 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
     solid: true,
     previewColor: '#9ca3af',
     accentColor: '#4b5563',
+  },
+  [BLOCK_IDS.LAVA]: {
+    id: 41,
+    name: 'Lava',
+    category: 'natural',
+    transparent: false,
+    solid: false,
+    liquid: true,
+    emissive: true,
+    previewColor: '#f97316',
+    accentColor: '#ea580c',
+  },
+  [BLOCK_IDS.BASALT]: {
+    id: 42,
+    name: 'Pedra Vulcânica',
+    category: 'natural',
+    transparent: false,
+    solid: true,
+    previewColor: '#44403c',
+    accentColor: '#292524',
   },
 };
 
