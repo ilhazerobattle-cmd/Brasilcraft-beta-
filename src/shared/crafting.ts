@@ -340,6 +340,36 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 1,
   },
   {
+    id: 'rec-calca-ferro',
+    name: 'Calça de Ferro',
+    description: 'Calça blindada de ferro (+4 Defesa).',
+    category: 'armaduras',
+    ingredients: [{ blockId: ITEM_IDS.IRON_INGOT, count: 7 }],
+    outputBlockId: ITEM_IDS.IRON_LEGGINGS,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-calca-ouro',
+    name: 'Calça de Ouro',
+    description: 'Calça dourada de alta proteção (+4 Defesa).',
+    category: 'armaduras',
+    ingredients: [{ blockId: ITEM_IDS.GOLD_INGOT, count: 7 }],
+    outputBlockId: ITEM_IDS.GOLD_LEGGINGS,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-calca-madeira',
+    name: 'Calça de Madeira',
+    description: 'Calça reforçada de madeira e pedra para as pernas.',
+    category: 'armaduras',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 5 },
+      { blockId: BLOCK_IDS.STONE, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.WOOD_LEGGINGS,
+    outputCount: 1,
+  },
+  {
     id: 'rec-armadura-completa-diamante',
     name: 'Armadura Completa de Diamante',
     description: 'Capacete, peitoral, calça, botas e escudo num item só. Veste tudo de uma vez (+29 Defesa).',
@@ -515,6 +545,65 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
       { blockId: BLOCK_IDS.LEAVES_IPE_YELLOW, count: 2 },
     ],
     specialEffect: 'turbo_boots',
+  },
+
+  // --- Móveis & Plantação ---
+  {
+    id: 'rec-cama',
+    name: 'Cama',
+    description: 'Cama de madeira com colchão de folhas verdes para descansar e passar a noite.',
+    category: 'materiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 3 },
+      { blockId: BLOCK_IDS.LEAVES_GREEN, count: 3 },
+    ],
+    outputBlockId: BLOCK_IDS.BED,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-bau',
+    name: 'Baú',
+    description: 'Baú de madeira para guardar seus itens.',
+    category: 'materiais',
+    ingredients: [{ blockId: BLOCK_IDS.WOOD_PLANKS, count: 8 }],
+    outputBlockId: BLOCK_IDS.CHEST,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-churrasqueira',
+    name: 'Churrasqueira',
+    description: 'Churrasqueira de pedra com grelha de ferro para assar carnes no quintal.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.STONE, count: 8 },
+      { blockId: ITEM_IDS.IRON_INGOT, count: 2 },
+    ],
+    outputBlockId: BLOCK_IDS.GRILL,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-milho',
+    name: 'Plantação de Milho',
+    description: 'Planta milho na terra roxa usando terra e um graveto como muda (não há semente no jogo).',
+    category: 'materiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.DIRT, count: 1 },
+      { blockId: ITEM_IDS.STICK, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.CROP_MILHO,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-mandioca',
+    name: 'Plantação de Mandioca',
+    description: 'Planta mandioca na terra roxa usando terra e um graveto como muda (não há semente no jogo).',
+    category: 'materiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.DIRT, count: 1 },
+      { blockId: ITEM_IDS.STICK, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.CROP_MANDIOCA,
+    outputCount: 1,
   },
 
   // --- Veículos ---

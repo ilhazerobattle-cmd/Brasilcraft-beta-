@@ -54,6 +54,7 @@ import { ItemIcon } from './ItemIcon.tsx';
 import { SkinPreview } from './SkinPreview.tsx';
 import { ControlsPanel } from './ControlsPanel.tsx';
 import { FriendsPanel } from './FriendsPanel.tsx';
+import type { HudSize } from '../engine/touchHudLayout.ts';
 
 export type MenuTab =
   | 'crafting'
@@ -114,6 +115,11 @@ interface GameModalProps {
   onCycleTouchHud: () => void;
   onFullscreen: () => void;
   onUnstuck: () => void;
+  hudSize: HudSize;
+  onHudSizeChange: (size: HudSize) => void;
+  hudEditMode: boolean;
+  onHudEditModeChange: (editing: boolean) => void;
+  onResetHudLayout: () => void;
 }
 
 const VEHICLE_COLORS = ['#eab308', '#16a34a', '#0284c7', '#ea580c', '#dc2626', '#f8fafc', '#1e293b'];
@@ -178,6 +184,11 @@ export function GameModal({
   onCycleTouchHud,
   onFullscreen,
   onUnstuck,
+  hudSize,
+  onHudSizeChange,
+  hudEditMode,
+  onHudEditModeChange,
+  onResetHudLayout,
 }: GameModalProps) {
   const [tab, setTab] = useState<MenuTab>(initialTab);
   const [craftFilter, setCraftFilter] = useState<
@@ -1056,6 +1067,11 @@ export function GameModal({
               onCycleTouchHud={onCycleTouchHud}
               onFullscreen={onFullscreen}
               onUnstuck={onUnstuck}
+              hudSize={hudSize}
+              onHudSizeChange={onHudSizeChange}
+              hudEditMode={hudEditMode}
+              onHudEditModeChange={onHudEditModeChange}
+              onResetHudLayout={onResetHudLayout}
             />
           )}
 

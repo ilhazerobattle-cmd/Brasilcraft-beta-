@@ -1410,6 +1410,73 @@ export function createCapybaraModel() {
   return { group, legs };
 }
 
+export function createJacareModel() {
+  const group = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#3f6212', roughness: 0.9 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#365314', roughness: 0.85 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: '#a3a380', roughness: 0.9 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.4 });
+
+  // Corpo longo e baixo
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.3, 1.5), skinMat);
+  body.position.set(0, 0.32, 0);
+  body.castShadow = true;
+
+  // Barriga mais clara embaixo
+  const belly = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 1.4), bellyMat);
+  belly.position.set(0, 0.2, 0);
+
+  // Cabeça achatada com focinho comprido
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.5), skinMat);
+  head.position.set(0, 0.36, 0.95);
+  head.castShadow = true;
+
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.55), darkMat);
+  snout.position.set(0, 0.32, 1.42);
+
+  // Olhos amarelos nas laterais da cabeça
+  for (const sx of [-0.2, 0.2]) {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.08), eyeMat);
+    eye.position.set(sx, 0.48, 0.95);
+    group.add(eye);
+  }
+
+  // Placas nas costas
+  for (let i = 0; i < 5; i++) {
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.06, 0.18), darkMat);
+    plate.position.set(0, 0.5, -0.55 + i * 0.3);
+    group.add(plate);
+  }
+
+  // Cauda longa e achatada
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 1.1), skinMat);
+  tail.position.set(0, 0.3, -1.25);
+  tail.castShadow = true;
+
+  const tailTip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.5), darkMat);
+  tailTip.position.set(0, 0.28, -1.95);
+
+  // 4 pernas curtas (animadas pelo motor igual às da capivara)
+  const legs: THREE.Mesh[] = [];
+  const legGeo = new THREE.BoxGeometry(0.14, 0.18, 0.14);
+  for (const [lx, lz] of [
+    [-0.26, 0.55],
+    [0.26, 0.55],
+    [-0.26, -0.55],
+    [0.26, -0.55],
+  ]) {
+    const leg = new THREE.Mesh(legGeo, darkMat);
+    leg.position.set(lx, 0.09, lz);
+    leg.castShadow = true;
+    legs.push(leg);
+    group.add(leg);
+  }
+
+  group.add(body, belly, head, snout, tail, tailTip);
+  return { group, legs };
+}
+
+
 export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss';
 
 export interface NightMobRig {

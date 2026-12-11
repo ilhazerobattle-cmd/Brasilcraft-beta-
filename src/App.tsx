@@ -47,6 +47,24 @@ import { ItemIcon } from './components/ItemIcon.tsx';
 import { Minimap } from './components/Minimap.tsx';
 import { SkinPreview } from './components/SkinPreview.tsx';
 import { TouchGamepadHud } from './components/TouchGamepadHud.tsx';
+import {
+  getTouchHudLayout,
+  HUD_SIZE_SCALE,
+  resetTouchHudLayout,
+  saveTouchHudLayout,
+  type HudOffset,
+  type HudSize,
+  type TouchHudLayout,
+} from './engine/touchHudLayout.ts';
+import {
+  alternarMusica,
+  getVolumeMusica,
+  iniciarMusicaLobby,
+  isMusicaLigada,
+  pararMusicaLobby,
+  setMusicaLigada,
+  setVolumeMusica,
+} from './engine/musicaLobby.ts';
 import { LobbyRoom } from './components/LobbyRoom.tsx';
 import { buildLobbyWsUrl } from './engine/serverUrl.ts';
 import { claimNick } from './engine/lobbyClient.ts';
@@ -138,6 +156,8 @@ export default function App() {
   const [skin, setSkin] = useState<SkinConfig>(SKIN_PRESETS[0]);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [armor, setArmor] = useState<ArmorLoadout>({ helmet: 0, chestplate: 0, leggings: 0, boots: 0 });
+  const armorRef = useRef(armor);
+  armorRef.current = armor;
   const [localPlayerId, setLocalPlayerId] = useState<string | null>(null);
 
   // Worlds & Seed State
@@ -201,6 +221,33 @@ export default function App() {
   const [touchHudMode, setTouchHudMode] = useState<'auto' | 'on' | 'off'>('auto');
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
+  // Personalização do HUD do celular (tamanho médio por padrão, posição salva).
+  const [touchHudLayout, setTouchHudLayout] = useState<TouchHudLayout>(() => getTouchHudLayout());
+  const [hudEditMode, setHudEditMode] = useState(false);
+
+  const handleHudSizeChange = (size: HudSize) => {
+    const next = { ...touchHudLayout, size };
+    setTouchHudLayout(next);
+    saveTouchHudLayout(next);
+  };
+
+  const handleHudOffsetChange = (group: 'stick' | 'actions', offset: HudOffset) => {
+    const next = { ...touchHudLayout, [group]: offset };
+    setTouchHudLayout(next);
+    saveTouchHudLayout(next);
+  };
+
+  const handleResetHudLayout = () => {
+    setTouchHudLayout(resetTouchHudLayout());
+    setHudEditMode(false);
+  };
+
+  // Música do lobby (forró/xote procedural): toca no lobby, para ao entrar.
+  const [musicaOn, setMusicaOn] = useState(() => isMusicaLigada());
+  const [volMusica, setVolMusica] = useState(() => getVolumeMusica());
+  useEffect(() => {
+    if (!entered) iniciarMusicaLobby();
+  }, [entered]);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatOpen, setChatOpen] = useState(false);
@@ -419,6 +466,24 @@ export default function App() {
 
   const handleEquipArmor = useCallback(
     (slot: ArmorSlotType, itemId: number) => {
+      const prevItem = armorRef.current[slot];
+      if (itemId === prevItem) return;
+      const creative = creativeRef.current;
+      if (itemId > 0 && !creative) {
+        const have = inventoryRef.current[itemId] || 0;
+        if (have <= 0) {
+          showToast('Você não tem esta armadura no inventário.');
+          return;
+        }
+      }
+      if (!creative) {
+        setInventory((prevInv) => {
+          const next = { ...prevInv };
+          if (itemId > 0) next[itemId] = Math.max(0, (next[itemId] || 0) - 1);
+          if (prevItem > 0) next[prevItem] = (next[prevItem] || 0) + 1;
+          return next;
+        });
+      }
       setArmor((prev) => {
         const next: ArmorLoadout = { ...prev, [slot]: itemId };
         engineRef.current?.setArmor(next);
@@ -437,6 +502,46 @@ export default function App() {
       const def = getItemInfo(setId);
       const set = def?.armorSet;
       if (!set) return;
+      const prevArmor = armorRef.current;
+      const setPieces = [set.helmet, set.chestplate, set.leggings, set.boots];
+      const wearingAll = setPieces.every(
+        (id, i) => [prevArmor.helmet, prevArmor.chestplate, prevArmor.leggings, prevArmor.boots][i] === id,
+      );
+      const wearingAny = setPieces.some(
+        (id, i) => [prevArmor.helmet, prevArmor.chestplate, prevArmor.leggings, prevArmor.boots][i] === id,
+      );
+      const creative = creativeRef.current;
+      if (on) {
+        // Conjunto já todo vestido: não consome outro item do inventário.
+        if (wearingAll) return;
+        if (!creative && (inventoryRef.current[setId] || 0) <= 0) {
+          showToast('Você não tem este conjunto no inventário.');
+          return;
+        }
+      } else {
+        // Nenhuma peça do conjunto vestida: nada a remover e nada a devolver.
+        if (!wearingAny) return;
+      }
+      if (!creative) {
+        setInventory((prevInv) => {
+          const next = { ...prevInv };
+          if (on) {
+            next[setId] = Math.max(0, (next[setId] || 0) - 1);
+            // Peças antigas diferentes das do conjunto voltam ao inventário.
+            const oldPieces = [prevArmor.helmet, prevArmor.chestplate, prevArmor.leggings, prevArmor.boots];
+            oldPieces.forEach((oldId, i) => {
+              if (oldId > 0 && oldId !== setPieces[i]) {
+                next[oldId] = (next[oldId] || 0) + 1;
+              }
+            });
+          } else if (wearingAll) {
+            // Só devolve o conjunto inteiro se as 4 peças estavam vestidas;
+            // peças já removidas antes (uma a uma) já voltaram ao inventário.
+            next[setId] = (next[setId] || 0) + 1;
+          }
+          return next;
+        });
+      }
       setArmor((prev) => {
         const next: ArmorLoadout = on
           ? { helmet: set.helmet, chestplate: set.chestplate, leggings: set.leggings, boots: set.boots }
@@ -610,6 +715,7 @@ export default function App() {
   const enterWorld = useCallback(
     (world: { mode: 'offline' | 'online'; seed: string; id: string; name: string; gameMode?: GameMode }) => {
       soundEngine.unlockAudio();
+      pararMusicaLobby();
       if (landscapeLock) {
         requestLandscapeFullscreen();
       }
@@ -925,6 +1031,14 @@ export default function App() {
     const next = !soundEngine.muted;
     soundEngine.setMuted(next);
     setMuted(next);
+    // O mudo geral também cala a música do lobby (ela usa outro AudioContext).
+    // Parar não apaga a preferência: ao desmutar no lobby, a música volta
+    // só se o jogador não tinha desligado ela no botão de música.
+    if (next) {
+      pararMusicaLobby();
+    } else if (!entered && isMusicaLigada()) {
+      iniciarMusicaLobby();
+    }
   };
 
   const handleToggleVoice = async () => {
@@ -1044,7 +1158,7 @@ export default function App() {
                 {timeLabel} ({hud.timePhase})
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0 text-[9px] text-slate-400 sm:text-[10px]">
+            <div className="hidden flex-wrap items-center gap-x-2 gap-y-0 text-[9px] text-slate-400 sm:flex sm:text-[10px]">
               <span className="font-mono-hud text-slate-200">
                 X {hud.x} · Y {hud.y} · Z {hud.z}
               </span>
@@ -1084,14 +1198,14 @@ export default function App() {
                 className="flex items-center gap-1 rounded-md border border-white/15 bg-slate-950/88 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
               >
                 <Hammer className="h-3.5 w-3.5 text-amber-400" />
-                <span>Crafting</span>
+                <span className="hidden sm:inline">Crafting</span>
               </button>
               <button
                 onClick={handleToggleMenu}
                 className="flex items-center gap-1 rounded-md border border-white/15 bg-slate-950/88 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
               >
                 <Menu className="h-3.5 w-3.5 text-emerald-400" />
-                <span>Menu</span>
+                <span className="hidden sm:inline">Menu</span>
               </button>
               <button
                 onClick={() => engineRef.current?.toggleCameraMode()}
@@ -1257,6 +1371,11 @@ export default function App() {
         underwater={hud.underwater}
         holdingFood={holdingFood}
         hasShield={hasShield}
+        hudScale={HUD_SIZE_SCALE[touchHudLayout.size]}
+        editMode={hudEditMode}
+        stickOffset={touchHudLayout.stick}
+        actionsOffset={touchHudLayout.actions}
+        onOffsetChange={handleHudOffsetChange}
         onMove={(mx, my) => engineRef.current?.setTouchInput(mx, my)}
         onBreakHold={(held) => engineRef.current?.setMiningHeld(held)}
         onShieldHold={(held) => engineRef.current?.setTouchShieldHeld(held)}
@@ -1459,23 +1578,23 @@ export default function App() {
                 )}
               </div>
 
-              {/* Left-Hand Offhand & 9 Hotbar Slots */}
+              {/* Left-Hand Offhand & 9 Hotbar Slots — tamanho médio único (32 px) */}
               <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-white/15 bg-slate-950/92 p-1 shadow-xl sm:gap-1.5 sm:p-1.5">
                 <button
                   onClick={handleSwapOffhand}
                   title={`Mão Esquerda (F): ${offhandInfo?.name || 'Vazia'}`}
-                  className="relative flex h-7 w-7 items-center justify-center rounded-md border border-sky-400/50 bg-slate-900 hover:border-sky-300 sm:h-9 sm:w-9"
+                  className="relative flex h-8 w-8 items-center justify-center rounded-md border border-sky-400/50 bg-slate-900 hover:border-sky-300"
                 >
                   {offhandItem ? (
-                    <ItemIcon itemId={offhandItem} sizeClass="h-4 w-4 sm:h-6 sm:w-6" />
+                    <ItemIcon itemId={offhandItem} sizeClass="h-5 w-5" />
                   ) : (
-                    <Shield className="h-3.5 w-3.5 text-sky-400/60 sm:h-4 sm:w-4" />
+                    <Shield className="h-4 w-4 text-sky-400/60" />
                   )}
-                  <span className="font-mono-hud absolute left-0.5 top-0 text-[8px] font-bold text-sky-300 sm:left-1 sm:top-0.5 sm:text-[9px]">
+                  <span className="font-mono-hud absolute left-1 top-0.5 text-[9px] font-bold text-sky-300">
                     F
                   </span>
                   {offhandCount !== '' && (
-                    <span className="font-mono-hud absolute bottom-0 right-0.5 text-[8px] font-bold text-sky-200 sm:bottom-0.5 sm:right-1 sm:text-[9px]">
+                    <span className="font-mono-hud absolute bottom-0.5 right-1 text-[9px] font-bold text-sky-200">
                       {offhandCount}
                     </span>
                   )}
@@ -1484,7 +1603,7 @@ export default function App() {
                 <button
                   onClick={handleSwapOffhand}
                   title="Trocar mão direita/esquerda (F)"
-                  className="hidden h-7 w-4 items-center justify-center text-slate-400 hover:text-white sm:flex"
+                  className="hidden h-8 w-4 items-center justify-center text-slate-400 hover:text-white sm:flex"
                 >
                   <ArrowLeftRight className="h-3 w-3" />
                 </button>
@@ -1498,18 +1617,18 @@ export default function App() {
                       key={idx}
                       onClick={() => setActiveSlot(idx)}
                       title={info ? `${info.name} (${count})` : `Slot ${idx + 1} (Vazio)`}
-                      className={`relative flex h-7 w-7 items-center justify-center rounded-md border transition-transform sm:h-9 sm:w-9 ${
+                      className={`relative flex h-8 w-8 items-center justify-center rounded-md border transition-transform ${
                         active
-                          ? '-translate-y-0.5 border-emerald-400 bg-emerald-500/20 sm:-translate-y-1'
+                          ? '-translate-y-1 border-emerald-400 bg-emerald-500/20'
                           : 'border-white/10 bg-slate-900 hover:border-white/25'
                       }`}
                     >
-                      {bid > 0 && <ItemIcon itemId={bid} sizeClass="h-4 w-4 sm:h-6 sm:w-6" />}
-                      <span className="font-mono-hud absolute left-0.5 top-0 text-[8px] text-slate-500 sm:left-1 sm:top-0.5 sm:text-[9px]">
+                      {bid > 0 && <ItemIcon itemId={bid} sizeClass="h-5 w-5" />}
+                      <span className="font-mono-hud absolute left-1 top-0.5 text-[9px] text-slate-500">
                         {idx + 1}
                       </span>
                       {count !== '' && (
-                        <span className="font-mono-hud absolute bottom-0 right-0.5 text-[8px] font-bold text-emerald-300 sm:bottom-0.5 sm:right-1 sm:text-[9px]">
+                        <span className="font-mono-hud absolute bottom-0.5 right-1 text-[9px] font-bold text-emerald-300">
                           {count}
                         </span>
                       )}
@@ -2047,6 +2166,34 @@ export default function App() {
                       >
                         {muted ? 'Som: Mudo' : 'Som: Ativado'}
                       </button>
+                      <button
+                        onClick={() => setMusicaOn(alternarMusica())}
+                        aria-label={musicaOn ? 'Desligar música do lobby' : 'Ligar música do lobby'}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+                          musicaOn
+                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                            : 'border-white/10 bg-slate-900 text-slate-300'
+                        }`}
+                      >
+                        {musicaOn ? 'Música do lobby: Ligada' : 'Música do lobby: Desligada'}
+                      </button>
+                      <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+                        Volume da música
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={volMusica}
+                          aria-label="Volume da música do lobby"
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            setVolumeMusica(v);
+                            setVolMusica(v);
+                          }}
+                          className="w-24 accent-emerald-500"
+                        />
+                      </label>
                     </div>
                   </div>
 
@@ -2198,6 +2345,11 @@ export default function App() {
         onCycleTouchHud={cycleTouchHud}
         onFullscreen={requestLandscapeFullscreen}
         onUnstuck={() => engineRef.current?.unstuck()}
+        hudSize={touchHudLayout.size}
+        onHudSizeChange={handleHudSizeChange}
+        hudEditMode={hudEditMode}
+        onHudEditModeChange={setHudEditMode}
+        onResetHudLayout={handleResetHudLayout}
       />
     </div>
   );

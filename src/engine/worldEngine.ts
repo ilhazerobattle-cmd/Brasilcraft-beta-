@@ -28,6 +28,7 @@ import { buildChunkMesh, type ChunkMeshGroup, disposeChunkMesh } from './chunkMe
 import {
   createBrazilFlagModel,
   createCapybaraModel,
+  createJacareModel,
   createCharacterModel,
   createDroppedItemMesh,
   createFirstPersonHand,
@@ -61,7 +62,7 @@ import {
   WATER_LEVEL,
   WORLD_HEIGHT,
 } from './noise.ts';
-import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, type NpcProfile } from './npcs.ts';
+import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, JACARE_SPAWNS, type NpcProfile } from './npcs.ts';
 import { createWorldMaterials, type WorldMaterials } from './textures.ts';
 import { ProximityVoiceManager } from './voiceChat.ts';
 import { getBindings, type ControlAction } from './controls.ts';
@@ -354,6 +355,18 @@ export class BrasilWorldEngine {
   }[] = [];
   private capybaras: {
     rig: ReturnType<typeof createCapybaraModel>;
+    x: number;
+    y: number;
+    z: number;
+    homeX: number;
+    homeY: number;
+    homeZ: number;
+    yaw: number;
+    angle: number;
+    dir: number;
+  }[] = [];
+  private jacares: {
+    rig: ReturnType<typeof createJacareModel>;
     x: number;
     y: number;
     z: number;
@@ -686,6 +699,26 @@ export class BrasilWorldEngine {
         homeX: cap.x,
         homeY: gy,
         homeZ: cap.z,
+        yaw: 0,
+        angle: idx * 1.7,
+        dir: 1,
+      });
+    });
+
+    // Jacarés do Pântano
+    JACARE_SPAWNS.forEach((jac, idx) => {
+      const rig = createJacareModel();
+      const gy = this.findSpawnGroundY(jac.x, jac.z);
+      rig.group.position.set(jac.x, gy, jac.z);
+      this.scene.add(rig.group);
+      this.jacares.push({
+        rig,
+        x: jac.x,
+        y: gy,
+        z: jac.z,
+        homeX: jac.x,
+        homeY: gy,
+        homeZ: jac.z,
         yaw: 0,
         angle: idx * 1.7,
         dir: 1,
@@ -3286,6 +3319,36 @@ export class BrasilWorldEngine {
       cap.rig.legs[3].rotation.x = swing;
       cap.rig.legs[1].rotation.x = -swing;
       cap.rig.legs[2].rotation.x = -swing;
+    }
+
+    // Jacarés do Pântano — wander mais lento que as capivaras (com 82m culling)
+    for (let i = 0; i < this.jacares.length; i++) {
+      const jac = this.jacares[i];
+      if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > 82) {
+        jac.rig.group.visible = false;
+        continue;
+      }
+      jac.rig.group.visible = true;
+      const nextAngle = jac.angle + stepDt * 0.42 * 0.5 * jac.dir;
+      const nx = jac.homeX + Math.cos(nextAngle) * 3.2;
+      const nz = jac.homeZ + Math.sin(nextAngle * 0.85) * 2.6;
+      const stepY = this.tryEntityStepY(nx, nz, jac.y, jac.homeY, 0.32);
+      if (stepY !== null) {
+        jac.angle = nextAngle;
+        jac.yaw = Math.atan2(nx - jac.x, nz - jac.z);
+        jac.x = nx;
+        jac.z = nz;
+        jac.y = stepY;
+      } else {
+        jac.dir *= -1;
+      }
+      jac.rig.group.position.set(jac.x, jac.y, jac.z);
+      jac.rig.group.rotation.y = jac.yaw;
+      const swing = Math.sin(elapsed * 5.2 + i) * 0.32;
+      jac.rig.legs[0].rotation.x = swing;
+      jac.rig.legs[3].rotation.x = swing;
+      jac.rig.legs[1].rotation.x = -swing;
+      jac.rig.legs[2].rotation.x = -swing;
     }
   }
 

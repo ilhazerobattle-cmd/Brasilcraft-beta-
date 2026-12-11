@@ -45,6 +45,11 @@ export const TILE_INDEX = {
   AMETISTA_ORE: 35,
   TURMALINA_ORE: 36,
   AGUA_MARINHA_ORE: 37,
+  BED: 38,
+  CHEST: 39,
+  GRILL: 40,
+  CROP: 41,
+  TOMBSTONE: 42,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -119,6 +124,18 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.SNOW_PEAK;
     case BLOCK_IDS.FURNACE:
       return faceDir === 'top' || faceDir === 'bottom' ? TILE_INDEX.FURNACE_TOP : TILE_INDEX.FURNACE_FRONT;
+    case BLOCK_IDS.BED:
+      return TILE_INDEX.BED;
+    case BLOCK_IDS.CHEST:
+      return TILE_INDEX.CHEST;
+    case BLOCK_IDS.GRILL:
+      return TILE_INDEX.GRILL;
+    case BLOCK_IDS.CROP_MILHO:
+      return TILE_INDEX.CROP;
+    case BLOCK_IDS.CROP_MANDIOCA:
+      return TILE_INDEX.CROP;
+    case BLOCK_IDS.TOMBSTONE:
+      return TILE_INDEX.TOMBSTONE;
     default:
       return TILE_INDEX.STONE;
   }
@@ -425,6 +442,64 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (y === 0 || y === 8 || y === 15) return '#475569';
     const r = noiseByte(x, y, 30);
     return r > 0.65 ? '#7c8591' : '#64748b';
+  });
+
+  // Cama, bau, churrasqueira, plantacao e lapide
+  drawTile(ctx, TILE_INDEX.BED, (x, y) => {
+    // Borda de madeira marrom (moldura da cama)
+    if (x === 0 || x === 15 || y === 0 || y === 15) {
+      return noiseByte(x, y, 38) > 0.6 ? '#7c4a21' : '#5d3413';
+    }
+    // Travesseiro e coberta vermelha na parte de cima
+    if (y <= 4) {
+      if (y <= 2) return noiseByte(x, y, 39) > 0.6 ? '#fca5a5' : '#ffffff';
+      return '#dc2626';
+    }
+    // Colchao branco no meio
+    return noiseByte(x, y, 40) > 0.7 ? '#f1f5f9' : '#e2e8f0';
+  });
+
+  drawTile(ctx, TILE_INDEX.CHEST, (x, y) => {
+    // Fechadura dourada no centro
+    if (x >= 7 && x <= 8 && y >= 6 && y <= 9) return '#facc15';
+    // Listras horizontais mais escuras entre as tabuas
+    if (y % 4 === 0) return '#5d3413';
+    return noiseByte(x, y, 41) > 0.6 ? '#a06a3b' : '#8d5b32';
+  });
+
+  drawTile(ctx, TILE_INDEX.GRILL, (x, y) => {
+    // Brasas laranja/amarelo no centro
+    if (x >= 5 && x <= 10 && y >= 6 && y <= 9) {
+      return (x + y) % 2 === 0 ? '#f97316' : '#facc15';
+    }
+    // Grade preta sobre as brasas
+    if ((x === 5 || x === 10 || y === 6 || y === 9) && x >= 4 && x <= 11 && y >= 5 && y <= 10) return '#18181b';
+    // Tijolos cinza com juntas
+    if (y % 4 === 0 || x % 4 === 0) return '#44403c';
+    return noiseByte(x, y, 42) > 0.6 ? '#78716c' : '#57534e';
+  });
+
+  drawTile(ctx, TILE_INDEX.CROP, (x, y) => {
+    // Brotos verdes em fileiras verticais
+    if (x % 4 === 1 || x % 4 === 2) {
+      const leaf = (x + y) % 3 === 0;
+      return leaf ? '#4d7c0f' : '#65a30d';
+    }
+    // Fundo de terra
+    const r = noiseByte(x, y, 43);
+    if (r > 0.85) return '#a65938';
+    if (r < 0.2) return '#6b331d';
+    return '#8d482b';
+  });
+
+  drawTile(ctx, TILE_INDEX.TOMBSTONE, (x, y) => {
+    // Cruz mais escura no centro
+    if ((x >= 7 && x <= 8 && y >= 3 && y <= 12) || (x >= 4 && x <= 11 && y >= 5 && y <= 6)) return '#4b5563';
+    // Pedra cinza
+    const r = noiseByte(x, y, 44);
+    if (r > 0.82) return '#d1d5db';
+    if (r < 0.22) return '#6b7280';
+    return '#9ca3af';
   });
 
   const atlasTexture = new THREE.CanvasTexture(canvas);

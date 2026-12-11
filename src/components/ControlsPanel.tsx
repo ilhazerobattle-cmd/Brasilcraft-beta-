@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Gamepad2, Hand, Maximize2, RotateCcw, Smartphone } from 'lucide-react';
+import { Camera, Gamepad2, Hand, Maximize2, Move, RotateCcw, Smartphone } from 'lucide-react';
 import {
   CONTROL_DEFS,
   type ControlAction,
@@ -11,6 +11,7 @@ import {
   setKeyBinding,
   setPadBinding,
 } from '../engine/controls.ts';
+import { HUD_SIZE_LABELS, type HudSize } from '../engine/touchHudLayout.ts';
 
 interface ControlsPanelProps {
   gamepadConnected: boolean;
@@ -21,6 +22,11 @@ interface ControlsPanelProps {
   onCycleTouchHud: () => void;
   onFullscreen: () => void;
   onUnstuck: () => void;
+  hudSize: HudSize;
+  onHudSizeChange: (size: HudSize) => void;
+  hudEditMode: boolean;
+  onHudEditModeChange: (editing: boolean) => void;
+  onResetHudLayout: () => void;
 }
 
 type Capture = { action: ControlAction; kind: 'key' | 'pad' } | null;
@@ -36,6 +42,11 @@ export function ControlsPanel({
   onCycleTouchHud,
   onFullscreen,
   onUnstuck,
+  hudSize,
+  onHudSizeChange,
+  hudEditMode,
+  onHudEditModeChange,
+  onResetHudLayout,
 }: ControlsPanelProps) {
   const [, setVersion] = useState(0);
   const [capture, setCapture] = useState<Capture>(null);
@@ -151,6 +162,57 @@ export function ControlsPanel({
             <span>Destravar</span>
           </button>
         </div>
+      </div>
+
+      {/* HUD do celular: tamanho e posição dos botões */}
+      <div className="rounded-xl border border-white/10 bg-slate-950/75 p-3.5">
+        <h3 className="font-display text-sm font-bold text-white">HUD do celular</h3>
+        <p className="mt-1 text-[11px] text-slate-400">
+          Tamanho médio deixa a visão mais limpa. Ligue &quot;Mover botões&quot;, feche este menu e
+          arraste o analógico e os botões para onde quiser — a posição fica salva.
+        </p>
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-slate-300">Tamanho:</span>
+          {(['pequeno', 'medio', 'grande'] as HudSize[]).map((s) => (
+            <button
+              key={s}
+              onClick={() => onHudSizeChange(s)}
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
+                hudSize === s
+                  ? 'border-emerald-400/60 bg-emerald-600/20 text-emerald-200'
+                  : 'border-white/10 bg-slate-900 text-slate-100 hover:border-emerald-400/60'
+              }`}
+            >
+              {HUD_SIZE_LABELS[s]}
+            </button>
+          ))}
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => onHudEditModeChange(!hudEditMode)}
+            className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold ${
+              hudEditMode
+                ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                : 'border-white/10 bg-slate-900 text-slate-100 hover:border-amber-400/60'
+            }`}
+          >
+            <Move className="h-3.5 w-3.5" />
+            <span>{hudEditMode ? 'Mover botões: ligado (toque para desligar)' : 'Mover botões'}</span>
+          </button>
+          <button
+            onClick={onResetHudLayout}
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-xs font-semibold text-slate-100 hover:border-sky-400/60"
+          >
+            <RotateCcw className="h-3.5 w-3.5 text-sky-300" />
+            <span>Restaurar HUD</span>
+          </button>
+        </div>
+        {hudEditMode && (
+          <p className="mt-2 text-[11px] font-semibold text-amber-300">
+            Modo de mover ligado: feche o menu e arraste o analógico e os botões. Os botões não
+            disparam enquanto estiver movendo.
+          </p>
+        )}
       </div>
 
       {/* Status do controle */}

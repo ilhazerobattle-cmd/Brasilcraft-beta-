@@ -33,6 +33,10 @@ export interface ControlDef {
   padDefault: number[];
 }
 
+// Padrão do controle (Gamepad API): A pular, B agachar, X usar, Y câmera,
+// LB/RB trocar slot, LT colocar, RT quebrar, Select destravar, Start menu,
+// L3 correr, R3 buzina. Cada botão aparece em UMA ação só — se dois
+// compartilharem o mesmo botão, um aperto dispara as duas ações.
 export const CONTROL_DEFS: ControlDef[] = [
   { id: 'forward', label: 'Andar para frente', kb: true, pad: false, keysDefault: ['KeyW', 'ArrowUp'], padDefault: [] },
   { id: 'back', label: 'Andar para trás', kb: true, pad: false, keysDefault: ['KeyS', 'ArrowDown'], padDefault: [] },
@@ -40,13 +44,13 @@ export const CONTROL_DEFS: ControlDef[] = [
   { id: 'right', label: 'Andar para direita', kb: true, pad: false, keysDefault: ['KeyD', 'ArrowRight'], padDefault: [] },
   { id: 'jump', label: 'Pular / Subir', kb: true, pad: true, keysDefault: ['Space'], padDefault: [0] },
   { id: 'down', label: 'Agachar / Descer', kb: true, pad: true, keysDefault: ['KeyC', 'ControlLeft'], padDefault: [1] },
-  { id: 'boost', label: 'Correr / Turbo', kb: true, pad: true, keysDefault: ['ShiftLeft', 'ShiftRight'], padDefault: [7, 10] },
+  { id: 'boost', label: 'Correr / Turbo', kb: true, pad: true, keysDefault: ['ShiftLeft', 'ShiftRight'], padDefault: [10] },
   { id: 'interact', label: 'Entrar / Usar', kb: true, pad: true, keysDefault: ['KeyE'], padDefault: [2] },
   { id: 'place', label: 'Colocar bloco / Comer', kb: true, pad: true, keysDefault: ['KeyQ'], padDefault: [6] },
   { id: 'mine', label: 'Quebrar bloco', kb: false, pad: true, keysDefault: [], padDefault: [7] },
   { id: 'swap', label: 'Trocar mão secundária', kb: true, pad: false, keysDefault: ['KeyF'], padDefault: [] },
   { id: 'drop', label: 'Largar item', kb: true, pad: false, keysDefault: ['KeyG'], padDefault: [] },
-  { id: 'horn', label: 'Buzina (veículo)', kb: true, pad: true, keysDefault: ['KeyB'], padDefault: [1] },
+  { id: 'horn', label: 'Buzina (veículo)', kb: true, pad: true, keysDefault: ['KeyB'], padDefault: [11] },
   { id: 'camera', label: 'Trocar câmera', kb: true, pad: true, keysDefault: ['KeyV'], padDefault: [3] },
   { id: 'unstuck', label: 'Destravar personagem', kb: true, pad: true, keysDefault: ['KeyR'], padDefault: [8] },
   { id: 'hotbarPrev', label: 'Slot anterior da barra', kb: false, pad: true, keysDefault: [], padDefault: [4] },
@@ -169,6 +173,8 @@ export function padLabel(index: number): string {
 /**
  * Define uma tecla ou botão para uma ação. Se essa tecla/botão já estava em outra
  * ação do mesmo tipo, ela é removida de lá para não disparar duas ações ao mesmo tempo.
+ * As outras teclas/botões que a ação já tinha são mantidas (ex.: trocar o W de
+ * "andar para frente" não apaga a seta para cima).
  */
 export function setKeyBinding(action: ControlAction, code: string) {
   const next: StoredOverrides = {
@@ -180,7 +186,8 @@ export function setKeyBinding(action: ControlAction, code: string) {
     const list = next.keys![d.id] ?? current.keys[d.id];
     if (list.includes(code)) next.keys![d.id] = list.filter((c) => c !== code);
   }
-  next.keys![action] = [code];
+  const kept = (current.keys[action] || []).filter((c) => c !== code);
+  next.keys![action] = [code, ...kept];
   commit(next);
 }
 
@@ -194,7 +201,8 @@ export function setPadBinding(action: ControlAction, index: number) {
     const list = next.pad![d.id] ?? current.pad[d.id];
     if (list.includes(index)) next.pad![d.id] = list.filter((i) => i !== index);
   }
-  next.pad![action] = [index];
+  const kept = (current.pad[action] || []).filter((i) => i !== index);
+  next.pad![action] = [index, ...kept];
   commit(next);
 }
 

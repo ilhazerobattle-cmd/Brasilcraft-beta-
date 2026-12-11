@@ -173,6 +173,26 @@ export const BRAZILIAN_NPCS: NpcProfile[] = [
       'Pegue o Cristal do Mirante aqui no alto e aproveite para voar de Teco-Teco ou Tucano!',
     ],
   },
+  {
+    id: 'npc-pantaneiro',
+    name: 'Seu Pantaneiro',
+    role: 'Pescador do Pântano',
+    homeX: 195,
+    homeZ: 175,
+    patrolRadius: 6,
+    skin: {
+      presetName: 'Pantaneiro',
+      skinTone: '#b07246',
+      hairColor: '#18181b',
+      hatStyle: 'palha',
+      shirtStyle: 'branca',
+      pantsColor: '#365314',
+    },
+    dialogues: [
+      'Cuidado com o jacaré do pântano, moço! Ele fica quietinho na água, mas morde quem chega perto demais.',
+      'Aqui no pântano a pescaria é boa e as capivaras são mansas — só não confunda uma com a outra na hora de pescar!',
+    ],
+  },
 ];
 
 export const CAPYBARA_SPAWNS: { id: string; x: number; z: number }[] = [
@@ -183,4 +203,17 @@ export const CAPYBARA_SPAWNS: { id: string; x: number; z: number }[] = [
   { id: 'cap-5', x: 18, z: -68 },
   { id: 'cap-6', x: -102, z: 20 },
   { id: 'cap-7', x: 125, z: 8 },
+  { id: 'cap-8', x: 180, z: 160 },
+  { id: 'cap-9', x: 205, z: 185 },
+  { id: 'cap-10', x: 195, z: 200 },
 ];
+
+export const JACARE_SPAWNS: { id: string; x: number; z: number }[] = [
+  { id: 'jac-1', x: 170, z: 150 },
+  { id: 'jac-2', x: 185, z: 165 },
+  { id: 'jac-3', x: 200, z: 180 },
+  { id: 'jac-4', x: 215, z: 195 },
+  { id: 'jac-5', x: 190, z: 200 },
+  { id: 'jac-6', x: 175, z: 185 },
+];
+

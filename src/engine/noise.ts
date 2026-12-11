@@ -229,6 +229,8 @@ export function getBiomeAt(x: number, z: number): BiomeId {
     if (patch >= 0.62 && patch <= 0.7) return 'mata-atlantica';
     if (patch > 0.72) return 'pampa';
   }
+  // Pântano dedicado (zona fixa): sempre pantanal, independente do patch/noise
+  if (x >= 160 && x <= 230 && z >= 140 && z <= 210) return 'pantanal';
   return base;
 }
 
@@ -529,6 +531,90 @@ function stampHouse(
     }
   }
   setLocal(blocks, cx, cz, hx + Math.floor(w / 2), baseY + h - 1, hz + Math.floor(d / 2), BLOCK_IDS.LANTERN);
+
+  // Mobília do interior (baseY é o piso; interior vai de baseY a baseY+3)
+  const doorX = hx + Math.floor(w / 2);
+  // 1 cama encostada na parede do fundo (dz = 0)
+  setLocal(blocks, cx, cz, hx + 1, baseY, hz + 1, BLOCK_IDS.BED);
+  // 1 fornalha num canto do fundo
+  setLocal(blocks, cx, cz, hx + w - 2, baseY, hz + 1, BLOCK_IDS.FURNACE);
+  // 1 baú no canto oposto (fundo da frente, longe da fornalha)
+  setLocal(blocks, cx, cz, hx + 1, baseY, hz + d - 2, BLOCK_IDS.CHEST);
+  // 1 churrasqueira do lado de fora, junto à porta (1 bloco fora da parede da porta)
+  setLocal(blocks, cx, cz, doorX + 1, baseY, hz + d, BLOCK_IDS.GRILL);
+}
+
+// Cemitério subterrâneo: sala escavada DEBAIXO da superfície (y 4..8), nunca na terra.
+// Retângulo x -54..-42, z -54..-42, com poço de entrada 2x2 em (-48,-54).
+function stampCemiterioSubterraneo(blocks: Uint8Array, cx: number, cz: number) {
+  const startX = cx * CHUNK_SIZE;
+  const startZ = cz * CHUNK_SIZE;
+  // Só trabalha nos chunks que tocam o retângulo do cemitério
+  if (startX + CHUNK_SIZE < -54 || startX > -42 || startZ + CHUNK_SIZE < -54 || startZ > -42) return;
+  // Sala subterrânea: ar em y 4..8, piso de STONE em y 3
+  for (let wx = -54; wx <= -42; wx++) {
+    for (let wz = -54; wz <= -42; wz++) {
+      setLocal(blocks, cx, cz, wx, 3, wz, BLOCK_IDS.STONE);
+      for (let y = 4; y <= 8; y++) {
+        setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.AIR);
+      }
+    }
+  }
+  // Lápides de STONE (1x2) em fileiras, sem cobrir o túmulo central (-48,-48)
+  for (const gz of [-52, -49, -46]) {
+    for (const gx of [-52, -49, -46, -44]) {
+      setLocal(blocks, cx, cz, gx, 4, gz, BLOCK_IDS.STONE);
+      setLocal(blocks, cx, cz, gx, 5, gz, BLOCK_IDS.STONE);
+    }
+  }
+  // Túmulo central de GOLD_EMERALD
+  setLocal(blocks, cx, cz, -48, 4, -48, BLOCK_IDS.GOLD_EMERALD);
+  setLocal(blocks, cx, cz, -47, 4, -48, BLOCK_IDS.GOLD_EMERALD);
+  // 2 lanternas nas paredes da sala
+  setLocal(blocks, cx, cz, -53, 6, -48, BLOCK_IDS.LANTERN);
+  setLocal(blocks, cx, cz, -43, 6, -48, BLOCK_IDS.LANTERN);
+  // Poço de entrada 2x2 em (-48,-54): do topo do terreno até y 8, com degraus de STONE
+  const topY = getTerrainHeight(-48, -54);
+  for (let wx = -48; wx <= -47; wx++) {
+    for (let wz = -54; wz <= -53; wz++) {
+      for (let y = 4; y <= topY; y++) {
+        setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.AIR);
+      }
+    }
+  }
+  let step = 0;
+  for (let y = 9; y < topY; y += 2) {
+    const sx = step % 2 === 0 ? -48 : -47;
+    const sz = step % 2 === 0 ? -54 : -53;
+    setLocal(blocks, cx, cz, sx, y, sz, BLOCK_IDS.STONE);
+    step++;
+  }
+}
+
+// Plantação ao sul da vila (x -18..18, z 24..34): canteiros de DIRT com
+// CROP_MILHO (id 38) e CROP_MANDIOCA (id 39) alternados por fileira,
+// com canais de WATER a cada 4 fileiras.
+function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
+  const CROP_MILHO = 38 as BlockId;
+  const CROP_MANDIOCA = 39 as BlockId;
+  const startX = cx * CHUNK_SIZE;
+  const startZ = cz * CHUNK_SIZE;
+  if (startX + CHUNK_SIZE < -18 || startX > 18 || startZ + CHUNK_SIZE < 24 || startZ > 34) return;
+  for (let wz = 24; wz <= 34; wz++) {
+    const row = wz - 24;
+    const isWaterRow = row % 4 === 3;
+    const crop = row % 2 === 0 ? CROP_MILHO : CROP_MANDIOCA;
+    for (let wx = -18; wx <= 18; wx++) {
+      const h = getTerrainHeight(wx, wz);
+      if (isWaterRow) {
+        setLocal(blocks, cx, cz, wx, h, wz, BLOCK_IDS.WATER);
+        setLocal(blocks, cx, cz, wx, h + 1, wz, BLOCK_IDS.AIR);
+      } else {
+        setLocal(blocks, cx, cz, wx, h, wz, BLOCK_IDS.DIRT);
+        setLocal(blocks, cx, cz, wx, h + 1, wz, crop);
+      }
+    }
+  }
 }
 
 export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
@@ -589,10 +675,12 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
           if (canCarveDepth && !avoidOceanFlood) {
             const c1 = Math.abs(fbm3D(wx * 0.058, y * 0.088, wz * 0.058) - 0.5);
             const c2 = Math.abs(fbm3D(wx * 0.042 + 71.3, y * 0.072 - 19.1, wz * 0.042 + 12.7) - 0.5);
-            // Tunnel ridges + deeper chambers at y = 3..13
-            const cavernBoost = y >= 3 && y <= 13 ? 0.018 : 0;
+            // Tunnel ridges + deeper chambers at y = 2..14 (câmaras mais fundas e amplas)
+            const isDeepBand = y >= 2 && y <= 14;
+            const cavernBoost = isDeepBand ? 0.03 : 0;
+            const deepThreshold = isDeepBand ? 0.06 + cavernBoost : 0.055;
             const carveSurface = !protectedZone && y >= h - 3 && Math.abs(wx) > 26 && Math.abs(wz) > 26;
-            if ((c1 < 0.055 + cavernBoost && c2 < 0.14) || (carveSurface && c1 < 0.045 && c2 < 0.08)) {
+            if ((c1 < deepThreshold && c2 < 0.14) || (carveSurface && c1 < 0.045 && c2 < 0.08)) {
               block = BLOCK_IDS.AIR;
             }
           }
@@ -700,11 +788,20 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
     stampHouse(blocks, cx, cz, -16, 12, 6, 5, BLOCK_IDS.BRICK_BAIANO, BASE_GROUND_Y + 1);
     stampHouse(blocks, cx, cz, -7, 12, 6, 5, BLOCK_IDS.WOOD_PLANKS, BASE_GROUND_Y + 1);
     stampHouse(blocks, cx, cz, 6, -12, 6, 6, BLOCK_IDS.BRICK_BAIANO, BASE_GROUND_Y + 1);
+    // Mais 3 casas na vila. A terceira casa foi movida de (-16,-12) para
+    // (-16,-20) porque (-16,-12) caía sobre o campinho (x -18..-6, z -15..-5).
+    stampHouse(blocks, cx, cz, -16, -20, 6, 5, BLOCK_IDS.WOOD_PLANKS, BASE_GROUND_Y + 1);
+    stampHouse(blocks, cx, cz, 14, 12, 6, 5, BLOCK_IDS.BRICK_BAIANO, BASE_GROUND_Y + 1);
+    stampHouse(blocks, cx, cz, 22, -12, 6, 6, BLOCK_IDS.WOOD_PLANKS, BASE_GROUND_Y + 1);
 
     // Decorative Ipê-Amarelo trees at Praça entrance
     stampTree(blocks, cx, cz, -8, BASE_GROUND_Y, 2, 'ipe_yellow');
     stampTree(blocks, cx, cz, 9, BASE_GROUND_Y, 2, 'ipe_purple');
   }
+
+  // Cemitério subterrâneo (sala em y 4..8, debaixo da superfície) + plantação ao sul da vila
+  stampCemiterioSubterraneo(blocks, cx, cz);
+  stampPlantacao(blocks, cx, cz);
 
   // 2b. Expanded Highways, Pier Copacabana, Amazonia Bridge, Sertão Outpost, Serra Mirante & Farol Island
   if (startX + CHUNK_SIZE >= -126 && startX <= -18 && startZ + CHUNK_SIZE >= 5 && startZ <= 25) {
@@ -897,12 +994,14 @@ function xIslandGrass(wx: number, _wz: number, h: number): boolean {
 
 export const TELEPORT_LOCATIONS = [
   { name: 'Vila Brasilis', x: 2, z: 2, desc: 'Praça central e casinhas' },
+  { name: 'Cemitério Subterrâneo', x: -48, z: -48, desc: 'Cemitério debaixo da terra, nas cavernas fundas' },
   { name: 'Pista de Pouso', x: 24, z: -26, desc: 'Hangar com Teco-Teco e Tucano' },
   { name: 'Pier da Praia', x: 56, z: 4, desc: 'Areia, Buggy e Lancha Copacabana' },
   { name: 'Ilha do Farol', x: 124, z: 4, desc: 'Arquipélago no Oceano Atlântico' },
   { name: 'Rio Amazonas & Ponte', x: 4, z: -74, desc: 'Ponte amazônica, porto e floresta' },
   { name: 'Chapada do Sertão', x: -112, z: 12, desc: 'Terra roxa, cânions e cavernas' },
   { name: 'Mirante da Serra', x: 2, z: 122, desc: 'Montanhas nevadas e araucárias' },
+  { name: 'Pântano do Jacaré', x: 195, z: 175, desc: 'Pântano alagado com jacarés e capivaras' },
 ];
 
 
@@ -916,7 +1015,9 @@ export const DIM_NAMES: Record<DimensionId, string> = {
 };
 
 export const DIM_SPAWN: Record<DimensionId, { x: number; z: number }> = {
-  overworld: { x: 0, z: 0 },
+  // Spawn do overworld longe da vila: (-70,-70) fica na Amazônia, fora da
+  // praça da vila (0,0) — o jogador nasce na mata e caminha até a Vila Brasilis.
+  overworld: { x: -70, z: -70 },
   tesouro: { x: -1.5, z: 0.5 },
   sombria: { x: -15.5, z: 0.5 },
 };
