@@ -534,8 +534,11 @@ function stampHouse(
 
   // Mobília do interior (baseY é o piso; interior vai de baseY a baseY+3)
   const doorX = hx + Math.floor(w / 2);
-  // 1 cama encostada na parede do fundo (dz = 0)
-  setLocal(blocks, cx, cz, hx + 1, baseY, hz + 1, BLOCK_IDS.BED);
+  // 1 cama encostada na parede do fundo (dz = 0) — NÃO é mais um bloco:
+  // a cama agora é o modelo 3D do Gilberto ("Bed Minecraft", JDanielHE),
+  // criado em bedModel.ts e colocado pelo motor em cima do piso, uma de
+  // cada cor por casa. O bloco BED sólido aqui fazia o jogador tremer
+  // ao encostar na cama dentro da casa, então o lugar fica vazio (ar).
   // 1 fornalha num canto do fundo
   setLocal(blocks, cx, cz, hx + w - 2, baseY, hz + 1, BLOCK_IDS.FURNACE);
   // 1 baú no canto oposto (fundo da frente, longe da fornalha)
@@ -591,27 +594,60 @@ function stampCemiterioSubterraneo(blocks: Uint8Array, cx: number, cz: number) {
   }
 }
 
-// Plantação ao sul da vila (x -18..18, z 24..34): canteiros de DIRT com
-// CROP_MILHO (id 38) e CROP_MANDIOCA (id 39) alternados por fileira,
-// com canais de WATER a cada 4 fileiras.
+// Plantação ao sul da vila (x -24..24, z 24..42), com o chão nivelado
+// em y = 18 (mesma altura da praça) para os canteiros ficarem retos e
+// bem visíveis: CROP_MILHO (id 38) com 2 blocos de altura e CROP_MANDIOCA
+// (id 39) com 1 bloco, alternados por fileira, com canais de WATER a cada
+// 4 fileiras, cerca de madeira na borda e um caminho de terra ligando a
+// praça (z 18) até a plantação (z 24).
 function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
   const CROP_MILHO = 38 as BlockId;
   const CROP_MANDIOCA = 39 as BlockId;
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
-  if (startX + CHUNK_SIZE < -18 || startX > 18 || startZ + CHUNK_SIZE < 24 || startZ > 34) return;
-  for (let wz = 24; wz <= 34; wz++) {
+  const H = BASE_GROUND_Y; // 18 — chão nivelado da plantação
+
+  // Caminho de terra da praça até a plantação (x -2..2, z 18..23).
+  if (startX + CHUNK_SIZE >= -2 && startX <= 2 && startZ + CHUNK_SIZE >= 18 && startZ <= 23) {
+    for (let wz = 18; wz <= 23; wz++) {
+      for (let wx = -2; wx <= 2; wx++) {
+        setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.DIRT);
+        setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.AIR);
+      }
+    }
+  }
+
+  if (startX + CHUNK_SIZE < -24 || startX > 24 || startZ + CHUNK_SIZE < 24 || startZ > 42) return;
+  for (let wz = 24; wz <= 42; wz++) {
     const row = wz - 24;
     const isWaterRow = row % 4 === 3;
     const crop = row % 2 === 0 ? CROP_MILHO : CROP_MANDIOCA;
-    for (let wx = -18; wx <= 18; wx++) {
+    const isBorderRow = wz === 24 || wz === 42;
+    for (let wx = -24; wx <= 24; wx++) {
+      const isBorderCol = wx === -24 || wx === 24;
       const h = getTerrainHeight(wx, wz);
+      // Nivela o terreno: levanta o chão onde é baixo e corta onde é alto.
+      if (h < H) {
+        for (let y = h + 1; y <= H; y++) setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.DIRT);
+      } else if (h > H) {
+        for (let y = H + 1; y <= h + 2; y++) setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.AIR);
+      }
+      // Cerca de tábuas na borda do campo (1 bloco de altura).
+      if (isBorderRow || isBorderCol) {
+        setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.DIRT);
+        setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.WOOD_PLANKS);
+        setLocal(blocks, cx, cz, wx, H + 2, wz, BLOCK_IDS.AIR);
+        continue;
+      }
       if (isWaterRow) {
-        setLocal(blocks, cx, cz, wx, h, wz, BLOCK_IDS.WATER);
-        setLocal(blocks, cx, cz, wx, h + 1, wz, BLOCK_IDS.AIR);
+        setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.WATER);
+        setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.AIR);
+        setLocal(blocks, cx, cz, wx, H + 2, wz, BLOCK_IDS.AIR);
       } else {
-        setLocal(blocks, cx, cz, wx, h, wz, BLOCK_IDS.DIRT);
-        setLocal(blocks, cx, cz, wx, h + 1, wz, crop);
+        setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.DIRT);
+        setLocal(blocks, cx, cz, wx, H + 1, wz, crop);
+        // Milho com 2 blocos de altura, para aparecer de longe.
+        setLocal(blocks, cx, cz, wx, H + 2, wz, crop === CROP_MILHO ? crop : BLOCK_IDS.AIR);
       }
     }
   }

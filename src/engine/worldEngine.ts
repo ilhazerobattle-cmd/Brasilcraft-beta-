@@ -44,6 +44,7 @@ import {
   type ShipwreckRig,
   type VehicleRig,
 } from './models.ts';
+import { BED_COLORS, createMinecraftBedModel } from './bedModel.ts';
 import {
   BASE_GROUND_Y,
   BIOME_CATALOG,
@@ -307,7 +308,12 @@ export class BrasilWorldEngine {
   private damageCooldown = 0;
   private attackCooldown = 0;
   private regenTimer = 0;
-  private pos = new THREE.Vector3(2, BASE_GROUND_Y + 2, 2);
+  // Spawn do jogador: (-70,-70), na Amazônia, longe da vila.
+  // É o mesmo ponto de DIM_SPAWN.overworld (noise.ts) — NÃO volte a
+  // pôr (2,2): (2,2) é a praça da Vila Brasilis e foi por isso que o
+  // Gilberto disse que o spawn "não mudou" (o DIM_SPAWN só era usado
+  // ao trocar de dimensão e ao cair no vazio).
+  private pos = new THREE.Vector3(DIM_SPAWN.overworld.x, BASE_GROUND_Y + 2, DIM_SPAWN.overworld.z);
   private vel = new THREE.Vector3(0, 0, 0);
   private yaw = 0;
   private pitch = -0.06;
@@ -334,6 +340,10 @@ export class BrasilWorldEngine {
 
   // World interactive props & Hostile Night/Cave Mobs
   private trophyMeshes = new Map<string, ReturnType<typeof createTrophyModel>>();
+  // Camas 3D do Gilberto (modelo "Bed Minecraft", bedModel.ts): uma por
+  // casa da vila, cada uma de uma cor. Guardadas por id da casa para
+  // acompanharem a casa quando o dono move ela.
+  private bedMeshes = new Map<string, THREE.Group>();
   private collectedTrophies = new Set<string>();
   private soccerBall!: THREE.Mesh;
   private ballPos = new THREE.Vector3(-12, BASE_GROUND_Y + 1.36, -10);
@@ -640,6 +650,9 @@ export class BrasilWorldEngine {
     this.flagModel = createBrazilFlagModel();
     this.flagModel.group.position.set(3, BASE_GROUND_Y + 1, -3);
     this.scene.add(this.flagModel.group);
+
+    // Camas 3D do Gilberto, uma em cada casa da vila (cores diferentes).
+    this.posicionarCamasDasCasas();
 
     // 6 Circling 3D Toucans across Amazônia, Vila, Praia & Ilha do Farol
     const spots = [
@@ -1185,7 +1198,40 @@ export class BrasilWorldEngine {
     }
   }
 
+  /**
+   * Coloca (ou recoloca) a cama 3D do Gilberto em cada casa da vila.
+   * Cores por casa, na ordem da lista: vermelha, azul, verde, amarela,
+   * roxa e ciano. A cama fica encostada na parede do fundo, no lugar do
+   * antigo bloco BED: ocupa (x+1, z+1) e (x+1, z+2) da casa, com o
+   * travesseiro virado para a parede (rotação de 180°), em cima do piso
+   * de madeira (y = 19). É só visual — não é bloco sólido, então o
+   * jogador não trava nem treme ao passar por ela.
+   */
+  private posicionarCamasDasCasas() {
+    const casas = listarCasasDaVila();
+    casas.forEach((casa, i) => {
+      let group = this.bedMeshes.get(casa.id);
+      if (!group) {
+        const cor = BED_COLORS[i % BED_COLORS.length].nome;
+        const rig = createMinecraftBedModel(cor);
+        group = rig.group;
+        // Travesseiro (+Z local) virado para a parede do fundo (-Z).
+        group.rotation.y = Math.PI;
+        this.scene.add(group);
+        this.bedMeshes.set(casa.id, group);
+      }
+      group.position.set(casa.x + 1.5, BASE_GROUND_Y + 1, casa.z + 2);
+    });
+  }
+
+  /** Reposiciona as camas depois que o dono move uma casa ou arruma o mundo. */
+  public atualizarCamasDasCasas() {
+    this.posicionarCamasDasCasas();
+  }
+
   private repositionPropsOnGround() {
+    // Camas acompanham as casas (inclusive as que o dono moveu).
+    this.posicionarCamasDasCasas();
     for (const tr of BIOME_TROPHIES) {
       const rig = this.trophyMeshes.get(tr.id);
       if (rig) {
@@ -1288,7 +1334,8 @@ export class BrasilWorldEngine {
       this.connectWebSocket();
     }
 
-    this.pos.set(2, BASE_GROUND_Y + 2, 2);
+    // Spawn na Amazônia, longe da vila (o jogador nasce em (-70,-70)).
+    this.pos.set(DIM_SPAWN.overworld.x, BASE_GROUND_Y + 2, DIM_SPAWN.overworld.z);
     this.vel.set(0, 0, 0);
     this.updateChunksAround(this.pos.x, this.pos.z, true);
     this.pos.y = this.getSurfaceY(this.pos.x, this.pos.z) + 0.2;
@@ -1512,7 +1559,9 @@ export class BrasilWorldEngine {
   private enterDimension(target: DimensionId, bx: number, bz: number) {
     let arrival: { x: number; z: number };
     if (target === 'overworld') {
-      arrival = this.overworldReturn ?? { x: 0.5, z: 0.5 };
+      // Volta ao overworld sem ponto de retorno gravado: vai para o
+      // spawn na Amazônia, não para a praça da vila (0.5, 0.5).
+      arrival = this.overworldReturn ?? { x: DIM_SPAWN.overworld.x, z: DIM_SPAWN.overworld.z };
     } else {
       if (this.dimension === 'overworld') {
         this.overworldReturn = { x: bx + 0.5, z: bz + 2.5 };
@@ -1773,6 +1822,8 @@ export class BrasilWorldEngine {
       blocos.push(...blocosDaCasa(casa, casa.x, casa.z));
     }
     this.aplicarBlocosEmLote(blocos);
+    // As camas 3D não são blocos: recoloca elas nas casas restauradas.
+    this.posicionarCamasDasCasas();
     return blocos.length;
   };
 
@@ -2436,7 +2487,8 @@ export class BrasilWorldEngine {
       this.hunger = this.maxHunger;
       this.saturation = 5.0;
       this.oxygen = this.maxOxygen;
-      this.teleportTo(2, 2);
+      // Derrotado: volta ao spawn na Amazônia (-70,-70), não à vila.
+      this.teleportTo(DIM_SPAWN.overworld.x, DIM_SPAWN.overworld.z);
       this.callbacks.onPlayerStatusMsg?.(deathReason);
     }
     this.pushHudSnapshot(true);
@@ -3591,14 +3643,14 @@ export class BrasilWorldEngine {
           m.vx = (pushX / pushLen) * 7.5;
           m.vz = (pushZ / pushLen) * 7.5;
           if (blockedDmg > 0) {
-            this.applyPlayerDamage(blockedDmg, 'Você foi derrotado pelos mobs e retornou à Vila Brasilis!');
+            this.applyPlayerDamage(blockedDmg, 'Você foi derrotado pelos mobs e retornou ao spawn, na Amazônia!');
           } else {
             this.pushHudSnapshot(true);
           }
         } else {
           const def = this.getTotalDefense();
           const finalDmg = Math.max(1, Math.round(rawDmg * (1 - Math.min(0.75, def * 0.042))));
-          this.applyPlayerDamage(finalDmg, 'Você foi derrotado pelos mobs e retornou à Vila Brasilis!');
+          this.applyPlayerDamage(finalDmg, 'Você foi derrotado pelos mobs e retornou ao spawn, na Amazônia!');
         }
       }
 

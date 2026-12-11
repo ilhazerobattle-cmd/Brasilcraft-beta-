@@ -483,7 +483,10 @@ export function blocosDaCasa(casa: CasaMovivel, x0: number, z0: number): BlocoPl
   // Vêm por último para valerem por cima do ar do interior.
   const portaX = x0 + Math.floor(w / 2);
   blocos.push({ x: portaX, y: baseY + ALTURA_PAREDE_CASA - 1, z: z0 + Math.floor(d / 2), bloco: BLOCO_LAMPiao });
-  blocos.push({ x: x0 + 1, y: baseY, z: z0 + 1, bloco: BLOCO_CAMA });
+  // A cama NÃO é mais um bloco aqui: é o modelo 3D do Gilberto
+  // (bedModel.ts), colocado pelo motor em cima do piso. O bloco BED
+  // sólido fazia o jogador tremer dentro da casa, então fica ar.
+  blocos.push({ x: x0 + 1, y: baseY, z: z0 + 1, bloco: BLOCO_AR });
   blocos.push({ x: x0 + w - 2, y: baseY, z: z0 + 1, bloco: BLOCO_FORNALHA });
   blocos.push({ x: x0 + 1, y: baseY, z: z0 + d - 2, bloco: BLOCO_BAU });
   blocos.push({ x: portaX + 1, y: baseY, z: z0 + d, bloco: BLOCO_CHURRASQUEIRA });

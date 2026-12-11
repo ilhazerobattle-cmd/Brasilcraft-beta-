@@ -849,6 +849,8 @@ export default function App() {
           : undefined,
       );
       const texto = plano.ok ? plano.resumo : plano.erro ?? plano.resumo;
+      // Casa moveu: a cama 3D acompanha a casa nova.
+      if (plano.ok) engine?.atualizarCamasDasCasas();
       showToast(texto);
       return texto;
     },
