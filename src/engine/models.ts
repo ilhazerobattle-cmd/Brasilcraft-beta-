@@ -10,6 +10,46 @@ import {
 } from '../shared/types.ts';
 import { createArmorPlateTexture, getEquipmentCanvasTexture } from './equipmentTextures.ts';
 
+// --- Ajudantes para deixar os bichos mais bonitinhos (olhinhos com brilho,
+// bochecha rosada, manchinhas) sem pesar: só caixinhas coloridas, sem textura.
+function caixaBonita(
+  group: THREE.Group,
+  size: [number, number, number],
+  color: string,
+  pos: [number, number, number],
+  rot?: [number, number, number],
+): THREE.Mesh {
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(...size),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.9 }),
+  );
+  m.position.set(...pos);
+  if (rot) m.rotation.set(...rot);
+  group.add(m);
+  return m;
+}
+
+// Olho fofinho de frente (+z): branco, pupila preta e pontinho de brilho.
+function olhoFofinho(group: THREE.Group, x: number, y: number, z: number, tam = 0.09) {
+  caixaBonita(group, [tam, tam * 1.15, 0.03], '#ffffff', [x, y, z]);
+  caixaBonita(group, [tam * 0.55, tam * 0.7, 0.035], '#1c1917', [x, y - tam * 0.05, z + 0.005]);
+  caixaBonita(group, [tam * 0.22, tam * 0.22, 0.04], '#ffffff', [x + tam * 0.14, y + tam * 0.18, z + 0.008]);
+}
+
+// Olho fofinho de lado (animais aquáticos): sx = -1 esquerda, 1 direita.
+function olhoFofinhoLado(group: THREE.Group, sx: number, x: number, y: number, z: number, tam = 0.09) {
+  caixaBonita(group, [0.03, tam * 1.15, tam], '#ffffff', [sx * x, y, z]);
+  caixaBonita(group, [0.035, tam * 0.7, tam * 0.55], '#1c1917', [sx * (x + 0.005), y - tam * 0.05, z]);
+  caixaBonita(group, [0.04, tam * 0.22, tam * 0.22], '#ffffff', [sx * (x + 0.008), y + tam * 0.18, z + tam * 0.14]);
+}
+
+// Bochechinha rosada dos dois lados da carinha (frente +z).
+function bochechas(group: THREE.Group, x: number, y: number, z: number, tam = 0.08) {
+  for (const sx of [-1, 1]) {
+    caixaBonita(group, [tam, tam * 0.55, 0.025], '#f9a8d4', [sx * x, y, z]);
+  }
+}
+
 function createShirtTexture(style: ShirtStyle): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 64;
@@ -1463,6 +1503,13 @@ export function createToucanModel() {
   const rightWing = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, 0.3), blackMat);
   rightWing.position.set(0.38, 0.05, 0);
 
+  // Olhinhos, ponta preta do bico, rabo comprido com ponta azul e pezinhos.
+  for (const sx of [-1, 1]) olhoFofinhoLado(group, sx, 0.17, 0.1, 0.2, 0.08);
+  caixaBonita(group, [0.1, 0.1, 0.1], '#1c1917', [0, 0.04, 0.62]);
+  caixaBonita(group, [0.2, 0.05, 0.42], '#18181b', [0, -0.02, -0.45], [0.35, 0, 0]);
+  caixaBonita(group, [0.2, 0.05, 0.12], '#2563eb', [0, -0.1, -0.64], [0.35, 0, 0]);
+  for (const sx of [-0.08, 0.08]) caixaBonita(group, [0.05, 0.1, 0.05], '#64748b', [sx, -0.2, 0.05]);
+
   group.add(body, chest, beak, leftWing, rightWing);
   return { group, leftWing, rightWing };
 }
@@ -1505,6 +1552,13 @@ export function createCapybaraModel() {
     legs.push(leg);
     group.add(leg);
   }
+
+  // Carinha fofinha: olhos com brilho, bochecha, barriguinha clara e dentinho.
+  for (const sx of [-1, 1]) olhoFofinho(group, sx * 0.11, 0.7, 0.71, 0.09);
+  bochechas(group, 0.16, 0.58, 0.7, 0.08);
+  caixaBonita(group, [0.44, 0.26, 0.7], '#a97c50', [0, 0.3, 0.02]);
+  caixaBonita(group, [0.09, 0.09, 0.03], '#ffffff', [0, 0.46, 0.8]);
+  for (const sx of [-0.15, 0.15]) caixaBonita(group, [0.05, 0.06, 0.03], '#d9a066', [sx, 0.82, 0.39]);
 
   group.add(body, head, snout);
   return { group, legs };
@@ -1570,6 +1624,20 @@ export function createJacareModel() {
     leg.castShadow = true;
     legs.push(leg);
     group.add(leg);
+  }
+
+  // Dentinhos brancos, narinas, brilho nos olhos e placas mais claras.
+  for (let i = 0; i < 4; i++) {
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.04, 0.07, 0.04], '#ffffff', [sx * 0.16, 0.24, 1.2 + i * 0.14]);
+    }
+  }
+  for (const sx of [-0.08, 0.08]) {
+    caixaBonita(group, [0.05, 0.03, 0.05], '#1a2e05', [sx, 0.4, 1.62]);
+    caixaBonita(group, [0.025, 0.025, 0.025], '#ffffff', [sx * 2.5, 0.52, 0.99]);
+  }
+  for (let i = 0; i < 4; i++) {
+    caixaBonita(group, [0.16, 0.05, 0.12], '#65a30d', [0, 0.54, -0.4 + i * 0.3]);
   }
 
   group.add(body, belly, head, snout, tail, tailTip);
@@ -1740,10 +1808,111 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
     group.add(tail);
   }
 
-  for (const sx of [-0.14, 0.14]) {
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.04), darkMat);
-    eye.position.set(v.headPos[0] + sx, v.headPos[1] + 0.05, v.headPos[2] + v.headSize[2] / 2 + 0.01);
-    group.add(eye);
+  // Olhinhos fofinhos com brilho + bochecha rosada em todos.
+  const faceZ = v.headPos[2] + v.headSize[2] / 2 + 0.01;
+  const eyeX = Math.min(0.13, v.headSize[0] * 0.32);
+  for (const sx of [-1, 1]) olhoFofinho(group, v.headPos[0] + sx * eyeX, v.headPos[1] + 0.05, faceZ, 0.085);
+  bochechas(group, v.headSize[0] * 0.42, v.headPos[1] - 0.07, faceZ, 0.075);
+
+  // Barriguinha/peitinho mais claro (menos na ovelha, que é lã fofa).
+  if (!v.wool && kind !== 'galinha' && kind !== 'pato') {
+    caixaBonita(group, [v.body[0] * 0.72, v.body[1] * 0.55, v.body[2] * 0.8], '#fff7ed', [0, bodyY - v.body[1] * 0.18, 0.02]);
+  }
+
+  // Detalhes de cada espécie, para reconhecer de longe e ficar bonitinho.
+  const topoCabeca = v.headPos[1] + v.headSize[1] / 2;
+  if (kind === 'porco') {
+    for (const sx of [-0.06, 0.06]) caixaBonita(group, [0.045, 0.07, 0.03], '#9d2c4a', [sx, v.headPos[1] - 0.03, faceZ + 0.15]);
+    // Rabinho enrolado (espiral de caixinhas)
+    caixaBonita(group, [0.05, 0.05, 0.12], '#e0708a', [0, bodyY + 0.14, -v.body[2] / 2 - 0.1]);
+    caixaBonita(group, [0.05, 0.12, 0.05], '#e0708a', [0.04, bodyY + 0.18, -v.body[2] / 2 - 0.14]);
+    caixaBonita(group, [0.1, 0.05, 0.05], '#e0708a', [0, bodyY + 0.24, -v.body[2] / 2 - 0.14]);
+  } else if (kind === 'vaca') {
+    // Manchas pretas no corpo e na cara, úbere rosado e focinho com narinas.
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.03, 0.3, 0.38], '#292524', [sx * (v.body[0] / 2 + 0.01), bodyY + 0.08, -0.12]);
+      caixaBonita(group, [0.03, 0.2, 0.24], '#292524', [sx * (v.body[0] / 2 + 0.01), bodyY - 0.1, 0.28]);
+    }
+    caixaBonita(group, [0.2, 0.16, 0.03], '#292524', [0.1, v.headPos[1] + 0.08, faceZ - 0.005]);
+    caixaBonita(group, [0.3, 0.16, 0.3], '#f9a8d4', [0, bodyY - v.body[1] / 2 - 0.02, -0.22]);
+    for (const sx of [-0.07, 0.07]) caixaBonita(group, [0.05, 0.05, 0.03], '#9d2c4a', [sx, v.headPos[1] - 0.03, faceZ + 0.15]);
+    caixaBonita(group, [0.09, 0.18, 0.09], '#292524', [0, bodyY - 0.12, -v.body[2] / 2 - 0.42]);
+  } else if (kind === 'galinha') {
+    // Crista vermelha, barbelinha e rabo de penas levantado.
+    caixaBonita(group, [0.06, 0.12, 0.2], '#dc2626', [0, topoCabeca + 0.05, v.headPos[2]]);
+    caixaBonita(group, [0.07, 0.12, 0.06], '#dc2626', [0, v.headPos[1] - 0.16, faceZ + 0.02]);
+    for (const rz of [-0.06, 0.06]) {
+      caixaBonita(group, [0.16, 0.3, 0.05], '#e2e8f0', [rz, bodyY + 0.22, -v.body[2] / 2 - 0.08], [-0.6, 0, rz * 2]);
+    }
+  } else if (kind === 'pato') {
+    // Bico largo e achatado, penacho e peitinho marrom de pato-real.
+    caixaBonita(group, [0.2, 0.05, 0.2], '#fbbf24', [0, v.headPos[1] - 0.04, faceZ + 0.08]);
+    caixaBonita(group, [0.3, 0.26, 0.06], '#92400e', [0, bodyY + 0.02, v.body[2] / 2 + 0.01]);
+    caixaBonita(group, [0.05, 0.1, 0.05], '#f8fafc', [0, topoCabeca + 0.04, v.headPos[2] - 0.04], [-0.4, 0, 0]);
+  } else if (kind === 'ovelha') {
+    // Lã fofinha: bolinhas de lã por cima do corpo (mesma cor, com o brilho da rara).
+    const fluffMat = new THREE.MeshStandardMaterial({
+      color: opcoes?.woolColor ?? v.wool,
+      roughness: 1,
+      emissive: opcoes?.woolRare ? '#b45309' : '#000000',
+      emissiveIntensity: opcoes?.woolRare ? 0.45 : 0,
+    });
+    for (const [fx, fz] of [[-0.18, 0.22], [0.18, 0.22], [-0.18, -0.22], [0.18, -0.22], [0, 0], [-0.2, 0], [0.2, 0]] as [number, number][]) {
+      const fluff = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.3), fluffMat);
+      fluff.position.set(fx, bodyY + v.body[1] / 2 + 0.1, fz);
+      fluff.castShadow = true;
+      group.add(fluff);
+    }
+  } else if (kind === 'cavalo' || kind === 'burro') {
+    // Focinho mais claro com narinas, franjinha e ferradura escura é nas patas.
+    const focinho = kind === 'cavalo' ? '#a97c50' : '#e7e5e4';
+    caixaBonita(group, [0.24, 0.26, 0.18], focinho, [0, v.headPos[1] - 0.12, faceZ + 0.02]);
+    for (const sx of [-0.06, 0.06]) caixaBonita(group, [0.045, 0.045, 0.03], '#292524', [sx, v.headPos[1] - 0.1, faceZ + 0.12]);
+    caixaBonita(group, [0.16, 0.18, 0.1], v.mane ?? '#44403c', [0, topoCabeca + 0.02, v.headPos[2] + 0.08]);
+    if (kind === 'burro') {
+      caixaBonita(group, [0.34, 0.3, 0.04], '#e7e5e4', [0, bodyY, v.body[2] / 2 + 0.01]);
+      for (const sx of [-0.1, 0.1]) caixaBonita(group, [0.04, 0.22, 0.03], '#f9a8d4', [sx, topoCabeca + 0.12, v.headPos[2] + 0.045]);
+    }
+  } else if (kind === 'cachorro') {
+    // Mancha no olho, língua de fora, coleira vermelha e rabo abanando para cima.
+    caixaBonita(group, [0.16, 0.18, 0.03], '#451a03', [-0.1, v.headPos[1] + 0.04, faceZ - 0.005]);
+    caixaBonita(group, [0.09, 0.14, 0.04], '#f472b6', [0, v.headPos[1] - 0.18, faceZ + 0.12], [0.3, 0, 0]);
+    caixaBonita(group, [0.36, 0.09, 0.4], '#dc2626', [0, v.headPos[1] - 0.2, v.headPos[2] - 0.06]);
+    caixaBonita(group, [0.08, 0.3, 0.08], '#92400e', [0, bodyY + 0.24, -v.body[2] / 2 - 0.1], [-0.7, 0, 0]);
+  } else if (kind === 'gato') {
+    // Listrinhas, focinho rosado, bigodes e rabo com ponta branca.
+    for (const lz of [-0.18, 0.02, 0.22]) caixaBonita(group, [v.body[0] + 0.02, 0.06, 0.08], '#64748b', [0, bodyY + v.body[1] / 2 - 0.02, lz]);
+    caixaBonita(group, [0.07, 0.05, 0.03], '#f472b6', [0, v.headPos[1] - 0.05, faceZ + 0.01]);
+    for (const sx of [-1, 1]) {
+      for (const wy of [-0.03, 0.03]) {
+        caixaBonita(group, [0.18, 0.015, 0.015], '#f8fafc', [sx * (v.headSize[0] / 2 + 0.07), v.headPos[1] - 0.05 + wy, faceZ]);
+      }
+      caixaBonita(group, [0.045, 0.08, 0.03], '#f9a8d4', [sx * 0.1, topoCabeca + 0.05, v.headPos[2] + 0.04]);
+    }
+    caixaBonita(group, [0.09, 0.22, 0.09], '#f8fafc', [0, bodyY + 0.22, -v.body[2] / 2 - 0.4], [-0.5, 0, 0]);
+  } else if (kind === 'cabra') {
+    // Barbicha, chifre curvado para trás e manchinha marrom.
+    caixaBonita(group, [0.1, 0.2, 0.06], '#d6d3d1', [0, v.headPos[1] - 0.24, faceZ - 0.02]);
+    for (const sx of [-0.12, 0.12]) caixaBonita(group, [0.06, 0.06, 0.24], '#78716c', [sx, topoCabeca + 0.12, v.headPos[2] - 0.1], [0.5, 0, 0]);
+    for (const sx of [-1, 1]) caixaBonita(group, [0.03, 0.24, 0.3], '#b45309', [sx * (v.body[0] / 2 + 0.01), bodyY + 0.04, -0.1]);
+  } else if (kind === 'macaco') {
+    // Carinha e barriguinha bege, orelhas redondas e rabo enrolado para cima.
+    caixaBonita(group, [0.28, 0.24, 0.04], '#e7c39a', [0, v.headPos[1] - 0.02, faceZ - 0.005]);
+    caixaBonita(group, [0.3, 0.34, 0.04], '#e7c39a', [0, bodyY, v.body[2] / 2 + 0.01]);
+    for (const sx of [-1, 1]) caixaBonita(group, [0.05, 0.14, 0.14], '#d9a066', [sx * (v.headSize[0] / 2 + 0.02), v.headPos[1] + 0.04, v.headPos[2]]);
+    caixaBonita(group, [0.07, 0.4, 0.07], '#5d3416', [0, bodyY + 0.28, -v.body[2] / 2 - 0.34], [-0.6, 0, 0]);
+  } else if (kind === 'onca') {
+    // Rosetas pretas da onça-pintada, peito branco e focinho claro.
+    for (const sx of [-1, 1]) {
+      for (const [sy, sz] of [[0.14, 0.3], [-0.06, 0.05], [0.12, -0.22], [-0.08, -0.4]] as [number, number][]) {
+        caixaBonita(group, [0.03, 0.13, 0.13], '#451a03', [sx * (v.body[0] / 2 + 0.01), bodyY + sy, sz]);
+      }
+    }
+    for (const [ox, oz] of [[-0.12, 0.2], [0.12, -0.05], [-0.1, -0.32]] as [number, number][]) {
+      caixaBonita(group, [0.13, 0.03, 0.13], '#451a03', [ox, bodyY + v.body[1] / 2 + 0.01, oz]);
+    }
+    caixaBonita(group, [0.24, 0.14, 0.1], '#fff7ed', [0, v.headPos[1] - 0.12, faceZ + 0.08]);
+    caixaBonita(group, [0.07, 0.05, 0.03], '#9d2c4a', [0, v.headPos[1] - 0.05, faceZ + 0.14]);
   }
 
   const legs: THREE.Mesh[] = [];
@@ -1763,6 +1932,10 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
     leg.castShadow = true;
     legs.push(leg);
     group.add(leg);
+    // Patinha/casco mais escuro na pontinha da perna.
+    if (v.legCount === 4) {
+      caixaBonita(group, [v.legSize[0] + 0.02, 0.07, v.legSize[2] + 0.04], '#44403c', [lx, 0.035, lz + 0.01]);
+    }
   }
 
   return { group, legs };
@@ -1849,11 +2022,106 @@ export function createAquaticModel(kind: AquaticKind): {
     group.add(shell);
   }
 
-  // Olhos nas laterais, perto da frente (+z)
+  // Olhinhos fofinhos nas laterais, perto da frente (+z), com brilho.
+  const olhoTam = kind === 'baleia' || kind === 'tubarao' ? 0.11 : 0.09;
   for (const sx of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), darkMat);
-    eye.position.set(sx * (bw / 2 + 0.01), bh * 0.12, bl * 0.28);
-    group.add(eye);
+    olhoFofinhoLado(group, sx, bw / 2 + 0.01, bh * 0.12, bl * 0.28, olhoTam);
+  }
+  // Bochechinha nos mais fofinhos.
+  if (kind === 'polvo' || kind === 'golfinho' || kind === 'peixeBoi' || kind === 'tartaruga' || kind === 'cavaloMarinho' || kind === 'lula') {
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.025, 0.06, 0.1], '#f9a8d4', [sx * (bw / 2 + 0.012), -bh * 0.08, bl * 0.3]);
+    }
+  }
+
+  // Detalhes de cada espécie aquática.
+  if (kind === 'peixe') {
+    // Listras de peixe tropical (branca e azul) e boquinha.
+    for (const lz of [0.12, -0.08]) caixaBonita(group, [bw + 0.02, bh * 0.92, 0.09], lz > 0 ? '#ffffff' : '#38bdf8', [0, 0, lz]);
+    caixaBonita(group, [0.12, 0.05, 0.04], '#9a3412', [0, -0.05, bl / 2 + 0.01]);
+  } else if (kind === 'tartaruga') {
+    // Desenho do casco: placas mais claras e cabecinha para fora.
+    for (const [px, pz] of [[0, 0.22], [-0.18, -0.05], [0.18, -0.05], [0, -0.3]] as [number, number][]) {
+      caixaBonita(group, [0.22, 0.04, 0.24], '#65a30d', [px, bh * 0.62, pz]);
+    }
+    caixaBonita(group, [0.26, 0.22, 0.26], '#4d7c0f', [0, 0.02, bl / 2 + 0.12]);
+    for (const sx of [-1, 1]) olhoFofinho(group, sx * 0.07, 0.08, bl / 2 + 0.26, 0.07);
+    bochechas(group, 0.11, -0.02, bl / 2 + 0.25, 0.06);
+  } else if (kind === 'golfinho') {
+    // Sorrisinho e barriga clarinha até a cauda.
+    caixaBonita(group, [0.16, 0.04, 0.04], '#334155', [0, -0.12, bl / 2 + 0.28]);
+    caixaBonita(group, [bw * 0.6, 0.06, bl * 0.5], '#f1f5f9', [0, -bh * 0.42, 0.1]);
+  } else if (kind === 'tubarao') {
+    // Dentinhos, guelras e barriga branca (perigoso, mas bem feito).
+    for (let i = 0; i < 4; i++) caixaBonita(group, [0.05, 0.08, 0.04], '#ffffff', [-0.09 + i * 0.06, -0.16, bl / 2 + 0.2]);
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i < 3; i++) caixaBonita(group, [0.025, bh * 0.5, 0.04], '#64748b', [sx * (bw / 2 + 0.01), 0, bl * 0.18 - i * 0.09]);
+    }
+  } else if (kind === 'baleia') {
+    // Riscas da barriga, jato de água fofinho e boquinha.
+    for (let i = 0; i < 4; i++) caixaBonita(group, [bw * 0.7, 0.04, 0.06], '#94a3b8', [0, -bh * 0.46, bl * 0.28 - i * 0.22]);
+    caixaBonita(group, [0.1, 0.3, 0.1], '#7dd3fc', [0, bh / 2 + 0.14, bl * 0.3]);
+    caixaBonita(group, [0.24, 0.12, 0.1], '#bae6fd', [0, bh / 2 + 0.32, bl * 0.3]);
+    caixaBonita(group, [0.5, 0.05, 0.04], '#334155', [0, -bh * 0.18, bl / 2 + 0.01]);
+  } else if (kind === 'polvo') {
+    // Manchinhas na cabeça e boquinha de "o".
+    for (const [px, py, pz] of [[-0.16, 0.24, 0.1], [0.14, 0.3, -0.06], [0, 0.18, 0.24]] as [number, number, number][]) {
+      caixaBonita(group, [0.12, 0.1, 0.12], '#ea580c', [px, py, pz]);
+    }
+    caixaBonita(group, [0.08, 0.08, 0.04], '#7c2d12', [0, -0.12, bl / 2 + 0.01]);
+  } else if (kind === 'arraia') {
+    // Pintinhas brancas nas asas e olhinhos em cima.
+    for (const [px, pz] of [[-0.4, 0.15], [0.4, 0.15], [-0.25, -0.2], [0.25, -0.2], [0, 0.3]] as [number, number][]) {
+      caixaBonita(group, [0.1, 0.03, 0.1], '#f8fafc', [px, bh / 2 + 0.01, pz]);
+    }
+    for (const sx of [-0.14, 0.14]) caixaBonita(group, [0.07, 0.06, 0.07], '#1c1917', [sx, bh / 2 + 0.03, bl * 0.34]);
+  } else if (kind === 'caranguejo') {
+    // Olhinhos no cabinho, sorrisinho e garras maiores.
+    for (const sx of [-0.12, 0.12]) {
+      caixaBonita(group, [0.04, 0.16, 0.04], '#991b1b', [sx, bh / 2 + 0.07, bl * 0.3]);
+      caixaBonita(group, [0.09, 0.09, 0.09], '#1c1917', [sx, bh / 2 + 0.17, bl * 0.3]);
+      caixaBonita(group, [0.03, 0.03, 0.03], '#ffffff', [sx + 0.02, bh / 2 + 0.2, bl * 0.3 + 0.03]);
+    }
+    caixaBonita(group, [0.14, 0.04, 0.03], '#7f1d1d', [0, -0.02, bl / 2 + 0.01]);
+  } else if (kind === 'camarao') {
+    // Listrinhas do corpinho segmentado e olhinhos no cabinho.
+    for (const lz of [0.1, -0.05, -0.2]) caixaBonita(group, [bw + 0.02, bh + 0.02, 0.05], '#fff1f2', [0, 0, lz]);
+    for (const sx of [-0.06, 0.06]) {
+      caixaBonita(group, [0.03, 0.12, 0.03], '#be123c', [sx, bh / 2 + 0.05, bl * 0.32]);
+      caixaBonita(group, [0.07, 0.07, 0.07], '#1c1917', [sx, bh / 2 + 0.13, bl * 0.32]);
+    }
+  } else if (kind === 'peixeBoi') {
+    // Focinho redondinho com narinas e bigodinhos.
+    caixaBonita(group, [0.42, 0.34, 0.2], '#a8a29e', [0, -0.08, bl / 2 + 0.06]);
+    for (const sx of [-0.09, 0.09]) caixaBonita(group, [0.06, 0.04, 0.03], '#44403c', [sx, 0.02, bl / 2 + 0.17]);
+    for (const sx of [-1, 1]) caixaBonita(group, [0.16, 0.015, 0.015], '#e7e5e4', [sx * 0.28, -0.14, bl / 2 + 0.12]);
+  } else if (kind === 'piranha') {
+    // Dentinhos afiados e olho vermelho (perigosa, mas bonitinha).
+    for (let i = 0; i < 3; i++) caixaBonita(group, [0.04, 0.07, 0.04], '#ffffff', [-0.05 + i * 0.05, -0.1, bl / 2 + 0.01]);
+    for (const sx of [-1, 1]) caixaBonita(group, [0.04, 0.05, 0.05], '#dc2626', [sx * (bw / 2 + 0.02), bh * 0.12, bl * 0.28]);
+  } else if (kind === 'dourado') {
+    // Brilho dourado nas escamas.
+    for (const sx of [-1, 1]) {
+      for (const lz of [0.18, -0.02, -0.22]) caixaBonita(group, [0.025, 0.12, 0.1], '#fef08a', [sx * (bw / 2 + 0.01), 0.04, lz]);
+    }
+  } else if (kind === 'tucunare') {
+    // Faixa escura no meio e pintinha no rabo, igual ao tucunaré de verdade.
+    caixaBonita(group, [bw + 0.02, 0.1, bl * 0.8], '#365314', [0, 0.02, 0]);
+    for (const sx of [-1, 1]) caixaBonita(group, [0.03, 0.09, 0.09], '#1a2e05', [sx * 0.05, 0.05, -bl / 2 - 0.14]);
+  } else if (kind === 'cavaloMarinho') {
+    // Anéis da barriguinha, nadadeira nas costas e rabinho enrolado.
+    for (let i = 0; i < 3; i++) caixaBonita(group, [bw + 0.02, 0.05, 0.14], '#fbbf24', [0, 0.12 - i * 0.16, 0.03]);
+    caixaBonita(group, [0.04, 0.2, 0.16], '#fde68a', [0, 0.08, -0.16], [0.4, 0, 0]);
+    caixaBonita(group, [0.12, 0.12, 0.12], '#f59e0b', [0, -bh / 2 - 0.08, 0.06]);
+    caixaBonita(group, [0.1, 0.1, 0.1], '#d97706', [0, -bh / 2 - 0.14, 0.16]);
+    caixaBonita(group, [0.08, 0.08, 0.08], '#f59e0b', [0, -bh / 2 - 0.08, 0.24]);
+    caixaBonita(group, [0.05, 0.12, 0.05], '#d97706', [0, bh / 2 + 0.16, 0.02]);
+  } else if (kind === 'lula') {
+    // Pintinhas roxas e nadadeiras maiores nas laterais da cabeça.
+    for (const [px, py] of [[-0.12, 0.18], [0.12, 0.05], [-0.08, -0.1]] as [number, number][]) {
+      caixaBonita(group, [0.1, 0.1, 0.03], '#a21caf', [px, py, bl / 2 + 0.01]);
+    }
+    for (const sx of [-1, 1]) caixaBonita(group, [0.2, 0.3, 0.05], '#f0abfc', [sx * (bw / 2 + 0.08), bh * 0.28, 0], [0, 0, sx * 0.5]);
   }
 
   if (v.snout) {
@@ -2021,6 +2289,12 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
       group.add(pivot);
     }
 
+    // Presinhas brancas, marca vermelha no abdômen e brilho nos olhos.
+    for (const fx of [-0.1, 0.1]) caixaBonita(group, [0.06, 0.16, 0.06], '#f8fafc', [fx, 0.18, 0.54], [0.3, 0, 0]);
+    caixaBonita(group, [0.2, 0.05, 0.34], '#dc2626', [0, 0.66, -0.5]);
+    caixaBonita(group, [0.34, 0.05, 0.12], '#991b1b', [0, 0.66, -0.5]);
+    for (const ex of [-0.12, 0.12]) caixaBonita(group, [0.03, 0.03, 0.03], '#ffffff', [ex + 0.02, 0.41, 0.58]);
+
     group.add(head, thorax, abdomen);
     return {
       group,
@@ -2118,6 +2392,46 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
     head.add(spike);
   }
 
+  // Detalhes para o mob ficar bem feito (sem perder o ar de perigo).
+  if (isSkeleton) {
+    // Costelinhas brancas, mandíbula com dentes e rachadura na cabeça.
+    for (let i = 0; i < 3; i++) caixaBonita(group, [0.4, 0.06, 0.03], '#f8fafc', [0, 1.28 - i * 0.16, 0.13]);
+    caixaBonita(group, [0.3, 0.1, 0.05], '#e2e8f0', [0, 1.5, 0.22]);
+    for (let i = 0; i < 4; i++) caixaBonita(group, [0.04, 0.07, 0.03], '#ffffff', [-0.09 + i * 0.06, 1.56, 0.25]);
+    caixaBonita(group, [0.04, 0.2, 0.03], '#94a3b8', [0.14, 1.8, 0.24], [0, 0, 0.4]);
+  } else if (isFinalBoss) {
+    // Capa vermelha, cinto dourado e gema na coroa.
+    caixaBonita(group, [0.56, 0.95, 0.06], '#991b1b', [0, 0.95, -0.2], [0.12, 0, 0]);
+    caixaBonita(group, [0.54, 0.12, 0.3], '#facc15', [0, 0.78, 0]);
+    caixaBonita(group, [0.12, 0.12, 0.05], '#dc2626', [0, 0.78, 0.16]);
+    caixaBonita(head, [0.1, 0.1, 0.05], '#dc2626', [0, 0.52, 0.26]);
+  } else {
+    // Zumbi: cabelo bagunçado, boca escura, camisa rasgada e sapatinho.
+    caixaBonita(head, [0.5, 0.14, 0.5], '#1a2e05', [0, 0.5, -0.02]);
+    caixaBonita(head, [0.2, 0.08, 0.04], '#14532d', [0, 0.08, 0.24]);
+    caixaBonita(group, [0.2, 0.24, 0.03], skinCol, [0.12, 1.05, 0.15]);
+    caixaBonita(group, [0.54, 0.1, 0.3], '#111827', [0, 0.76, 0]);
+  }
+  // Brilho nos olhos e sobrancelha de mau.
+  for (const ex of [-0.11, 0.11]) {
+    caixaBonita(head, [0.03, 0.03, 0.03], '#ffffff', [ex + 0.02, 0.29, 0.27]);
+    if (!isSkeleton) caixaBonita(head, [0.13, 0.04, 0.03], '#1c1917', [ex, 0.36, 0.25], [0, 0, ex < 0 ? -0.35 : 0.35]);
+  }
+  // Mangas da camisa nos braços e sapatos.
+  for (const arm of [leftArm, rightArm]) {
+    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(limbW + 0.04, 0.22, limbW + 0.04), torsoMat);
+    sleeve.position.y = -0.1;
+    arm.add(sleeve);
+  }
+  for (const leg of [leftLeg, rightLeg]) {
+    const shoe = new THREE.Mesh(
+      new THREE.BoxGeometry(limbW + 0.03, 0.1, limbW + 0.1),
+      new THREE.MeshStandardMaterial({ color: isSkeleton ? '#cbd5e1' : '#292524', roughness: 0.8 }),
+    );
+    shoe.position.set(0, -0.7, 0.03);
+    leg.add(shoe);
+  }
+
   group.add(leftLeg, rightLeg, torso, head, leftArm, rightArm);
 
   // Chamas: só aparecem quando o mob pega fogo ao sol
@@ -2153,6 +2467,8 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
         m.emissiveIntensity = hitFlash ? 0.65 : 0;
       }
       const swing = walking ? Math.sin(elapsed * 9) * 0.62 : 0;
+      head.rotation.z = walking ? Math.sin(elapsed * 4.5) * 0.07 : Math.sin(elapsed * 1.6) * 0.03;
+      head.rotation.x = walking ? 0.12 + Math.sin(elapsed * 9) * 0.04 : 0.05;
       leftLeg.rotation.x = swing;
       rightLeg.rotation.x = -swing;
       // Zombie reaches forward with both arms; skeleton aims weapon

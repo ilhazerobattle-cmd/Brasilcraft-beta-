@@ -298,6 +298,20 @@ export class BrasilWorldEngine {
 
   // Chunk & voxel storage + time-sliced build queue
   private chunkRadius = BASE_CHUNK_RADIUS;
+  // --- Desempenho / Modo de Otimização ---
+  // Escolha do jogador (Configurações > Visão). O Modo de Otimização e a
+  // qualidade automática NUNCA mudam esta escolha: só limitam o efetivo
+  // enquanto estão ativos, e ao desligar volta exatamente ao que ele escolheu.
+  private renderDistanceEscolhida = BASE_CHUNK_RADIUS;
+  private modoOtimizacao = false;
+  // Qualidade automática temporária (0 = normal, 1 = leve, 2 = muito leve):
+  // baixa sozinha se o FPS cair e volta sozinha se melhorar. Não é salva.
+  private autoNivel = 0;
+  private fpsFrames = 0;
+  private fpsTempo = 0;
+  private fpsJanelasBoas = 0;
+  private frameContador = 0;
+  private distanciaCulling = 82;
   private chunkData = new Map<string, Uint8Array>();
   private chunkMeshes = new Map<string, ChunkMeshGroup>();
   private chunkQueue: { cx: number; cz: number }[] = [];
@@ -639,6 +653,11 @@ export class BrasilWorldEngine {
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.25));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Otimização: o mapa de sombra não é redesenhado a cada frame (o sol se
+    // move devagar); o loop pede atualização a cada 2 frames. Isso corta
+    // quase metade do custo da sombra sem mudar o visual.
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.setSize(
       this.container.clientWidth || window.innerWidth,
       this.container.clientHeight || window.innerHeight,
@@ -1385,10 +1404,100 @@ export class BrasilWorldEngine {
 
   public setRenderDistance(radius: number) {
     const clamped = Math.max(2, Math.min(7, Math.round(radius)));
-    if (clamped === this.chunkRadius) return;
-    this.chunkRadius = clamped;
+    this.renderDistanceEscolhida = clamped;
+    this.aplicarRaioChunks();
+  }
+
+  private aplicarRaioChunks() {
+    // No Modo de Otimização a visão efetiva fica curta (3 = 7x7 chunks em
+    // vez de 11x11), mas a escolha do jogador fica guardada e volta ao
+    // desligar o modo.
+    const efetivo = this.modoOtimizacao
+      ? Math.min(this.renderDistanceEscolhida, 3)
+      : this.renderDistanceEscolhida;
+    if (efetivo === this.chunkRadius) return;
+    this.chunkRadius = efetivo;
     this.lastCenterCx = 9999;
     this.updateChunksAround(this.pos.x, this.pos.z, true);
+  }
+
+  /**
+   * Modo de Otimização (Configurações): ligado, o jogo fica bem leve no
+   * celular — sem sombra, resolução menor, visão curta, sem o filtro de
+   * saturação no canvas, céu simplificado (sem estrelas/nuvens), menos
+   * chuva e animais somem mais perto. Desligado, volta ao visual bonito
+   * normal, com a distância de visão que o jogador tinha escolhido.
+   * A escolha é salva pelo App (localStorage) e o jogo não desfaz sozinho.
+   */
+  public setModoOtimizacao(on: boolean) {
+    this.modoOtimizacao = on;
+    if (on) this.autoNivel = 0;
+    this.aplicarQualidade();
+    this.aplicarRaioChunks();
+  }
+
+  public getModoOtimizacao(): boolean {
+    return this.modoOtimizacao;
+  }
+
+  // Aplica resolução/sombra/filtro/culling conforme o modo + nível automático.
+  private aplicarQualidade() {
+    if (!this.renderer) return;
+    const nivel = this.modoOtimizacao ? 2 : this.autoNivel;
+    const dpr = this.isSoftwareGl
+      ? 1
+      : nivel === 2
+        ? Math.min(window.devicePixelRatio, 0.85)
+        : nivel === 1
+          ? Math.min(window.devicePixelRatio, 1)
+          : Math.min(window.devicePixelRatio, 1.25);
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(
+      this.container.clientWidth || window.innerWidth,
+      this.container.clientHeight || window.innerHeight,
+    );
+    // Filtro de saturação no canvas força uma passada extra de tela cheia
+    // a cada frame no celular; nos níveis leves ele sai.
+    this.renderer.domElement.style.filter = nivel === 0 ? 'saturate(0.82)' : 'none';
+    if (this.sunLight) {
+      this.sunLight.castShadow = !this.isSoftwareGl && nivel < 2;
+      const tam = nivel === 1 ? 512 : 768;
+      if (this.sunLight.shadow.mapSize.width !== tam) {
+        this.sunLight.shadow.mapSize.set(tam, tam);
+        this.sunLight.shadow.map?.dispose();
+        this.sunLight.shadow.map = null;
+      }
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+    this.distanciaCulling = nivel === 2 ? 52 : nivel === 1 ? 64 : 82;
+    this.ceu?.setSimplificado(nivel === 2);
+  }
+
+  // Monitor de FPS: se o jogo ficar abaixo de ~24 FPS por 2 s, baixa um
+  // nível temporário; se ficar acima de ~50 FPS, volta um nível. Só mexe
+  // no temporário — nunca na escolha salva do jogador.
+  private monitorarFps(dt: number) {
+    if (this.modoOtimizacao || this.isSoftwareGl || this.menuOpen) return;
+    this.fpsFrames++;
+    this.fpsTempo += dt;
+    if (this.fpsTempo < 2) return;
+    const fps = this.fpsFrames / this.fpsTempo;
+    this.fpsFrames = 0;
+    this.fpsTempo = 0;
+    if (fps < 24 && this.autoNivel < 2) {
+      this.autoNivel++;
+      this.fpsJanelasBoas = 0;
+      this.aplicarQualidade();
+    } else if (fps > 50 && this.autoNivel > 0) {
+      this.fpsJanelasBoas++;
+      if (this.fpsJanelasBoas >= 2) {
+        this.autoNivel--;
+        this.fpsJanelasBoas = 0;
+        this.aplicarQualidade();
+      }
+    } else {
+      this.fpsJanelasBoas = 0;
+    }
   }
 
   public getTotalDefense(): number {
@@ -2587,7 +2696,7 @@ export class BrasilWorldEngine {
   private processChunkQueue(maxMs = 5) {
     const start = performance.now();
     let built = 0;
-    while (this.chunkQueue.length > 0 && built < 4) {
+    while (this.chunkQueue.length > 0 && built < (this.modoOtimizacao ? 1 : 2)) {
       if (built > 0 && performance.now() - start > maxMs) break;
       const next = this.chunkQueue.shift()!;
       const key = this.chunkKey(next.cx, next.cz);
@@ -4396,6 +4505,8 @@ export class BrasilWorldEngine {
       if (this.disposed) return;
       const dt = Math.min(0.05, this.clock.getDelta());
       const elapsed = this.clock.elapsedTime;
+      this.frameContador++;
+      this.monitorarFps(dt);
 
       this.pollGamepad(dt);
       const currentBiome = getBiomeAt(this.pos.x, this.pos.z);
@@ -4493,7 +4604,9 @@ export class BrasilWorldEngine {
       }
 
       this.updateChunksAround(this.pos.x, this.pos.z, false);
-      this.processChunkQueue(5);
+      // Fila de chunks com orçamento menor por frame: andar pelo mundo
+      // não dá mais aquela travadinha de construir vários chunks de uma vez.
+      this.processChunkQueue(this.modoOtimizacao ? 2 : 3);
       this.updateWorldProps(dt, elapsed);
       this.updatePlantacoes(dt);
       this.updateNightMobs(dt, elapsed, daylight);
@@ -4558,11 +4671,15 @@ export class BrasilWorldEngine {
         }
       }
 
-      if (now - this.lastHudSend > 100) {
+      // HUD (React) atualizado com menos frequência: re-renderizar a tela
+      // inteira 10x por segundo pesava no celular.
+      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel === 2 ? 250 : 150)) {
         this.lastHudSend = now;
         this.pushHudSnapshot(false);
       }
 
+      // Sombra redesenhada a cada 2 frames (o sol anda devagar).
+      if (this.frameContador % 2 === 0) this.renderer.shadowMap.needsUpdate = true;
       this.renderer.render(this.scene, this.camera);
 
       if (this.isSoftwareGl) {
@@ -4728,7 +4845,8 @@ export class BrasilWorldEngine {
       const cz = this.camera.position.z;
 
       const arr = this.rainPositions;
-      const activeCount = isStorm ? RAIN_COUNT : Math.floor(RAIN_COUNT * 0.55);
+      const fatorChuva = this.modoOtimizacao ? 0.35 : this.autoNivel === 2 ? 0.5 : 1;
+      const activeCount = Math.floor((isStorm ? RAIN_COUNT : RAIN_COUNT * 0.55) * fatorChuva);
       this.rainLines.geometry.setDrawRange(0, activeCount * 2);
 
       for (let i = 0; i < activeCount; i++) {
@@ -4864,7 +4982,7 @@ export class BrasilWorldEngine {
     // 3D Brazilian NPCs AI (grounded with obstacle collision & 80m distance culling)
     for (const npc of this.npcs) {
       const distPlayer = Math.hypot(this.pos.x - npc.x, this.pos.z - npc.z);
-      if (distPlayer > 82) {
+      if (distPlayer > this.distanciaCulling) {
         npc.rig.group.visible = false;
         continue;
       }
@@ -4955,11 +5073,13 @@ export class BrasilWorldEngine {
     // 3D Capybaras gentle grounded wander (with 80m culling)
     for (let i = 0; i < this.capybaras.length; i++) {
       const cap = this.capybaras[i];
-      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > 82) {
+      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > this.distanciaCulling) {
         cap.rig.group.visible = false;
         continue;
       }
       cap.rig.group.visible = true;
+      // Longe do jogador, atualiza 1 em cada 3 frames (escalonado).
+      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > 38 && (this.frameContador + i) % 3 !== 0) continue;
       const nextAngle = cap.angle + stepDt * 0.42 * cap.dir;
       const nx = cap.homeX + Math.cos(nextAngle) * 2.6;
       const nz = cap.homeZ + Math.sin(nextAngle * 0.85) * 2.2;
@@ -4985,11 +5105,12 @@ export class BrasilWorldEngine {
     // Jacarés do Pântano — wander mais lento que as capivaras (com 82m culling)
     for (let i = 0; i < this.jacares.length; i++) {
       const jac = this.jacares[i];
-      if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > 82) {
+      if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > this.distanciaCulling) {
         jac.rig.group.visible = false;
         continue;
       }
       jac.rig.group.visible = true;
+      if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > 38 && (this.frameContador + i) % 3 !== 0) continue;
       const nextAngle = jac.angle + stepDt * 0.42 * 0.5 * jac.dir;
       const nx = jac.homeX + Math.cos(nextAngle) * 3.2;
       const nz = jac.homeZ + Math.sin(nextAngle * 0.85) * 2.6;
@@ -5024,11 +5145,14 @@ export class BrasilWorldEngine {
         continue;
       }
       const distJogador = Math.hypot(this.pos.x - an.x, this.pos.z - an.z);
-      if (distJogador > 82) {
+      if (distJogador > this.distanciaCulling) {
         an.rig.group.visible = false;
         continue;
       }
       an.rig.group.visible = true;
+      // Longe (>38 m): IA/colisão 1 em cada 3 frames, escalonado por animal.
+      // Perto (vila/farm) continua todo frame, igual a antes.
+      if (distJogador > 38 && (this.frameContador + i) % 3 !== 0) continue;
       const behavior = ANIMAL_BEHAVIOR[an.kind];
 
       // Galinha e pato botam ovo de vez em quando.
@@ -5123,11 +5247,12 @@ export class BrasilWorldEngine {
     // volta em vez de encalhar na terra.
     for (let i = 0; i < this.aquatics.length; i++) {
       const aq = this.aquatics[i];
-      if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > 82) {
+      if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > this.distanciaCulling) {
         aq.rig.group.visible = false;
         continue;
       }
       aq.rig.group.visible = true;
+      if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > 38 && (this.frameContador + i) % 3 !== 0) continue;
       const behavior = AQUATIC_BEHAVIOR[aq.kind];
       const nextAngle = aq.angle + stepDt * behavior.speed * aq.dir;
       const nx = aq.homeX + Math.cos(nextAngle) * behavior.radius;

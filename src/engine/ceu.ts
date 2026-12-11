@@ -102,6 +102,18 @@ export class CeuBonito {
   private estrelasMat: THREE.PointsMaterial;
   private nuvens: { mesh: THREE.Mesh; baseX: number; z: number }[] = [];
   private nuvemMat: THREE.MeshBasicMaterial;
+  private simplificado = false;
+
+  /** Modo de Otimização: esconde estrelas e nuvens (sol, lua e degradê ficam). */
+  setSimplificado(on: boolean) {
+    this.simplificado = on;
+    if (on) {
+      this.estrelas.visible = false;
+      for (const n of this.nuvens) n.mesh.visible = false;
+    } else {
+      for (const n of this.nuvens) n.mesh.visible = true;
+    }
+  }
   private sunDir = new THREE.Vector3(0, 1, 0);
 
   constructor() {
@@ -333,11 +345,12 @@ export class CeuBonito {
     // Estrelas cintilando de noite
     const cintila = 0.82 + Math.sin(elapsed * 2.3) * 0.18;
     this.estrelasMat.opacity = noite * limpo * cintila;
-    this.estrelas.visible = this.estrelasMat.opacity > 0.01;
+    this.estrelas.visible = !this.simplificado && this.estrelasMat.opacity > 0.01;
     this.estrelas.rotation.y = elapsed * 0.004; // céu girando bem devagarinho
 
     // Nuvens: brancas de dia, rosinhas no pôr do sol, escurinhas de noite
     for (const n of this.nuvens) {
+      if (this.simplificado) break;
       const x = ((n.baseX + elapsed * 1.6 + 230) % 460) - 230;
       n.mesh.position.x = x;
       n.mesh.position.z = n.z;

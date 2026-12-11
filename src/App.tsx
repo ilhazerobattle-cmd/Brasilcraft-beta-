@@ -213,6 +213,16 @@ export default function App() {
   const [timePreset, setTimePreset] = useState<TimePreset>('auto');
   const [autoWeather, setAutoWeather] = useState(true);
   const [renderDistance, setRenderDistance] = useState(5);
+  // Modo de Otimização: escolha do jogador, salva no aparelho. Ligado, o
+  // jogo fica bem leve no celular; desligado, volta ao visual bonito.
+  // O jogo nunca desfaz essa escolha sozinho.
+  const [modoOtimizacao, setModoOtimizacao] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('brasilcraft_modo_otimizacao') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [landscapeLock, setLandscapeLock] = useState(true);
 
   const [hotbar, setHotbar] = useState<number[]>(INITIAL_HOTBAR);
@@ -988,6 +998,7 @@ export default function App() {
         engineRef.current.setTimeConfig(timePreset);
         engineRef.current.setAutoWeather(autoWeather);
         engineRef.current.setRenderDistance(renderDistance);
+        engineRef.current.setModoOtimizacao(modoOtimizacao);
         engineRef.current.setArmor(armor);
         engineRef.current.menuOpen = false;
         engineRef.current.updateLocalLook(clean, skin);
@@ -1008,6 +1019,7 @@ export default function App() {
       autoWeather,
       draftGameMode,
       landscapeLock,
+      modoOtimizacao,
       playerName,
       renderDistance,
       requestLandscapeFullscreen,
@@ -1555,6 +1567,19 @@ export default function App() {
   const handleChangeRenderDistance = useCallback((r: number) => {
     setRenderDistance(r);
     engineRef.current?.setRenderDistance(r);
+  }, []);
+
+  const handleToggleModoOtimizacao = useCallback(() => {
+    setModoOtimizacao((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('brasilcraft_modo_otimizacao', next ? '1' : '0');
+      } catch {
+        /* sem armazenamento: vale só nesta sessão */
+      }
+      engineRef.current?.setModoOtimizacao(next);
+      return next;
+    });
   }, []);
 
   const cycleWeather = () => {
@@ -2980,6 +3005,26 @@ export default function App() {
 
               {lobbyView === 'settings' && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {/* Modo de Otimização — bem visível, no topo das Configurações */}
+                  <div className="rounded-xl border-2 border-emerald-400/60 bg-slate-950/80 p-3 sm:col-span-2">
+                    <div className="text-sm font-extrabold text-white">🚀 Modo de Otimização</div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      Se o jogo estiver lagado no celular, liga este modo: sombra desligada,
+                      resolução e visão menores, céu e chuva simplificados — o jogo fica bem
+                      leve. Desligado, volta ao visual bonito normal. A tua escolha fica salva.
+                    </p>
+                    <button
+                      onClick={handleToggleModoOtimizacao}
+                      aria-label={modoOtimizacao ? 'Desligar Modo de Otimização' : 'Ligar Modo de Otimização'}
+                      className={`mt-2 w-full rounded-lg border px-3 py-2 text-sm font-extrabold ${
+                        modoOtimizacao
+                          ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
+                          : 'border-white/15 bg-slate-900 text-slate-200'
+                      }`}
+                    >
+                      {modoOtimizacao ? '🚀 Modo de Otimização: LIGADO' : 'Modo de Otimização: Desligado'}
+                    </button>
+                  </div>
                   {/* Landscape Fullscreen */}
                   <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
                     <div className="text-xs font-bold text-white">Tela Paisagem (Horizontal)</div>
