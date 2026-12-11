@@ -33,6 +33,7 @@ import {
   Plane,
   Play,
   Plus,
+  QrCode,
   RotateCcw,
   Send,
   Settings,
@@ -54,6 +55,8 @@ import { GameModal, type MenuTab } from './components/GameModal.tsx';
 import { LojaEmBreve } from './components/LojaEmBreve.tsx';
 import { PainelDono } from './components/PainelDono.tsx';
 import { PainelAmizade } from './components/PainelAmizade.tsx';
+import { RecargaPix } from './components/RecargaPix.tsx';
+import { darOuro, interpretarDarouro, resgatarPresentesOuro } from './engine/recarga.ts';
 import {
   buscarCasa,
   consertarMundo,
@@ -231,6 +234,8 @@ export default function App() {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [lojaAberta, setLojaAberta] = useState(false);
+  // Recarga via Pix (moedas de ouro) — abre pelo botão do lobby.
+  const [recargaAberta, setRecargaAberta] = useState(false);
   // NICK e ADICIONAR agora ficam na tela do lobby (home), como no print
   // do Gilberto — o nick saiu da tela de Skin e a loja saiu do HUD
   // dentro do jogo. ADICIONAR é SÓ para amizade (enviar e aceitar
@@ -844,6 +849,15 @@ export default function App() {
       setActiveChest(null);
       setEntered(true);
       setMenuOpen(false);
+      // /darouro: presentes de ouro guardados para este jogador entram agora.
+      const ouroPresente = resgatarPresentesOuro(clean);
+      if (ouroPresente > 0) {
+        setInventory((prev) => ({
+          ...prev,
+          [MOEDA_OURO_ID]: (prev[MOEDA_OURO_ID] || 0) + ouroPresente,
+        }));
+        showToast(`Você recebeu ${ouroPresente} moedas de ouro do dono!`);
+      }
       if (engineRef.current) {
         engineRef.current.configureWorld({
           mode: world.mode,
@@ -1181,6 +1195,19 @@ export default function App() {
     [ensureInHotbar, showToast],
   );
 
+  // Recarga via Pix: o jogador resgatou moedas de ouro confirmadas pelo dono.
+  const handleCreditarOuro = useCallback(
+    (quantidade: number) => {
+      setInventory((prev) => ({
+        ...prev,
+        [MOEDA_OURO_ID]: (prev[MOEDA_OURO_ID] || 0) + quantidade,
+      }));
+      ensureInHotbar(MOEDA_OURO_ID);
+      showToast(`+${quantidade} moedas de ouro!`);
+    },
+    [ensureInHotbar, showToast],
+  );
+
   const handleFurnaceAddInput = useCallback(
     (itemId: number, count = 1) => {
       if (!creativeRef.current) {
@@ -1398,7 +1425,27 @@ export default function App() {
     e.preventDefault();
     const txt = chatDraft.trim();
     if (txt) {
-      engineRef.current?.sendChat(txt);
+      // Comando /darouro — só o dono dá moedas de ouro para um jogador
+      // (ex: /darouro Maria 100). Não vai para o chat como mensagem.
+      const comando = interpretarDarouro(txt);
+      if (comando) {
+        if ('erro' in comando) {
+          showToast(comando.erro);
+        } else {
+          const r = darOuro(playerName, comando.alvo, comando.quantidade, jogadoresOnline);
+          if (!r.ok) {
+            showToast(r.erro ?? 'Não foi possível dar as moedas de ouro.');
+          } else if (r.paraSiMesmo) {
+            handleCreditarOuro(comando.quantidade);
+          } else {
+            showToast(
+              `${comando.quantidade} moedas de ouro enviadas para "${comando.alvo}". Ele recebe ao entrar no mundo.`,
+            );
+          }
+        }
+      } else {
+        engineRef.current?.sendChat(txt);
+      }
     }
     setChatDraft('');
     setChatOpen(false);
@@ -2246,6 +2293,9 @@ export default function App() {
             <button onClick={() => setLojaAberta(true)} className={mcButton}>
               <Store className="mr-2 h-5 w-5" /> Loja
             </button>
+            <button onClick={() => setRecargaAberta(true)} className={mcButton}>
+              <QrCode className="mr-2 h-5 w-5" /> Recarga Pix
+            </button>
           </div>
 
           {/* Lado direito: ADICIONAR — só para amizade (enviar e aceitar pedido) */}
@@ -2939,6 +2989,16 @@ export default function App() {
         jogadoresOnline={jogadoresOnline}
         onRetirarItem={handleRetirarItemLoja}
         antesDeRetirar={handleAntesDeRetirarLoja}
+      />
+
+      {/* Recarga via Pix — abre pelo botão do lobby, ao lado da Loja */}
+      <RecargaPix
+        aberta={recargaAberta}
+        onFechar={() => setRecargaAberta(false)}
+        jogadorNome={playerName}
+        isDono={euSouDono}
+        jogadoresOnline={jogadoresOnline}
+        onCreditarOuro={handleCreditarOuro}
       />
 
       {/* Painel de amizade (ADICIONAR) — só para amizade: enviar e aceitar
