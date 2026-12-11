@@ -149,6 +149,8 @@ export interface HudSnapshot {
   hurtFlashAt: number;
   questStage: number;
   questLabel: string;
+  /** Barra de vida do boss perto do jogador (null sem boss por perto). */
+  bossBar: { name: string; hp: number; maxHp: number; color: string } | null;
 }
 
 export interface WorldCallbacks {
@@ -369,6 +371,9 @@ export class BrasilWorldEngine {
   private portalParticleTimer = 0;
   private overworldReturn: { x: number; z: number } | null = null;
   private bossDefeated = false;
+  // Lendário da Dimensão Dourada: Guardião Dourado já foi derrotado?
+  private goldBossDefeated = false;
+  private goldBossChargeCd = 4;
   // Brasil Quest (final do jogo): entrou na Sombria, Rei Boitatá e poções
   private enteredSombria = false;
   private finalBossDefeated = false;
@@ -2516,7 +2521,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '✨ Versão portais-bonitinhos: os portais agora têm moldura de blocos e miolo girando, igual ao portal do Nether!',
+        : '👑 Versão lendario-dourado: o Guardião Dourado guarda a arena dourada na Dimensão do Tesouro — derrote ele pelo equipamento lendário dourado!',
     );
     this.pushHudSnapshot(true);
   }
@@ -3006,6 +3011,9 @@ export class BrasilWorldEngine {
       this.enteredSombria = true;
       this.spawnBossIfNeeded();
     }
+    if (target === 'tesouro') {
+      this.spawnGoldBossIfNeeded();
+    }
     this.callbacks.onPlayerStatusMsg?.(`Você entrou: ${DIM_NAMES[target]}`);
     this.pushHudSnapshot(true);
   }
@@ -3045,6 +3053,67 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.('Boitatá derrotado! O Altar Final acendeu na Dimensão Sombria — forje a Chave do Brasil (Opala + Citrino + Quartzo Rosa + Ouro) e invoque o Rei Boitatá!');
     this.callbacks.onBossDefeated?.();
     this.pushHudSnapshot(true);
+  }
+
+  // --- Lendário da Dimensão Dourada: o Guardião Dourado ---
+  // Cavaleiro de ouro guardando o tesouro maior na arena dourada
+  // colada na ilha principal (centro x 17, z 0, chão y 30).
+  private spawnGoldBossIfNeeded() {
+    if (this.goldBossDefeated || this.mobs.some((m) => m.kind === 'goldboss')) return;
+    const x = 19.5;
+    const y = 31;
+    const z = 0.5;
+    const rig = createNightMobModel('goldboss');
+    rig.group.scale.setScalar(2.6);
+    rig.group.position.set(x, y, z);
+    this.scene.add(rig.group);
+    this.mobs.push({
+      id: `goldboss-${Date.now().toString(36)}`,
+      kind: 'goldboss',
+      rig,
+      x,
+      y,
+      z,
+      yaw: -Math.PI / 2,
+      hp: 300,
+      maxHp: 300,
+      vx: 0,
+      vz: 0,
+      attackCd: 0,
+      hitFlashUntil: 0,
+      burnTimer: 0,
+    });
+    this.callbacks.onPlayerStatusMsg?.('O GUARDIÃO DOURADO guarda o tesouro maior na arena dourada, do lado da ilha principal! Derrote ele pelo equipamento lendário dourado!');
+  }
+
+  private handleGoldBossDefeated(x: number, y: number, z: number) {
+    if (this.goldBossDefeated) return;
+    this.goldBossDefeated = true;
+    // Prêmio lendário dourado: espada + peitoral caem prontos, e o
+    // Coração Dourado forja a Coroa Dourada no Crafting (Armaduras).
+    this.spawnDroppedItem(ITEM_IDS.ESPADA_DOURADA_LENDARIA, 1, x + 0.6, y + 0.8, z, 0, 3.6, 0, true);
+    this.spawnDroppedItem(ITEM_IDS.PEITORAL_DOURADO_LENDARIO, 1, x - 0.6, y + 0.8, z, 0, 3.6, 0, true);
+    this.spawnDroppedItem(ITEM_IDS.CORACAO_DOURADO, 1, x, y + 1.2, z, 0, 4.2, 0, true);
+    this.spawnDroppedItem(ITEM_IDS.TOPAZ, 12, x + 0.3, y + 1.2, z, 0, 4.2, 0, true);
+    this.spawnDroppedItem(ITEM_IDS.GOLD_COIN, 40, x - 0.3, y + 1.2, z, 0, 4.2, 0, true);
+    this.callbacks.onPlayerStatusMsg?.('GUARDIÃO DOURADO DERROTADO! Pegue a Espada Dourada Lendária, o Peitoral Dourado Lendário e o Coração Dourado — forje a Coroa Dourada com ele + 4 topázios!');
+    this.pushHudSnapshot(true);
+  }
+
+  /** Boss vivo perto do jogador, para a barra de vida no HUD. */
+  private getBossBar(): HudSnapshot['bossBar'] {
+    const nomes: Partial<Record<NightMobKind, { name: string; color: string }>> = {
+      goldboss: { name: '👑 GUARDIÃO DOURADO', color: '#facc15' },
+      boss: { name: '🐍 BOITATÁ', color: '#a855f7' },
+      finalboss: { name: '👑 REI BOITATÁ', color: '#ef4444' },
+    };
+    for (const m of this.mobs) {
+      const info = nomes[m.kind];
+      if (!info || m.hp <= 0) continue;
+      if (Math.hypot(this.pos.x - m.x, this.pos.z - m.z) > 30) continue;
+      return { name: info.name, hp: Math.max(0, Math.ceil(m.hp)), maxHp: m.maxHp, color: info.color };
+    }
+    return null;
   }
 
   // --- Brasil Quest: Altar Final e Rei Boitatá ---
@@ -3900,8 +3969,11 @@ export class BrasilWorldEngine {
     if (hitMob.hp <= 0) {
       if (hitMob.kind === 'boss') this.handleBossDefeated(hitMob.x, hitMob.y, hitMob.z);
       else if (hitMob.kind === 'finalboss') this.handleFinalBossDefeated(hitMob.x, hitMob.y, hitMob.z);
+      else if (hitMob.kind === 'goldboss') this.handleGoldBossDefeated(hitMob.x, hitMob.y, hitMob.z);
       this.scene.remove(hitMob.rig.group);
       this.mobs = this.mobs.filter((m) => m.id !== hitMob!.id);
+      // Boss já dropa o prêmio dele no handle*Defeated — sem item genérico junto.
+      const ehBoss = hitMob.kind === 'boss' || hitMob.kind === 'finalboss' || hitMob.kind === 'goldboss';
       const dropId =
         hitMob.kind === 'skeleton'
           ? ITEM_IDS.BONE
@@ -3910,7 +3982,7 @@ export class BrasilWorldEngine {
             : Math.random() < 0.45
               ? ITEM_IDS.IRON_INGOT
               : ITEM_IDS.COAL;
-      this.spawnDroppedItem(dropId, 1 + (Math.random() < 0.3 ? 1 : 0), hitMob.x, hitMob.y + 0.8, hitMob.z, 0, 3.2, 0, true);
+      if (!ehBoss) this.spawnDroppedItem(dropId, 1 + (Math.random() < 0.3 ? 1 : 0), hitMob.x, hitMob.y + 0.8, hitMob.z, 0, 3.2, 0, true);
       if (hitMob.kind === 'zombie' || hitMob.kind === 'spider') {
         if (Math.random() < 0.65) {
           this.spawnDroppedItem(ITEM_IDS.RAW_MEAT, 1, hitMob.x + 0.2, hitMob.y + 0.8, hitMob.z, 0.8, 3.4, 0.4, true);
@@ -6464,7 +6536,7 @@ export class BrasilWorldEngine {
     if (this.mobSpawnTimer <= 0) {
       this.mobSpawnTimer = 3.2;
       // Cavernas são mais perigosas: mais mobs ao mesmo tempo
-      if (this.dimension !== 'sombria' && (isNight || playerInCave) && this.mobs.length < (playerInCave ? 10 : 7)) {
+      if (this.dimension === 'overworld' && (isNight || playerInCave) && this.mobs.length < (playerInCave ? 10 : 7)) {
         const angle = Math.random() * Math.PI * 2;
         const dist = 12 + Math.random() * 14;
         const sx = this.pos.x + Math.cos(angle) * dist;
@@ -6508,7 +6580,7 @@ export class BrasilWorldEngine {
     for (let i = this.mobs.length - 1; i >= 0; i--) {
       const m = this.mobs[i];
       const distPlayer = Math.hypot(this.pos.x - m.x, this.pos.z - m.z);
-      if (distPlayer > 48 && m.kind !== 'boss' && m.kind !== 'finalboss') {
+      if (distPlayer > 48 && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss') {
         this.scene.remove(m.rig.group);
         this.mobs.splice(i, 1);
         continue;
@@ -6540,6 +6612,27 @@ export class BrasilWorldEngine {
       }
 
       m.attackCd = Math.max(0, m.attackCd - stepDt);
+      // Investida do Guardião Dourado: de tempos em tempos ele avança
+      // de uma vez para cima do jogador, com rastro dourado.
+      if (m.kind === 'goldboss' && !this.activeVehicleId && distPlayer > 4 && distPlayer < 13 && Math.abs(this.pos.y - m.y) < 3) {
+        this.goldBossChargeCd -= stepDt;
+        if (this.goldBossChargeCd <= 0) {
+          this.goldBossChargeCd = 5 + Math.random() * 2;
+          const cdx = (this.pos.x - m.x) / Math.max(0.1, distPlayer);
+          const cdz = (this.pos.z - m.z) / Math.max(0.1, distPlayer);
+          m.vx = cdx * 11;
+          m.vz = cdz * 11;
+          this.callbacks.onPlayerStatusMsg?.('O Guardião Dourado fez uma INVESTIDA! Desvia!');
+          for (let i = 0; i < 8 && this.debrisParticles.length <= 70; i++) {
+            const mat = new THREE.MeshBasicMaterial({ color: i % 2 ? '#facc15' : '#fde047', transparent: true, opacity: 0.9 });
+            const mesh = new THREE.Mesh(this.debrisGeo, mat);
+            mesh.scale.setScalar(0.5);
+            mesh.position.set(m.x + (Math.random() - 0.5), m.y + 0.6 + Math.random() * 1.8, m.z + (Math.random() - 0.5));
+            this.scene.add(mesh);
+            this.debrisParticles.push({ mesh, vx: -cdx * 2, vy: 1.2, vz: -cdz * 2, life: 0, maxLife: 0.6 });
+          }
+        }
+      }
       m.vx *= Math.exp(-8 * stepDt);
       m.vz *= Math.exp(-8 * stepDt);
 
@@ -6552,7 +6645,7 @@ export class BrasilWorldEngine {
         const dz = this.pos.z - m.z;
         m.yaw = Math.atan2(dx, dz);
         if (distPlayer > 1.35) {
-          const speed = m.kind === 'spider' ? 3.8 : m.kind === 'skeleton' ? 2.6 : m.kind === 'boss' ? 2.2 : m.kind === 'finalboss' ? 3.4 : 2.9;
+          const speed = m.kind === 'spider' ? 3.8 : m.kind === 'skeleton' ? 2.6 : m.kind === 'boss' ? 2.2 : m.kind === 'finalboss' ? 3.4 : m.kind === 'goldboss' ? 2.8 : 2.9;
           moveX += (dx / Math.max(0.1, distPlayer)) * speed * stepDt;
           moveZ += (dz / Math.max(0.1, distPlayer)) * speed * stepDt;
           walking = true;
@@ -6569,6 +6662,7 @@ export class BrasilWorldEngine {
         this.dimension === 'overworld' &&
         m.kind !== 'boss' &&
         m.kind !== 'finalboss' &&
+        m.kind !== 'goldboss' &&
         !dentroDaVilaProtegida(m.x, m.z) &&
         dentroDaVilaProtegida(nx, nz)
       ) {
@@ -6596,10 +6690,10 @@ export class BrasilWorldEngine {
       }
 
       // Melee attack against player (mitigated by Shield Blocking + equipped Armor)
-      if (!this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 2.6 : m.kind === 'finalboss' ? 3.4 : 1.65) && Math.abs(this.pos.y - m.y) < 2.2 && m.attackCd <= 0 && this.damageCooldown <= 0) {
+      if (!this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 2.6 : m.kind === 'finalboss' || m.kind === 'goldboss' ? 3.4 : 1.65) && Math.abs(this.pos.y - m.y) < 2.6 && m.attackCd <= 0 && this.damageCooldown <= 0) {
         m.attackCd = 1.25;
         this.damageCooldown = 0.65;
-        const rawDmg = m.kind === 'finalboss' ? 12 : m.kind === 'boss' ? 7 : m.kind === 'zombie' ? 3 : m.kind === 'skeleton' ? 3 : 2;
+        const rawDmg = m.kind === 'finalboss' ? 12 : m.kind === 'goldboss' ? 9 : m.kind === 'boss' ? 7 : m.kind === 'zombie' ? 3 : m.kind === 'skeleton' ? 3 : 2;
         if (this.shieldBlocking) {
           const blockedDmg = Math.max(0, Math.floor(rawDmg * 0.2));
           soundEngine.playShieldBlock();
@@ -7297,6 +7391,7 @@ export class BrasilWorldEngine {
             if (mob.hp <= 0) {
               if (mob.kind === 'boss') this.handleBossDefeated(mob.x, mob.y, mob.z);
               else if (mob.kind === 'finalboss') this.handleFinalBossDefeated(mob.x, mob.y, mob.z);
+              else if (mob.kind === 'goldboss') this.handleGoldBossDefeated(mob.x, mob.y, mob.z);
               this.scene.remove(mob.rig.group);
               this.mobs.splice(i, 1);
               this.spawnDroppedItem(
@@ -7726,6 +7821,7 @@ export class BrasilWorldEngine {
       hurtFlashAt: this.hurtFlashAt,
       questStage: this.getQuestStage(),
       questLabel: this.getQuestLabel(),
+      bossBar: this.getBossBar(),
     });
   }
 

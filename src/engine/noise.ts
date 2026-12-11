@@ -1855,8 +1855,13 @@ export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId)
       if (dim === 'tesouro') {
         // Ilhas flutuantes com minérios; o vazio entre elas é perigoso
         const spawnDist = Math.hypot(wx + 1.5, wz - 0.5);
+        // Arena do Guardião Dourado: ilha dourada grande colada na ilha
+        // principal (centro x 17, z 0), para chegar andando sem cair no
+        // vazio. É lá que o lendário da dimensão guarda o tesouro maior.
+        const arenaDist = Math.hypot(wx - 17, wz);
+        const naArena = arenaDist <= 8.5;
         let topY = 0;
-        if (spawnDist <= 8.5) {
+        if (spawnDist <= 8.5 || naArena) {
           topY = 30;
         } else if (fbm2D(wx * 0.045 + 300, wz * 0.045 - 120, 3) > 0.5) {
           topY = 24 + Math.round(fbm2D(wx * 0.09 + 7, wz * 0.09 + 5, 2) * 10);
@@ -1875,7 +1880,15 @@ export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId)
           // Flora da Dimensão do Tesouro: árvore dourada, Erva Dourada
           // (Poção de Força) e Cogumelo Dourado (Poção de Velocidade).
           const fr = hash2D(wx * 17 + 3, wz * 19 - 5);
-          if (fr > 0.94) {
+          if (naArena) {
+            // Arena limpa para a luta: anel dourado na beira, lampiões
+            // nos cantos e nada de árvore/planta no meio do caminho.
+            if (arenaDist > 7.4) put(lx, topY, lz, BLOCK_IDS.GOLD_EMERALD);
+            if ((Math.abs(wx - 17) === 6 && Math.abs(wz) === 6)) {
+              put(lx, topY + 1, lz, BLOCK_IDS.LOG_PAU_BRASIL);
+              put(lx, topY + 2, lz, BLOCK_IDS.LANTERN);
+            }
+          } else if (fr > 0.94) {
             for (let ty = topY + 1; ty <= topY + 3; ty++) put(lx, ty, lz, BLOCK_IDS.LOG_PAU_BRASIL);
             for (let dx = -1; dx <= 1; dx++) {
               for (let dz = -1; dz <= 1; dz++) {

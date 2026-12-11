@@ -219,6 +219,11 @@ export const ITEM_IDS = {
   MOTOSSERRA: 216,
   // Livro Guia dos Portais (pedido do Gilberto): ensina os dois portais.
   LIVRO_PORTAIS: 217,
+  // Lendário da Dimensão Dourada (Guardião Dourado, pedido do Gilberto)
+  CORACAO_DOURADO: 218,
+  ESPADA_DOURADA_LENDARIA: 219,
+  PEITORAL_DOURADO_LENDARIO: 220,
+  COROA_DOURADA: 221,
 } as const;
 
 export type ItemKind =
@@ -531,6 +536,58 @@ export const ITEM_DEFS: Record<number, ItemDef> = {
     placeable: false,
     previewColor: '#22c55e',
     accentColor: '#14532d',
+  },
+
+  // --- Lendário da Dimensão Dourada (drop do Guardião Dourado) ---
+  // Acima de opala/citrino/quartzo rosa (nível 5), um degrau abaixo
+  // dos lendários do Brasil Quest (espada 30 / peitoral 12 / coroa 10).
+  [ITEM_IDS.CORACAO_DOURADO]: {
+    id: ITEM_IDS.CORACAO_DOURADO,
+    name: 'Coração Dourado',
+    kind: 'material',
+    tier: 6,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#facc15',
+    accentColor: '#b45309',
+  },
+  [ITEM_IDS.ESPADA_DOURADA_LENDARIA]: {
+    id: ITEM_IDS.ESPADA_DOURADA_LENDARIA,
+    name: 'Espada Dourada Lendária',
+    kind: 'sword',
+    tier: 6,
+    materialTier: 'gold',
+    damage: 26,
+    miningSpeed: 2.4,
+    placeable: false,
+    previewColor: '#fde047',
+    accentColor: '#b45309',
+  },
+  [ITEM_IDS.PEITORAL_DOURADO_LENDARIO]: {
+    id: ITEM_IDS.PEITORAL_DOURADO_LENDARIO,
+    name: 'Peitoral Dourado Lendário',
+    kind: 'armor',
+    tier: 6,
+    materialTier: 'gold',
+    armorSlot: 'chestplate',
+    defense: 11,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#facc15',
+    accentColor: '#92400e',
+  },
+  [ITEM_IDS.COROA_DOURADA]: {
+    id: ITEM_IDS.COROA_DOURADA,
+    name: 'Coroa Dourada',
+    kind: 'armor',
+    tier: 6,
+    materialTier: 'gold',
+    armorSlot: 'helmet',
+    defense: 9,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: '#fde047',
+    accentColor: '#b45309',
   },
 
   // --- Ferramentas e armaduras das gemas novas (nível 5, acima do diamante) ---

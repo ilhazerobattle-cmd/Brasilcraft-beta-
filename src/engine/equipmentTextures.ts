@@ -306,7 +306,44 @@ function desenharItemProprio(
     px(ctx, 3, 3, hi, 2, 1);
     return true;
   }
-  if (itemId === I.COROA_DO_BRASIL) {
+  if (itemId === I.CORACAO_DOURADO) {
+    // Coração Dourado: coração de ouro brilhando com gema verde no meio.
+    bolinha(ctx, 5, 6, 3.2, 3.2, lo);
+    bolinha(ctx, 11, 6, 3.2, 3.2, lo);
+    bolinha(ctx, 5, 5.5, 2.8, 2.8, main);
+    bolinha(ctx, 11, 5.5, 2.8, 2.8, main);
+    for (let i = 0; i < 6; i++) px(ctx, 3 + i, 8 + i, main, 10 - i * 2, 1);
+    px(ctx, 4, 4, '#fef9c3', 2, 2); // brilho
+    bolinha(ctx, 8, 8, 1.6, 1.6, '#22c55e'); // gema do tesouro
+    px(ctx, 7, 7, '#bbf7d0');
+    return true;
+  }
+  if (itemId === I.ESPADA_DOURADA_LENDARIA) {
+    // Espada Dourada Lendária: lâmina de ouro com gema verde no punho.
+    for (let i = 0; i < 10; i++) {
+      px(ctx, 4 + i, 11 - i, lo, 2, 2);
+      px(ctx, 5 + i, 11 - i, main, 1, 1);
+    }
+    px(ctx, 13, 1, '#fef9c3', 2, 2); // ponta brilhando
+    px(ctx, 2, 10, accent, 4, 2); // guarda
+    px(ctx, 4, 8, accent, 2, 4);
+    px(ctx, 1, 13, '#5c381b', 3, 3); // cabo
+    bolinha(ctx, 4.5, 11.5, 1.5, 1.5, '#22c55e'); // gema
+    return true;
+  }
+  if (itemId === I.PEITORAL_DOURADO_LENDARIO) {
+    // Peitoral Dourado Lendário: placa de ouro com gema verde no peito.
+    px(ctx, 3, 3, lo, 10, 11);
+    px(ctx, 4, 4, main, 8, 9);
+    px(ctx, 2, 3, main, 3, 4); // ombreiras
+    px(ctx, 11, 3, main, 3, 4);
+    px(ctx, 6, 3, '#fef9c3', 4, 2); // gola brilhando
+    bolinha(ctx, 8, 8, 2.2, 2.2, '#22c55e'); // gema do tesouro
+    px(ctx, 7, 7, '#bbf7d0');
+    px(ctx, 4, 12, accent, 8, 1); // cinto
+    return true;
+  }
+  if (itemId === I.COROA_DO_BRASIL || itemId === I.COROA_DOURADA) {
     // Coroa dourada com as cores do Brasil.
     px(ctx, 3, 6, main, 2, 5);
     px(ctx, 7, 4, main, 2, 7);

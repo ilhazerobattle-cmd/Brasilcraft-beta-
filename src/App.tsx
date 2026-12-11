@@ -237,6 +237,19 @@ const PAGINAS_LIVRO_PORTAIS: { titulo: string; desenho: string; cor: string; lin
     ],
   },
   {
+    titulo: '👑 O Guardião Dourado (lendário!)',
+    desenho: '👑⚔️🛡️',
+    cor: '#facc15',
+    linhas: [
+      'Na Dimensão do Tesouro tem um lendário: o GUARDIÃO DOURADO, um cavaleiro de ouro gigante guardando o tesouro maior.',
+      '📍 Onde ele fica: na arena dourada colada na ilha principal, do lado de onde você chega. É só andar para o lado do anel dourado com lampiões — sem pular no vazio!',
+      '⚔️ Ele tem 300 de vida, bate forte com a espada dourada e faz INVESTIDA: de tempos em tempos avança de uma vez para cima de você. Desvia para o lado!',
+      '🏆 Derrotando ele, cai o prêmio lendário dourado: a Espada Dourada Lendária (26 de dano), o Peitoral Dourado Lendário (11 de defesa), o Coração Dourado, 12 topázios e 40 moedas de ouro.',
+      '👑 Com o Coração Dourado + 4 topázios, forja a Coroa Dourada (9 de defesa) no Crafting → Armaduras.',
+      'Leva espada boa, armadura, comida e Poção de Força. Boa luta, aventureiro! ✨',
+    ],
+  },
+  {
     titulo: '💡 Dicas dos portais',
     desenho: '📖✨',
     cor: '#38bdf8',
@@ -512,6 +525,7 @@ export default function App() {
     hurtFlashAt: 0,
     questStage: 0,
     questLabel: 'Brasil Quest: entre na Dimensão Sombria',
+    bossBar: null,
     placeName: null,
   });
 
@@ -1917,6 +1931,26 @@ export default function App() {
         </div>
       )}
 
+      {/* Barra de vida do boss (Guardião Dourado / Boitatá / Rei Boitatá) */}
+      {entered && hud.bossBar && (
+        <div className="pointer-events-none fixed inset-x-0 top-16 z-20 flex justify-center px-4 sm:top-20">
+          <div className="w-full max-w-md rounded-md border-2 border-black/70 bg-slate-950/85 px-3 py-1.5 shadow-lg">
+            <div className="text-center text-[11px] font-black tracking-wide text-white [text-shadow:1px_1px_0_#000] sm:text-xs">
+              {hud.bossBar.name} · {hud.bossBar.hp}/{hud.bossBar.maxHp}
+            </div>
+            <div className="mt-1 h-3 overflow-hidden rounded-sm border border-black bg-slate-800">
+              <div
+                className="h-full transition-[width] duration-200"
+                style={{
+                  width: `${Math.max(0, Math.min(100, (hud.bossBar.hp / hud.bossBar.maxHp) * 100))}%`,
+                  background: hud.bossBar.color,
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top HUD Bar */}
       {entered && (
         <div className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-2 sm:p-3.5">
@@ -2686,7 +2720,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">portais-bonitinhos · 11/12</span>
+              Versão: <span className="text-[#55ffff]">lendario-dourado · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}

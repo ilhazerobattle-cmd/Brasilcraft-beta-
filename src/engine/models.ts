@@ -2413,7 +2413,7 @@ export function createAquaticModel(kind: AquaticKind): {
   return { group: grupoExterno, tail, fins };
 }
 
-export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss';
+export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss' | 'goldboss';
 
 export interface NightMobRig {
   group: THREE.Group;
@@ -2485,18 +2485,20 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
 
   const isSkeleton = kind === 'skeleton';
   const isFinalBoss = kind === 'finalboss';
+  // Guardião Dourado: cavaleiro de ouro da Dimensão do Tesouro.
+  const isGoldBoss = kind === 'goldboss';
   // Rei Boitatá: dourado e vermelho, com coroa — o boss final do Brasil Quest
-  const skinCol = isFinalBoss ? '#d97706' : isSkeleton ? '#e2e8f0' : '#3f7d3a';
-  const shirtCol = isFinalBoss ? '#7f1d1d' : isSkeleton ? '#cbd5e1' : '#1e3a5f';
-  const pantsCol = isFinalBoss ? '#450a0a' : isSkeleton ? '#94a3b8' : '#312e81';
+  const skinCol = isGoldBoss ? '#fbbf24' : isFinalBoss ? '#d97706' : isSkeleton ? '#e2e8f0' : '#3f7d3a';
+  const shirtCol = isGoldBoss ? '#f59e0b' : isFinalBoss ? '#7f1d1d' : isSkeleton ? '#cbd5e1' : '#1e3a5f';
+  const pantsCol = isGoldBoss ? '#b45309' : isFinalBoss ? '#450a0a' : isSkeleton ? '#94a3b8' : '#312e81';
 
   const skinMat = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.78 });
   const torsoMat = new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.8 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: pantsCol, roughness: 0.85 });
   const eyeMat = new THREE.MeshStandardMaterial({
-    color: isFinalBoss ? '#fde047' : isSkeleton ? '#0f172a' : '#ef4444',
-    emissive: isFinalBoss ? '#f59e0b' : isSkeleton ? '#000000' : '#991b1b',
-    emissiveIntensity: isFinalBoss ? 1 : isSkeleton ? 0 : 0.6,
+    color: isGoldBoss ? '#22c55e' : isFinalBoss ? '#fde047' : isSkeleton ? '#0f172a' : '#ef4444',
+    emissive: isGoldBoss ? '#16a34a' : isFinalBoss ? '#f59e0b' : isSkeleton ? '#000000' : '#991b1b',
+    emissiveIntensity: isGoldBoss || isFinalBoss ? 1 : isSkeleton ? 0 : 0.6,
   });
   flashMaterials.push(skinMat, torsoMat, pantsMat);
 
@@ -2554,6 +2556,35 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
     rightArm.add(boneClub);
   }
 
+  if (isGoldBoss) {
+    // Coroa dourada com gema verde, capa verde do tesouro, espada
+    // dourada na mão direita e escudo dourado na esquerda.
+    const goldMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.22, metalness: 0.85 });
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.13, 0.52), goldMat);
+    crown.position.set(0, 0.52, 0);
+    head.add(crown);
+    for (const sx of [-0.18, 0, 0.18]) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.24, 4), goldMat);
+      spike.position.set(sx, 0.68, 0);
+      head.add(spike);
+    }
+    caixaBonita(head, [0.11, 0.11, 0.05], '#22c55e', [0, 0.52, 0.27]);
+    caixaBonita(group, [0.58, 1.0, 0.06], '#15803d', [0, 0.92, -0.21], [0.12, 0, 0]); // capa
+    caixaBonita(group, [0.56, 0.14, 0.32], '#facc15', [0, 0.78, 0]); // cinto
+    caixaBonita(group, [0.14, 0.14, 0.05], '#22c55e', [0, 0.78, 0.17]); // gema do cinto
+    caixaBonita(group, [0.3, 0.3, 0.05], '#fde047', [0, 1.16, 0.16]); // peitoral brilhando
+    caixaBonita(group, [0.13, 0.13, 0.05], '#22c55e', [0, 1.16, 0.19]);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.85, 0.03), goldMat);
+    blade.position.set(0, -0.95, 0.1);
+    blade.rotation.x = 0.25;
+    rightArm.add(blade);
+    caixaBonita(rightArm, [0.3, 0.07, 0.07], '#b45309', [0, -0.56, 0.05]); // guarda da espada
+    const shield = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.68, 0.07), goldMat);
+    shield.position.set(-0.18, -0.42, 0.16);
+    leftArm.add(shield);
+    caixaBonita(leftArm, [0.16, 0.16, 0.04], '#22c55e', [-0.18, -0.42, 0.21]);
+  }
+
   if (isFinalBoss) {
     const crownMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.25, metalness: 0.8 });
     const crown = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.5), crownMat);
@@ -2571,6 +2602,10 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
     caixaBonita(group, [0.3, 0.1, 0.05], '#e2e8f0', [0, 1.5, 0.22]);
     for (let i = 0; i < 4; i++) caixaBonita(group, [0.04, 0.07, 0.03], '#ffffff', [-0.09 + i * 0.06, 1.56, 0.25]);
     caixaBonita(group, [0.04, 0.2, 0.03], '#94a3b8', [0.14, 1.8, 0.24], [0, 0, 0.4]);
+  } else if (isGoldBoss) {
+    // Ombreiras douradas bem grandes, marca de cavaleiro lendário.
+    caixaBonita(group, [0.34, 0.2, 0.36], '#facc15', [-0.4, 1.42, 0]);
+    caixaBonita(group, [0.34, 0.2, 0.36], '#facc15', [0.4, 1.42, 0]);
   } else if (isFinalBoss) {
     // Capa vermelha, cinto dourado e gema na coroa.
     caixaBonita(group, [0.56, 0.95, 0.06], '#991b1b', [0, 0.95, -0.2], [0.12, 0, 0]);

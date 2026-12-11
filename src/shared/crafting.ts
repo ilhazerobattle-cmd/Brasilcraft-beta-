@@ -531,6 +531,20 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 1,
   },
 
+  // --- Lendário da Dimensão Dourada: a coroa se forja com o coração ---
+  {
+    id: 'rec-coroa-dourada',
+    name: 'Coroa Dourada',
+    description: 'Coroa lendária da Dimensão Dourada: 9 de defesa. Forjada com o Coração Dourado do Guardião Dourado + 4 topázios.',
+    category: 'armaduras',
+    ingredients: [
+      { blockId: ITEM_IDS.CORACAO_DOURADO, count: 1 },
+      { blockId: ITEM_IDS.TOPAZ, count: 4 },
+    ],
+    outputBlockId: ITEM_IDS.COROA_DOURADA,
+    outputCount: 1,
+  },
+
   // --- Poções das dimensões ---
   {
     id: 'rec-pocao-curar',
