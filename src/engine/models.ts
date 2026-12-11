@@ -1484,6 +1484,7 @@ export function createJacareModel() {
 // ============================================================================
 
 import type { AnimalKind } from './animais.ts';
+import type { AquaticKind } from './animaisAquaticos.ts';
 
 interface AnimalVisual {
   body: [number, number, number];
@@ -1644,6 +1645,211 @@ export function createAnimalModel(kind: AnimalKind) {
   }
 
   return { group, legs };
+}
+
+// ============================================================================
+// Animais aquáticos (peixe, tartaruga, golfinho, tubarão, baleia, polvo,
+// arraia, caranguejo, camarão, peixe-boi, piranha, dourado, tucunaré,
+// cavalo-marinho e lula) — modelos de caixa no mesmo estilo da capivara
+// e do jacaré, mas com a origem no CENTRO do corpo (o motor posiciona o
+// grupo direto na altura de nado, dentro da água). Devolve
+// { group, tail, fins }: `tail` é a cauda principal (o motor balança ela)
+// e `fins` são nadadeiras/tentáculos/pernas (o motor mexe elas de leve).
+// ============================================================================
+
+interface AquaticVisual {
+  body: [number, number, number];
+  bodyColor: string;
+  bellyColor?: string;
+  tail: 'vertical' | 'horizontal' | 'fan' | 'tentacles' | 'paddle' | 'thin' | 'legs' | 'none';
+  tailColor?: string;
+  dorsal?: boolean;
+  pectoral?: boolean;
+  snout?: string;
+  shell?: string;
+  claws?: boolean;
+  antennae?: boolean;
+  vertical?: boolean;
+  spots?: string;
+}
+
+const AQUATIC_VISUAL: Record<AquaticKind, AquaticVisual> = {
+  peixe: { body: [0.3, 0.35, 0.7], bodyColor: '#fb923c', bellyColor: '#ffedd5', tail: 'vertical', tailColor: '#f97316', dorsal: true, pectoral: true },
+  tartaruga: { body: [0.7, 0.3, 0.9], bodyColor: '#4d7c0f', bellyColor: '#a3a380', tail: 'paddle', tailColor: '#4d7c0f', shell: '#365314', pectoral: true },
+  golfinho: { body: [0.45, 0.45, 1.6], bodyColor: '#64748b', bellyColor: '#e2e8f0', tail: 'horizontal', tailColor: '#64748b', dorsal: true, pectoral: true, snout: '#64748b' },
+  tubarao: { body: [0.5, 0.5, 2.0], bodyColor: '#94a3b8', bellyColor: '#f8fafc', tail: 'vertical', tailColor: '#94a3b8', dorsal: true, pectoral: true, snout: '#94a3b8' },
+  baleia: { body: [1.1, 1.0, 3.2], bodyColor: '#475569', bellyColor: '#cbd5e1', tail: 'horizontal', tailColor: '#475569', pectoral: true },
+  polvo: { body: [0.6, 0.6, 0.6], bodyColor: '#c2410c', tail: 'tentacles', tailColor: '#9a3412' },
+  arraia: { body: [1.2, 0.12, 1.0], bodyColor: '#78350f', bellyColor: '#d6d3d1', tail: 'thin', tailColor: '#451a03' },
+  caranguejo: { body: [0.5, 0.18, 0.4], bodyColor: '#dc2626', tail: 'legs', tailColor: '#991b1b', claws: true, antennae: false },
+  camarao: { body: [0.18, 0.18, 0.55], bodyColor: '#fb7185', tail: 'fan', tailColor: '#f43f5e', antennae: true },
+  peixeBoi: { body: [0.8, 0.7, 1.8], bodyColor: '#78716c', bellyColor: '#a8a29e', tail: 'paddle', tailColor: '#78716c', pectoral: true },
+  piranha: { body: [0.25, 0.3, 0.5], bodyColor: '#9ca3af', bellyColor: '#ef4444', tail: 'vertical', tailColor: '#6b7280', dorsal: true },
+  dourado: { body: [0.35, 0.4, 0.9], bodyColor: '#facc15', bellyColor: '#fef9c3', tail: 'vertical', tailColor: '#eab308', dorsal: true, pectoral: true },
+  tucunare: { body: [0.35, 0.4, 0.85], bodyColor: '#65a30d', bellyColor: '#d9f99d', tail: 'vertical', tailColor: '#4d7c0f', dorsal: true, pectoral: true, spots: '#1a2e05' },
+  cavaloMarinho: { body: [0.18, 0.55, 0.18], bodyColor: '#f59e0b', tail: 'none', vertical: true },
+  lula: { body: [0.4, 0.7, 0.4], bodyColor: '#e879f9', tail: 'tentacles', tailColor: '#c026d3', pectoral: true },
+};
+
+export function createAquaticModel(kind: AquaticKind): {
+  group: THREE.Group;
+  tail: THREE.Mesh | null;
+  fins: THREE.Mesh[];
+} {
+  const v = AQUATIC_VISUAL[kind];
+  const group = new THREE.Group();
+  const [bw, bh, bl] = v.body;
+  const bodyMat = new THREE.MeshStandardMaterial({ color: v.bodyColor, roughness: 0.9 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#1c1917', roughness: 0.85 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: v.tailColor ?? v.bodyColor, roughness: 0.9 });
+  const fins: THREE.Mesh[] = [];
+  let tail: THREE.Mesh | null = null;
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bl), bodyMat);
+  body.castShadow = true;
+  group.add(body);
+
+  if (v.bellyColor) {
+    const belly = new THREE.Mesh(
+      new THREE.BoxGeometry(bw * 0.8, bh * 0.4, bl * 0.85),
+      new THREE.MeshStandardMaterial({ color: v.bellyColor, roughness: 0.9 }),
+    );
+    belly.position.set(0, -bh * 0.28, 0);
+    group.add(belly);
+  }
+
+  if (v.shell) {
+    const shell = new THREE.Mesh(
+      new THREE.BoxGeometry(bw + 0.08, bh * 0.55, bl + 0.04),
+      new THREE.MeshStandardMaterial({ color: v.shell, roughness: 0.9 }),
+    );
+    shell.position.set(0, bh * 0.3, 0);
+    shell.castShadow = true;
+    group.add(shell);
+  }
+
+  // Olhos nas laterais, perto da frente (+z)
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), darkMat);
+    eye.position.set(sx * (bw / 2 + 0.01), bh * 0.12, bl * 0.28);
+    group.add(eye);
+  }
+
+  if (v.snout) {
+    const snout = new THREE.Mesh(
+      new THREE.BoxGeometry(bw * 0.45, bh * 0.35, 0.32),
+      new THREE.MeshStandardMaterial({ color: v.snout, roughness: 0.9 }),
+    );
+    snout.position.set(0, -bh * 0.05, bl / 2 + 0.14);
+    group.add(snout);
+  }
+
+  if (v.dorsal) {
+    const dorsal = new THREE.Mesh(new THREE.BoxGeometry(0.05, bh * 0.55, bl * 0.3), bodyMat);
+    dorsal.position.set(0, bh / 2 + bh * 0.22, -bl * 0.05);
+    group.add(dorsal);
+  }
+
+  if (v.spots) {
+    const spotMat = new THREE.MeshStandardMaterial({ color: v.spots, roughness: 0.9 });
+    for (const sx of [-1, 1]) {
+      for (const sz of [-0.15, 0.1]) {
+        const spot = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.1, 0.12), spotMat);
+        spot.position.set(sx * (bw / 2 + 0.01), 0, sz);
+        group.add(spot);
+      }
+    }
+  }
+
+  if (v.antennae) {
+    for (const sx of [-0.05, 0.05]) {
+      const ant = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.4), darkMat);
+      ant.position.set(sx, bh * 0.1, bl / 2 + 0.2);
+      group.add(ant);
+    }
+  }
+
+  // Cauda (atrás, -z). O motor balança ela: vertical/thin no eixo Y,
+  // horizontal/fan/paddle no eixo X, tentacles no eixo X.
+  const backZ = -bl / 2;
+  if (v.tail === 'vertical') {
+    tail = new THREE.Mesh(new THREE.BoxGeometry(0.06, bh * 1.1, 0.35), tailMat);
+    tail.position.set(0, 0, backZ - 0.16);
+    tail.userData.wagAxis = 'y';
+  } else if (v.tail === 'horizontal' || v.tail === 'paddle') {
+    tail = new THREE.Mesh(new THREE.BoxGeometry(bw * 1.2, 0.06, 0.42), tailMat);
+    tail.position.set(0, 0, backZ - 0.18);
+    tail.userData.wagAxis = 'x';
+  } else if (v.tail === 'fan') {
+    tail = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.9, 0.05, 0.25), tailMat);
+    tail.position.set(0, 0, backZ - 0.1);
+    tail.userData.wagAxis = 'x';
+  } else if (v.tail === 'thin') {
+    tail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.9), tailMat);
+    tail.position.set(0, 0, backZ - 0.45);
+    tail.userData.wagAxis = 'y';
+  } else if (v.tail === 'tentacles') {
+    // 8 tentáculos pendurados embaixo da cabeça (polvo/lula)
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const tent = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.08), tailMat);
+      tent.position.set(Math.cos(a) * 0.18, -bh / 2 - 0.22, Math.sin(a) * 0.18 - 0.05);
+      tent.userData.wagAxis = 'x';
+      tent.userData.wagSign = i % 2 === 0 ? 1 : -1;
+      fins.push(tent);
+      group.add(tent);
+    }
+  } else if (v.tail === 'legs') {
+    // Caranguejo: 6 perninhas nas laterais + 2 garras na frente
+    for (let i = 0; i < 3; i++) {
+      for (const sx of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.06), tailMat);
+        leg.position.set(sx * (bw / 2 + 0.13), -bh * 0.2, -0.12 + i * 0.12);
+        leg.userData.wagAxis = 'z';
+        leg.userData.wagSign = sx;
+        fins.push(leg);
+        group.add(leg);
+      }
+    }
+  }
+  if (tail) {
+    tail.castShadow = true;
+    group.add(tail);
+  }
+
+  if (v.claws) {
+    for (const sx of [-1, 1]) {
+      const claw = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.12, 0.22),
+        new THREE.MeshStandardMaterial({ color: '#991b1b', roughness: 0.9 }),
+      );
+      claw.position.set(sx * (bw / 2 + 0.05), 0, bl / 2 + 0.08);
+      group.add(claw);
+    }
+  }
+
+  if (v.pectoral) {
+    for (const sx of [-1, 1]) {
+      const flipper = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.05, 0.28), bodyMat);
+      flipper.position.set(sx * (bw / 2 + 0.15), -bh * 0.1, bl * 0.12);
+      flipper.userData.wagAxis = 'z';
+      flipper.userData.wagSign = sx;
+      fins.push(flipper);
+      group.add(flipper);
+    }
+  }
+
+  if (v.vertical) {
+    // Cavalo-marinho: cabecinha na frente, em cima, e rabinho enrolado
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.2), bodyMat);
+    head.position.set(0, bh / 2 + 0.05, 0.08);
+    group.add(head);
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.16), bodyMat);
+    snout.position.set(0, bh / 2 + 0.05, 0.24);
+    group.add(snout);
+  }
+
+  return { group, tail, fins };
 }
 
 export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss';

@@ -27,6 +27,7 @@ import { soundEngine } from './audio.ts';
 import { buildChunkMesh, type ChunkMeshGroup, disposeChunkMesh } from './chunkMesher.ts';
 import {
   createAnimalModel,
+  createAquaticModel,
   createBrazilFlagModel,
   createCapybaraModel,
   createJacareModel,
@@ -67,6 +68,11 @@ import {
 } from './noise.ts';
 import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, JACARE_SPAWNS, type NpcProfile } from './npcs.ts';
 import { ANIMAL_BEHAVIOR, ANIMAL_SPAWNS, type AnimalKind } from './animais.ts';
+import {
+  AQUATIC_BEHAVIOR,
+  AQUATIC_SPAWNS,
+  type AquaticKind,
+} from './animaisAquaticos.ts';
 import { createWorldMaterials, type WorldMaterials } from './textures.ts';
 import { ProximityVoiceManager } from './voiceChat.ts';
 import { getBindings, type ControlAction } from './controls.ts';
@@ -430,6 +436,25 @@ export class BrasilWorldEngine {
     yaw: number;
     angle: number;
     dir: number;
+  }[] = [];
+  // Animais aquáticos (peixe, tartaruga, golfinho, tubarão, baleia, polvo,
+  // arraia, caranguejo, camarão, peixe-boi, piranha, dourado, tucunaré,
+  // cavalo-marinho e lula) — nadam na água, nunca andam na terra, com o
+  // mesmo culling de 82 m dos animais de terra.
+  private aquatics: {
+    kind: AquaticKind;
+    rig: ReturnType<typeof createAquaticModel>;
+    x: number;
+    y: number;
+    z: number;
+    homeX: number;
+    homeY: number;
+    homeZ: number;
+    floorY: number;
+    yaw: number;
+    angle: number;
+    dir: number;
+    phase: number;
   }[] = [];
   private mobs: NightMobEntity[] = [];
   private mobSpawnTimer = 2.5;
@@ -817,6 +842,39 @@ export class BrasilWorldEngine {
         yaw: 0,
         angle: idx * 1.7,
         dir: 1,
+      });
+    });
+
+    // Animais aquáticos: peixe, tartaruga, golfinho, tubarão, baleia, polvo,
+    // arraia, caranguejo, camarão, peixe-boi, piranha, dourado, tucunaré,
+    // cavalo-marinho e lula (ver animaisAquaticos.ts). Só entram na água:
+    // findWaterSpot procura água de verdade perto do ponto; se não achar,
+    // o bicho nem nasce (nunca aparece peixe na terra).
+    AQUATIC_SPAWNS.forEach((spawn, idx) => {
+      const spot = this.findWaterSpot(spawn.x, spawn.z);
+      if (!spot) return;
+      const behavior = AQUATIC_BEHAVIOR[spawn.kind];
+      const rig = createAquaticModel(spawn.kind);
+      const homeY = behavior.floorWalker
+        ? spot.floorY + 0.3
+        : Math.max(spot.floorY + 0.5, Math.min(WATER_LEVEL - behavior.depth, WATER_LEVEL - 0.6));
+      const y = Math.max(spot.floorY + 0.4, Math.min(homeY, WATER_LEVEL - 0.6));
+      rig.group.position.set(spot.x, y, spot.z);
+      this.scene.add(rig.group);
+      this.aquatics.push({
+        kind: spawn.kind,
+        rig,
+        x: spot.x,
+        y,
+        z: spot.z,
+        homeX: spot.x,
+        homeY: y,
+        homeZ: spot.z,
+        floorY: spot.floorY,
+        yaw: 0,
+        angle: idx * 1.7,
+        dir: 1,
+        phase: idx * 0.9,
       });
     });
 
@@ -1383,6 +1441,23 @@ export class BrasilWorldEngine {
       an.y = gy;
       an.homeY = gy;
       an.rig.group.position.set(an.x, an.y, an.z);
+    }
+
+    for (const aq of this.aquatics) {
+      const behavior = AQUATIC_BEHAVIOR[aq.kind];
+      const spot = this.findWaterSpot(aq.homeX, aq.homeZ);
+      if (!spot) continue;
+      const homeY = behavior.floorWalker
+        ? spot.floorY + 0.3
+        : Math.max(spot.floorY + 0.5, Math.min(WATER_LEVEL - behavior.depth, WATER_LEVEL - 0.6));
+      aq.x = spot.x;
+      aq.z = spot.z;
+      aq.y = homeY;
+      aq.homeX = spot.x;
+      aq.homeZ = spot.z;
+      aq.homeY = homeY;
+      aq.floorY = spot.floorY;
+      aq.rig.group.position.set(aq.x, aq.y, aq.z);
     }
 
     for (const sw of this.shipwrecks) {
@@ -2276,6 +2351,30 @@ export class BrasilWorldEngine {
       }
     }
     return BASE_GROUND_Y + 1;
+  }
+
+  /**
+   * Acha água de verdade perto de (x, z) para nascer um animal aquático:
+   * procura o ponto (e vizinhos até 6 blocos) cujo chão está pelo menos
+   * 0,8 bloco abaixo da superfície da água. Se não achar água, devolve
+   * null e o bicho nem nasce — nunca aparece peixe na terra.
+   */
+  private findWaterSpot(
+    x: number,
+    z: number,
+  ): { x: number; z: number; floorY: number } | null {
+    const offsets: [number, number][] = [
+      [0, 0], [2, 0], [-2, 0], [0, 2], [0, -2],
+      [3, 3], [-3, -3], [3, -3], [-3, 3],
+      [5, 0], [-5, 0], [0, 5], [0, -5], [6, 3], [-6, -3],
+    ];
+    for (const [ox, oz] of offsets) {
+      const floorY = this.getSurfaceY(x + ox, z + oz);
+      if (floorY <= WATER_LEVEL - 0.8) {
+        return { x: x + ox, z: z + oz, floorY };
+      }
+    }
+    return null;
   }
 
   private findSpawnGroundY(x: number, z: number): number {
@@ -3920,6 +4019,52 @@ export class BrasilWorldEngine {
       const legs = an.rig.legs;
       for (let li = 0; li < legs.length; li++) {
         legs[li].rotation.x = li % 2 === 0 ? swing : -swing;
+      }
+    }
+
+    // Animais aquáticos — nadam em círculos devagar, presos entre o fundo
+    // e a superfície da água (com 82 m de culling, igual aos de terra).
+    // Se o próximo ponto sair da água (praia/areia), o bicho vira de
+    // volta em vez de encalhar na terra.
+    for (let i = 0; i < this.aquatics.length; i++) {
+      const aq = this.aquatics[i];
+      if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > 82) {
+        aq.rig.group.visible = false;
+        continue;
+      }
+      aq.rig.group.visible = true;
+      const behavior = AQUATIC_BEHAVIOR[aq.kind];
+      const nextAngle = aq.angle + stepDt * behavior.speed * aq.dir;
+      const nx = aq.homeX + Math.cos(nextAngle) * behavior.radius;
+      const nz = aq.homeZ + Math.sin(nextAngle * 0.85) * (behavior.radius * 0.85);
+      const floorNext = this.getSurfaceY(nx, nz);
+      if (floorNext > WATER_LEVEL - 0.8) {
+        aq.dir *= -1;
+      } else {
+        aq.angle = nextAngle;
+        aq.yaw = Math.atan2(nx - aq.x, nz - aq.z);
+        aq.x = nx;
+        aq.z = nz;
+        aq.floorY = floorNext;
+      }
+      const swimY = behavior.floorWalker
+        ? aq.floorY + 0.3
+        : Math.max(
+            aq.floorY + 0.5,
+            Math.min(aq.homeY + Math.sin(elapsed * 0.9 + aq.phase) * behavior.bob, WATER_LEVEL - 0.6),
+          );
+      aq.y = swimY;
+      aq.rig.group.position.set(aq.x, aq.y, aq.z);
+      aq.rig.group.rotation.y = aq.yaw;
+      const wag = Math.sin(elapsed * 4.2 + aq.phase) * 0.45;
+      if (aq.rig.tail) {
+        const axis = (aq.rig.tail.userData.wagAxis as 'x' | 'y') ?? 'y';
+        aq.rig.tail.rotation[axis] = wag;
+      }
+      for (const fin of aq.rig.fins) {
+        const axis = (fin.userData.wagAxis as 'x' | 'z') ?? 'z';
+        const sign = (fin.userData.wagSign as number) ?? 1;
+        fin.rotation[axis] = Math.sin(elapsed * 4.2 + aq.phase) * 0.25 * sign;
       }
     }
   }

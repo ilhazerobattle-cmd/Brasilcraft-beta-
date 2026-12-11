@@ -316,6 +316,11 @@ export function getTerrainHeight(x: number, z: number): number {
     const farDip = farRiverDist < 7 ? (1 - farRiverDist / 7) * 8.5 : 0;
     const hillPeak = ridgeSignal * 14;
     targetH = BASE_GROUND_Y + (n1 - 0.38) * 13 + (n2 - 0.5) * 4 + (macro - 0.5) * 8 + hillPeak - Math.max(riverDip, farDip);
+    // Rio Amazonas de verdade: o canal do rio é escavado até abaixo do
+    // nível da água, para o rio ter água (e peixe) de verdade — antes o
+    // rio era só um vale seco e a ponte e o píer ficavam sobre terra.
+    if (riverDist < 5 || farRiverDist < 5) targetH = Math.min(targetH, WATER_LEVEL - 3);
+    else if (riverDist < 8 || farRiverDist < 8) targetH = Math.min(targetH, WATER_LEVEL - 1.5);
   } else if (biome === 'sertao') {
     const raw = BASE_GROUND_Y + 1 + (n1 - 0.32) * 20 + (macro - 0.5) * 10 + ridgeSignal * 16;
     targetH = raw > 25 ? Math.floor(raw / 3) * 3 + 2 : raw;
@@ -335,6 +340,13 @@ export function getTerrainHeight(x: number, z: number): number {
   } else if (biome === 'pantanal') {
     // Planície quase no nível da água: o alagamento acontece naturalmente abaixo de WATER_LEVEL
     targetH = WATER_LEVEL + 0.6 + (n1 - 0.5) * 2.6 + (macro - 0.5) * 1.5;
+    // Lagoas do Pantanal: manchas de água rasa no meio do alagado, para
+    // os peixes do pantanal (piranha, dourado, tucunaré, peixe-boi).
+    // Máscara com coordenadas cruas (sem o deslocamento da semente), para
+    // as lagoas ficarem fixas e longe dos jacarés, dos patos e do
+    // Seu Pantaneiro, que andam na terra.
+    const pond = fbm2D(x * 0.045 + 150.2, z * 0.045 + 60.6, 2);
+    if (pond > 0.7) targetH = Math.min(targetH, WATER_LEVEL - 2);
   } else if (biome === 'pampa') {
     // Coxilhas suaves de campo aberto
     targetH = BASE_GROUND_Y + (n1 - 0.5) * 4 + (n2 - 0.5) * 1.5;
