@@ -1591,19 +1591,52 @@ export class BrasilWorldEngine {
   }
 
   /**
-   * Célula de caverna de verdade: funda (y <= 17), abaixo da superfície
-   * original da coluna e com teto sólido por cima. Buraco aberto cavado
-   * pelo jogador (sem teto) NÃO é caverna — a água continua escorrendo
-   * para ele igual ao Minecraft. Canal da plantação/cocho (y 18) e
-   * rio/mar/lagoa (acima do terreno da própria coluna) também não são.
-   * Pedido do Gilberto (2026-12-11): caverna sem água POR COMPLETO —
-   * a física não põe água aqui e a que estiver aqui seca/some.
+   * Água proibida (caverna seca ABSOLUTA — pedido do Gilberto,
+   * 2026-12-11, depois do vídeo nadando na caverna em X -114, Z -75):
+   * a regra antiga (y <= 17 + teto sólido na mesma coluna) tinha furos:
+   * caverna em montanha (terreno h=34) com água acima de y17, coluna com
+   * poço aberto sem teto, dimensões fora da regra e água salva cercada
+   * que a varredura nunca acordava para secar. Regra nova, dura:
+   *  - rio/mar/lagoa naturais (água acima do terreno da própria coluna,
+   *    y > h) e canal da plantação/cocho (y 18) continuam normais;
+   *  - embaixo do terreno (y <= h): y <= 16 é SEMPRE proibido (piso
+   *    duro — nem buraco fundo enche abaixo de y16); acima disso, só
+   *    buraco aberto ao céu (sem sólido por cima) pode ter água, que é
+   *    a física escorrendo em buraco cavado na superfície;
+   *  - dimensões (sem água natural): y <= 16 proibido e, acima, só sem
+   *    teto sólido por cima.
+   * Vale para geração, limpeza do mundo salvo, física, balde, edição
+   * remota/online e colocação de bloco — nenhum caminho põe água aqui.
    */
+  private aguaProibidaNaCelula(
+    x: number, y: number, z: number, temSolidoAcima: boolean,
+  ): boolean {
+    if (y < 1) return false;
+    if (this.dimension === 'overworld') {
+      // Canal da plantação (sul e leste) e cocho da farm: y 18, superfície.
+      if (y === BASE_GROUND_Y && (
+        (x >= -24 && x <= 24 && z >= 24 && z <= 42) ||
+        (x >= 28 && x <= 52 && z >= -20 && z <= -2) ||
+        (x >= -39 && x <= -37 && z >= 25 && z <= 26)
+      )) return false;
+      const h = getTerrainHeight(x, z);
+      if (y > h) return false; // superfície: rio/mar/lagoa/balde no chão
+      if (y <= 16) return true; // piso duro embaixo da terra
+      return temSolidoAcima; // caverna com teto; buraco aberto pode
+    }
+    if (y <= 16) return true;
+    return temSolidoAcima;
+  }
+
   private ehCelulaDeCaverna(x: number, y: number, z: number): boolean {
-    if (this.dimension !== 'overworld' || y < 1 || y > 17) return false;
-    const h = getTerrainHeight(x, z);
-    if (y > h - 2) return false;
-    for (let ty = y + 1; ty <= Math.min(h + 2, WORLD_HEIGHT - 1); ty++) {
+    if (y < 1) return false;
+    // Atalhos sem varrer a coluna (rio/mar e piso duro decidem antes).
+    if (this.aguaProibidaNaCelula(x, y, z, false)) return true;
+    if (this.dimension === 'overworld' && y > getTerrainHeight(x, z)) return false;
+    if (y === BASE_GROUND_Y && this.dimension === 'overworld') {
+      // canal/cocho já retornou false acima; o resto decide pelo teto
+    }
+    for (let ty = y + 1; ty < WORLD_HEIGHT; ty++) {
       const id = this.getBlockAt(x, ty, z);
       if (
         BLOCK_DEFS[id]?.solid &&
@@ -1611,7 +1644,7 @@ export class BrasilWorldEngine {
         id !== BLOCK_IDS.LEAVES_IPE_YELLOW &&
         id !== BLOCK_IDS.LEAVES_IPE_PURPLE
       ) {
-        return true;
+        return this.aguaProibidaNaCelula(x, y, z, true);
       }
     }
     return false;
@@ -1695,10 +1728,12 @@ export class BrasilWorldEngine {
   private porBlocoFluido(
     x: number, y: number, z: number, blockId: number,
     meta: { id: number; nivel: number; caindo: boolean } | null,
-  ) {
-    // Caverna seca por completo: a física nunca põe água em caverna
-    // (lava do fundo continua normal).
-    if (blockId === BLOCK_IDS.WATER && this.ehCelulaDeCaverna(x, y, z)) return;
+  ): boolean {
+    // Caverna seca absoluta: a física nunca põe água em célula
+    // proibida (lava do fundo continua normal). Retorna false para
+    // quem chamou NÃO reagendar a célula recusada — senão a água fica
+    // tentando entrar na caverna para sempre, gastando CPU.
+    if (blockId === BLOCK_IDS.WATER && this.ehCelulaDeCaverna(x, y, z)) return false;
     const key = `${x},${y},${z}`;
     if (meta) this.fluidCells.set(key, meta);
     else this.fluidCells.delete(key);
@@ -1718,6 +1753,7 @@ export class BrasilWorldEngine {
       this.sendWs({ type: 'block:set', x, y, z, blockId });
     }
     this.marcarChunkFluidoSujo(x, z);
+    return true;
   }
 
   private agendarSalvarEdicoes() {
@@ -1770,6 +1806,12 @@ export class BrasilWorldEngine {
       if (!raw) return;
       const parsed = JSON.parse(raw) as Record<string, [number, number, number]>;
       for (const [k, v] of Object.entries(parsed)) {
+        // Caverna seca absoluta: nível de água salvo em célula proibida
+        // não volta — senão ele recria a água da caverna ao reentrar.
+        if (Array.isArray(v) && v[0] === BLOCK_IDS.WATER) {
+          const [fx, fy, fz] = k.split(',').map(Number);
+          if (this.ehCelulaDeCaverna(fx, fy, fz)) continue;
+        }
         if (Array.isArray(v) && this.ehFluido(v[0])) {
           this.fluidCells.set(k, {
             id: v[0],
@@ -1880,15 +1922,15 @@ export class BrasilWorldEngine {
     const abaixoId = this.getBlockAt(x, y - 1, z);
     let desceu = false;
     if (this.fluidoPodeOcupar(abaixoId)) {
-      this.porBlocoFluido(x, y - 1, z, id, { id, nivel: 0, caindo: true });
-      this.agendarFluido(x, y - 1, z, id);
-      desceu = true;
+      desceu = this.porBlocoFluido(x, y - 1, z, id, { id, nivel: 0, caindo: true });
+      if (desceu) this.agendarFluido(x, y - 1, z, id);
     } else if (abaixoId === id) {
       const abaixoMeta = this.metaFluido(x, y - 1, z, id);
       if (abaixoMeta && !abaixoMeta.caindo) {
         // Caiu em cima de água escorrendo: vira cascata e enche de verdade.
-        this.porBlocoFluido(x, y - 1, z, id, { id, nivel: 0, caindo: true });
-        this.agendarFluido(x, y - 1, z, id);
+        if (this.porBlocoFluido(x, y - 1, z, id, { id, nivel: 0, caindo: true })) {
+          this.agendarFluido(x, y - 1, z, id);
+        }
       }
       desceu = true;
     }
@@ -1925,8 +1967,9 @@ export class BrasilWorldEngine {
       if (menorDescida !== Number.POSITIVE_INFINITY && c.descida !== menorDescida) continue;
       const nx = x + c.dx;
       const nz = z + c.dz;
-      this.porBlocoFluido(nx, y, nz, id, { id, nivel: novoNivel, caindo: false });
-      this.agendarFluido(nx, y, nz, id);
+      if (this.porBlocoFluido(nx, y, nz, id, { id, nivel: novoNivel, caindo: false })) {
+        this.agendarFluido(nx, y, nz, id);
+      }
     }
   }
 
@@ -1941,11 +1984,18 @@ export class BrasilWorldEngine {
       const px = Math.floor(this.pos.x);
       const py = Math.floor(this.pos.y);
       const pz = Math.floor(this.pos.z);
-      for (let y = py - 10; y <= py + 4; y++) {
+      for (let y = py - 14; y <= py + 14; y++) {
         if (y < 1 || y >= WORLD_HEIGHT - 1) continue;
         for (let x = px - raio; x <= px + raio; x++) {
           for (let z = pz - raio; z <= pz + raio; z++) {
             if (this.getBlockAt(x, y, z) !== BLOCK_IDS.WATER) continue;
+            // Caverna seca absoluta: água em célula proibida acorda
+            // para secar mesmo cercada de água/parede (caverna inundada
+            // do vídeo nunca acordava e ficava lá para sempre).
+            if (this.ehCelulaDeCaverna(x, y, z)) {
+              this.agendarFluido(x, y, z, BLOCK_IDS.WATER);
+              continue;
+            }
             const abaixo = this.getBlockAt(x, y - 1, z);
             if (this.fluidoPodeOcupar(abaixo) || this.fluidCells.has(`${x},${y},${z}`)) {
               this.agendarFluido(x, y, z, BLOCK_IDS.WATER);
@@ -2326,6 +2376,24 @@ export class BrasilWorldEngine {
           const parsed = JSON.parse(raw) as Record<string, number>;
           for (const [k, v] of Object.entries(parsed)) {
             this.blockEdits.set(k, v);
+          }
+          // Caverna seca absoluta: água salva no mundo em célula
+          // proibida vira ar já na carga (getBlockAt lê a edição antes
+          // do chunk, então limpar só no chunk não bastava — era a
+          // água do vídeo do Gilberto nadando na caverna).
+          let limpouEdicao = false;
+          for (const [k, v] of [...this.blockEdits.entries()]) {
+            if (v !== BLOCK_IDS.WATER) continue;
+            const [ex, ey, ez] = k.split(',').map(Number);
+            if (this.ehCelulaDeCaverna(ex, ey, ez)) {
+              this.blockEdits.set(k, BLOCK_IDS.AIR);
+              this.fluidCells.delete(k);
+              limpouEdicao = true;
+            }
+          }
+          if (limpouEdicao) {
+            this.agendarSalvarEdicoes();
+            this.salvarFluidos();
           }
         }
       } catch {
@@ -2926,25 +2994,24 @@ export class BrasilWorldEngine {
           }
         }
       }
-      // Limpeza da caverna seca POR COMPLETO (pedido do Gilberto): água
-      // funda com teto por cima some ao carregar o chunk — vale para a
-      // água salva no mundo atual dele (escorrida/despejada antes desta
-      // regra), sem precisar criar mundo novo e sem tocar em construção
-      // nem na água da superfície (rio/mar/lagoa ficam acima do terreno
-      // da coluna; canal da plantação/cocho ficam em y 18; buraco aberto
-      // sem teto não é caverna). Lava do fundo continua.
-      if (this.dimension === 'overworld') {
+      // Limpeza da caverna seca ABSOLUTA (pedido do Gilberto,
+      // 2026-12-11): água em célula proibida some ao carregar o chunk,
+      // em qualquer altura e dimensão — vale para a água salva no
+      // mundo atual dele, sem mundo novo e sem tocar em construção nem
+      // na água da superfície (rio/mar/lagoa y > terreno da coluna,
+      // canal/cocho y 18, buraco aberto ao céu acima de y16). Lava do
+      // fundo continua.
+      {
         let limpou = false;
         for (let lx = 0; lx < CHUNK_SIZE; lx++) {
           const wx = startX + lx;
           for (let lz = 0; lz < CHUNK_SIZE; lz++) {
             const wz = startZ + lz;
-            const h = getTerrainHeight(wx, wz);
-            for (let y = 1; y <= 17 && y <= h - 2; y++) {
+            for (let y = 1; y < WORLD_HEIGHT; y++) {
               const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
               if (data[idx] !== BLOCK_IDS.WATER) continue;
-              let temTeto = false;
-              for (let ty = y + 1; ty <= Math.min(h + 2, WORLD_HEIGHT - 1); ty++) {
+              let temSolidoAcima = false;
+              for (let ty = y + 1; ty < WORLD_HEIGHT; ty++) {
                 const tid = data[(ty * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
                 if (
                   BLOCK_DEFS[tid]?.solid &&
@@ -2952,11 +3019,11 @@ export class BrasilWorldEngine {
                   tid !== BLOCK_IDS.LEAVES_IPE_YELLOW &&
                   tid !== BLOCK_IDS.LEAVES_IPE_PURPLE
                 ) {
-                  temTeto = true;
+                  temSolidoAcima = true;
                   break;
                 }
               }
-              if (!temTeto) continue;
+              if (!this.aguaProibidaNaCelula(wx, y, wz, temSolidoAcima)) continue;
               data[idx] = BLOCK_IDS.AIR;
               const ekey = `${wx},${y},${wz}`;
               if (this.blockEdits.get(ekey) === BLOCK_IDS.WATER) {
@@ -3026,6 +3093,11 @@ export class BrasilWorldEngine {
       }
     }
 
+    // Caverna seca absoluta: nenhum caminho (edição remota/online,
+    // bloco colocado, dono) põe água em célula proibida — vira ar.
+    if (blockId === BLOCK_IDS.WATER && this.ehCelulaDeCaverna(bx, by, bz)) {
+      blockId = BLOCK_IDS.AIR;
+    }
     if (blockId !== BLOCK_IDS.WATER && blockId !== BLOCK_IDS.LAVA) {
       if (this.fluidCells.delete(`${bx},${by},${bz}`)) this.salvarFluidos();
     }

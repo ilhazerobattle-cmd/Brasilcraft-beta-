@@ -2587,6 +2587,9 @@ export default function App() {
               Mundo padrão: <span className="text-[#ffff55]">{savedWorlds[0].name}</span>{' '}
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
+            <span className="text-white/70">
+              Versão: <span className="text-[#55ffff]">caverna-seca-2 · 11/12</span>
+            </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
             </span>

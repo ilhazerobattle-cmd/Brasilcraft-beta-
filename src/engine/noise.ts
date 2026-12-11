@@ -1407,32 +1407,35 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
     }
   }
 
-  // 4. Caverna seca POR COMPLETO (pedido do Gilberto, 2026-12-11:
-  // "ainda tem água na caverna, tira por completo"). Tirar as poças que
-  // nasciam na caverna não bastou: a caverna escavada na margem do rio/
-  // lago/mar abria boca direto na água (ar de caverna colado na água da
-  // superfície) e a física nova escorria por essa boca para dentro.
-  // Passada final, depois de todos os stamps:
-  //  - água funda (y <= 17 e abaixo da superfície da coluna) some;
-  //  - boca de caverna colada na água (do lado ou embaixo dela) é
-  //    tampada com terra, para a água da superfície não entrar.
-  // Água da superfície não muda: rio/mar/lagoa ficam acima do terreno
-  // da própria coluna (y > h) e canal da plantação/cocho ficam em y 18.
-  // Lava do fundo continua.
+  // 4. Caverna seca ABSOLUTA (pedido do Gilberto, 2026-12-11, depois
+  // do vídeo nadando na caverna em X -114, Z -75): nenhuma água nasce
+  // embaixo do terreno, em qualquer altura — a regra antiga parava em
+  // y17 e a caverna na montanha (h=34) ficava de fora. Água só existe
+  // na superfície: rio/mar/lagoa acima do terreno da coluna (y > h) e
+  // canal da plantação/cocho em y 18. Boca de caverna colada na água
+  // da superfície é tampada com terra para a física não escorrer para
+  // dentro. Lava do fundo continua.
   for (let lx = 0; lx < CHUNK_SIZE; lx++) {
     const wx = startX + lx;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = startZ + lz;
       const h = getTerrainHeight(wx, wz);
-      for (let y = 1; y <= 17 && y <= h - 2; y++) {
+      const canalSuperficie =
+        (wx >= -24 && wx <= 24 && wz >= 24 && wz <= 42) ||
+        (wx >= 28 && wx <= 52 && wz >= -20 && wz <= -2) ||
+        (wx >= -39 && wx <= -37 && wz >= 25 && wz <= 26);
+      for (let y = 1; y < WORLD_HEIGHT; y++) {
         const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
         const b = blocks[idx];
         if (b === BLOCK_IDS.WATER) {
-          blocks[idx] = BLOCK_IDS.AIR;
+          // Água embaixo do terreno some (canal/cocho y18 fica).
+          if (y <= h && !(canalSuperficie && y === BASE_GROUND_Y)) {
+            blocks[idx] = BLOCK_IDS.AIR;
+          }
           continue;
         }
-        if (b !== BLOCK_IDS.AIR) continue;
-        // Boca de caverna: ar fundo colado na água da superfície.
+        if (b !== BLOCK_IDS.AIR || y > h || y > 16) continue;
+        // Boca de caverna funda colada na água da superfície: tampa.
         let bocaNaAgua = false;
         const vizinhos: [number, number, number][] = [
           [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0],
@@ -1449,8 +1452,6 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
               break;
             }
           } else if (dy === 0 && ny <= WATER_LEVEL && getTerrainHeight(nx, nz) < ny) {
-            // Vizinho em outro chunk: coluna vizinha mais baixa que a
-            // boca e abaixo do nível da água = rio/lago/mar do lado.
             bocaNaAgua = true;
             break;
           }
@@ -1720,6 +1721,11 @@ export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId)
         }
       }
     }
+  }
+  // Caverna seca absoluta nas dimensões também: nenhuma água nasce
+  // aqui (o balde na superfície da ilha/arena continua funcionando).
+  for (let i = 0; i < blocks.length; i++) {
+    if (blocks[i] === BLOCK_IDS.WATER) blocks[i] = BLOCK_IDS.AIR;
   }
   return blocks;
 }
