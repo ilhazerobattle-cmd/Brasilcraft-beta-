@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Anchor,
+  ArrowDown,
   ArrowLeft,
   ArrowLeftRight,
+  ArrowRight,
+  ArrowUp,
+  BedDouble,
+  Check,
+  Move,
   Camera,
   Car,
   CloudLightning,
@@ -46,7 +52,23 @@ import {
 import { GameModal, type MenuTab } from './components/GameModal.tsx';
 import { LojaEmBreve } from './components/LojaEmBreve.tsx';
 import { PainelDono } from './components/PainelDono.tsx';
-import { consertarMundo, isDono, moverCasa, podeEntrar } from './engine/dono.ts';
+import {
+  buscarCasa,
+  consertarMundo,
+  definirDeslocamentoCama,
+  deslocamentoCama,
+  desmarcarSpawnNaCama,
+  isDono,
+  lerSpawnNaCama,
+  limparDeslocamentosCama,
+  limparSpawnNaCamaDe,
+  marcarSpawnNaCama,
+  moverCamaPasso,
+  moverCasa,
+  moverCasaPasso,
+  podeEntrar,
+  type SpawnNaCama,
+} from './engine/dono.ts';
 import type { ItemLoja, PedidoLoja } from './engine/loja.ts';
 import { ItemIcon } from './components/ItemIcon.tsx';
 import { Minimap } from './components/Minimap.tsx';
@@ -205,6 +227,28 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [lojaAberta, setLojaAberta] = useState(false);
   const [painelDonoAberto, setPainelDonoAberto] = useState(false);
+  // Mover clicando (jeito novo do Gilberto — sem digitar coordenada):
+  // o dono toca na casa/cama no mundo e empurra com as setinhas.
+  const [modoMover, setModoMover] = useState<'nenhum' | 'casa' | 'cama'>('nenhum');
+  const [alvoMover, setAlvoMover] = useState<{ tipo: 'casa' | 'cama'; casaId: string; nome: string } | null>(null);
+  // Posição de onde a casa/cama estava quando foi selecionada (para o Cancelar voltar).
+  const [alvoOriginal, setAlvoOriginal] = useState<{ x: number; z: number; dx: number; dz: number } | null>(null);
+  // Spawn marcado na cama (clicou na cama = spawn marcado ali).
+  const [spawnNaCama, setSpawnNaCama] = useState<SpawnNaCama | null>(null);
+  const modoMoverRef = useRef(modoMover);
+  modoMoverRef.current = modoMover;
+  const alvoMoverRef = useRef(alvoMover);
+  alvoMoverRef.current = alvoMover;
+  const alvoOriginalRef = useRef(alvoOriginal);
+  alvoOriginalRef.current = alvoOriginal;
+  const spawnNaCamaRef = useRef(spawnNaCama);
+  spawnNaCamaRef.current = spawnNaCama;
+  const repetirMoverRef = useRef<number | null>(null);
+  // O motor chama isto quando o jogador toca numa casa/cama no mundo.
+  // É uma ref porque o motor é criado uma vez só, no useEffect.
+  const pickHandlerRef = useRef<
+    ((alvo: { tipo: 'casa' | 'cama'; casaId: string } | null) => void) | null
+  >(null);
   const [menuDefaultTab, setMenuDefaultTab] = useState<MenuTab>('crafting');
   const [activeChest, setActiveChest] = useState<ShipwreckInfo | null>(null);
   const [hurtFlashVisible, setHurtFlashVisible] = useState(false);
@@ -663,6 +707,10 @@ export default function App() {
       onPlayerStatusMsg: (msg) => {
         showToast(msg);
       },
+      // O dono tocou numa casa/cama no mundo (ou qualquer jogador tocou numa cama).
+      onPickCasaOuCama: (alvo) => {
+        pickHandlerRef.current?.(alvo);
+      },
       onOpenChest: (chest) => {
         setActiveChest(chest);
       },
@@ -761,6 +809,13 @@ export default function App() {
         engineRef.current.setArmor(armor);
         engineRef.current.menuOpen = false;
         engineRef.current.updateLocalLook(clean, skin);
+        // Spawn marcado na cama: o jogador acorda na cama, não na Amazônia.
+        const spawnCama = lerSpawnNaCama(clean);
+        if (spawnCama) {
+          engineRef.current.definirSpawnNaCama(spawnCama.x, spawnCama.z, spawnCama.casaId);
+          engineRef.current.irParaSpawnNaCama();
+          setSpawnNaCama(spawnCama);
+        }
       }
       showToast(
         `${targetMode === 'creative' ? 'Criativo' : 'Sobrevivência'} · ${world.mode === 'offline' ? 'Offline' : 'Online'} · Seed ${world.seed}`,
@@ -822,6 +877,8 @@ export default function App() {
 
   // --- Sistema do Dono (Painel do Dono) ---
   const handleArrumarMundo = useCallback(() => {
+    // "Arrumar o mundo" volta as camas para o lugar padrão da casa.
+    limparDeslocamentosCama();
     const plano = consertarMundo({
       jogadorX: hud.x,
       jogadorZ: hud.z,
@@ -829,32 +886,222 @@ export default function App() {
       restaurarPracaEVila: () => engineRef.current?.restaurarPracaEVila() ?? 0,
       recarregarChunks: (x, z) => engineRef.current?.recarregarChunksAoRedor(x, z),
     });
+    // Se o spawn estava marcado numa cama, a marca acompanha a cama
+    // de volta para o lugar padrão.
+    const spawn = spawnNaCamaRef.current;
+    if (spawn) {
+      const novo = marcarSpawnNaCama(playerName, spawn.casaId);
+      if (novo) {
+        setSpawnNaCama(novo);
+        engineRef.current?.definirSpawnNaCama(novo.x, novo.z, novo.casaId);
+      }
+    }
     showToast(plano.resumo);
     return plano.resumo;
-  }, [hud.x, hud.z, showToast]);
+  }, [hud.x, hud.z, playerName, showToast]);
 
-  const handleMoverCasa = useCallback(
-    (id: string, novoX: number, novoZ: number) => {
-      const engine = engineRef.current;
-      const plano = moverCasa(
-        id,
-        novoX,
-        novoZ,
-        engine
-          ? {
-              lerBloco: (x, y, z) => engine.lerBloco(x, y, z),
-              colocarBloco: (x, y, z, b) => engine.colocarBloco(x, y, z, b),
-              aplicarEmLote: (blocos) => engine.aplicarBlocosEmLote(blocos),
-            }
-          : undefined,
+  // --- Mover clicando + spawn na cama (jeito novo, sem coordenada) ---
+  const motorBlocos = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return undefined;
+    return {
+      lerBloco: (x: number, y: number, z: number) => engine.lerBloco(x, y, z),
+      colocarBloco: (x: number, y: number, z: number, b: number) => engine.colocarBloco(x, y, z, b),
+      aplicarEmLote: (blocos: { x: number; y: number; z: number; bloco: number }[]) =>
+        engine.aplicarBlocosEmLote(blocos),
+    };
+  }, []);
+
+  const sairModoMover = useCallback(() => {
+    if (repetirMoverRef.current !== null) {
+      window.clearInterval(repetirMoverRef.current);
+      repetirMoverRef.current = null;
+    }
+    setModoMover('nenhum');
+    setAlvoMover(null);
+    setAlvoOriginal(null);
+    engineRef.current?.limparDestaque();
+    if (engineRef.current) engineRef.current.modoSelecao = 'nenhum';
+  }, []);
+
+  /** Dono aperta "Mover casa clicando" / "Mover cama clicando" no Painel do Dono. */
+  const iniciarModoMover = useCallback(
+    (tipo: 'casa' | 'cama') => {
+      if (!euSouDono) {
+        showToast('Só o dono pode mover casas e camas.');
+        return;
+      }
+      sairModoMover();
+      setModoMover(tipo);
+      setPainelDonoAberto(false);
+      if (engineRef.current) engineRef.current.modoSelecao = tipo;
+      showToast(
+        tipo === 'casa'
+          ? '🏠 Toque numa casa da vila para selecionar ela.'
+          : '🛏️ Toque numa cama dentro de uma casa para selecionar ela.',
       );
-      const texto = plano.ok ? plano.resumo : plano.erro ?? plano.resumo;
-      // Casa moveu: a cama 3D acompanha a casa nova.
-      if (plano.ok) engine?.atualizarCamasDasCasas();
-      showToast(texto);
-      return texto;
     },
-    [showToast],
+    [euSouDono, sairModoMover, showToast],
+  );
+
+  /** Empurra a casa/cama selecionada 1 bloco para o lado (setinha). */
+  const empurrarAlvoMover = useCallback(
+    (dx: number, dz: number) => {
+      const alvo = alvoMoverRef.current;
+      const engine = engineRef.current;
+      if (!alvo || !engine) return;
+      if (alvo.tipo === 'casa') {
+        const plano = moverCasaPasso(alvo.casaId, dx, dz, motorBlocos());
+        if (!plano.ok) {
+          showToast(plano.erro ?? 'Não dá para mover para aí.');
+          return;
+        }
+        engine.atualizarCamasDasCasas();
+        engine.definirDestaque(alvo);
+      } else {
+        const res = moverCamaPasso(alvo.casaId, dx, dz);
+        if (!res.ok) {
+          showToast(res.erro ?? 'Não dá para mover a cama para aí.');
+          return;
+        }
+        engine.atualizarCamasDasCasas();
+        engine.definirDestaque(alvo);
+      }
+      // A cama vai junto com a casa (ou foi ela que andou): se o spawn
+      // estava marcado nesta cama, a marca acompanha a cama nova.
+      const spawn = spawnNaCamaRef.current;
+      if (spawn && spawn.casaId === alvo.casaId) {
+        const novo = marcarSpawnNaCama(playerName, alvo.casaId);
+        if (novo) {
+          setSpawnNaCama(novo);
+          engine.definirSpawnNaCama(novo.x, novo.z, novo.casaId);
+        }
+      }
+    },
+    [motorBlocos, playerName, showToast],
+  );
+
+  /** Segurar a setinha empurra várias vezes (1 bloco a cada 200 ms). */
+  const iniciarRepetirEmpurrar = useCallback(
+    (dx: number, dz: number) => {
+      empurrarAlvoMover(dx, dz);
+      if (repetirMoverRef.current !== null) window.clearInterval(repetirMoverRef.current);
+      repetirMoverRef.current = window.setInterval(() => empurrarAlvoMover(dx, dz), 200);
+    },
+    [empurrarAlvoMover],
+  );
+
+  const pararRepetirEmpurrar = useCallback(() => {
+    if (repetirMoverRef.current !== null) {
+      window.clearInterval(repetirMoverRef.current);
+      repetirMoverRef.current = null;
+    }
+  }, []);
+
+  /** Confirmar: a casa/cama fica onde está (já foi salva a cada empurrão). */
+  const confirmarModoMover = useCallback(() => {
+    const alvo = alvoMoverRef.current;
+    sairModoMover();
+    showToast(
+      alvo
+        ? alvo.tipo === 'casa'
+          ? `🏠 "${alvo.nome}" ficou no lugar novo!`
+          : `🛏️ Cama da "${alvo.nome}" ficou no lugar novo!`
+        : 'Modo mover fechado.',
+    );
+  }, [sairModoMover, showToast]);
+
+  /** Cancelar: volta a casa/cama para onde estava quando foi selecionada. */
+  const cancelarModoMover = useCallback(() => {
+    const alvo = alvoMoverRef.current;
+    const orig = alvoOriginalRef.current;
+    const engine = engineRef.current;
+    if (alvo && orig && engine) {
+      if (alvo.tipo === 'casa') {
+        moverCasa(alvo.casaId, orig.x, orig.z, motorBlocos());
+        engine.atualizarCamasDasCasas();
+      } else {
+        definirDeslocamentoCama(alvo.casaId, orig.dx, orig.dz);
+        engine.atualizarCamasDasCasas();
+      }
+    }
+    sairModoMover();
+    showToast('Cancelado — a casa/cama voltou para onde estava.');
+  }, [motorBlocos, sairModoMover, showToast]);
+
+  /** O dono (ou qualquer jogador) tocou numa casa/cama no mundo. */
+  const handlePickCasaOuCama = useCallback(
+    (alvo: { tipo: 'casa' | 'cama'; casaId: string } | null) => {
+      const modo = modoMoverRef.current;
+      const engine = engineRef.current;
+      // Modo mover: selecionar a casa ou a cama tocada.
+      if (modo !== 'nenhum') {
+        if (!alvo) {
+          showToast('Não achei casa nem cama aí — toca na casa ou na cama.');
+          return;
+        }
+        if (alvo.tipo !== modo) {
+          showToast(
+            modo === 'casa'
+              ? 'Isso é uma cama — para mover a casa, toca na parede ou no telhado dela.'
+              : 'Isso é uma casa — para mover a cama, entra na casa e toca na cama.',
+          );
+          return;
+        }
+        const casa = buscarCasa(alvo.casaId);
+        if (!casa) return;
+        const nome = alvo.tipo === 'casa' ? casa.nome : `Cama da ${casa.nome}`;
+        setAlvoMover({ tipo: alvo.tipo, casaId: alvo.casaId, nome });
+        if (alvo.tipo === 'casa') {
+          setAlvoOriginal({ x: casa.x, z: casa.z, dx: 0, dz: 0 });
+        } else {
+          const d = deslocamentoCama(alvo.casaId);
+          setAlvoOriginal({ x: casa.x, z: casa.z, dx: d.dx, dz: d.dz });
+        }
+        engine?.definirDestaque(alvo);
+        showToast(
+          alvo.tipo === 'casa'
+            ? `🏠 "${casa.nome}" selecionada! Empurra com as setinhas, 1 bloco por toque.`
+            : `🛏️ Cama da "${casa.nome}" selecionada! Empurra com as setinhas, 1 bloco por toque.`,
+        );
+        return;
+      }
+      // Jogo normal: clicou na cama = spawn marcado naquela cama, na hora.
+      if (alvo?.tipo === 'cama') {
+        const reg = marcarSpawnNaCama(playerName, alvo.casaId);
+        if (!reg) return;
+        setSpawnNaCama(reg);
+        engine?.definirSpawnNaCama(reg.x, reg.z, reg.casaId);
+        showToast(`🛏️ Spawn marcado nesta cama! Quando você morrer, renasce aqui (${reg.nomeCasa}).`);
+      }
+    },
+    [playerName, showToast],
+  );
+
+  // O motor (criado uma vez só) chama sempre a versão atual deste handler.
+  pickHandlerRef.current = handlePickCasaOuCama;
+
+  /** Tirar a marca do spawn na cama (botão no chip do HUD). */
+  const handleDesmarcarSpawn = useCallback(() => {
+    desmarcarSpawnNaCama(playerName);
+    engineRef.current?.limparSpawnNaCama();
+    setSpawnNaCama(null);
+    showToast('Spawn na cama desmarcado — você volta a nascer na Amazônia.');
+  }, [playerName, showToast]);
+
+  /** O dono tira a marca do spawn na cama de outro jogador (Painel do Dono). */
+  const handleLimparSpawnDe = useCallback(
+    (jogadorAlvo: string) => {
+      const tirou = limparSpawnNaCamaDe(jogadorAlvo);
+      if (tirou && spawnNaCamaRef.current?.jogador.toLowerCase() === jogadorAlvo.toLowerCase()) {
+        engineRef.current?.limparSpawnNaCama();
+        setSpawnNaCama(null);
+      }
+      return tirou
+        ? `Spawn na cama de "${jogadorAlvo}" desmarcado.`
+        : `"${jogadorAlvo}" não tinha spawn marcado na cama.`;
+    },
+    [],
   );
 
   // --- Loja "EM BREVE" ---
@@ -1266,6 +1513,19 @@ export default function App() {
               {hud.boostActive && <span className="font-semibold text-fuchsia-300">Turbo</span>}
             </div>
 
+            {spawnNaCama && (
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-sky-200">
+                <BedDouble className="h-3 w-3 text-sky-300" />
+                <span>🛏️ Spawn marcado: {spawnNaCama.nomeCasa}</span>
+                <button
+                  onClick={handleDesmarcarSpawn}
+                  className="rounded border border-sky-400/50 bg-sky-950/80 px-1.5 py-0.5 text-[9px] font-bold text-sky-200 hover:bg-sky-900"
+                >
+                  Tirar
+                </button>
+              </div>
+            )}
+
             {hud.nearbySpeakers.length > 0 && (
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-emerald-300">
                 <Mic className="h-3 w-3" />
@@ -1524,6 +1784,94 @@ export default function App() {
                 [E] Entrar no {VEHICLE_CATALOG[hud.nearbyVehicle.type].label}
               </span>
             </button>
+          )}
+
+          {modoMover !== 'nenhum' && (
+            <div className="pointer-events-auto flex flex-col items-center gap-1.5 rounded-xl border border-amber-400/60 bg-slate-950/95 px-3 py-2 shadow-2xl">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                <Move className="h-4 w-4 text-amber-400" />
+                <span>
+                  {alvoMover
+                    ? `${alvoMover.tipo === 'casa' ? '🏠' : '🛏️'} ${alvoMover.nome} — empurra com as setinhas`
+                    : modoMover === 'casa'
+                      ? '🏠 Toque numa casa da vila para selecionar ela'
+                      : '🛏️ Entre numa casa e toque na cama para selecionar ela'}
+                </span>
+              </div>
+              {alvoMover && (
+                <>
+                  <div className="grid grid-cols-3 gap-1">
+                    <span />
+                    <button
+                      aria-label="Mover para trás (norte)"
+                      onPointerDown={() => iniciarRepetirEmpurrar(0, -1)}
+                      onPointerUp={pararRepetirEmpurrar}
+                      onPointerLeave={pararRepetirEmpurrar}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
+                    >
+                      <ArrowUp className="h-5 w-5" />
+                    </button>
+                    <span />
+                    <button
+                      aria-label="Mover para a esquerda (oeste)"
+                      onPointerDown={() => iniciarRepetirEmpurrar(-1, 0)}
+                      onPointerUp={pararRepetirEmpurrar}
+                      onPointerLeave={pararRepetirEmpurrar}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
+                    >
+                      <ArrowLeft className="h-5 w-5" />
+                    </button>
+                    <button
+                      aria-label="Mover para baixo (sul)"
+                      onPointerDown={() => iniciarRepetirEmpurrar(0, 1)}
+                      onPointerUp={pararRepetirEmpurrar}
+                      onPointerLeave={pararRepetirEmpurrar}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
+                    >
+                      <ArrowDown className="h-5 w-5" />
+                    </button>
+                    <button
+                      aria-label="Mover para a direita (leste)"
+                      onPointerDown={() => iniciarRepetirEmpurrar(1, 0)}
+                      onPointerUp={pararRepetirEmpurrar}
+                      onPointerLeave={pararRepetirEmpurrar}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
+                    >
+                      <ArrowRight className="h-5 w-5" />
+                    </button>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={confirmarModoMover}
+                      className="flex items-center gap-1 rounded-lg border border-emerald-400 bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+                    >
+                      <Check className="h-4 w-4" /> Confirmar
+                    </button>
+                    <button
+                      onClick={cancelarModoMover}
+                      className="flex items-center gap-1 rounded-lg border border-red-400/60 bg-red-600/80 px-4 py-2 text-xs font-bold text-white hover:bg-red-600"
+                    >
+                      <X className="h-4 w-4" /> Cancelar
+                    </button>
+                  </div>
+                  <span className="text-[10px] text-slate-400">
+                    1 toque = 1 bloco · segurar anda mais · sem digitar número nenhum
+                  </span>
+                </>
+              )}
+              {!alvoMover && (
+                <button
+                  onClick={sairModoMover}
+                  className="flex items-center gap-1 rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+                >
+                  <X className="h-3.5 w-3.5" /> Sair do modo mover
+                </button>
+              )}
+            </div>
           )}
 
           {!hud.inVehicle && !hud.nearbyVehicle && hud.nearbyChest && (
@@ -2472,7 +2820,8 @@ export default function App() {
         jogadorNome={playerName}
         jogadoresOnline={jogadoresOnline}
         onArrumarMundo={handleArrumarMundo}
-        onMoverCasa={handleMoverCasa}
+        onIniciarModoMover={iniciarModoMover}
+        onLimparSpawnDe={handleLimparSpawnDe}
         onAbrirLoja={() => {
           setPainelDonoAberto(false);
           setLojaAberta(true);

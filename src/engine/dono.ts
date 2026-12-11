@@ -621,3 +621,247 @@ export function casasMovidasSalvas(): Record<string, { x: number; z: number }> {
     return {};
   }
 }
+
+// ===========================================================================
+// MOVER CLICANDO (novo jeito do Gilberto — sem digitar coordenada nenhuma)
+// ---------------------------------------------------------------------------
+// O jeito antigo (Painel do Dono: escolher a casa numa lista e digitar
+// X/Z) NÃO existe mais na tela: foi trocado por este. Agora o dono toca
+// na casa (ou na cama) dentro do mundo e empurra ela com as setinhas,
+// 1 bloco por toque, como um bloco de construção. O `moverCasa` antigo
+// continua aqui por baixo (o motor precisa dele), mas nenhum botão da
+// tela chama ele com número digitado.
+// ===========================================================================
+
+/** Quantos blocos a casa/cama anda a cada toque na setinha. */
+export const PASSO_MOVER_BLOCO = 1;
+
+/**
+ * Empurra a casa N blocos para um lado (dx/dz em blocos, ex.: dx=-1 é
+ * 1 bloco para trás no X). É só um atalho de `moverCasa` com a posição
+ * atual + o passo — o dono nunca vê número nenhum.
+ */
+export function moverCasaPasso(
+  id: string,
+  dx: number,
+  dz: number,
+  motor?: MotorDeBlocos,
+): PlanoMudancaCasa {
+  const casa = buscarCasa(id);
+  if (!casa) {
+    return {
+      ok: false,
+      erro: 'Casa não encontrada na Vila Brasilis.',
+      casa: { id: '', nome: '', x: 0, z: 0, largura: 0, profundidade: 0, blocoParede: 0 },
+      de: { x: 0, z: 0 },
+      para: { x: dx, z: dz },
+      apagar: [],
+      desenhar: [],
+      resumo: 'Casa não encontrada.',
+    };
+  }
+  return moverCasa(id, casa.x + dx, casa.z + dz, motor);
+}
+
+// ---------------------------------------------------------------------------
+// Mover a cama sozinha (clicando na cama, sem digitar coordenada)
+// ---------------------------------------------------------------------------
+
+/** Chave do localStorage onde ficam as camas que o dono empurrou. */
+export const CAMAS_DESLOCADAS_STORAGE_KEY = 'brasilcraft_camas_deslocadas';
+
+export interface DeslocamentoCama {
+  dx: number;
+  dz: number;
+}
+
+function lerDeslocamentosCama(): Record<string, DeslocamentoCama> {
+  try {
+    const raw = localStorage.getItem(CAMAS_DESLOCADAS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, DeslocamentoCama>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function salvarDeslocamentosCama(mapa: Record<string, DeslocamentoCama>): void {
+  try {
+    localStorage.setItem(CAMAS_DESLOCADAS_STORAGE_KEY, JSON.stringify(mapa));
+  } catch {
+    // Sem localStorage, a cama volta ao lugar ao recarregar.
+  }
+}
+
+/** Quanto a cama desta casa já foi empurrada (0,0 = no lugar padrão). */
+export function deslocamentoCama(casaId: string): DeslocamentoCama {
+  return lerDeslocamentosCama()[casaId] ?? { dx: 0, dz: 0 };
+}
+
+/**
+ * Posição atual do centro da cama 3D desta casa (a cama acompanha a casa
+ * quando a casa move, e soma o empurrão próprio dela). O motor
+ * (worldEngine.ts, posicionarCamasDasCasas) usa isto para desenhar a cama.
+ */
+export function posicaoCama(casa: CasaMovivel): { x: number; z: number } {
+  const atual = buscarCasa(casa.id) ?? casa;
+  const d = deslocamentoCama(casa.id);
+  return { x: atual.x + 1.5 + d.dx, z: atual.z + 2 + d.dz };
+}
+
+/** Volta a cama desta casa para o lugar padrão (encostada na parede). */
+export function limparDeslocamentoCama(casaId: string): void {
+  const mapa = lerDeslocamentosCama();
+  delete mapa[casaId];
+  salvarDeslocamentosCama(mapa);
+}
+
+/** Volta TODAS as camas para o lugar padrão (usado no "Arrumar o mundo"). */
+export function limparDeslocamentosCama(): void {
+  salvarDeslocamentosCama({});
+}
+
+/** Define o empurrão da cama diretamente (usado para desfazer: voltar ao lugar de antes). */
+export function definirDeslocamentoCama(casaId: string, dx: number, dz: number): void {
+  const mapa = lerDeslocamentosCama();
+  if (dx === 0 && dz === 0) delete mapa[casaId];
+  else mapa[casaId] = { dx, dz };
+  salvarDeslocamentosCama(mapa);
+}
+
+export interface ResultadoMoverCama {
+  ok: boolean;
+  erro?: string;
+  casa: CasaMovivel;
+  /** Centro novo da cama (para o motor redesenhar / marcar spawn). */
+  posicao: { x: number; z: number };
+  deslocamento: DeslocamentoCama;
+}
+
+/**
+ * Empurra a cama desta casa N blocos para um lado, SÓ dentro da casa.
+ * A cama tem 1 bloco de largura x 2 de comprimento e não pode sair do
+ * quarto nem encostar na parede de fora: dx vai de 0 até largura-3 e
+ * dz de 0 até profundidade-4 (a cama começa em (x+1, z+1) da casa).
+ * A cor da cama não muda — continua a cor da casa.
+ */
+export function moverCamaPasso(casaId: string, dx: number, dz: number): ResultadoMoverCama {
+  const casa = buscarCasa(casaId);
+  const vazia: ResultadoMoverCama = {
+    ok: false,
+    casa: casa ?? { id: casaId, nome: '', x: 0, z: 0, largura: 0, profundidade: 0, blocoParede: 0 },
+    posicao: { x: 0, z: 0 },
+    deslocamento: { dx: 0, dz: 0 },
+  };
+  if (!casa) return { ...vazia, erro: 'Casa não encontrada na Vila Brasilis.' };
+
+  const atual = deslocamentoCama(casaId);
+  const novo = { dx: atual.dx + dx, dz: atual.dz + dz };
+  const maxDx = casa.largura - 3;
+  const maxDz = casa.profundidade - 4;
+  if (novo.dx < 0 || novo.dx > maxDx || novo.dz < 0 || novo.dz > maxDz) {
+    return {
+      ...vazia,
+      erro: 'A cama não cabe mais para esse lado — ela já está encostada na parede.',
+      deslocamento: atual,
+      posicao: posicaoCama(casa),
+    };
+  }
+  const mapa = lerDeslocamentosCama();
+  mapa[casaId] = novo;
+  salvarDeslocamentosCama(mapa);
+  return { ok: true, casa, posicao: posicaoCama(casa), deslocamento: novo };
+}
+
+// ---------------------------------------------------------------------------
+// Marcar o spawn na cama (clicou na cama = spawn marcado, automático)
+// ---------------------------------------------------------------------------
+// Regra do Gilberto: quando o jogador clica na cama, o spawn dele já
+// fica marcado naquela cama na hora — sem botão separado, sem menu extra.
+// Quando ele morrer, ele renasce na cama, não no spawn (-70,-70) da
+// Amazônia. O dono pode tirar a marca de qualquer jogador no Painel
+// do Dono ("Spawns marcados nas camas").
+//
+// AVISO: fica no localStorage DESTE aparelho, como os bans — num
+// servidor online, o spawn de verdade precisa ir para o servidor.
+/** Chave do localStorage onde ficam os spawns marcados nas camas. */
+export const SPAWN_CAMA_STORAGE_KEY = 'brasilcraft_spawn_cama';
+
+export interface SpawnNaCama {
+  /** Nome do jogador como ele digitou. */
+  jogador: string;
+  /** Casa cuja cama marcou o spawn. */
+  casaId: string;
+  nomeCasa: string;
+  /** Centro da cama (onde o jogador renasce). */
+  x: number;
+  z: number;
+  marcadoEm: number;
+}
+
+function lerSpawnsNaCama(): Record<string, SpawnNaCama> {
+  try {
+    const raw = localStorage.getItem(SPAWN_CAMA_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, SpawnNaCama>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function salvarSpawnsNaCama(mapa: Record<string, SpawnNaCama>): void {
+  try {
+    localStorage.setItem(SPAWN_CAMA_STORAGE_KEY, JSON.stringify(mapa));
+  } catch {
+    // Sem localStorage, a marca só vale nesta sessão.
+  }
+}
+
+/**
+ * Marca o spawn deste jogador na cama desta casa. É o que o jogo chama
+ * quando o jogador clica na cama (sem botão, sem menu). Devolve o
+ * registro marcado (ou null se a casa não existe).
+ */
+export function marcarSpawnNaCama(jogador: string, casaId: string): SpawnNaCama | null {
+  const casa = buscarCasa(casaId);
+  if (!casa) return null;
+  const pos = posicaoCama(casa);
+  const mapa = lerSpawnsNaCama();
+  const registro: SpawnNaCama = {
+    jogador: (jogador || '').trim() || 'Brasuca10',
+    casaId,
+    nomeCasa: casa.nome,
+    x: pos.x,
+    z: pos.z,
+    marcadoEm: Date.now(),
+  };
+  mapa[normalizarNome(registro.jogador)] = registro;
+  salvarSpawnsNaCama(mapa);
+  return registro;
+}
+
+/** Spawn marcado na cama deste jogador (null = nasce na Amazônia). */
+export function lerSpawnNaCama(jogador: string): SpawnNaCama | null {
+  return lerSpawnsNaCama()[normalizarNome(jogador)] ?? null;
+}
+
+/** Tira a marca do spawn na cama deste jogador (ele volta a nascer na Amazônia). */
+export function desmarcarSpawnNaCama(jogador: string): boolean {
+  const mapa = lerSpawnsNaCama();
+  const chave = normalizarNome(jogador);
+  if (!mapa[chave]) return false;
+  delete mapa[chave];
+  salvarSpawnsNaCama(mapa);
+  return true;
+}
+
+/** Todos os spawns marcados nas camas (o Painel do Dono mostra esta lista). */
+export function listarSpawnsNasCamas(): SpawnNaCama[] {
+  return Object.values(lerSpawnsNaCama()).sort((a, b) => b.marcadoEm - a.marcadoEm);
+}
+
+/**
+ * O dono tira a marca do spawn na cama de outro jogador.
+ * Devolve true se havia uma marca para tirar.
+ */
+export function limparSpawnNaCamaDe(jogadorAlvo: string): boolean {
+  return desmarcarSpawnNaCama(jogadorAlvo);
+}

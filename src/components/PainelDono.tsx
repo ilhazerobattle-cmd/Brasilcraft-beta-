@@ -17,7 +17,8 @@
 //     jogadorNome={playerName}
 //     jogadoresOnline={hud.players.map((p) => p.name)}
 //     onArrumarMundo={handleArrumarMundo}
-//     onMoverCasa={handleMoverCasa}
+//     onIniciarModoMover={iniciarModoMover}
+//     onLimparSpawnDe={handleLimparSpawnDe}
 //     onAbrirLoja={() => { setPainelDonoAberto(false); setLojaAberta(true); }}
 //   />
 //
@@ -26,7 +27,12 @@
 //   • Banidos: lista com Desbanir.
 //   • Arrumar o mundo: mostra o plano e executa (limpa mobs perto,
 //     restaura as casas da vila, recarrega os chunks).
-//   • Mover casa: escolhe a casa e o novo X/Z, e move de verdade no mundo.
+//   • Mover casa/cama CLICANDO: o dono aperta o botão, toca na casa ou
+//     na cama dentro do mundo e empurra com as setinhas, 1 bloco por
+//     toque — sem digitar coordenada nenhuma (o jeito antigo de digitar
+//     X/Z foi removido a pedido do Gilberto).
+//   • Spawns marcados nas camas: quem clicou numa cama e marcou o spawn
+//     nela; o dono pode tirar a marca de qualquer um.
 //   • Pedidos da loja: pedidos pendentes com Liberar / Recusar, e botão
 //     para abrir a loja completa.
 //
@@ -37,10 +43,12 @@
 import { useEffect, useState } from 'react';
 import {
   Ban,
+  BedDouble,
   Check,
   Crown,
   Hammer,
   Home,
+  MousePointerClick,
   ShoppingBag,
   Store,
   Undo2,
@@ -54,10 +62,11 @@ import {
   desbanirJogador,
   isDono,
   listarBanidos,
-  listarCasasDaVila,
+  listarSpawnsNasCamas,
   normalizarNome,
   reparosDoMundo,
   type JogadorBanido,
+  type SpawnNaCama,
 } from '../engine/dono.ts';
 import {
   buscarItemLoja,
@@ -77,8 +86,10 @@ interface PainelDonoProps {
   jogadoresOnline: string[];
   /** Executa o "Arrumar o mundo" e devolve o resumo para mostrar. */
   onArrumarMundo: () => string;
-  /** Move a casa e devolve o resumo (ou o erro) para mostrar. */
-  onMoverCasa: (id: string, novoX: number, novoZ: number) => string;
+  /** Liga o modo "mover clicando" (o App fecha o painel e o dono toca na casa/cama). */
+  onIniciarModoMover: (tipo: 'casa' | 'cama') => void;
+  /** O dono tira a marca do spawn na cama de um jogador; devolve a mensagem. */
+  onLimparSpawnDe: (jogador: string) => string;
   /** Abre a loja completa (o App.tsx fecha este painel e abre a loja). */
   onAbrirLoja: () => void;
 }
@@ -89,36 +100,32 @@ export function PainelDono({
   jogadorNome,
   jogadoresOnline,
   onArrumarMundo,
-  onMoverCasa,
+  onIniciarModoMover,
+  onLimparSpawnDe,
   onAbrirLoja,
 }: PainelDonoProps) {
   const [banidos, setBanidos] = useState<JogadorBanido[]>([]);
   const [pendentes, setPendentes] = useState<PedidoLoja[]>([]);
+  const [spawnsCama, setSpawnsCama] = useState<SpawnNaCama[]>([]);
   const [motivo, setMotivo] = useState('');
-  const [casaId, setCasaId] = useState('');
-  const [novoX, setNovoX] = useState('');
-  const [novoZ, setNovoZ] = useState('');
   const [mensagem, setMensagem] = useState<string | null>(null);
 
   const atualizar = () => {
     setBanidos(listarBanidos());
     setPendentes(listarPedidosPendentes());
+    setSpawnsCama(listarSpawnsNasCamas());
   };
 
   useEffect(() => {
     if (aberta) {
       setMensagem(null);
       atualizar();
-      const casas = listarCasasDaVila();
-      if (!casaId && casas.length > 0) setCasaId(casas[0].id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aberta]);
 
   if (!aberta) return null;
 
-  const casas = listarCasasDaVila();
-  const casaEscolhida = casas.find((c) => c.id === casaId) ?? casas[0];
   const outrosOnline = jogadoresOnline.filter(
     (n) => n && normalizarNome(n) !== normalizarNome(jogadorNome),
   );
@@ -146,18 +153,8 @@ export function PainelDono({
     atualizar();
   };
 
-  const handleMover = () => {
-    if (!casaEscolhida) {
-      setMensagem('Escolha uma casa para mover.');
-      return;
-    }
-    const x = Number.parseInt(novoX, 10);
-    const z = Number.parseInt(novoZ, 10);
-    if (Number.isNaN(x) || Number.isNaN(z)) {
-      setMensagem('Digite o X e o Z do novo lugar da casa (só números).');
-      return;
-    }
-    setMensagem(onMoverCasa(casaEscolhida.id, x, z));
+  const handleLimparSpawn = (jogador: string) => {
+    setMensagem(onLimparSpawnDe(jogador));
     atualizar();
   };
 
@@ -302,48 +299,71 @@ export function PainelDono({
             </button>
           </div>
 
-          {/* Mover casa */}
+          {/* Mover casa / cama CLICANDO — sem digitar coordenada nenhuma */}
           <div>
             <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-white">
-              <Home className="h-4 w-4 text-amber-400" /> Mover casa
+              <Home className="h-4 w-4 text-amber-400" /> Mover casa e cama clicando
             </h3>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={casaEscolhida?.id ?? ''}
-                onChange={(e) => setCasaId(e.target.value)}
-                className="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-400"
-              >
-                {casas.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nome} (agora em {c.x}, {c.z})
-                  </option>
-                ))}
-              </select>
-              <input
-                type="number"
-                value={novoX}
-                onChange={(e) => setNovoX(e.target.value)}
-                placeholder="Novo X"
-                className="w-24 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-400"
-              />
-              <input
-                type="number"
-                value={novoZ}
-                onChange={(e) => setNovoZ(e.target.value)}
-                placeholder="Novo Z"
-                className="w-24 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-400"
-              />
+            <p className="mb-2 text-xs text-slate-300">
+              Sem digitar número nenhum: aperta o botão, toca na casa ou na
+              cama dentro do mundo e empurra ela com as setinhas, 1 bloco por
+              toque — como um bloco de construção. A casa não pode ficar em
+              cima de outra casa nem fora da vila, e a cama não sai do quarto.
+            </p>
+            <div className="flex flex-wrap gap-2">
               <button
-                onClick={handleMover}
-                className="rounded-lg border border-amber-400 bg-amber-500 px-4 py-2 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400"
+                onClick={() => onIniciarModoMover('casa')}
+                className="flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-500 px-4 py-2 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400"
               >
-                Mover casa
+                <MousePointerClick className="h-4 w-4" /> Mover casa clicando
+              </button>
+              <button
+                onClick={() => onIniciarModoMover('cama')}
+                className="flex items-center gap-1.5 rounded-lg border border-sky-400 bg-sky-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-sky-500"
+              >
+                <BedDouble className="h-4 w-4" /> Mover cama clicando
               </button>
             </div>
             <p className="mt-1 text-xs text-slate-400">
-              O novo lugar precisa ficar dentro da Vila Brasilis (x -24 a 28,
-              z -22 a 22) e livre de outras casas.
+              A cama continua com a cor da casa e vai junto quando a casa
+              move — mas também pode ser empurrada sozinha dentro do quarto.
             </p>
+          </div>
+
+          {/* Spawns marcados nas camas */}
+          <div>
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-white">
+              <BedDouble className="h-4 w-4 text-sky-400" /> Spawns marcados nas camas
+            </h3>
+            <p className="mb-2 text-xs text-slate-300">
+              Quem clicou numa cama marcou o spawn nela e renasce na cama
+              quando morre. O dono pode tirar a marca de qualquer jogador.
+            </p>
+            {spawnsCama.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-white/15 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
+                Ninguém marcou spawn numa cama ainda.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {spawnsCama.map((sp) => (
+                  <div
+                    key={sp.jogador}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2"
+                  >
+                    <div className="text-sm">
+                      <span className="font-bold text-white">{sp.jogador}</span>
+                      <span className="text-slate-400"> — cama da {sp.nomeCasa}</span>
+                    </div>
+                    <button
+                      onClick={() => handleLimparSpawn(sp.jogador)}
+                      className="rounded-lg border border-red-400/60 bg-red-600/80 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-red-600"
+                    >
+                      Tirar marca
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Pedidos da loja */}

@@ -67,7 +67,7 @@ import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, JACARE_SPAWNS, type NpcProfile } from 
 import { createWorldMaterials, type WorldMaterials } from './textures.ts';
 import { ProximityVoiceManager } from './voiceChat.ts';
 import { getBindings, type ControlAction } from './controls.ts';
-import { blocosDaCasa, listarCasasDaVila } from './dono.ts';
+import { blocosDaCasa, CHAO_DA_VILA_Y, listarCasasDaVila, posicaoCama } from './dono.ts';
 import { buildServerWsUrl } from './serverUrl.ts';
 
 export type TimePreset = 'auto' | 'amanhecer' | 'manha' | 'meio-dia' | 'tarde' | 'noite' | 'meia-noite';
@@ -139,6 +139,8 @@ export interface WorldCallbacks {
   onCycleHotbar?: (dir: 1 | -1) => void;
   onPlayerStatusMsg?: (msg: string) => void;
   onOpenChest?: (chest: ShipwreckInfo) => void;
+  /** O dono tocou numa casa/cama no mundo (modo mover, ou clique na cama). */
+  onPickCasaOuCama?: (alvo: { tipo: 'casa' | 'cama'; casaId: string } | null) => void;
   onOpenFurnace?: (furnaceKey: string) => void;
   onConsumeItem?: (itemId: number) => boolean;
 }
@@ -314,6 +316,11 @@ export class BrasilWorldEngine {
   // Gilberto disse que o spawn "não mudou" (o DIM_SPAWN só era usado
   // ao trocar de dimensão e ao cair no vazio).
   private pos = new THREE.Vector3(DIM_SPAWN.overworld.x, BASE_GROUND_Y + 2, DIM_SPAWN.overworld.z);
+  // Spawn marcado na cama (clicou na cama = spawn marcado ali): quando o
+  // jogador morre, ele renasce na cama, não na Amazônia. O App.tsx
+  // preenche isto com lerSpawnNaCama(jogador) ao entrar no mundo e
+  // quando o jogador clica numa cama.
+  private spawnNaCama: { x: number; z: number; casaId: string } | null = null;
   private vel = new THREE.Vector3(0, 0, 0);
   private yaw = 0;
   private pitch = -0.06;
@@ -421,6 +428,10 @@ export class BrasilWorldEngine {
   private lastMouseY = 0;
   private lookTouchId: number | null = null;
   private lookTouchLast = { x: 0, y: 0 };
+  // Toque rápido no canvas (para clicar numa casa/cama no celular):
+  // posição e hora do início do toque, para saber se foi um toque
+  // (selecionar/marcar spawn) ou um arrastar (girar a câmera).
+  private touchTapStart = { x: 0, y: 0, at: 0 };
   public menuOpen = false;
   public chatFocused = false;
   private isTouch = false;
@@ -831,6 +842,7 @@ export class BrasilWorldEngine {
       const t = e.changedTouches[0];
       this.lookTouchId = t.identifier;
       this.lookTouchLast = { x: t.clientX, y: t.clientY };
+      this.touchTapStart = { x: t.clientX, y: t.clientY, at: performance.now() };
     }
   };
 
@@ -859,7 +871,19 @@ export class BrasilWorldEngine {
     if (this.lookTouchId === null) return;
     for (let i = 0; i < e.changedTouches.length; i++) {
       if (e.changedTouches[i].identifier === this.lookTouchId) {
+        const t = e.changedTouches[i];
+        // Toque rápido e sem arrastar = clique no mundo: no modo mover
+        // seleciona a casa/cama; no jogo normal, tocar na cama marca
+        // o spawn nela automaticamente.
+        const foiToque =
+          performance.now() - this.touchTapStart.at < 350 &&
+          Math.hypot(t.clientX - this.touchTapStart.x, t.clientY - this.touchTapStart.y) < 14;
         this.lookTouchId = null;
+        if (foiToque && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
+          const alvo = this.pickCasaOuCama(t.clientX, t.clientY);
+          if (alvo) this.callbacks.onPickCasaOuCama?.(alvo);
+          else if (this.modoSelecao !== 'nenhum') this.callbacks.onPickCasaOuCama?.(null);
+        }
         break;
       }
     }
@@ -954,6 +978,17 @@ export class BrasilWorldEngine {
       this.lastMouseY = e.clientY;
     }
     if (this.activeVehicleId) return;
+    // Modo mover clicando: o clique não quebra bloco nem ataca — ele
+    // seleciona a casa/cama. Com o mouse travado (pointer lock), o
+    // clique é no centro da tela (na mira).
+    if (this.modoSelecao !== 'nenhum') {
+      if (e.button === 0 && this.pointerLocked) {
+        this.callbacks.onPickCasaOuCama?.(
+          this.pickCasaOuCama(window.innerWidth / 2, window.innerHeight / 2),
+        );
+      }
+      return;
+    }
     if (e.button === 0) {
       this.attackCooldown = 0;
       this.tryAttackMob();
@@ -985,6 +1020,13 @@ export class BrasilWorldEngine {
     }
     if (this.isDraggingLook) {
       this.isDraggingLook = false;
+      if (e.button === 0 && !this.dragMoved && !this.pointerLocked && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
+        // Clique sem arrastar no mundo: no modo mover seleciona a
+        // casa/cama; no jogo normal, clicar na cama marca o spawn nela.
+        const alvo = this.pickCasaOuCama(e.clientX, e.clientY);
+        if (alvo) this.callbacks.onPickCasaOuCama?.(alvo);
+        else if (this.modoSelecao !== 'nenhum') this.callbacks.onPickCasaOuCama?.(null);
+      }
       if (!this.dragMoved && !this.pointerLocked && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
         if (e.button === 2 && !this.hasShieldEquipped() && !this.hasFoodInHands() && !this.findTargetedFurnaceKey()) {
           this.placeBlockAtTarget();
@@ -1220,7 +1262,8 @@ export class BrasilWorldEngine {
         this.scene.add(group);
         this.bedMeshes.set(casa.id, group);
       }
-      group.position.set(casa.x + 1.5, BASE_GROUND_Y + 1, casa.z + 2);
+      const posCama = posicaoCama(casa);
+      group.position.set(posCama.x, BASE_GROUND_Y + 1, posCama.z);
     });
   }
 
@@ -1407,6 +1450,130 @@ export class BrasilWorldEngine {
     this.pos.set(x, y, z);
     this.vel.set(0, 0, 0);
     this.pushHudSnapshot(true);
+  }
+
+  // --- Spawn marcado na cama (clicou na cama = spawn marcado) ---
+  /** Guarda o spawn marcado na cama (o App chama ao entrar no mundo e ao clicar na cama). */
+  public definirSpawnNaCama(x: number, z: number, casaId: string): void {
+    this.spawnNaCama = { x, z, casaId };
+  }
+
+  /** Tira a marca do spawn na cama (o jogador volta a nascer na Amazônia). */
+  public limparSpawnNaCama(): void {
+    this.spawnNaCama = null;
+  }
+
+  /** Tem spawn marcado numa cama? */
+  public temSpawnNaCama(): boolean {
+    return this.spawnNaCama !== null;
+  }
+
+  /** Leva o jogador para a cama onde o spawn está marcado. Devolve false se não há marca. */
+  public irParaSpawnNaCama(): boolean {
+    if (!this.spawnNaCama) return false;
+    if (this.activeVehicleId) this.exitCurrentVehicle();
+    this.updateChunksAround(this.spawnNaCama.x, this.spawnNaCama.z, true);
+    // A cama fica em cima do piso da casa (y = 19): o jogador acorda
+    // em cima da cama, e não no telhado (o teleportTo usaria o topo).
+    this.pos.set(this.spawnNaCama.x, BASE_GROUND_Y + 1.6, this.spawnNaCama.z);
+    this.vel.set(0, 0, 0);
+    this.fallPeakY = this.pos.y;
+    this.pushHudSnapshot(true);
+    return true;
+  }
+
+  // --- Mover clicando: selecionar casa/cama no mundo (sem coordenada) ---
+  /**
+   * Modo de seleção do dono: 'nenhum' = jogo normal; 'casa' = tocar
+   * numa casa para mover ela; 'cama' = tocar numa cama para mover ela.
+   * O App.tsx liga isto quando o dono aperta "Mover casa clicando" ou
+   * "Mover cama clicando" no Painel do Dono.
+   */
+  public modoSelecao: 'nenhum' | 'casa' | 'cama' = 'nenhum';
+
+  /** Caixa dourada que marca a casa/cama selecionada no mundo. */
+  private destaqueMover: THREE.LineSegments | null = null;
+
+  /** Mostra a caixa dourada em volta da casa ou da cama selecionada. */
+  public definirDestaque(alvo: { tipo: 'casa' | 'cama'; casaId: string } | null): void {
+    this.limparDestaque();
+    if (!alvo) return;
+    const casa = listarCasasDaVila().find((c) => c.id === alvo.casaId);
+    if (!casa) return;
+    const box = new THREE.Box3();
+    if (alvo.tipo === 'casa') {
+      box.set(
+        new THREE.Vector3(casa.x - 1, CHAO_DA_VILA_Y, casa.z - 1),
+        new THREE.Vector3(casa.x + casa.largura + 1, BASE_GROUND_Y + 8, casa.z + casa.profundidade + 1),
+      );
+    } else {
+      const pos = posicaoCama(casa);
+      box.set(
+        new THREE.Vector3(pos.x - 0.6, BASE_GROUND_Y + 0.9, pos.z - 1.1),
+        new THREE.Vector3(pos.x + 0.6, BASE_GROUND_Y + 1.7, pos.z + 1.1),
+      );
+    }
+    const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(
+      box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z,
+    ));
+    const mat = new THREE.LineBasicMaterial({ color: 0xfacc15 });
+    const linhas = new THREE.LineSegments(geo, mat);
+    linhas.position.set((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, (box.min.z + box.max.z) / 2);
+    this.scene.add(linhas);
+    this.destaqueMover = linhas;
+  }
+
+  /** Apaga a caixa dourada da casa/cama selecionada. */
+  public limparDestaque(): void {
+    if (this.destaqueMover) {
+      this.scene.remove(this.destaqueMover);
+      this.destaqueMover.geometry.dispose();
+      (this.destaqueMover.material as THREE.Material).dispose();
+      this.destaqueMover = null;
+    }
+  }
+
+  /**
+   * Descobre o que o dono tocou na tela: uma cama ou uma casa da vila.
+   * A cama é testada primeiro (é menor e fica dentro da casa). Devolve
+   * null quando não tocou em nenhuma casa/cama. Usado pelo clique/toque
+   * no canvas — no modo mover e também no clique normal na cama (que
+   * marca o spawn automaticamente).
+   */
+  public pickCasaOuCama(clientX: number, clientY: number): { tipo: 'casa' | 'cama'; casaId: string } | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    ray.far = 45;
+    const ponto = new THREE.Vector3();
+    let melhor: { tipo: 'casa' | 'cama'; casaId: string; dist: number } | null = null;
+    for (const casa of listarCasasDaVila()) {
+      const pos = posicaoCama(casa);
+      const caixaCama = new THREE.Box3(
+        new THREE.Vector3(pos.x - 0.6, BASE_GROUND_Y + 0.9, pos.z - 1.1),
+        new THREE.Vector3(pos.x + 0.6, BASE_GROUND_Y + 1.7, pos.z + 1.1),
+      );
+      const hitCama = ray.ray.intersectBox(caixaCama, ponto);
+      if (hitCama) {
+        const dist = hitCama.distanceTo(ray.ray.origin);
+        if (!melhor || dist < melhor.dist) melhor = { tipo: 'cama', casaId: casa.id, dist };
+      }
+      const caixaCasa = new THREE.Box3(
+        new THREE.Vector3(casa.x - 1, CHAO_DA_VILA_Y, casa.z - 1),
+        new THREE.Vector3(casa.x + casa.largura + 1, BASE_GROUND_Y + 8, casa.z + casa.profundidade + 1),
+      );
+      const hitCasa = ray.ray.intersectBox(caixaCasa, ponto);
+      if (hitCasa) {
+        const dist = hitCasa.distanceTo(ray.ray.origin);
+        if (!melhor || dist < melhor.dist) melhor = { tipo: 'casa', casaId: casa.id, dist };
+      }
+    }
+    return melhor ? { tipo: melhor.tipo, casaId: melhor.casaId } : null;
   }
 
   public spawnVehicleAhead(vehicleType: VehicleType, color?: string) {
@@ -2487,8 +2654,13 @@ export class BrasilWorldEngine {
       this.hunger = this.maxHunger;
       this.saturation = 5.0;
       this.oxygen = this.maxOxygen;
-      // Derrotado: volta ao spawn na Amazônia (-70,-70), não à vila.
-      this.teleportTo(DIM_SPAWN.overworld.x, DIM_SPAWN.overworld.z);
+      // Derrotado: se o spawn está marcado numa cama, renasce na cama;
+      // senão volta ao spawn na Amazônia (-70,-70), não à vila.
+      if (this.spawnNaCama && this.dimension === 'overworld') {
+        this.irParaSpawnNaCama();
+      } else {
+        this.teleportTo(DIM_SPAWN.overworld.x, DIM_SPAWN.overworld.z);
+      }
       this.callbacks.onPlayerStatusMsg?.(deathReason);
     }
     this.pushHudSnapshot(true);
