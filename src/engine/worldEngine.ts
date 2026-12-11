@@ -626,6 +626,10 @@ export class BrasilWorldEngine {
   // ao Minecraft).
   private montadoEm: (typeof this.animals)[number] | null = null;
   private montariaControlada = false;
+  // Velocidade de virada (rad/s) para o personagem inclinar na curva
+  // montado, igual ao Minecraft.
+  private montariaTurnRate = 0;
+  private montariaPrevYaw: number | null = null;
   private montariaEmpinaEm = 0;
   // Último mob que bateu no jogador: o pet domado vai pra cima dele.
   private ultimoAgressorId: string | null = null;
@@ -2707,7 +2711,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🐶 Versão pets-montaria-sela: doma cachorro/gato com comida, doma cavalo/burro e monta com a Sela de Couro, coleira, cenoura no palito e lendários raros escondidos!',
+        : '🐴 Versão montaria-animacao: personagem montado no cavalo e no burro igual ao Minecraft — sentado na sela, pernas abertas nos estribos, mãos nas rédeas, balançando no trote e no galope!',
     );
     this.pushHudSnapshot(true);
   }
@@ -5689,6 +5693,21 @@ export class BrasilWorldEngine {
       const fivela = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.06), dourado);
       fivela.position.set(0.42, topo - 0.3, -0.05);
       g.add(assento, abaL, abaR, fivela);
+      // Estribos dos lados (onde o pé do personagem apoia montado) e
+      // rédeas da frente da sela até o pescoço do animal, para as mãos
+      // segurando na frente fazerem sentido visual.
+      const correia = new THREE.MeshStandardMaterial({ color: '#451a03', roughness: 0.9 });
+      for (const lado of [-1, 1]) {
+        const tira = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 0.09), correia);
+        tira.position.set(lado * 0.4, topo - 0.32, 0.02);
+        const estribo = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.3), dourado);
+        estribo.position.set(lado * 0.4, topo - 0.58, 0.04);
+        const redea = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.95 * escala), correia);
+        redea.position.set(lado * 0.17, topo + 0.22, 0.42 * escala);
+        redea.rotation.x = 0.32;
+        redea.rotation.y = -lado * 0.1;
+        g.add(tira, estribo, redea);
+      }
       if (an.bauCostas) {
         const bau = new THREE.Mesh(
           new THREE.BoxGeometry(0.55, 0.45, 0.55),
@@ -7992,6 +8011,12 @@ export class BrasilWorldEngine {
         this.localCharRig.group.visible = true;
         this.localCharRig.group.position.copy(this.pos);
         this.localCharRig.group.rotation.y = this.yaw + Math.PI;
+        this.localCharRig.head.rotation.x = -this.pitch * 0.6;
+        // Domando/sem sela também vai sentado segurando firme (o
+        // animal passeia/empina embaixo dele).
+        this.localCharRig.animate(elapsed, false, false, false, false, false, {
+          speed: 2.2, airborne: false, turn: 0,
+        });
         const dist0 = 4.5;
         this.camera.position.set(
           this.pos.x + Math.sin(this.yaw) * Math.cos(this.pitch) * dist0,
@@ -8204,12 +8229,15 @@ export class BrasilWorldEngine {
         this.walkPhase += dt * speedXZ * 1.4;
       }
       this.handSwing = Math.max(0, this.handSwing - dt * 4.5);
-      const bobX = Math.cos(this.walkPhase) * 0.018;
-      const bobY = Math.abs(Math.sin(this.walkPhase)) * 0.022;
+      // Montado em 1ª pessoa: mãos baixas na frente segurando as
+      // rédeas, balançando no ritmo do trote/galope do animal.
+      const montadoFp = Boolean(this.montadoEm && this.montariaControlada);
+      const bobX = Math.cos(this.walkPhase) * (montadoFp ? 0.03 : 0.018);
+      const bobY = Math.abs(Math.sin(this.walkPhase)) * (montadoFp ? 0.045 : 0.022);
       const guardLift = this.shieldBlocking ? 0.14 : 0;
-      this.fpHand.rightGroup.position.set(bobX, -bobY - this.handSwing * 0.12 - 0.07 * this.agacharBlend + (getItemInfo(this.heldBlock)?.kind === 'shield' ? guardLift : 0), -this.handSwing * 0.14);
+      this.fpHand.rightGroup.position.set(bobX - (montadoFp ? 0.08 : 0), -bobY - this.handSwing * 0.12 - 0.07 * this.agacharBlend - (montadoFp ? 0.1 : 0) + (getItemInfo(this.heldBlock)?.kind === 'shield' ? guardLift : 0), -this.handSwing * 0.14 - (montadoFp ? 0.08 : 0));
       this.fpHand.rightGroup.rotation.set(-this.handSwing * 0.85, 0, 0);
-      this.fpHand.leftGroup.position.set(-bobX * 0.6, -bobY * 0.7 + (getItemInfo(this.offhandItem)?.kind === 'shield' ? guardLift : 0), guardLift * 0.4);
+      this.fpHand.leftGroup.position.set(-bobX * 0.6 + (montadoFp ? 0.08 : 0), -bobY * 0.7 - (montadoFp ? 0.1 : 0) + (getItemInfo(this.offhandItem)?.kind === 'shield' ? guardLift : 0), guardLift * 0.4 - (montadoFp ? 0.08 : 0));
       this.fpHand.group.visible = true;
       this.localCharRig.group.visible = false;
     } else {
@@ -8258,13 +8286,25 @@ export class BrasilWorldEngine {
       this.localCharRig.group.position.y += this.montadoEm && this.montariaControlada ? (this.montadoEm.kind === 'cavalo' ? 1.42 : 1.12) : 0;
       this.localCharRig.group.rotation.y = this.yaw + Math.PI;
       this.localCharRig.head.rotation.x = -this.pitch * 0.6;
+      // Curva montado: diferença de yaw por segundo (suavizada) para
+      // o personagem inclinar para o lado da curva na animação.
+      if (this.montariaPrevYaw !== null && dt > 0) {
+        let dYaw = this.yaw - this.montariaPrevYaw;
+        while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+        while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+        this.montariaTurnRate = THREE.MathUtils.damp(this.montariaTurnRate, dYaw / dt, 6, dt);
+      }
+      this.montariaPrevYaw = this.yaw;
       this.localCharRig.animate(
         elapsed,
         speedXZ > 0.5,
         inWater,
         false,
         this.miningHeld || this.handSwing > 0.2,
-        this.agachado,
+        this.agachado && !this.montadoEm,
+        this.montadoEm && this.montariaControlada
+          ? { speed: speedXZ, airborne: !this.onGround, turn: this.montariaTurnRate }
+          : null,
       );
     }
   }

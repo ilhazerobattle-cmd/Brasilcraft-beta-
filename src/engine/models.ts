@@ -569,7 +569,7 @@ export interface CharacterRig {
   setHeldBlock: (itemId: number) => void;
   setOffhandItem: (itemId: number) => void;
   setArmor: (armor?: ArmorLoadout) => void;
-  animate: (time: number, walking: boolean, swimming: boolean, sitting: boolean, mining?: boolean, crouching?: boolean) => void;
+  animate: (time: number, walking: boolean, swimming: boolean, sitting: boolean, mining?: boolean, crouching?: boolean, riding?: { speed: number; airborne: boolean; turn: number } | null) => void;
 }
 
 export function createCharacterModel(name: string, skin: SkinConfig, showNameplate = true): CharacterRig {
@@ -896,6 +896,10 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   // fase da braçada e inclinação atual do corpo.
   let swimBlend = 0;
   let crouchBlend = 0;
+  // Montaria (cavalo/burro): mistura suave montar/desmontar e fase do
+  // trote/galope para o corpo balançar no ritmo do animal.
+  let rideBlend = 0;
+  let ridePhase = 0;
   let swimPhase = 0;
   let swimPitch = 0;
   let lastAnimateTime: number | null = null;
@@ -955,7 +959,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       }
     },
     setArmor: rebuildArmor,
-    animate: (time: number, walking: boolean, swimming: boolean, sitting: boolean, mining = false, crouching = false) => {
+    animate: (time: number, walking: boolean, swimming: boolean, sitting: boolean, mining = false, crouching = false, riding: { speed: number; airborne: boolean; turn: number } | null = null) => {
       const dt =
         lastAnimateTime === null || time < lastAnimateTime
           ? 1 / 60
@@ -979,6 +983,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
 
       if (sitting) {
         crouchBlend = 0;
+        rideBlend = 0;
         swimBlend = 0;
         swimPitch = 0;
         body.rotation.set(0, 0, 0);
@@ -1071,6 +1076,72 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
         if (nameSprite) nameSprite.position.set(0, 2.25 - 0.45 * c, 0.28 * c);
       }
 
+
+      // Pose de montaria igual ao Minecraft (cavalo/burro): sentado na
+      // sela — o corpo desce até o quadril encostar no assento em vez
+      // de ficar em pé sobre o animal —, pernas abertas abraçando o
+      // corpo dele com joelho dobrado e pé no estribo, tronco ereto
+      // inclinando um pouco para frente e braços para frente segurando
+      // as rédeas. Andando, o corpo sobe/desce e balança no ritmo do
+      // trote/galope; correndo inclina mais; pulando, segura firme com
+      // as pernas e levanta as mãos; virando, inclina para o lado da
+      // curva. Parado, só respiração leve. Montar/desmontar mistura
+      // suave (rideBlend), sem pulo de pose.
+      rideBlend = THREE.MathUtils.damp(rideBlend, riding && !swimming ? 1 : 0, 9, dt);
+      if (rideBlend < 0.002 && !riding) rideBlend = 0;
+      if (rideBlend > 0 && !swimming) {
+        const b = rideBlend * rideBlend * (3 - 2 * rideBlend);
+        const speed = riding ? riding.speed : 0;
+        const airborne = riding ? riding.airborne : false;
+        const turn = riding ? THREE.MathUtils.clamp(riding.turn, -1.6, 1.6) : 0;
+        ridePhase += dt * (3.6 + speed * 1.05);
+        const galope = Math.min(1, speed / 11);
+        const trote = Math.min(1, speed / 5);
+        // Balanço vertical no ritmo das passadas + respiração parado.
+        const bob = Math.abs(Math.sin(ridePhase)) * (0.012 + 0.05 * galope)
+          + Math.sin(time * 1.9) * 0.008 * (1 - trote);
+        body.position.y = THREE.MathUtils.lerp(body.position.y, 0.9 - 0.6 + bob, b);
+        body.rotation.x = THREE.MathUtils.lerp(
+          body.rotation.x,
+          0.05 + 0.13 * galope + (airborne ? 0.16 : 0) + Math.sin(ridePhase * 2) * 0.03 * trote,
+          b,
+        );
+        body.rotation.z = THREE.MathUtils.lerp(
+          body.rotation.z,
+          -turn * 0.14 + Math.sin(ridePhase) * 0.035 * trote,
+          b,
+        );
+        // Tronco ereto, inclinando um tiquinho mais ao galopar/pular;
+        // cabeça compensa para continuar olhando para onde vai.
+        upper.rotation.x = THREE.MathUtils.lerp(upper.rotation.x, 0.06 + 0.1 * galope + (airborne ? 0.12 : 0), b);
+        head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, headBaseRotX - 0.1 - 0.08 * galope, b);
+        // Pernas abertas dos lados do animal: coxa para frente e para
+        // fora, canela descendo encostada na barriga, pé no estribo.
+        // Pulando, aperta mais as pernas (segura firme).
+        const aperta = airborne ? 0.1 : 0;
+        const coxaX = -1.12 - 0.08 * galope + Math.sin(ridePhase) * 0.04 * trote;
+        const coxaZ = 0.46 - aperta;
+        const canelaX = 1.28 + 0.1 * galope - Math.sin(ridePhase) * 0.05 * trote;
+        leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, coxaX, b);
+        rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, coxaX, b);
+        leftLeg.rotation.z = THREE.MathUtils.lerp(leftLeg.rotation.z, -coxaZ, b);
+        rightLeg.rotation.z = THREE.MathUtils.lerp(rightLeg.rotation.z, coxaZ, b);
+        leftShin.rotation.x = THREE.MathUtils.lerp(leftShin.rotation.x, canelaX, b);
+        rightShin.rotation.x = THREE.MathUtils.lerp(rightShin.rotation.x, canelaX, b);
+        leftShin.rotation.z = THREE.MathUtils.lerp(leftShin.rotation.z, 0.14, b);
+        rightShin.rotation.z = THREE.MathUtils.lerp(rightShin.rotation.z, -0.14, b);
+        // Braços para frente segurando as rédeas, mãos juntinhas na
+        // frente da sela, acompanhando o balanço; pulando, mãos sobem.
+        // Minerando montado, o braço direito continua batendo.
+        const maoX = -0.82 - 0.14 * galope - (airborne ? 0.3 : 0)
+          + Math.sin(ridePhase * 2) * 0.05 * trote + Math.sin(time * 1.9) * 0.02 * (1 - trote);
+        leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, maoX, b);
+        if (!mining) rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, maoX, b);
+        leftArm.rotation.z = THREE.MathUtils.lerp(leftArm.rotation.z, 0.16, b);
+        rightArm.rotation.z = THREE.MathUtils.lerp(rightArm.rotation.z, -0.16, b);
+        if (nameSprite) nameSprite.position.set(0, THREE.MathUtils.lerp(2.25, 1.72, b), 0.1 * b);
+      }
+
       // Animação de nadar de verdade: entrando na água o corpo deita
       // aos poucos; nadando pra frente é crawl (braçada alternada
       // girando inteira + pernada batendo), parado na água é boiar
@@ -1079,11 +1150,13 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       if (swimBlend < 0.01 && !swimming) {
         swimBlend = 0;
         swimPitch = 0;
-        body.rotation.set(0, 0, 0);
-        body.position.y = 0.9;
+        if (rideBlend <= 0) {
+          body.rotation.set(0, 0, 0);
+          body.position.y = 0.9;
+        }
         // Não reseta a pose de agachar aqui: era este reset que anulava
         // o abaixamento todo quadro e o personagem quase não agachava.
-        if (nameSprite && crouchBlend <= 0) nameSprite.position.set(0, 2.25, 0);
+        if (nameSprite && crouchBlend <= 0 && rideBlend <= 0) nameSprite.position.set(0, 2.25, 0);
         return;
       }
       const moving = walking;
