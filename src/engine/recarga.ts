@@ -9,7 +9,7 @@
 //
 // COMO FUNCIONA A RECARGA VIA PIX (igual ao fluxo do Universo Chat,
 // mas com as moedas do Brasilcraft)
-//   1. O jogador escolhe um pacote (R$ 5, R$ 10, R$ 20 ou R$ 50) na tela
+//   1. O jogador escolhe um pacote (R$ 2, R$ 4, R$ 5 ou R$ 6) na tela
 //      de Recarga Pix (lobby) e cria um pedido PENDENTE com um código
 //      (ex: BC-4F8K2Q).
 //   2. O jogador paga o Pix no valor do pacote usando a chave Pix que o
@@ -60,10 +60,10 @@ export interface PacoteRecarga {
 }
 
 export const PACOTES_RECARGA: PacoteRecarga[] = [
-  { id: 'pix-5', reais: 5, ouro: 50, bonus: '' },
-  { id: 'pix-10', reais: 10, ouro: 120, bonus: '+20 de bônus' },
-  { id: 'pix-20', reais: 20, ouro: 260, bonus: '+60 de bônus' },
-  { id: 'pix-50', reais: 50, ouro: 700, bonus: '+200 de bônus' },
+  { id: 'pix-2', reais: 2, ouro: 50, bonus: '' },
+  { id: 'pix-4', reais: 4, ouro: 110, bonus: '' },
+  { id: 'pix-5', reais: 5, ouro: 190, bonus: '' },
+  { id: 'pix-6', reais: 6, ouro: 300, bonus: '' },
 ];
 
 export function buscarPacoteRecarga(id: string): PacoteRecarga | null {
