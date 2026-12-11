@@ -84,6 +84,11 @@ export function buildChunkMesh(
   chunkBlocks: Uint8Array,
   getBlockAtWorld: (wx: number, wy: number, wz: number) => number,
   materials: WorldMaterials,
+  // Nível do fluido escorrendo (física igual ao Minecraft): 0 = fonte,
+  // 1..7 = escorrendo (superfície baixa conforme se afasta da fonte),
+  // 8 = caindo em cascata (altura cheia). Sem isto toda água era cubo
+  // cheio, inclusive a escorrida — parede de água parada.
+  getFluidLevel?: (wx: number, wy: number, wz: number, blockId: number) => number,
 ): ChunkMeshGroup {
   const opPos: number[] = [];
   const opNorm: number[] = [];
@@ -317,7 +322,16 @@ export function buildChunkMesh(
           continue;
         }
         const isWater = blockId === BLOCK_IDS.WATER;
+        const isLava = blockId === BLOCK_IDS.LAVA;
         const isGlass = blockId === BLOCK_IDS.GLASS;
+        // Altura da superfície do fluido pelo nível: fonte quase cheia,
+        // escorrendo cada vez mais baixinha, cascata cheia.
+        const alturaFluido = (nivel: number) =>
+          nivel >= 8 ? 1 : 0.86 - Math.min(7, Math.max(0, nivel)) * 0.107;
+        const nivelFluido = (isWater || isLava)
+          ? (getFluidLevel?.(wx, y, wz, blockId) ?? 0)
+          : 0;
+        const alturaPropria = alturaFluido(nivelFluido);
 
         for (let f = 0; f < 6; f++) {
           const face = FACES[f];
@@ -340,23 +354,59 @@ export function buildChunkMesh(
             }
           }
 
-          if (isWater) {
-            if (neighbor !== BLOCK_IDS.AIR) continue;
-            const base = watPos.length / 3;
-            const topDrop = face.dir[1] === 1 ? -0.14 : 0;
-            for (let cIdx = 0; cIdx < 4; cIdx++) {
-              const c = face.corners[cIdx];
-              watPos.push(lx + c[0], y + c[1] + (c[1] === 1 ? topDrop : 0), lz + c[2]);
-              watNorm.push(face.dir[0], face.dir[1], face.dir[2]);
-              // UV pela posição no mundo (1 textura de ondas a cada 2
-              // blocos): o desenho das ondas fica contínuo entre blocos e
-              // chunks, sem esticar, e anda junto quando o motor desloca
-              // o offset da textura. Sem UV a água era só cor chapada.
-              if (face.dir[1] !== 0) watUv.push((wx + c[0]) * 0.5, (wz + c[2]) * 0.5);
-              else if (face.dir[0] !== 0) watUv.push((wz + c[2]) * 0.5, (y + c[1]) * 0.5);
-              else watUv.push((wx + c[0]) * 0.5, (y + c[1]) * 0.5);
+          if (isWater || isLava) {
+            // Face aparece para o ar e também para o mesmo fluido mais
+            // baixo do lado (o degrauzinho da água escorrendo). A base da
+            // face lateral começa na altura do vizinho, sem parede dupla.
+            const vizMesmoFluido = neighbor === blockId;
+            const alturaViz = vizMesmoFluido
+              ? alturaFluido(getFluidLevel?.(nx, ny, nz, blockId) ?? 0)
+              : 0;
+            if (face.dir[1] === 1) {
+              if (neighbor !== BLOCK_IDS.AIR) continue;
+            } else if (face.dir[1] === -1) {
+              if (neighbor !== BLOCK_IDS.AIR) continue;
+            } else if (vizMesmoFluido) {
+              if (alturaViz >= alturaPropria - 0.01) continue;
+            } else if (neighbor !== BLOCK_IDS.AIR && IS_TRANSPARENT[neighbor] === 0) {
+              continue;
             }
-            watIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+            const baseY = face.dir[1] === 0 && vizMesmoFluido ? alturaViz : 0;
+            if (isWater) {
+              const base = watPos.length / 3;
+              for (let cIdx = 0; cIdx < 4; cIdx++) {
+                const c = face.corners[cIdx];
+                const cy = c[1] === 1 ? alturaPropria : baseY;
+                watPos.push(lx + c[0], y + cy, lz + c[2]);
+                watNorm.push(face.dir[0], face.dir[1], face.dir[2]);
+                // UV pela posição no mundo (1 textura de ondas a cada 2
+                // blocos): o desenho das ondas fica contínuo entre blocos e
+                // chunks, sem esticar, e anda junto quando o motor desloca
+                // o offset da textura. Sem UV a água era só cor chapada.
+                if (face.dir[1] !== 0) watUv.push((wx + c[0]) * 0.5, (wz + c[2]) * 0.5);
+                else if (face.dir[0] !== 0) watUv.push((wz + c[2]) * 0.5, (y + cy) * 0.5);
+                else watUv.push((wx + c[0]) * 0.5, (y + cy) * 0.5);
+              }
+              watIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+            } else {
+              // Lava escorrendo também baixa a superfície (textura do
+              // atlas, brilho forte como antes).
+              const uvOff = (blockId * 3 + FACE_KIND_IDX[face.faceKind]) * 4;
+              const u0 = UV_TABLE[uvOff];
+              const v0 = UV_TABLE[uvOff + 1];
+              const u1 = UV_TABLE[uvOff + 2];
+              const v1 = UV_TABLE[uvOff + 3];
+              const base = opPos.length / 3;
+              for (let cIdx = 0; cIdx < 4; cIdx++) {
+                const c = face.corners[cIdx];
+                const cy = c[1] === 1 ? alturaPropria : baseY;
+                opPos.push(lx + c[0], y + cy, lz + c[2]);
+                opNorm.push(face.dir[0], face.dir[1], face.dir[2]);
+                opCol.push(1.5, 1.5, 1.5);
+              }
+              opUv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+              opIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+            }
             continue;
           }
 

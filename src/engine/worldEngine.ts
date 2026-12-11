@@ -346,6 +346,21 @@ export class BrasilWorldEngine {
   private blockEdits = new Map<string, number>();
   private dimension: DimensionId = 'overworld';
   private blockEditsByDim = new Map<DimensionId, Map<string, number>>();
+  // --- Física de fluidos igual ao Minecraft (água escorrendo) ---
+  // Só as células ESCORRIDAS têm registro aqui: nível 1..7 (quanto maior,
+  // mais longe da fonte e mais baixinha a superfície) e se está caindo
+  // (cascata). Água/lava sem registro é FONTE (a do mar, rio, lagoa,
+  // lava do vulcão/caverna e a despejada do balde), igual ao Minecraft.
+  // Fica salvo neste aparelho junto das edições, senão ao reentrar a água
+  // escorrida viraria fonte infinita.
+  private fluidCells = new Map<string, { id: number; nivel: number; caindo: boolean }>();
+  private fluidCellsByDim = new Map<DimensionId, Map<string, { id: number; nivel: number; caindo: boolean }>>();
+  // Fila de células de fluido para atualizar (só perto de onde mudou
+  // bloco/água — nunca varre o mundo inteiro, para não pesar no Moto G9).
+  private fluidQueue = new Map<string, { x: number; y: number; z: number; at: number }>();
+  private fluidChunksSujos = new Set<string>();
+  private fluidSaveTimer: number | null = null;
+  private fluidScanTimer = 0.5;
   private portalCooldown = 0;
   private overworldReturn: { x: number; z: number } | null = null;
   private bossDefeated = false;
@@ -1545,6 +1560,387 @@ export class BrasilWorldEngine {
     }
   }
 
+  // ---------------------------------------------------------------------
+  // Física de fluidos igual ao Minecraft: água ESCORRENDO de verdade.
+  //
+  // Antes só a água despejada do balde espalhava (sem nível e sem secar):
+  // cavar embaixo ou do lado do rio/lago deixava bloco de água suspenso
+  // no ar e parede de água parada na beira do buraco, sem escorrer.
+  //
+  // Agora: fonte (mar, rio, lagoa, balde) escorre para BAIXO primeiro
+  // (cascata), depois para os lados enchendo o buraco, procurando a
+  // descida mais perto (igual ao Minecraft); o nível baixa conforme se
+  // afasta da fonte (superfície mais baixinha na malha); se tapar a
+  // fonte, a água escorrida seca aos poucos até sumir. Lava é o mesmo
+  // sistema, bem mais lento e alcançando menos (como já era).
+  //
+  // Leve para o Moto G9: só as células perto de onde mudou bloco/água
+  // entram na fila (acordarFluidosAoRedor), cada uma atualiza no seu
+  // ritmo (água 0,2 s, lava 1 s) e os chunks afetados são reconstruídos
+  // uma vez por leva, não um por bloco. Uma varredura curtinha ao redor
+  // do jogador (1x por segundo) acorda água suspensa antiga, de buraco
+  // cavado antes desta física existir.
+  // ---------------------------------------------------------------------
+
+  private ehFluido(id: number): boolean {
+    return id === BLOCK_IDS.WATER || id === BLOCK_IDS.LAVA;
+  }
+
+  /** Nível para a malha: 0 = fonte, 1..7 = escorrendo, 8 = caindo. */
+  private nivelFluidoParaMalha = (wx: number, wy: number, wz: number, blockId: number): number => {
+    const cel = this.fluidCells.get(`${wx},${wy},${wz}`);
+    if (!cel || cel.id !== blockId) return 0;
+    return cel.caindo ? 8 : cel.nivel;
+  };
+
+  private metaFluido(x: number, y: number, z: number, id: number) {
+    const cel = this.fluidCells.get(`${x},${y},${z}`);
+    if (cel && cel.id === id) return cel;
+    return null; // sem registro = fonte
+  }
+
+  private passoFluido(id: number): number {
+    return id === BLOCK_IDS.WATER ? 1 : 2; // lava anda menos, igual ao Minecraft
+  }
+
+  private nivelMaxFluido(id: number): number {
+    return id === BLOCK_IDS.WATER ? 7 : 6;
+  }
+
+  private atrasoFluido(id: number): number {
+    return id === BLOCK_IDS.WATER ? 200 : 1000;
+  }
+
+  /** Bloco que a água/lava pode ocupar ao escorrer (ar e plantinha). */
+  private fluidoPodeOcupar(id: number): boolean {
+    return id === BLOCK_IDS.AIR || id === BLOCK_IDS.BROTO ||
+      CROP_BY_BLOCK[id] !== undefined ||
+      id === BLOCK_IDS.PLANTA_DOURADA || id === BLOCK_IDS.COGUMELO_DOURADO ||
+      id === BLOCK_IDS.PLANTA_SOMBRIA || id === BLOCK_IDS.COGUMELO_SOMBRIO;
+  }
+
+  private agendarFluido(x: number, y: number, z: number, id?: number) {
+    if (y < 1 || y >= WORLD_HEIGHT - 1) return;
+    const bid = id ?? this.getBlockAt(x, y, z);
+    if (!this.ehFluido(bid)) return;
+    if (this.fluidQueue.size > 4000) return;
+    const key = `${x},${y},${z}`;
+    const at = performance.now() + this.atrasoFluido(bid);
+    const atual = this.fluidQueue.get(key);
+    if (!atual || at < atual.at) this.fluidQueue.set(key, { x, y, z, at });
+  }
+
+  /** Acorda o fluido num cubo 3x3x3 ao redor de onde um bloco mudou. */
+  private acordarFluidosAoRedor(bx: number, by: number, bz: number) {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const x = bx + dx;
+          const y = by + dy;
+          const z = bz + dz;
+          const id = this.getBlockAt(x, y, z);
+          if (this.ehFluido(id)) this.agendarFluido(x, y, z, id);
+        }
+      }
+    }
+  }
+
+  private marcarChunkFluidoSujo(x: number, z: number) {
+    const cx = Math.floor(x / CHUNK_SIZE);
+    const cz = Math.floor(z / CHUNK_SIZE);
+    this.fluidChunksSujos.add(this.chunkKey(cx, cz));
+    const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+    const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+    if (lx === 0) this.fluidChunksSujos.add(this.chunkKey(cx - 1, cz));
+    if (lx === CHUNK_SIZE - 1) this.fluidChunksSujos.add(this.chunkKey(cx + 1, cz));
+    if (lz === 0) this.fluidChunksSujos.add(this.chunkKey(cx, cz - 1));
+    if (lz === CHUNK_SIZE - 1) this.fluidChunksSujos.add(this.chunkKey(cx, cz + 1));
+  }
+
+  /**
+   * Põe/troca um bloco de fluido sem reconstruir o chunk na hora (a leva
+   * inteira reconstrói uma vez no fim) e avisa o servidor online.
+   */
+  private porBlocoFluido(
+    x: number, y: number, z: number, blockId: number,
+    meta: { id: number; nivel: number; caindo: boolean } | null,
+  ) {
+    const key = `${x},${y},${z}`;
+    if (meta) this.fluidCells.set(key, meta);
+    else this.fluidCells.delete(key);
+    this.salvarFluidos();
+    if (this.getBlockAt(x, y, z) !== blockId) {
+      if (this.plantacoes.delete(key)) this.salvarPlantacoes();
+      this.blockEdits.set(key, blockId);
+      const cx = Math.floor(x / CHUNK_SIZE);
+      const cz = Math.floor(z / CHUNK_SIZE);
+      const data = this.chunkData.get(this.chunkKey(cx, cz));
+      if (data) {
+        const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+        const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+        data[(y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = blockId;
+      }
+      this.agendarSalvarEdicoes();
+      this.sendWs({ type: 'block:set', x, y, z, blockId });
+    }
+    this.marcarChunkFluidoSujo(x, z);
+  }
+
+  private agendarSalvarEdicoes() {
+    if (this.playMode !== 'offline') return;
+    if (this.offlineSaveTimer) clearTimeout(this.offlineSaveTimer);
+    this.offlineSaveTimer = window.setTimeout(() => {
+      try {
+        const obj: Record<string, number> = {};
+        let count = 0;
+        for (const [k, v] of this.blockEdits.entries()) {
+          obj[k] = v;
+          if (++count > 8000) break;
+        }
+        localStorage.setItem(`brasilcraft_edits_${this.worldId}`, JSON.stringify(obj));
+      } catch {
+        // Storage full fallback
+      }
+    }, 600);
+  }
+
+  private salvarFluidos() {
+    if (this.playMode !== 'offline') return;
+    if (this.fluidSaveTimer) clearTimeout(this.fluidSaveTimer);
+    const dim = this.dimension;
+    const celulas = this.fluidCells;
+    this.fluidSaveTimer = window.setTimeout(() => {
+      try {
+        const obj: Record<string, [number, number, number]> = {};
+        let count = 0;
+        for (const [k, v] of celulas.entries()) {
+          obj[k] = [v.id, v.nivel, v.caindo ? 1 : 0];
+          if (++count > 8000) break;
+        }
+        localStorage.setItem(
+          `brasilcraft_fluidos_${this.worldId}_${dim}`, JSON.stringify(obj),
+        );
+      } catch {
+        // Storage full fallback
+      }
+    }, 600);
+  }
+
+  private carregarFluidos() {
+    this.fluidCells = new Map();
+    if (this.playMode !== 'offline') return;
+    try {
+      const raw = localStorage.getItem(
+        `brasilcraft_fluidos_${this.worldId}_${this.dimension}`,
+      );
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Record<string, [number, number, number]>;
+      for (const [k, v] of Object.entries(parsed)) {
+        if (Array.isArray(v) && this.ehFluido(v[0])) {
+          this.fluidCells.set(k, {
+            id: v[0],
+            nivel: Math.max(1, Math.min(7, v[1] | 0)),
+            caindo: v[2] === 1,
+          });
+        }
+      }
+    } catch {
+      // Ignore corrupt fluid levels
+    }
+  }
+
+  /** Distância até a descida (buraco) numa direção, igual ao Minecraft. */
+  private distanciaDescidaFluido(
+    x: number, y: number, z: number, dx: number, dz: number, id: number,
+  ): number {
+    for (let i = 1; i <= 4; i++) {
+      const nx = x + dx * i;
+      const nz = z + dz * i;
+      const cel = this.getBlockAt(nx, y, nz);
+      if (!this.fluidoPodeOcupar(cel) && cel !== id) return Number.POSITIVE_INFINITY;
+      const abaixo = this.getBlockAt(nx, y - 1, nz);
+      if (this.fluidoPodeOcupar(abaixo)) return i;
+    }
+    return Number.POSITIVE_INFINITY;
+  }
+
+  private atualizarCelulaFluido(x: number, y: number, z: number) {
+    const id = this.getBlockAt(x, y, z);
+    if (!this.ehFluido(id)) {
+      this.fluidCells.delete(`${x},${y},${z}`);
+      return;
+    }
+    const passo = this.passoFluido(id);
+    const maximo = this.nivelMaxFluido(id);
+    let meta = this.metaFluido(x, y, z, id);
+    const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+    if (meta) {
+      // Água escorrendo entre duas fontes e apoiada vira fonte nova
+      // (regra do Minecraft: é assim que o lago se refaz ao tirar balde).
+      const abaixoId = this.getBlockAt(x, y - 1, z);
+      if (id === BLOCK_IDS.WATER && !meta.caindo) {
+        let fontes = 0;
+        for (const [dx, dz] of dirs) {
+          if (this.getBlockAt(x + dx, y, z + dz) === id &&
+              !this.metaFluido(x + dx, y, z + dz, id)) fontes++;
+        }
+        const apoiada = abaixoId === id && !this.metaFluido(x, y - 1, z, id);
+        if (fontes >= 2 && (apoiada || (!this.fluidoPodeOcupar(abaixoId) && abaixoId !== id))) {
+          this.porBlocoFluido(x, y, z, id, null);
+          meta = null;
+        }
+      }
+    }
+
+    if (meta) {
+      // Confere o abastecimento: em cima tem o mesmo fluido (cascata) ou
+      // do lado tem fluido mais forte (nível menor)?
+      const acimaId = this.getBlockAt(x, y + 1, z);
+      let nivelDesejado: number | null = null;
+      let caindoDesejado = false;
+      if (acimaId === id) {
+        nivelDesejado = 0;
+        caindoDesejado = true;
+      } else {
+        let melhor = Number.POSITIVE_INFINITY;
+        for (const [dx, dz] of dirs) {
+          const vizId = this.getBlockAt(x + dx, y, z + dz);
+          if (vizId !== id) continue;
+          const vizMeta = this.metaFluido(x + dx, y, z + dz, id);
+          const vizNivel = vizMeta ? (vizMeta.caindo ? 0 : vizMeta.nivel) : 0;
+          if (vizNivel < melhor) melhor = vizNivel;
+        }
+        if (melhor + passo <= maximo) nivelDesejado = melhor + passo;
+      }
+
+      if (nivelDesejado === null) {
+        // Fonte tampada/removida: seca aos poucos, nível por nível,
+        // até sumir — e acorda os vizinhos para secarem atrás.
+        if (meta.nivel < maximo) {
+          this.porBlocoFluido(x, y, z, id, {
+            id, nivel: Math.min(maximo, meta.nivel + passo), caindo: false,
+          });
+          this.agendarFluido(x, y, z, id);
+        } else {
+          this.porBlocoFluido(x, y, z, BLOCK_IDS.AIR, null);
+        }
+        this.acordarFluidosAoRedor(x, y, z);
+        return;
+      }
+      if (nivelDesejado !== meta.nivel || caindoDesejado !== meta.caindo) {
+        meta = { id, nivel: nivelDesejado, caindo: caindoDesejado };
+        this.porBlocoFluido(x, y, z, id, meta);
+        this.acordarFluidosAoRedor(x, y, z);
+      }
+    }
+
+    // --- Escorrer: para baixo primeiro (cascata) ---
+    const abaixoId = this.getBlockAt(x, y - 1, z);
+    let desceu = false;
+    if (this.fluidoPodeOcupar(abaixoId)) {
+      this.porBlocoFluido(x, y - 1, z, id, { id, nivel: 0, caindo: true });
+      this.agendarFluido(x, y - 1, z, id);
+      desceu = true;
+    } else if (abaixoId === id) {
+      const abaixoMeta = this.metaFluido(x, y - 1, z, id);
+      if (abaixoMeta && !abaixoMeta.caindo) {
+        // Caiu em cima de água escorrendo: vira cascata e enche de verdade.
+        this.porBlocoFluido(x, y - 1, z, id, { id, nivel: 0, caindo: true });
+        this.agendarFluido(x, y - 1, z, id);
+      }
+      desceu = true;
+    }
+
+    // --- Depois para os lados, enchendo o buraco ---
+    // Fonte espalha mesmo descendo; água escorrendo/caindo só espalha
+    // quando está apoiada (senão é cascata, não parede de água).
+    const nivelAtual = meta ? (meta.caindo ? 0 : meta.nivel) : 0;
+    if (desceu && meta) return;
+    const novoNivel = nivelAtual + passo;
+    if (novoNivel > maximo) return;
+
+    const candidatas: { dx: number; dz: number; descida: number }[] = [];
+    for (const [dx, dz] of dirs) {
+      const nx = x + dx;
+      const nz = z + dz;
+      const vizId = this.getBlockAt(nx, y, nz);
+      const podeEntrar = this.fluidoPodeOcupar(vizId) ||
+        (vizId === id && (() => {
+          const m = this.metaFluido(nx, y, nz, id);
+          return m !== null && !m.caindo && m.nivel > novoNivel;
+        })());
+      if (!podeEntrar) continue;
+      candidatas.push({
+        dx, dz,
+        descida: this.distanciaDescidaFluido(x, y, z, dx, dz, id),
+      });
+    }
+    if (candidatas.length === 0) return;
+    // Igual ao Minecraft: procura a descida mais perto (até 4 blocos) e
+    // só escorre para esse lado; sem descida perto, espalha para todos.
+    const menorDescida = Math.min(...candidatas.map((c) => c.descida));
+    for (const c of candidatas) {
+      if (menorDescida !== Number.POSITIVE_INFINITY && c.descida !== menorDescida) continue;
+      const nx = x + c.dx;
+      const nz = z + c.dz;
+      this.porBlocoFluido(nx, y, nz, id, { id, nivel: novoNivel, caindo: false });
+      this.agendarFluido(nx, y, nz, id);
+    }
+  }
+
+  private atualizarFluidos(dt: number) {
+    // Varredura curtinha ao redor do jogador: acorda água suspensa de
+    // buraco cavado antes desta física (o vídeo do Gilberto) sem varrer
+    // o mundo. Só água — lava do vulcão não acorda sozinha.
+    this.fluidScanTimer -= dt;
+    if (this.fluidScanTimer <= 0 && !this.menuOpen) {
+      this.fluidScanTimer = this.modoOtimizacao ? 1.5 : 1;
+      const raio = this.modoOtimizacao ? 8 : 10;
+      const px = Math.floor(this.pos.x);
+      const py = Math.floor(this.pos.y);
+      const pz = Math.floor(this.pos.z);
+      for (let y = py - 10; y <= py + 4; y++) {
+        if (y < 1 || y >= WORLD_HEIGHT - 1) continue;
+        for (let x = px - raio; x <= px + raio; x++) {
+          for (let z = pz - raio; z <= pz + raio; z++) {
+            if (this.getBlockAt(x, y, z) !== BLOCK_IDS.WATER) continue;
+            const abaixo = this.getBlockAt(x, y - 1, z);
+            if (this.fluidoPodeOcupar(abaixo) || this.fluidCells.has(`${x},${y},${z}`)) {
+              this.agendarFluido(x, y, z, BLOCK_IDS.WATER);
+              continue;
+            }
+            for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+              if (this.fluidoPodeOcupar(this.getBlockAt(x + dx, y, z + dz))) {
+                this.agendarFluido(x, y, z, BLOCK_IDS.WATER);
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (this.fluidQueue.size === 0) return;
+    const agora = performance.now();
+    let processadas = 0;
+    for (const [key, cel] of [...this.fluidQueue.entries()]) {
+      if (processadas >= 160) break;
+      if (cel.at > agora) continue;
+      this.fluidQueue.delete(key);
+      this.atualizarCelulaFluido(cel.x, cel.y, cel.z);
+      processadas++;
+    }
+    // Reconstrói cada chunk afetado uma só vez por leva.
+    if (this.fluidChunksSujos.size > 0) {
+      for (const key of this.fluidChunksSujos) {
+        const [cx, cz] = key.split(',').map(Number);
+        if (this.chunkMeshes.has(key)) this.rebuildChunkMesh(cx, cz);
+      }
+      this.fluidChunksSujos.clear();
+    }
+  }
+
   // Monitor de FPS: se o jogo ficar abaixo de ~24 FPS por 2 s, baixa um
   // nível temporário; se ficar acima de ~50 FPS, volta um nível. Só mexe
   // no temporário — nunca na escolha salva do jogador.
@@ -1870,6 +2266,9 @@ export class BrasilWorldEngine {
     this.chunkData.clear();
     this.chunkQueue = [];
     this.blockEdits.clear();
+    this.fluidQueue.clear();
+    this.fluidChunksSujos.clear();
+    this.carregarFluidos();
     this.lastCenterCx = 9999;
     this.lastCenterCz = 9999;
     this.hp = this.maxHp;
@@ -2299,7 +2698,14 @@ export class BrasilWorldEngine {
     this.blockEditsByDim.set(this.dimension, this.blockEdits);
     this.blockEdits = this.blockEditsByDim.get(target) ?? new Map<string, number>();
     this.blockEditsByDim.set(target, this.blockEdits);
+    this.fluidCellsByDim.set(this.dimension, this.fluidCells);
     this.dimension = target;
+    this.fluidQueue.clear();
+    this.fluidChunksSujos.clear();
+    const fluidosDim = this.fluidCellsByDim.get(target);
+    if (fluidosDim) this.fluidCells = fluidosDim;
+    else this.carregarFluidos();
+    this.fluidCellsByDim.set(target, this.fluidCells);
 
     for (const mesh of this.chunkMeshes.values()) {
       this.scene.remove(mesh.group);
@@ -2533,6 +2939,9 @@ export class BrasilWorldEngine {
       }
     }
 
+    if (blockId !== BLOCK_IDS.WATER && blockId !== BLOCK_IDS.LAVA) {
+      if (this.fluidCells.delete(`${bx},${by},${bz}`)) this.salvarFluidos();
+    }
     this.blockEdits.set(`${bx},${by},${bz}`, blockId);
     if (this.playMode === 'offline') {
       if (this.offlineSaveTimer) clearTimeout(this.offlineSaveTimer);
@@ -2568,6 +2977,10 @@ export class BrasilWorldEngine {
     if (lx === CHUNK_SIZE - 1) this.rebuildChunkMesh(cx + 1, cz);
     if (lz === 0) this.rebuildChunkMesh(cx, cz - 1);
     if (lz === CHUNK_SIZE - 1) this.rebuildChunkMesh(cx, cz + 1);
+    // Física de fluidos: quebrou/colocou bloco, a água/lava ao redor
+    // acorda — é assim que cavar embaixo ou do lado da água faz ela
+    // escorrer para o buraco, igual ao Minecraft.
+    this.acordarFluidosAoRedor(bx, by, bz);
   }
 
   // -------------------------------------------------------------------------
@@ -2625,6 +3038,9 @@ export class BrasilWorldEngine {
       const by = Math.floor(b.y);
       const bz = Math.floor(b.z);
       if (by < 1 || by >= WORLD_HEIGHT - 1) continue;
+      if (b.bloco !== BLOCK_IDS.WATER && b.bloco !== BLOCK_IDS.LAVA) {
+        this.fluidCells.delete(`${bx},${by},${bz}`);
+      }
       this.blockEdits.set(`${bx},${by},${bz}`, b.bloco);
       const cx = Math.floor(bx / CHUNK_SIZE);
       const cz = Math.floor(bz / CHUNK_SIZE);
@@ -2661,6 +3077,10 @@ export class BrasilWorldEngine {
     for (const key of chunks) {
       const [cx, cz] = key.split(',').map(Number);
       this.rebuildChunkMesh(cx, cz);
+    }
+    // Casa movida / mundo arrumado pode tampar ou liberar água: acorda.
+    for (const b of blocos) {
+      this.acordarFluidosAoRedor(Math.floor(b.x), Math.floor(b.y), Math.floor(b.z));
     }
   };
 
@@ -2717,7 +3137,7 @@ export class BrasilWorldEngine {
       this.chunkMeshes.delete(key);
     }
     const data = this.ensureChunkData(cx, cz);
-    const built = buildChunkMesh(cx, cz, data, this.getBlockAt, this.materials);
+    const built = buildChunkMesh(cx, cz, data, this.getBlockAt, this.materials, this.nivelFluidoParaMalha);
     this.scene.add(built.group);
     this.chunkMeshes.set(key, built);
   }
@@ -3582,58 +4002,16 @@ export class BrasilWorldEngine {
       return true;
     }
     if (this.callbacks.onBucketSwap && !this.callbacks.onBucketSwap(held, ITEM_IDS.BUCKET, source)) return true;
+    // Despejado do balde = FONTE (sem registro de nível), igual ao
+    // Minecraft: a física nova faz ela escorrer para baixo e para os
+    // lados com o nível baixando conforme se afasta.
+    this.fluidCells.delete(`${tx},${ty},${tz}`);
     this.setBlockLocal(tx, ty, tz, fluidId);
     this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: fluidId });
     soundEngine.playSplash();
     this.callbacks.onPlayerStatusMsg?.(fluidId === BLOCK_IDS.WATER ? '🪣 Você despejou a água!' : '🪣 Você despejou a lava!');
-    this.spreadPouredFluid(tx, ty, tz, fluidId);
+    this.agendarFluido(tx, ty, tz, fluidId);
     return true;
-  }
-
-  /**
-   * Espalha o fluido despejado do balde: cai para baixo primeiro e depois
-   * para os lados enchendo o buraco. Água rápida (0,2 s, até 4 para o lado),
-   * lava bem devagar (1 s, até 2 para o lado), igual à física de fluidos.
-   */
-  private spreadPouredFluid(sx: number, sy: number, sz: number, fluidId: number) {
-    const isWater = fluidId === BLOCK_IDS.WATER;
-    const maxSide = isWater ? 4 : 2;
-    const maxCells = isWater ? 48 : 28;
-    const intervalMs = isWater ? 200 : 1000;
-    const filled = new Set<string>([`${sx},${sy},${sz}`]);
-    let frontier = [{ x: sx, y: sy, z: sz }];
-    const step = () => {
-      const next: { x: number; y: number; z: number }[] = [];
-      const tryFill = (x: number, y: number, z: number) => {
-        if (filled.size >= maxCells || y < 1 || y >= WORLD_HEIGHT - 1) return;
-        const key = `${x},${y},${z}`;
-        if (filled.has(key)) return;
-        if (this.getBlockAt(x, y, z) !== BLOCK_IDS.AIR) return;
-        filled.add(key);
-        this.setBlockLocal(x, y, z, fluidId);
-        this.sendWs({ type: 'block:set', x, y, z, blockId: fluidId });
-        next.push({ x, y, z });
-      };
-      for (const c of frontier) {
-        // Cai primeiro: se embaixo está livre, o fluido desce
-        if (this.getBlockAt(c.x, c.y - 1, c.z) === BLOCK_IDS.AIR) {
-          tryFill(c.x, c.y - 1, c.z);
-          continue;
-        }
-        // Apoiado: espalha para os lados (dentro do alcance da fonte)
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-          const nx = c.x + dx;
-          const nz = c.z + dz;
-          if (Math.abs(nx - sx) + Math.abs(nz - sz) > maxSide) continue;
-          tryFill(nx, c.y, nz);
-        }
-      }
-      frontier = next;
-      if (frontier.length > 0 && filled.size < maxCells) {
-        window.setTimeout(step, intervalMs);
-      }
-    };
-    window.setTimeout(step, intervalMs);
   }
 
   private placeBlockAtTarget() {
@@ -4698,6 +5076,7 @@ export class BrasilWorldEngine {
       // não dá mais aquela travadinha de construir vários chunks de uma vez.
       this.processChunkQueue(this.modoOtimizacao ? 2 : 3);
       this.atualizarOndasAgua(elapsed);
+      this.atualizarFluidos(dt);
       this.updateWorldProps(dt, elapsed);
       this.updatePlantacoes(dt);
       this.updateNightMobs(dt, elapsed, daylight);
