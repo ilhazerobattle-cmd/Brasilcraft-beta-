@@ -120,6 +120,8 @@ export interface HudSnapshot {
   timeOfDay: number;
   timePhase: string;
   pointerLocked: boolean;
+  /** Mouse preso/capturado ou livre ja virando a visao (aviso some). */
+  mouseCaptured: boolean;
   weather: WeatherKind;
   collectedTrophies: string[];
   boostActive: boolean;
@@ -725,6 +727,116 @@ export class BrasilWorldEngine {
   // lock não prender em 700 ms — mover o mouse vira a visão sem segurar.
   private ultimoMouseClient = { x: -1, y: -1 };
   private pointerLockTimer: number | null = null;
+  // APK Android: o WebView nao prende o mouse como o Chrome (pointer
+  // lock falha em silencio) e o cursor e desenhado pelo SISTEMA, entao
+  // cursor:none no canvas nao escondia a setinha do video do Gilberto.
+  // A ponte nativa (MainActivity) usa requestPointerCapture do Android:
+  // um clique captura, o cursor some de verdade e o movimento relativo
+  // acumula no nativo; o jogo le UMA vez por frame (sem chamada JS a
+  // cada movimento, que tambem daria lag na camera).
+  private enteredWorld = false;
+  private nativeMouseCaptured = false;
+  private nativeMouseWanted = false;
+  private nativeMousePedidoEm = 0;
+  private mouseFreeActive = false;
+  private cursorEscondidoAplicado = false;
+  private frameMsEma = 16;
+  private framesLentosSeguidos = 0;
+  private ultimoAjusteRapidoEm = 0;
+
+  /** Mouse preso de verdade (web ou captura nativa do Android). */
+  public get mousePreso(): boolean {
+    return this.pointerLocked || this.nativeMouseCaptured;
+  }
+
+  /** Preso OU livre ja virando a visao: o aviso de clicar some. */
+  public get mouseCaptured(): boolean {
+    return this.mousePreso || this.mouseFreeActive;
+  }
+
+  private ponteAndroid(): {
+    setMouseCapture: (on: boolean) => boolean;
+    setCursorHidden: (on: boolean) => void;
+    consumeMouseDelta: () => string;
+  } | null {
+    const ponte = (window as unknown as { BrasilcraftAndroid?: unknown }).BrasilcraftAndroid;
+    if (!ponte || typeof ponte !== 'object') return null;
+    const p = ponte as Record<string, unknown>;
+    if (typeof p.setMouseCapture !== 'function' || typeof p.consumeMouseDelta !== 'function') return null;
+    return ponte as {
+      setMouseCapture: (on: boolean) => boolean;
+      setCursorHidden: (on: boolean) => void;
+      consumeMouseDelta: () => string;
+    };
+  }
+
+  /** App avisa entrar/sair do mundo: no lobby o mouse e livre nos menus. */
+  public setEnteredWorld(on: boolean) {
+    this.enteredWorld = on;
+    if (!on) this.exitPointerLock();
+    this.atualizarCursorMouse();
+    this.pushHudSnapshot(true);
+  }
+
+  /** Cursor some so jogando com mouse preso/livre; menu/chat/lobby mostram. */
+  private atualizarCursorMouse() {
+    const esconder = Boolean(
+      this.enteredWorld && !this.menuOpen && !this.chatFocused && !this.morto && this.mouseCaptured,
+    );
+    if (esconder === this.cursorEscondidoAplicado) return;
+    this.cursorEscondidoAplicado = esconder;
+    document.documentElement.classList.toggle('bc-mouse-sem-cursor', esconder);
+    try { this.ponteAndroid()?.setCursorHidden(esconder); } catch { /* ponte antiga */ }
+  }
+
+  /** Le a captura nativa 1x/frame: delta acumulado + botoes/rodinha. */
+  private sincronizarMouseNativo() {
+    const ponte = this.ponteAndroid();
+    if (!ponte) return;
+    let bruto = '';
+    try { bruto = ponte.consumeMouseDelta(); } catch { return; }
+    if (!bruto) return;
+    const [capturadoTxt, dxTxt, dyTxt, eventosTxt = ''] = bruto.split(',');
+    const capturado = capturadoTxt === '1';
+    if (capturado !== this.nativeMouseCaptured) {
+      this.nativeMouseCaptured = capturado;
+      if (capturado) {
+        this.mouseFreeActive = false;
+        this.isDraggingLook = false;
+        this.setInputSource('mouse');
+      }
+      this.atualizarCursorMouse();
+      this.pushHudSnapshot(true);
+    }
+    // Pediu captura e o Android nao capturou (aparelho antigo): cai
+    // para o mouse livre escondendo o cursor, sem aviso preso na tela.
+    if (this.nativeMouseWanted && !capturado && performance.now() - this.nativeMousePedidoEm > 700) {
+      this.nativeMouseWanted = false;
+      this.pointerLockIndisponivel = true;
+      this.mouseFreeActive = true;
+      this.atualizarCursorMouse();
+      this.pushHudSnapshot(true);
+    }
+    if (!capturado || this.menuOpen || this.chatFocused || !this.enteredWorld) return;
+    const dx = THREE.MathUtils.clamp(Number(dxTxt) || 0, -220, 220);
+    const dy = THREE.MathUtils.clamp(Number(dyTxt) || 0, -220, 220);
+    if (dx || dy) {
+      const sens = 0.0024;
+      this.yaw -= dx * sens;
+      this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sens, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
+    }
+    for (const ev of eventosTxt.split(';')) {
+      if (!ev) continue;
+      const [botaoTxt, estadoTxt] = ev.split(':');
+      if (botaoTxt === 'w') {
+        this.callbacks.onCycleHotbar?.(Number(estadoTxt) > 0 ? 1 : -1);
+      } else if (estadoTxt === '1') {
+        this.handleMouseButtonDown(Number(botaoTxt), window.innerWidth / 2, window.innerHeight / 2, true);
+      } else if (estadoTxt === '0') {
+        this.handleMouseButtonUp(Number(botaoTxt), window.innerWidth / 2, window.innerHeight / 2, true);
+      }
+    }
+  }
   private avisouControle = false;
   private touchMove = { x: 0, y: 0 };
   private gamepadConnected = false;
@@ -1296,7 +1408,7 @@ export class BrasilWorldEngine {
     if (performance.now() - this.lastTouchAt < 700) return;
     this.setInputSource('mouse');
     this.ultimoMouseClient = { x: e.clientX, y: e.clientY };
-    if (this.menuOpen || this.chatFocused || this.pointerLocked) return;
+    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.mousePreso) return;
     const alvo = e.target as HTMLElement | null;
     if (alvo && alvo !== this.renderer.domElement &&
         alvo.closest('button, input, select, textarea, a, [role="button"]')) return;
@@ -1309,6 +1421,8 @@ export class BrasilWorldEngine {
     this.miningHeld = false;
     this.rightMouseDown = false;
     this.isDraggingLook = false;
+    this.mouseFreeActive = false;
+    this.atualizarCursorMouse();
   };
 
   private onCanvasTouchStart = (e: TouchEvent) => {
@@ -1390,6 +1504,11 @@ export class BrasilWorldEngine {
   /** Troca a fonte de entrada ativa (último aparelho usado) e avisa o HUD. */
   private setInputSource(src: 'toque' | 'mouse' | 'teclado' | 'controle') {
     if (src !== 'toque') this.isTouch = false;
+    if (src === 'toque' || src === 'controle') {
+      this.mouseFreeActive = false;
+      if (this.nativeMouseWanted || this.nativeMouseCaptured) this.exitPointerLock();
+      this.atualizarCursorMouse();
+    }
     if (this.inputSource === src) return;
     this.inputSource = src;
     this.pushHudSnapshot(true);
@@ -1402,7 +1521,7 @@ export class BrasilWorldEngine {
     if (performance.now() - this.lastTouchAt < 700) return;
     this.setInputSource('mouse');
     const { dx, dy } = this.deltaMouse(e);
-    if (this.menuOpen || this.chatFocused || this.pointerLocked) return;
+    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.mousePreso) return;
     // Celular/tablet (pointer coarse) com mouse Bluetooth: o pointer lock
     // do Android/WebView não prende de verdade — mouse livre direto,
     // mover vira a visão sem clicar nem segurar nada, igual Minecraft.
@@ -1415,6 +1534,13 @@ export class BrasilWorldEngine {
     if (e.buttons !== 0) return; // segurando botão: quem gira é o arrastar
     if (e.target !== this.renderer.domElement) return; // só sobre o mundo, não no HUD
     if (!dx && !dy) return;
+    // Ja esta virando a visao: aviso some e cursor some (CSS global +
+    // icone nulo no Android), mesmo sem pointer lock no aparelho.
+    if (!this.mouseFreeActive) {
+      this.mouseFreeActive = true;
+      this.atualizarCursorMouse();
+      this.pushHudSnapshot(true);
+    }
     const sens = 0.0024;
     this.yaw -= dx * sens;
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sens, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
@@ -1456,12 +1582,27 @@ export class BrasilWorldEngine {
     // Igual ao Minecraft: um clique prende o mouse e mover vira a visão
     // sozinho, sem segurar clique. Não bloqueia mais porque a tela já
     // foi tocada um dia — quem manda é o último aparelho usado.
-    if (this.pointerLocked || this.menuOpen || this.chatFocused) return;
+    if (!this.enteredWorld || this.mousePreso || this.menuOpen || this.chatFocused) return;
+    // APK: captura nativa do Android (cursor some de verdade). Se a
+    // ponte nao existir (web/emulador), segue o pointer lock normal.
+    const ponte = this.ponteAndroid();
+    if (ponte) {
+      try {
+        if (ponte.setMouseCapture(true)) {
+          this.nativeMouseWanted = true;
+          this.nativeMousePedidoEm = performance.now();
+          return;
+        }
+      } catch { /* cai para o caminho web abaixo */ }
+    }
     const el = this.renderer.domElement as HTMLCanvasElement & {
       requestPointerLock: (opts?: { unadjustedMovement?: boolean }) => Promise<void> | void;
     };
     if (typeof el.requestPointerLock !== 'function') {
       this.pointerLockIndisponivel = true;
+      this.mouseFreeActive = true;
+      this.atualizarCursorMouse();
+      this.pushHudSnapshot(true);
       return;
     }
     const agora = performance.now();
@@ -1472,7 +1613,12 @@ export class BrasilWorldEngine {
     // mover o mouse passa a virar a visão sem segurar clique.
     if (this.pointerLockTimer) window.clearTimeout(this.pointerLockTimer);
     this.pointerLockTimer = window.setTimeout(() => {
-      if (!this.pointerLocked) this.pointerLockIndisponivel = true;
+      if (!this.pointerLocked) {
+        this.pointerLockIndisponivel = true;
+        this.mouseFreeActive = true;
+        this.atualizarCursorMouse();
+        this.pushHudSnapshot(true);
+      }
     }, 700);
     try {
       const r = el.requestPointerLock();
@@ -1481,17 +1627,31 @@ export class BrasilWorldEngine {
           // Sem pointer lock neste aparelho (ex.: WebView do celular):
           // cai para o mouse livre — mover o mouse vira a visão sem segurar.
           this.pointerLockIndisponivel = true;
+          this.mouseFreeActive = true;
+          this.atualizarCursorMouse();
+          this.pushHudSnapshot(true);
         });
       }
     } catch {
       this.pointerLockIndisponivel = true;
+      this.mouseFreeActive = true;
+      this.atualizarCursorMouse();
+      this.pushHudSnapshot(true);
     }
   }
 
   public exitPointerLock() {
+    this.nativeMouseWanted = false;
+    this.mouseFreeActive = false;
+    if (this.nativeMouseCaptured) {
+      try { this.ponteAndroid()?.setMouseCapture(false); } catch { /* sem ponte */ }
+      this.nativeMouseCaptured = false;
+    }
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock();
     }
+    this.atualizarCursorMouse();
+    this.pushHudSnapshot(true);
   }
 
   private onPointerLockChange = () => {
@@ -1501,7 +1661,9 @@ export class BrasilWorldEngine {
       this.pointerLockIndisponivel = false;
       this.isDraggingLook = false;
       this.setInputSource('mouse');
-    } else if (estava && !this.menuOpen && !this.chatFocused && !this.morto) {
+    }
+    this.atualizarCursorMouse();
+    if (!this.pointerLocked && estava && !this.menuOpen && !this.chatFocused && !this.morto) {
       // Esc soltou o mouse: avisa como voltar, sem abrir menu à força.
       this.callbacks.onPlayerStatusMsg?.('🖱️ Mouse solto — clica na tela pra voltar a virar a visão com o mouse.');
     }
@@ -1510,6 +1672,9 @@ export class BrasilWorldEngine {
 
   private onPointerLockError = () => {
     this.pointerLockIndisponivel = true;
+    this.mouseFreeActive = true;
+    this.atualizarCursorMouse();
+    this.pushHudSnapshot(true);
   };
 
   private onMouseMove = (e: MouseEvent) => {
@@ -1517,7 +1682,7 @@ export class BrasilWorldEngine {
     this.setInputSource('mouse');
     if (this.menuOpen || this.chatFocused) return;
     const sens = 0.0024;
-    if (this.pointerLocked) {
+    if (this.mousePreso) {
       // Delta limitado: sem pulo de visão quando o navegador manda um
       // movementX gigante ao prender/soltar o mouse. Sem movementX
       // (mouse Bluetooth), vale a diferença do clientX/Y.
@@ -1548,26 +1713,32 @@ export class BrasilWorldEngine {
   };
 
   private onMouseDown = (e: MouseEvent) => {
-    soundEngine.unlockAudio();
     if (performance.now() - this.lastTouchAt < 700) return; // clique emulado do toque
+    this.handleMouseButtonDown(e.button, e.clientX, e.clientY, false);
+  };
+
+  private handleMouseButtonDown(button: number, clientX: number, clientY: number, nativo: boolean) {
+    soundEngine.unlockAudio();
     this.setInputSource('mouse');
-    if (this.menuOpen || this.chatFocused) return;
-    // Um clique (esquerdo ou direito) prende o mouse no jogo.
-    if (!this.pointerLocked) this.requestPointerLock();
-    if (!this.pointerLocked) {
+    if (!this.enteredWorld || this.menuOpen || this.chatFocused) return;
+    // Um clique (esquerdo ou direito) prende o mouse no jogo. No APK a
+    // captura e nativa; o clique que capturou tambem vale como acao.
+    if (!nativo && !this.mousePreso) this.requestPointerLock();
+    if (!this.mousePreso) {
       this.isDraggingLook = true;
       this.dragMoved = false;
-      this.downMouseX = e.clientX;
-      this.downMouseY = e.clientY;
-      this.lastMouseX = e.clientX;
-      this.lastMouseY = e.clientY;
+      this.downMouseX = clientX;
+      this.downMouseY = clientY;
+      this.lastMouseX = clientX;
+      this.lastMouseY = clientY;
     }
+    const e = { button, clientX, clientY };
     if (this.activeVehicleId) return;
     // Modo mover clicando: o clique não quebra bloco nem ataca — ele
     // seleciona a casa/cama. Com o mouse travado (pointer lock), o
     // clique é no centro da tela (na mira).
     if (this.modoSelecao !== 'nenhum') {
-      if (e.button === 0 && this.pointerLocked) {
+      if (e.button === 0 && this.mousePreso) {
         this.callbacks.onPickCasaOuCama?.(
           this.pickCasaOuCama(window.innerWidth / 2, window.innerHeight / 2),
         );
@@ -1589,7 +1760,7 @@ export class BrasilWorldEngine {
       const mainInfo = getItemInfo(this.heldBlock);
       const comidaNaPrincipal = mainInfo?.kind === 'food' || mainInfo?.kind === 'potion';
       if (this.temItemDeColocarNaMao() && !comidaNaPrincipal && !this.hasShieldEquipped()) {
-        if (this.pointerLocked) this.placeBlockAtTarget();
+        if (this.mousePreso) this.placeBlockAtTarget();
         return;
       }
       const bauKey = this.findTargetedBauKey();
@@ -1608,13 +1779,19 @@ export class BrasilWorldEngine {
         this.rightMouseDown = true;
       } else if (this.hasFoodInHands()) {
         this.eatHeldFood();
-      } else if (this.pointerLocked) {
+      } else if (this.mousePreso) {
         this.placeBlockAtTarget();
       }
     }
   };
 
   private onMouseUp = (e: MouseEvent) => {
+    this.handleMouseButtonUp(e.button, e.clientX, e.clientY, false);
+  };
+
+  private handleMouseButtonUp(button: number, clientX: number, clientY: number, nativo: boolean) {
+    const e = { button, clientX, clientY };
+    void nativo;
     if (e.button === 0) {
       this.miningHeld = false;
     } else if (e.button === 2) {
@@ -1622,7 +1799,7 @@ export class BrasilWorldEngine {
     }
     if (this.isDraggingLook) {
       this.isDraggingLook = false;
-      if (e.button === 0 && !this.dragMoved && !this.pointerLocked && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
+      if (e.button === 0 && !this.dragMoved && !this.mousePreso && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
         // Clique sem arrastar no mundo: clicar num baú de madeira abre
         // ele; no modo mover seleciona a casa/cama; no jogo normal,
         // clicar na cama marca o spawn nela.
@@ -1632,7 +1809,7 @@ export class BrasilWorldEngine {
         if (alvo) this.callbacks.onPickCasaOuCama?.(alvo);
         else if (this.modoSelecao !== 'nenhum') this.callbacks.onPickCasaOuCama?.(null);
       }
-      if (!this.dragMoved && !this.pointerLocked && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
+      if (!this.dragMoved && !this.mousePreso && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
         const mainInfoUp = getItemInfo(this.heldBlock);
         const comidaNaPrincipalUp = mainInfoUp?.kind === 'food' || mainInfoUp?.kind === 'potion';
         if (
@@ -1657,6 +1834,12 @@ export class BrasilWorldEngine {
       return;
     }
 
+    if (codigo === 'Escape' && !this.menuOpen && (this.mousePreso || this.mouseFreeActive)) {
+      e.preventDefault();
+      this.exitPointerLock();
+      this.callbacks.onPlayerStatusMsg?.('🖱️ Mouse solto — clica na tela pra voltar a virar a visão com o mouse.');
+      return;
+    }
     if (this.codeIs(codigo, 'menu')) {
       e.preventDefault();
       this.callbacks.onToggleMenu();
@@ -2435,6 +2618,25 @@ export class BrasilWorldEngine {
     // frame de 100 ms contava como 50 ms, o FPS parecia o dobro e a
     // qualidade automática reagia tarde — era parte do "tá lagado".
     if (this.modoOtimizacao || this.menuOpen || dtReal <= 0) return;
+    // Reacao rapida: a janela de 0,9 s demorava para aliviar e a camera
+    // em 1a pessoa ficava dando lag virando. Frame lento seguido baixa
+    // a resolucao dinamica em degrau pequeno (quase nao se ve); a volta
+    // ao bonito continua lenta, pela janela normal abaixo.
+    this.frameMsEma = this.frameMsEma * 0.82 + dtReal * 1000 * 0.18;
+    if (this.frameMsEma > 26 && dtReal * 1000 > 24) this.framesLentosSeguidos++;
+    else this.framesLentosSeguidos = 0;
+    const agoraMs = performance.now();
+    if (this.framesLentosSeguidos >= 10 && agoraMs - this.ultimoAjusteRapidoEm > 1200) {
+      this.ultimoAjusteRapidoEm = agoraMs;
+      this.framesLentosSeguidos = 0;
+      if (this.escalaDinamica > 0.65) {
+        this.escalaDinamica = Math.max(0.65, this.escalaDinamica - 0.1);
+        this.aplicarQualidade();
+      } else if (this.autoNivel < 2) {
+        this.autoNivel++;
+        this.aplicarQualidade();
+      }
+    }
     this.fpsFrames++;
     this.fpsTempo += dtReal;
     if (this.fpsTempo < 0.9) return;
@@ -2925,7 +3127,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🪵 Versão inventario-mesa: inventário e Mesa de Construção novos e bem diferentes, com os mesmos itens do jogo — 4 madeiras fazem a mesa, coloque no mundo e abra para montar a receita na grade 3x3! Configurações limpas com ▶ Jogar e Sair do mundo, Skin à esquerda do lobby, Adicionar (amizade) à direita e analógico direito do controle virando a câmera igual ao Minecraft.',
+        : '🖱️ Versão mouse-sem-cursor: um clique prende o mouse igual ao Minecraft e o cursor some da tela — no celular com mouse Bluetooth a captura é nativa do Android, sem setinha andando nem aviso preso. Câmera em primeira pessoa mais lisa também.',
     );
     this.pushHudSnapshot(true);
   }
@@ -2957,6 +3159,9 @@ export class BrasilWorldEngine {
     this.cameraMode = order[(order.indexOf(this.cameraMode) + 1) % order.length];
     this.localCharRig.group.visible = this.cameraMode !== 'first' && !this.activeVehicleId;
     this.fpHand.group.visible = this.cameraMode === 'first' && !this.activeVehicleId;
+    // Rig invisivel nao precisa atualizar matriz todo frame.
+    this.localCharRig.group.matrixAutoUpdate = this.localCharRig.group.visible;
+    this.fpHand.group.matrixAutoUpdate = this.fpHand.group.visible;
     this.pushHudSnapshot(true);
   }
 
@@ -4205,30 +4410,33 @@ export class BrasilWorldEngine {
     let prevBy = Math.floor(eyeY);
     let prevBz = Math.floor(eyeZ);
 
+    // DDA de voxel (Amanatides & Woo): visita so as celulas que o raio
+    // cruza (~10) em vez de 126 passinhos de 0,05 todo frame — era
+    // trabalho repetido bem no caminho da camera em 1a pessoa.
     const maxDist = 6.5;
-    const step = 0.05;
-    for (let t = 0.2; t <= maxDist; t += step) {
-      const px = eyeX + dx * t;
-      const py = eyeY + dy * t;
-      const pz = eyeZ + dz * t;
-      const bx = Math.floor(px);
-      const by = Math.floor(py);
-      const bz = Math.floor(pz);
-      if (bx !== prevBx || by !== prevBy || bz !== prevBz) {
-        const b = this.getBlockAt(bx, by, bz);
-        if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER) {
-          return {
-            x: bx,
-            y: by,
-            z: bz,
-            nx: prevBx - bx,
-            ny: prevBy - by,
-            nz: prevBz - bz,
-          };
-        }
-        prevBx = bx;
-        prevBy = by;
-        prevBz = bz;
+    let bx = prevBx, by = prevBy, bz = prevBz;
+    const passoX = dx > 0 ? 1 : -1, passoY = dy > 0 ? 1 : -1, passoZ = dz > 0 ? 1 : -1;
+    const tDeltaX = dx !== 0 ? Math.abs(1 / dx) : Infinity;
+    const tDeltaY = dy !== 0 ? Math.abs(1 / dy) : Infinity;
+    const tDeltaZ = dz !== 0 ? Math.abs(1 / dz) : Infinity;
+    let tMaxX = dx !== 0 ? ((dx > 0 ? bx + 1 - eyeX : eyeX - bx) * tDeltaX) : Infinity;
+    let tMaxY = dy !== 0 ? ((dy > 0 ? by + 1 - eyeY : eyeY - by) * tDeltaY) : Infinity;
+    let tMaxZ = dz !== 0 ? ((dz > 0 ? bz + 1 - eyeZ : eyeZ - bz) * tDeltaZ) : Infinity;
+    let nx = 0, ny = 0, nz = 0;
+    for (let i = 0; i < 32; i++) {
+      if (tMaxX <= tMaxY && tMaxX <= tMaxZ) {
+        if (tMaxX > maxDist) break;
+        bx += passoX; tMaxX += tDeltaX; nx = -passoX; ny = 0; nz = 0;
+      } else if (tMaxY <= tMaxZ) {
+        if (tMaxY > maxDist) break;
+        by += passoY; tMaxY += tDeltaY; nx = 0; ny = -passoY; nz = 0;
+      } else {
+        if (tMaxZ > maxDist) break;
+        bz += passoZ; tMaxZ += tDeltaZ; nx = 0; ny = 0; nz = -passoZ;
+      }
+      const b = this.getBlockAt(bx, by, bz);
+      if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER) {
+        return { x: bx, y: by, z: bz, nx, ny, nz };
       }
     }
     return null;
@@ -6608,6 +6816,8 @@ export class BrasilWorldEngine {
       const dtReal = this.ultimoFrameRealMs ? (agoraRealMs - this.ultimoFrameRealMs) / 1000 : 0;
       this.ultimoFrameRealMs = agoraRealMs;
       this.monitorarFps(Math.min(dtReal, 0.5));
+      this.sincronizarMouseNativo();
+      this.atualizarCursorMouse();
 
       this.pollGamepad(dt);
       // Som do ambiente 4x por segundo (era todo frame): passarinho,
@@ -6736,7 +6946,11 @@ export class BrasilWorldEngine {
       this.updateChunksAround(this.pos.x, this.pos.z, false);
       // Fila de chunks com orçamento menor por frame: andar pelo mundo
       // não dá mais aquela travadinha de construir vários chunks de uma vez.
-      this.processChunkQueue(this.modoOtimizacao || this.autoNivel >= 1 ? 3 : 6);
+      // Chunk novo e o maior pico de frame; com qualidade aliviada,
+      // constroi em frames alternados para a camera nao engasgar
+      // virando em 1a pessoa (o mundo completa um tiquinho depois).
+      if (!this.modoOtimizacao && this.autoNivel === 0) this.processChunkQueue(5);
+      else if (this.frameContador % 2 === 0) this.processChunkQueue(2.5);
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
       this.updateWorldProps(dt, elapsed);
@@ -6813,7 +7027,7 @@ export class BrasilWorldEngine {
 
       // HUD (React) atualizado com menos frequência: re-renderizar a tela
       // inteira 10x por segundo pesava no celular.
-      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel === 2 ? 300 : 200)) {
+      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel === 2 ? 450 : 300)) {
         this.lastHudSend = now;
         this.pushHudSnapshot(false);
       }
@@ -6821,7 +7035,7 @@ export class BrasilWorldEngine {
       // Sombra redesenhada a cada 3 frames (o sol anda devagar); se a
       // qualidade automática aliviou, a cada 6; fundo na caverna, onde
       // a sombra do sol nem aparece, não redesenha à toa.
-      const intervaloSombra = this.autoNivel >= 1 ? 8 : 4;
+      const intervaloSombra = this.autoNivel >= 1 ? 12 : 6;
       if (!inCave && this.frameContador % intervaloSombra === 0) {
         this.renderer.shadowMap.needsUpdate = true;
       }
@@ -8514,8 +8728,11 @@ export class BrasilWorldEngine {
     if (this.cameraMode === 'first') {
       this.camera.position.set(eyeX, eyeY, eyeZ);
       this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, sprinting && len > 0.2 ? 78 : 72, 8, dt);
-      this.camera.updateProjectionMatrix();
+      const fovNovo = THREE.MathUtils.damp(this.camera.fov, sprinting && len > 0.2 ? 78 : 72, 8, dt);
+      if (Math.abs(fovNovo - this.camera.fov) > 0.01) {
+        this.camera.fov = fovNovo;
+        this.camera.updateProjectionMatrix();
+      }
 
       if (speedXZ > 0.4 && this.onGround) {
         this.walkPhase += dt * speedXZ * 1.4;
@@ -9243,6 +9460,7 @@ export class BrasilWorldEngine {
       timeOfDay: t,
       timePhase: this.getTimePhaseLabel(t),
       pointerLocked: this.pointerLocked,
+      mouseCaptured: this.mouseCaptured,
       weather: this.weather,
       collectedTrophies: Array.from(this.collectedTrophies),
       boostActive: performance.now() < this.boostUntil,
@@ -9281,6 +9499,8 @@ export class BrasilWorldEngine {
 
   public dispose() {
     this.disposed = true;
+    this.exitPointerLock();
+    document.documentElement.classList.remove('bc-mouse-sem-cursor');
     soundEngine.stopVehicleAudio();
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);

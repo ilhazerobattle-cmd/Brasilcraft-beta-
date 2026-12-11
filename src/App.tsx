@@ -503,6 +503,7 @@ export default function App() {
     timeOfDay: 0.38,
     timePhase: 'Manhã',
     pointerLocked: false,
+    mouseCaptured: false,
     weather: 'sol',
     collectedTrophies: [],
     boostActive: false,
@@ -1153,6 +1154,7 @@ export default function App() {
         engineRef.current.setModoOtimizacao(modoOtimizacao);
         engineRef.current.setArmor(armor);
         engineRef.current.menuOpen = false;
+        engineRef.current.setEnteredWorld(true);
         engineRef.current.updateLocalLook(clean, skin);
         // Spawn marcado na cama: o jogador acorda na cama, não na Amazônia.
         const spawnCama = lerSpawnNaCama(clean);
@@ -1229,7 +1231,7 @@ export default function App() {
     setMesaAberta(false);
     if (engineRef.current) {
       engineRef.current.menuOpen = true;
-      engineRef.current.exitPointerLock();
+      engineRef.current.setEnteredWorld(false);
     }
     setEntered(false);
     setLobbyView('home');
@@ -2204,7 +2206,7 @@ export default function App() {
             <button
               onClick={() => {
                 engineRef.current?.prepararSaidaAposMorte();
-                if (engineRef.current) engineRef.current.menuOpen = true;
+                if (engineRef.current) { engineRef.current.menuOpen = true; engineRef.current.setEnteredWorld(false); }
                 setCausaMorte(null);
                 setMenuOpen(false);
                 setEntered(false);
@@ -2578,7 +2580,7 @@ export default function App() {
       )}
 
       {/* Mouse/teclado detectado e mouse ainda solto: dica igual Minecraft */}
-      {entered && !menuOpen && !chatOpen && !hud.pointerLocked &&
+      {entered && !menuOpen && !chatOpen && !hud.mouseCaptured &&
         (hud.inputSource === 'mouse' || hud.inputSource === 'teclado') && (
           <div className="pointer-events-none fixed left-1/2 top-[62%] z-20 -translate-x-1/2 rounded-lg border border-white/15 bg-slate-950/80 px-3 py-1.5 text-center text-[11px] font-semibold text-slate-100">
             🖱️ Clica na tela pra prender o mouse — depois é só mover pra virar a visão, sem segurar clique. WASD anda · Esc solta
@@ -3130,7 +3132,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">inventario-mesa · 11/12</span>
+              Versão: <span className="text-[#55ffff]">mouse-sem-cursor · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}

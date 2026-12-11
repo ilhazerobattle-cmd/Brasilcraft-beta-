@@ -7,8 +7,11 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.MotionEvent;
+import android.view.PointerIcon;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -19,6 +22,74 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
     private WebView webView;
     private static final int MIC_PERMISSION_REQUEST = 1001;
+
+    // Mouse igual ao Minecraft no APK: o WebView nao prende o mouse como
+    // o Chrome (pointer lock falha em silencio) e o cursor e desenhado
+    // pelo SISTEMA, entao cursor:none na pagina nao escondia a setinha.
+    // Aqui usamos a captura nativa do Android (requestPointerCapture):
+    // um clique captura, o cursor some de verdade e o movimento
+    // relativo acumula neste lado; o jogo le UMA vez por frame pela
+    // ponte (sem chamada JS a cada movimento, que daria lag na camera).
+    private volatile boolean mouseCapturado = false;
+    private volatile boolean cursorEscondido = false;
+    private double mouseDxAcumulado = 0;
+    private double mouseDyAcumulado = 0;
+    private final StringBuilder mouseEventos = new StringBuilder();
+
+    public class MouseBridge {
+        @JavascriptInterface
+        public boolean setMouseCapture(boolean on) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
+            runOnUiThread(() -> {
+                if (webView == null) return;
+                if (on) {
+                    webView.requestFocus();
+                    webView.requestPointerCapture();
+                } else {
+                    webView.releasePointerCapture();
+                }
+                aplicarCursorNativo();
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public void setCursorHidden(boolean on) {
+            cursorEscondido = on;
+            runOnUiThread(() -> aplicarCursorNativo());
+        }
+
+        /** "capturado,dx,dy,eventos" - eventos: "0:1;2:0;w:1;" (botao:apertou). */
+        @JavascriptInterface
+        public String consumeMouseDelta() {
+            synchronized (mouseEventos) {
+                String r = (mouseCapturado ? "1" : "0") + ","
+                    + Math.round(mouseDxAcumulado) + ","
+                    + Math.round(mouseDyAcumulado) + ","
+                    + mouseEventos.toString();
+                mouseDxAcumulado = 0;
+                mouseDyAcumulado = 0;
+                mouseEventos.setLength(0);
+                return r;
+            }
+        }
+    }
+
+    private void aplicarCursorNativo() {
+        if (webView == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return;
+        if (mouseCapturado || cursorEscondido) {
+            webView.setPointerIcon(PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL));
+        } else {
+            webView.setPointerIcon(null);
+        }
+    }
+
+    private int botaoWeb(int botaoAndroid) {
+        if (botaoAndroid == MotionEvent.BUTTON_PRIMARY) return 0;
+        if (botaoAndroid == MotionEvent.BUTTON_SECONDARY) return 2;
+        if (botaoAndroid == MotionEvent.BUTTON_TERTIARY) return 1;
+        return -1;
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -49,6 +120,38 @@ public class MainActivity extends Activity {
         }
 
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        webView.setFocusable(true);
+        webView.setFocusableInTouchMode(true);
+        webView.addJavascriptInterface(new MouseBridge(), "BrasilcraftAndroid");
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.setOnCapturedPointerListener((view, event) -> {
+                synchronized (mouseEventos) {
+                    float dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X);
+                    float dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y);
+                    if (dx == 0 && dy == 0 && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                        dx = event.getX();
+                        dy = event.getY();
+                    }
+                    mouseDxAcumulado += dx;
+                    mouseDyAcumulado += dy;
+                    int acao = event.getActionMasked();
+                    if (acao == MotionEvent.ACTION_BUTTON_PRESS || acao == MotionEvent.ACTION_BUTTON_RELEASE) {
+                        int botao = botaoWeb(event.getActionButton());
+                        if (botao >= 0) {
+                            mouseEventos.append(botao).append(':')
+                                .append(acao == MotionEvent.ACTION_BUTTON_PRESS ? '1' : '0').append(';');
+                        }
+                    } else if (acao == MotionEvent.ACTION_SCROLL) {
+                        float scroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
+                        if (scroll != 0) {
+                            mouseEventos.append("w:").append(scroll > 0 ? "-1" : "1").append(';');
+                        }
+                    }
+                }
+                return true;
+            });
+        }
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -74,10 +177,35 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onPointerCaptureChanged(boolean hasCapture) {
+        super.onPointerCaptureChanged(hasCapture);
+        mouseCapturado = hasCapture;
+        synchronized (mouseEventos) {
+            mouseDxAcumulado = 0;
+            mouseDyAcumulado = 0;
+            if (!hasCapture) mouseEventos.setLength(0);
+        }
+        aplicarCursorNativo();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (webView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.releasePointerCapture();
+        }
+        mouseCapturado = false;
+        cursorEscondido = false;
+        aplicarCursorNativo();
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             hideSystemUI();
+        } else if (webView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.releasePointerCapture();
         }
     }
 

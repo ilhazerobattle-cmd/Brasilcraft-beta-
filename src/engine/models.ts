@@ -1794,6 +1794,12 @@ export function createFirstPersonHand(skin: SkinConfig) {
   leftGroup.add(lArm, lCuff, leftItemSlot);
 
   handGroup.add(rightGroup, leftGroup);
+  // Mao em 1a pessoa: sem sombra e sem teste de frustum por mesh —
+  // ela esta sempre na frente da camera e nao pode pesar no frame.
+  handGroup.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh) { mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = false; }
+  });
 
   let currMain = -1;
   let currOff = -1;

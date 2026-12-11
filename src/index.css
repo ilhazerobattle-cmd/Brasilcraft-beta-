@@ -50,3 +50,10 @@
   to { transform: translateY(-170%); }
 }
 .credits-roll { animation: credits-roll 28s linear forwards; }
+
+/* Mouse preso/livre virando a visao: cursor some em TODA a tela do
+   jogo (HUD por cima do canvas tambem), nao so no canvas. Menu/chat/
+   lobby tiram a classe e o cursor volta para clicar nos botoes. */
+html.bc-mouse-sem-cursor, html.bc-mouse-sem-cursor * {
+  cursor: none !important;
+}
