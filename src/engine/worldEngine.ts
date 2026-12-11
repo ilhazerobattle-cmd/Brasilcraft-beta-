@@ -141,6 +141,8 @@ export interface HudSnapshot {
   oxygen: number;
   maxOxygen: number;
   underwater: boolean;
+  /** Agachar alternando ligado (botão Agachar aceso no HUD). */
+  agachado: boolean;
   shieldBlocking: boolean;
   nearbyChest: ShipwreckInfo | null;
   /** Baú de madeira (casa ou colocado pelo jogador) perto/mirado. */
@@ -457,6 +459,15 @@ export class BrasilWorldEngine {
   // pontinha e colocar bloco do lado fazendo pontezinha, igual Minecraft.
   private agachado = false;
   private agacharBlend = 0;
+  // Agachar ALTERNANDO (pedido do Gilberto: nao ficar segurando): tocar
+  // uma vez no botao Agachar (ou apertar C/Ctrl no PC, B no controle)
+  // liga o agachar, tocar de novo levanta. Na agua/voando o mesmo botao
+  // continua sendo Descer segurando, sem alternar.
+  private agacharAlternado = false;
+  // Aperto do Agachar guardado como evento (toque rapido no celular pode
+  // apertar e soltar entre dois quadros; so olhar o botao segurado no
+  // quadro perderia o toque). Consumido no proximo quadro do jogador.
+  private agacharPendenteAte = 0;
   // Tela de morte: morto = true congela o jogador até Jogar de novo/Sair.
   private morto = false;
   private cameraMode: CameraMode = 'third';
@@ -1403,6 +1414,9 @@ export class BrasilWorldEngine {
 
     if (this.menuOpen) return;
     this.keys[e.code] = true;
+    if (this.codeIs(e.code, 'down') && !e.repeat && !this.chatFocused && !this.morto) {
+      this.agacharPendenteAte = performance.now() + 1500;
+    }
 
     if (this.codeIs(e.code, 'jump') && !e.repeat && this.creativeMode && !this.activeVehicleId) {
       const now = performance.now();
@@ -2487,6 +2501,8 @@ export class BrasilWorldEngine {
     this.morto = false;
     this.agachado = false;
     this.agacharBlend = 0;
+    this.agacharAlternado = false;
+    this.agacharPendenteAte = 0;
 
     if (opts.mode === 'offline') {
       try {
@@ -2543,7 +2559,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🧎 Versão agachar-minecraft: animação de agachar igual ao Minecraft — corpo abaixa de verdade, tronco inclina e joelho dobra, com a câmera descendo junto!',
+        : '🧎 Versão agachar-alternar: agora é só tocar uma vez no botão Agachar pra ficar agachado e tocar de novo pra levantar — sem ficar segurando!',
     );
     this.pushHudSnapshot(true);
   }
@@ -2819,6 +2835,9 @@ export class BrasilWorldEngine {
 
   public setVirtualKey(action: string, pressed: boolean) {
     soundEngine.unlockAudio();
+    if (action === 'down' && pressed && !this.touchAct.down) {
+      this.agacharPendenteAte = performance.now() + 1500;
+    }
     this.touchAct[action as ControlAction] = pressed;
   }
 
@@ -5096,6 +5115,8 @@ export class BrasilWorldEngine {
       // botões Jogar de novo / Sair. Renascer é renascerAposMorte().
       this.morto = true;
       this.agachado = false;
+      this.agacharAlternado = false;
+      this.agacharPendenteAte = 0;
       this.miningHeld = false;
       this.vel.x = 0;
       this.vel.z = 0;
@@ -6959,6 +6980,7 @@ export class BrasilWorldEngine {
 
       this.gpJump = this.padHeld('jump');
       this.gpDown = this.padHeld('down');
+      if (this.padJust('down')) this.agacharPendenteAte = performance.now() + 1500;
       this.gpBoost = this.padHeld('boost');
 
       if (gp.buttons.some((b) => b.pressed)) {
@@ -7099,9 +7121,25 @@ export class BrasilWorldEngine {
     this.wasInWater = inWater;
     const wantUp = activeInput && (this.keyHeld('jump') || this.gpJump);
     const wantDown = activeInput && (this.keyHeld('down') || this.gpDown);
-    // Agachado só no chão, fora da água e sem voar. Na água/voando, o
-    // mesmo botão continua sendo Descer, como sempre foi.
-    this.agachado = wantDown && this.onGround && !inWater && !this.isFlying;
+    // Agachar ALTERNANDO: no chão seco, apertar Agachar (botão do
+    // celular, C/Ctrl no PC, B no controle) liga/desliga o agachar —
+    // sem ficar segurando. Na água/voando o mesmo botão continua sendo
+    // Descer segurando (wantDown acima) e NÃO alterna: o aperto é
+    // descartado ali e não vira agachar ao pousar/sair da água.
+    if (this.agacharPendenteAte > 0) {
+      if (activeInput && performance.now() <= this.agacharPendenteAte && this.onGround && !inWater && !this.isFlying) {
+        this.agacharAlternado = !this.agacharAlternado;
+      }
+      this.agacharPendenteAte = 0;
+    }
+    // Pular ou correr levanta do agachar, igual Minecraft. Entrar na
+    // água ou voar também desliga (sair da água não volta agachado).
+    const querCorrer = activeInput && (this.keyHeld('boost') || this.gpBoost) && (Math.abs(moveF) > 0.05 || Math.abs(moveR) > 0.05);
+    if (inWater || this.isFlying || (wantUp && this.onGround) || querCorrer) {
+      this.agacharAlternado = false;
+    }
+    // Agachado só no chão, fora da água e sem voar.
+    this.agachado = this.agacharAlternado && this.onGround && !inWater && !this.isFlying;
     this.agacharBlend = THREE.MathUtils.damp(this.agacharBlend, this.agachado ? 1 : 0, 10, dt);
     // Respingo ao nadar se mexendo perto da superfície (cabeça fora).
     this.swimSplashTimer -= dt;
@@ -7991,6 +8029,7 @@ export class BrasilWorldEngine {
       oxygen: Math.round(this.oxygen),
       maxOxygen: this.maxOxygen,
       underwater: !this.activeVehicleId && this.isHeadUnderwater(),
+      agachado: this.agacharAlternado,
       shieldBlocking: this.shieldBlocking,
       nearbyChest,
       nearbyBauKey,

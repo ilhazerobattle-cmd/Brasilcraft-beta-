@@ -25,6 +25,8 @@ interface TouchGamepadHudProps {
   creativeMode: boolean;
   isFlying: boolean;
   underwater: boolean;
+  /** Agachar alternando ligado: botão Agachar fica aceso. */
+  agachado: boolean;
   holdingFood: boolean;
   hasShield: boolean;
   /** Escala do HUD (0.78 pequeno, 0.88 médio, 1.05 grande). */
@@ -61,6 +63,7 @@ export function TouchGamepadHud({
   creativeMode,
   isFlying,
   underwater,
+  agachado,
   holdingFood,
   hasShield,
   hudScale,
@@ -77,7 +80,6 @@ export function TouchGamepadHud({
   const padRef = useRef<HTMLDivElement | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [drag, setDrag] = useState<DragState | null>(null);
-  const [agacharSegurado, setAgacharSegurado] = useState(false);
 
   if (!visible) return null;
 
@@ -328,23 +330,19 @@ export function TouchGamepadHud({
                   <span>Soltar</span>
                 </button>
                 {!isFlying && !underwater && (
+                  // Agachar ALTERNANDO: tocar uma vez liga (fica agachado
+                  // sem segurar, botão aceso), tocar de novo levanta. O
+                  // motor alterna no aperto; soltar não faz nada.
                   <button
                     onPointerDown={(e) => {
                       e.preventDefault();
                       e.currentTarget.setPointerCapture(e.pointerId);
-                      setAgacharSegurado(true);
                       onVirtualKey('down', true);
                     }}
-                    onPointerUp={() => {
-                      setAgacharSegurado(false);
-                      onVirtualKey('down', false);
-                    }}
-                    onPointerCancel={() => {
-                      setAgacharSegurado(false);
-                      onVirtualKey('down', false);
-                    }}
+                    onPointerUp={() => onVirtualKey('down', false)}
+                    onPointerCancel={() => onVirtualKey('down', false)}
                     className={`${btnPrimary} ${
-                      agacharSegurado
+                      agachado
                         ? 'border-amber-300 bg-amber-500/90 text-slate-950'
                         : 'border-amber-400/50 bg-slate-950/90 text-amber-200'
                     }`}
