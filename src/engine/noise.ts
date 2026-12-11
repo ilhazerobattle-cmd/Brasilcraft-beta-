@@ -1890,7 +1890,14 @@ export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId)
             put(lx, topY + 1, lz, BLOCK_IDS.COGUMELO_DOURADO);
           }
         }
-        if (wx === 3 && wz === 0) put(lx, 31, lz, BLOCK_IDS.PORTAL_TO_OVERWORLD);
+        // Portal de Retorno bonitinho com moldura 4x5 (miolo 2x3 em
+        // x 2..3, y 32..34), no mesmo lugar de antes.
+        if (wz === 0 && wx >= 1 && wx <= 4) {
+          for (let dy = 0; dy <= 4; dy++) {
+            const miolo = (wx === 2 || wx === 3) && dy >= 1 && dy <= 3;
+            put(lx, 31 + dy, lz, miolo ? BLOCK_IDS.PORTAL_TO_OVERWORLD : BLOCK_IDS.MOLDURA_RETORNO);
+          }
+        }
         if (wx === -3 && wz === 0) put(lx, 31, lz, BLOCK_IDS.ALTAR_TESOURO);
       } else {
         // Arena fechada com piso acima da água; o Boitatá fica lá dentro
@@ -1901,7 +1908,14 @@ export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId)
         } else if (ring <= 22) {
           for (let y = 1; y <= 30; y++) put(lx, y, lz, BLOCK_IDS.STONE);
         }
-        if (wx === -18 && wz === 0) put(lx, 23, lz, BLOCK_IDS.PORTAL_TO_TESOURO);
+        // Saída verde bonitinha com moldura 4x5 (miolo 2x3 em
+        // x -19..-18, y 24..26), na beira da arena como antes.
+        if (wz === 0 && wx >= -20 && wx <= -17) {
+          for (let dy = 0; dy <= 4; dy++) {
+            const miolo = (wx === -19 || wx === -18) && dy >= 1 && dy <= 3;
+            put(lx, 23 + dy, lz, miolo ? BLOCK_IDS.PORTAL_TO_TESOURO : BLOCK_IDS.MOLDURA_TESOURO);
+          }
+        }
         // Altar Final do Brasil Quest no meio da arena (x 0, z 14):
         // é aqui que o Rei Boitatá é invocado com a Chave do Brasil.
         if (wx === 0 && wz === 14) put(lx, 23, lz, BLOCK_IDS.ALTAR_FINAL);
@@ -1909,7 +1923,7 @@ export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId)
         if (wx === 0 && (wz === 12 || wz === 16)) put(lx, 23, lz, BLOCK_IDS.LANTERN);
         // Flora da Dimensão Sombria: cogumelo gigante roxo, Flor da Sombra
         // (Poção de Cura) e Cogumelo Sombrio (Poção de Velocidade).
-        if (ring <= 19 && ring >= 2) {
+        if (ring <= 19 && ring >= 2 && !(wz === 0 && wx >= -20 && wx <= -17)) {
           const fr = hash2D(wx * 23 + 11, wz * 29 + 4);
           if (fr > 0.95) {
             put(lx, 23, lz, BLOCK_IDS.LOG_PALM);

@@ -328,6 +328,59 @@ export function buildChunkMesh(
           });
           continue;
         }
+        if (blockId === BLOCK_IDS.PORTAL_TO_OVERWORLD ||
+            blockId === BLOCK_IDS.PORTAL_TO_TESOURO ||
+            blockId === BLOCK_IDS.PORTAL_TO_SOMBRIA) {
+          // Miolo do portal bonitinho: lâmina fina no meio do bloco,
+          // dois lados, brilhando — igual ao portal do Nether.
+          const moldura = blockId === BLOCK_IDS.PORTAL_TO_OVERWORLD
+            ? BLOCK_IDS.MOLDURA_RETORNO
+            : blockId === BLOCK_IDS.PORTAL_TO_TESOURO
+              ? BLOCK_IDS.MOLDURA_TESOURO
+              : BLOCK_IDS.MOLDURA_SOMBRIA;
+          const tileMiolo = getBlockFaceTile(blockId, 'side');
+          const tileMoldura = getBlockFaceTile(moldura, 'side');
+          const vizX = [blocoVizinho(wx + 1, y, wz), blocoVizinho(wx - 1, y, wz)];
+          const vizZ = [blocoVizinho(wx, y, wz + 1), blocoVizinho(wx, y, wz - 1)];
+          const temEstrutura = [...vizX, ...vizZ,
+            blocoVizinho(wx, y + 1, wz), blocoVizinho(wx, y - 1, wz)]
+            .some((v) => v === moldura || v === blockId);
+          // Plano do portal: largura em X (lâmina fina em Z) ou em Z.
+          const planoX = vizX.some((v) => v === moldura || v === blockId) ||
+            !vizZ.some((v) => v === moldura || v === blockId);
+          const brilho = 1.35;
+          if (planoX) {
+            empurrarQuad(
+              [[lx, y, lz + 0.5], [lx + 1, y, lz + 0.5],
+               [lx + 1, y + 1, lz + 0.5], [lx, y + 1, lz + 0.5]],
+              tileMiolo, brilho, [0, 0, 1], undefined, true,
+            );
+          } else {
+            empurrarQuad(
+              [[lx + 0.5, y, lz + 1], [lx + 0.5, y, lz],
+               [lx + 0.5, y + 1, lz], [lx + 0.5, y + 1, lz + 1]],
+              tileMiolo, brilho, [1, 0, 0], undefined, true,
+            );
+          }
+          if (!temEstrutura) {
+            // Portal antigo de 1 bloco (mundo salvo): moldura
+            // decorativa desenhada em volta, visual novo sem recolocar.
+            const t = { top: tileMoldura, bottom: tileMoldura, side: tileMoldura };
+            const e = 0.14;
+            if (planoX) {
+              empurrarCaixa(lx - e, y - e, lz + 0.5 - e, lx, y + 1 + e, lz + 0.5 + e, t);
+              empurrarCaixa(lx + 1, y - e, lz + 0.5 - e, lx + 1 + e, y + 1 + e, lz + 0.5 + e, t);
+              empurrarCaixa(lx - e, y + 1, lz + 0.5 - e, lx + 1 + e, y + 1 + e, lz + 0.5 + e, t);
+              empurrarCaixa(lx - e, y - e, lz + 0.5 - e, lx + 1 + e, y, lz + 0.5 + e, t);
+            } else {
+              empurrarCaixa(lx + 0.5 - e, y - e, lz - e, lx + 0.5 + e, y + 1 + e, lz, t);
+              empurrarCaixa(lx + 0.5 - e, y - e, lz + 1, lx + 0.5 + e, y + 1 + e, lz + 1 + e, t);
+              empurrarCaixa(lx + 0.5 - e, y + 1, lz - e, lx + 0.5 + e, y + 1 + e, lz + 1 + e, t);
+              empurrarCaixa(lx + 0.5 - e, y - e, lz - e, lx + 0.5 + e, y, lz + 1 + e, t);
+            }
+          }
+          continue;
+        }
         const isWater = blockId === BLOCK_IDS.WATER;
         const isLava = blockId === BLOCK_IDS.LAVA;
         const isGlass = blockId === BLOCK_IDS.GLASS;

@@ -366,6 +366,7 @@ export class BrasilWorldEngine {
   private fluidSaveTimer: number | null = null;
   private fluidScanTimer = 0.5;
   private portalCooldown = 0;
+  private portalParticleTimer = 0;
   private overworldReturn: { x: number; z: number } | null = null;
   private bossDefeated = false;
   // Brasil Quest (final do jogo): entrou na Sombria, Rei Boitatá e poções
@@ -2515,7 +2516,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '📖 Versão livro-portais: fabrique o Guia dos Portais (3 tábuas + 1 couro) e leia como abrir os dois portais!',
+        : '✨ Versão portais-bonitinhos: os portais agora têm moldura de blocos e miolo girando, igual ao portal do Nether!',
     );
     this.pushHudSnapshot(true);
   }
@@ -2888,7 +2889,59 @@ export class BrasilWorldEngine {
   }
 
   // --- Dimensões: portais, troca de mundo e boss ---
+  // Partículazinhas subindo do miolo do portal perto do jogador,
+  // poucas e com teto — sem custo quando longe (Moto G9).
+  private spawnPortalParticles(dt: number) {
+    this.portalParticleTimer -= dt;
+    if (this.portalParticleTimer > 0 || this.menuOpen) return;
+    const poucas = this.modoOtimizacao || this.configRender.particulas === 'baixo';
+    this.portalParticleTimer = poucas ? 0.8 : 0.4;
+    if (this.debrisParticles.length > 70) return;
+    const bx = Math.floor(this.pos.x);
+    const by = Math.floor(this.pos.y);
+    const bz = Math.floor(this.pos.z);
+    const cores: Record<number, string[]> = {
+      [BLOCK_IDS.PORTAL_TO_OVERWORLD]: ['#38bdf8', '#e0f2fe'],
+      [BLOCK_IDS.PORTAL_TO_TESOURO]: ['#4ade80', '#fde047'],
+      [BLOCK_IDS.PORTAL_TO_SOMBRIA]: ['#a855f7', '#f87171'],
+    };
+    let geradas = 0;
+    const limite = poucas ? 1 : this.configRender.particulas === 'medio' ? 2 : 3;
+    for (let dx = -7; dx <= 7 && geradas < limite; dx++) {
+      for (let dz = -7; dz <= 7 && geradas < limite; dz++) {
+        for (let dy = -2; dy <= 5 && geradas < limite; dy++) {
+          const id = this.getBlockAt(bx + dx, by + dy, bz + dz);
+          const cor = cores[id];
+          if (!cor || Math.random() > 0.35) continue;
+          const mat = new THREE.MeshBasicMaterial({
+            color: cor[Math.floor(Math.random() * cor.length)],
+            transparent: true,
+            opacity: 0.9,
+          });
+          const mesh = new THREE.Mesh(this.debrisGeo, mat);
+          mesh.scale.setScalar(0.45);
+          mesh.position.set(
+            bx + dx + 0.2 + Math.random() * 0.6,
+            by + dy + Math.random() * 0.7,
+            bz + dz + 0.2 + Math.random() * 0.6,
+          );
+          this.scene.add(mesh);
+          this.debrisParticles.push({
+            mesh,
+            vx: (Math.random() - 0.5) * 0.35,
+            vy: 0.7 + Math.random() * 0.7,
+            vz: (Math.random() - 0.5) * 0.35,
+            life: 0,
+            maxLife: 0.9 + Math.random() * 0.6,
+          });
+          geradas++;
+        }
+      }
+    }
+  }
+
   private updatePortals(dt: number) {
+    this.spawnPortalParticles(dt);
     this.portalCooldown = Math.max(0, this.portalCooldown - dt);
     if (this.portalCooldown > 0 || this.menuOpen || this.activeVehicleId) return;
     // Portais ainda não sincronizam com o servidor multiplayer
@@ -4123,6 +4176,68 @@ export class BrasilWorldEngine {
         this.derrubarArvore(x, y, z)) {
       return;
     }
+    // Portal bonitinho: quebrar o miolo OU qualquer bloco da moldura
+    // desmonta a estrutura inteira 4x5 e dropa 1 portal de volta.
+    const parPortal: Record<number, number> = {
+      [BLOCK_IDS.PORTAL_TO_OVERWORLD]: BLOCK_IDS.MOLDURA_RETORNO,
+      [BLOCK_IDS.PORTAL_TO_TESOURO]: BLOCK_IDS.MOLDURA_TESOURO,
+      [BLOCK_IDS.PORTAL_TO_SOMBRIA]: BLOCK_IDS.MOLDURA_SOMBRIA,
+      [BLOCK_IDS.MOLDURA_RETORNO]: BLOCK_IDS.PORTAL_TO_OVERWORLD,
+      [BLOCK_IDS.MOLDURA_TESOURO]: BLOCK_IDS.PORTAL_TO_TESOURO,
+      [BLOCK_IDS.MOLDURA_SOMBRIA]: BLOCK_IDS.PORTAL_TO_SOMBRIA,
+    };
+    if (parPortal[prevId] !== undefined) {
+      const ehMiolo = prevId === BLOCK_IDS.PORTAL_TO_OVERWORLD ||
+        prevId === BLOCK_IDS.PORTAL_TO_TESOURO ||
+        prevId === BLOCK_IDS.PORTAL_TO_SOMBRIA;
+      const mioloId = ehMiolo ? prevId : parPortal[prevId];
+      const molduraId = ehMiolo ? parPortal[prevId] : prevId;
+      // Estrutura conectada (miolo + moldura do mesmo portal).
+      const visitados = new Set<string>([`${x},${y},${z}`]);
+      const fila: [number, number, number][] = [[x, y, z]];
+      const estrutura: [number, number, number][] = [];
+      let temMiolo = false;
+      let temMoldura = false;
+      while (fila.length > 0) {
+        const [cx, cy, cz] = fila.pop()!;
+        estrutura.push([cx, cy, cz]);
+        const idAqui = cx === x && cy === y && cz === z ? prevId : this.getBlockAt(cx, cy, cz);
+        if (idAqui === mioloId) temMiolo = true;
+        if (idAqui === molduraId) temMoldura = true;
+        for (const [dx, dy, dz] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]] as const) {
+          const nx = cx + dx, ny = cy + dy, nz = cz + dz;
+          const chave = `${nx},${ny},${nz}`;
+          if (visitados.has(chave) || estrutura.length > 40) continue;
+          const viz = this.getBlockAt(nx, ny, nz);
+          if (viz === mioloId || viz === molduraId) {
+            visitados.add(chave);
+            fila.push([nx, ny, nz]);
+          }
+        }
+      }
+      if (temMiolo && temMoldura) {
+        for (const [cx, cy, cz] of estrutura) {
+          this.setBlockLocal(cx, cy, cz, BLOCK_IDS.AIR);
+          this.sendWs({ type: 'block:set', x: cx, y: cy, z: cz, blockId: BLOCK_IDS.AIR });
+        }
+        soundEngine.playBreak();
+        this.addExhaustion(0.04);
+        this.spawnBlockDebris(x, y, z, molduraId, 12);
+        this.spawnDroppedItem(mioloId, 1, x + 0.5, y + 0.7, z + 0.5, 0, 1.6, 0, true);
+        this.callbacks.onPlayerStatusMsg?.('✨ Você desmontou o portal e pegou ele de volta!');
+        return;
+      }
+      if (!ehMiolo) {
+        // Moldura sozinha, sem portal: quebra normal, sem dropar portal.
+        this.setBlockLocal(x, y, z, BLOCK_IDS.AIR);
+        soundEngine.playBreak();
+        this.addExhaustion(0.04);
+        this.spawnBlockDebris(x, y, z, prevId, 10);
+        this.sendWs({ type: 'block:set', x, y, z, blockId: BLOCK_IDS.AIR });
+        return;
+      }
+      // Portal antigo de 1 bloco: cai no caminho genérico e dropa ele.
+    }
     // Quebrar qualquer metade da cama inteira tira as DUAS metades e
     // dropa UMA cama inteira (o item), igual ao Minecraft.
     if (prevId === BLOCK_IDS.BED || prevId === BLOCK_IDS.BED_CABECEIRA) {
@@ -4628,6 +4743,65 @@ export class BrasilWorldEngine {
       this.sendWs({ type: 'block:set', x: cx, y: ty, z: cz, blockId: BLOCK_IDS.BED_CABECEIRA });
       this.callbacks.onPlayerStatusMsg?.(
         '🛏️ Cama inteira colocada! Clica nela para marcar o spawn (à noite, dorme até de manhã).',
+      );
+      return;
+    }
+
+    // Portal bonitinho estilo Nether: colocar monta a estrutura
+    // inteira 4 de largura x 5 de altura (moldura em volta, miolo
+    // 2x3), virada para o jogador. Sem espaço/chão, avisa e NÃO
+    // consome o item.
+    if (placeId === BLOCK_IDS.PORTAL_TO_TESOURO ||
+        placeId === BLOCK_IDS.PORTAL_TO_SOMBRIA ||
+        placeId === BLOCK_IDS.PORTAL_TO_OVERWORLD) {
+      const molduraId = placeId === BLOCK_IDS.PORTAL_TO_TESOURO
+        ? BLOCK_IDS.MOLDURA_TESOURO
+        : placeId === BLOCK_IDS.PORTAL_TO_SOMBRIA
+          ? BLOCK_IDS.MOLDURA_SOMBRIA
+          : BLOCK_IDS.MOLDURA_RETORNO;
+      const bx = this.targetBlock.x + this.targetBlock.nx;
+      const by = this.targetBlock.y + this.targetBlock.ny;
+      const bz = this.targetBlock.z + this.targetBlock.nz;
+      const fx = -Math.sin(this.yaw);
+      const fz = -Math.cos(this.yaw);
+      // Largura perpendicular ao olhar: olhando em X, largura em Z.
+      const eixoX = Math.abs(fx) < Math.abs(fz);
+      const celulas: { x: number; y: number; z: number; id: number }[] = [];
+      for (let col = -1; col <= 2; col++) {
+        for (let row = 0; row <= 4; row++) {
+          const cx = eixoX ? bx + col : bx;
+          const cz = eixoX ? bz : bz + col;
+          const miolo = (col === 0 || col === 1) && row >= 1 && row <= 3;
+          celulas.push({ x: cx, y: by + row, z: cz, id: miolo ? placeId : molduraId });
+        }
+      }
+      const pbx = Math.floor(this.pos.x);
+      const pbz = Math.floor(this.pos.z);
+      const pby = Math.floor(this.pos.y);
+      const cabe = by >= 1 && by + 4 < WORLD_HEIGHT && celulas.every((c) => {
+        const atual = this.getBlockAt(c.x, c.y, c.z);
+        const livre = atual === BLOCK_IDS.AIR || atual === BLOCK_IDS.BROTO ||
+          atual === BLOCK_IDS.PLANTA_DOURADA || atual === BLOCK_IDS.PLANTA_SOMBRIA;
+        const noJogador = c.x === pbx && c.z === pbz && (c.y === pby || c.y === pby + 1);
+        return livre && !noJogador;
+      }) && celulas.filter((c) => c.y === by).every((c) => {
+        const chao = this.getBlockAt(c.x, by - 1, c.z);
+        return chao !== BLOCK_IDS.AIR && chao !== BLOCK_IDS.WATER && chao !== BLOCK_IDS.LAVA;
+      });
+      if (!cabe) {
+        this.callbacks.onPlayerStatusMsg?.(
+          '✨ O portal com moldura precisa de espaço livre de 4 de largura x 5 de altura, com chão embaixo. Mira num lugar aberto!',
+        );
+        return;
+      }
+      if (!this.callbacks.onBlockPlaced(placeId, source)) return;
+      for (const c of celulas) {
+        this.setBlockLocal(c.x, c.y, c.z, c.id);
+        this.sendWs({ type: 'block:set', x: c.x, y: c.y, z: c.z, blockId: c.id });
+      }
+      soundEngine.playPlace();
+      this.callbacks.onPlayerStatusMsg?.(
+        '✨ Portal montado com moldura! Anda para dentro do miolo brilhando para viajar. Quebrando a moldura, pega ele de volta.',
       );
       return;
     }

@@ -71,6 +71,11 @@ export const BLOCK_IDS = {
   // Cabeceira da cama colocada pelo jogador: a cama inteira ocupa 2
   // blocos (pé = BED, cabeceira = BED_CABECEIRA), igual ao Minecraft.
   BED_CABECEIRA: 64,
+  // Molduras dos portais bonitinhos estilo Nether: estrutura 4x5
+  // (moldura em volta, miolo 2x3). Não vão para a mão sozinhas.
+  MOLDURA_RETORNO: 65,
+  MOLDURA_TESOURO: 66,
+  MOLDURA_SOMBRIA: 67,
 } as const;
 
 export type BlockId = (typeof BLOCK_IDS)[keyof typeof BLOCK_IDS];
@@ -1353,6 +1358,12 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.GOLD_EMERALD]: { hardness: 2.3, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.FURNACE]: { hardness: 1.75, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.BED]: { hardness: 1.0, preferredTool: 'axe', minPickaxeTier: 0 },
+  [BLOCK_IDS.PORTAL_TO_OVERWORLD]: { hardness: 0.7, preferredTool: 'any', minPickaxeTier: 0 },
+  [BLOCK_IDS.PORTAL_TO_TESOURO]: { hardness: 0.7, preferredTool: 'any', minPickaxeTier: 0 },
+  [BLOCK_IDS.PORTAL_TO_SOMBRIA]: { hardness: 0.7, preferredTool: 'any', minPickaxeTier: 0 },
+  [BLOCK_IDS.MOLDURA_RETORNO]: { hardness: 1.8, preferredTool: 'pickaxe', minPickaxeTier: 1 },
+  [BLOCK_IDS.MOLDURA_TESOURO]: { hardness: 1.8, preferredTool: 'pickaxe', minPickaxeTier: 1 },
+  [BLOCK_IDS.MOLDURA_SOMBRIA]: { hardness: 1.8, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.BED_CABECEIRA]: { hardness: 1.0, preferredTool: 'axe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.BED },
   [BLOCK_IDS.CHEST]: { hardness: 1.2, preferredTool: 'axe', minPickaxeTier: 0 },
   [BLOCK_IDS.GRILL]: { hardness: 1.5, preferredTool: 'pickaxe', minPickaxeTier: 1 },
@@ -1880,6 +1891,9 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
 
 // Blocos da farm e das plantações novas
 Object.assign(BLOCK_DEFS, {
+  [BLOCK_IDS.MOLDURA_RETORNO]: { id: BLOCK_IDS.MOLDURA_RETORNO, name: 'Moldura do Portal de Retorno', category: 'especial', transparent: false, solid: true, previewColor: '#dbeafe', accentColor: '#0ea5e9' },
+  [BLOCK_IDS.MOLDURA_TESOURO]: { id: BLOCK_IDS.MOLDURA_TESOURO, name: 'Moldura do Portal do Tesouro', category: 'especial', transparent: false, solid: true, previewColor: '#f5c542', accentColor: '#22c55e' },
+  [BLOCK_IDS.MOLDURA_SOMBRIA]: { id: BLOCK_IDS.MOLDURA_SOMBRIA, name: 'Moldura do Portal Sombrio', category: 'especial', transparent: false, solid: true, previewColor: '#2e1065', accentColor: '#a855f7' },
   [BLOCK_IDS.CERCA]: { id: BLOCK_IDS.CERCA, name: 'Cerca de Madeira', category: 'construcao', transparent: true, solid: true, previewColor: '#a16207', accentColor: '#5c381b' },
   [BLOCK_IDS.PORTAO]: { id: BLOCK_IDS.PORTAO, name: 'Portão da Farm', category: 'construcao', transparent: true, solid: true, previewColor: '#ca8a04', accentColor: '#713f12' },
   [BLOCK_IDS.PORTAO_ABERTO]: { id: BLOCK_IDS.PORTAO_ABERTO, name: 'Portão da Farm (aberto)', category: 'construcao', transparent: true, solid: false, previewColor: '#eab308', accentColor: '#713f12' },
@@ -1928,6 +1942,7 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.ALTAR_FINAL,
   BLOCK_IDS.PORTAL_TO_TESOURO,
   BLOCK_IDS.PORTAL_TO_SOMBRIA,
+  BLOCK_IDS.PORTAL_TO_OVERWORLD,
   BLOCK_IDS.LOG_PAU_BRASIL,
   BLOCK_IDS.LEAVES_GREEN,
   BLOCK_IDS.LEAVES_IPE_YELLOW,

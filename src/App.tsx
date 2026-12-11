@@ -175,7 +175,7 @@ const INITIAL_HOTBAR: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
 const PAGINAS_LIVRO_PORTAIS: { titulo: string; desenho: string; cor: string; linhas: string[] }[] = [
   {
     titulo: '📖 Guia dos Portais',
-    desenho: '🟢🟡  🟣🔴',
+    desenho: '🟨🟨🟨🟨\n🟨🟢🟢🟨\n🟨🟢🟢🟨\n🟨🟨🟨🟨',
     cor: '#facc15',
     linhas: [
       'Neste mundo tem DOIS portais:',
@@ -187,15 +187,15 @@ const PAGINAS_LIVRO_PORTAIS: { titulo: string; desenho: string; cor: string; lin
   },
   {
     titulo: '🟢 Portal do Tesouro — como abrir',
-    desenho: '🟩🟨\n🟩🟨',
+    desenho: '🟨🟨🟨🟨\n🟨🟢🟢🟨\n🟨🟢🟢🟨\n🟨🟨🟨🟨',
     cor: '#22c55e',
     linhas: [
       '1) Junta os materiais:',
       '• 4 Topázios — veio de topázio bem fundo na caverna. Só quebra com Picareta de Diamante.',
       '• 4 Barras de Ouro — veio de ouro na caverna, com Picareta de Ferro. Já cai a barra pronta.',
       '2) Abre o Crafting → Especiais → Portal do Tesouro.',
-      '3) Pega o portal na mão, mira no chão e toca em Colocar.',
-      '4) Anda para dentro do portal verde... e você aparece na Dimensão do Tesouro! ✨',
+      '3) Pega o portal na mão, mira no chão e toca em Colocar. Ele monta sozinho com moldura dourada de blocos, igual ao portal do Nether: 4 de largura x 5 de altura. Precisa de espaço livre e chão embaixo!',
+      '4) Anda para dentro do miolo verde girando... e você aparece na Dimensão do Tesouro! ✨',
     ],
   },
   {
@@ -212,15 +212,15 @@ const PAGINAS_LIVRO_PORTAIS: { titulo: string; desenho: string; cor: string; lin
   },
   {
     titulo: '🟣 Portal Sombrio — como abrir',
-    desenho: '🟪🟥\n🟪🟥',
+    desenho: '⬛⬛⬛⬛\n⬛🟣🟣⬛\n⬛🟣🟣⬛\n⬛⬛⬛⬛',
     cor: '#a855f7',
     linhas: [
       '1) Junta os materiais:',
       '• 1 Chave Sombria — a que caiu do Altar do Tesouro (página anterior).',
       '• 8 Topázios — junta nas ilhas da Dimensão do Tesouro, que lá tem bastante.',
       '2) Abre o Crafting → Especiais → Portal Sombrio.',
-      '3) Pega o portal na mão, mira no chão e toca em Colocar.',
-      '4) Anda para dentro do portal roxo... e você aparece na Dimensão Sombria! 🌑',
+      '3) Pega o portal na mão, mira no chão e toca em Colocar. Ele monta sozinho com moldura escura de obsidiana, igual ao portal do Nether: 4 de largura x 5 de altura. Precisa de espaço livre e chão embaixo!',
+      '4) Anda para dentro do miolo roxo girando... e você aparece na Dimensão Sombria! 🌑',
       'Antes de ir: leva espada, armadura e comida. Lá tem perigo!',
     ],
   },
@@ -241,7 +241,7 @@ const PAGINAS_LIVRO_PORTAIS: { titulo: string; desenho: string; cor: string; lin
     desenho: '📖✨',
     cor: '#38bdf8',
     linhas: [
-      '• O portal fica onde você colocou. Quebrando ele, você pega o portal de volta para usar em outro lugar.',
+      '• O portal fica onde você colocou, com moldura e tudo. Quebrando o miolo ou qualquer bloco da moldura, você desmonta e pega o portal de volta para usar em outro lugar.',
       '• Voltando do Tesouro, você aparece pertinho do portal que colocou no mundo. Coloca ele num lugar seguro!',
       '• Os portais funcionam no mundo offline. No online eles ainda não sincronizam.',
       '• Leva comida e poção: Poção de Força (Erva + Cogumelo Dourados) ajuda muito contra o Boitatá.',
@@ -2686,7 +2686,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">livro-portais · 11/12</span>
+              Versão: <span className="text-[#55ffff]">portais-bonitinhos · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}

@@ -81,6 +81,10 @@ export const TILE_INDEX = {
   BED_SIDE: 68,
   BED_END: 69,
   TERRA_ARADA_SIDE: 70,
+  // Molduras dos portais bonitinhos estilo Nether.
+  MOLDURA_RETORNO: 71,
+  MOLDURA_TESOURO: 72,
+  MOLDURA_SOMBRIA: 73,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -143,6 +147,12 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.PORTAL_TO_TESOURO;
     case BLOCK_IDS.PORTAL_TO_SOMBRIA:
       return TILE_INDEX.PORTAL_TO_SOMBRIA;
+    case BLOCK_IDS.MOLDURA_RETORNO:
+      return TILE_INDEX.MOLDURA_RETORNO;
+    case BLOCK_IDS.MOLDURA_TESOURO:
+      return TILE_INDEX.MOLDURA_TESOURO;
+    case BLOCK_IDS.MOLDURA_SOMBRIA:
+      return TILE_INDEX.MOLDURA_SOMBRIA;
     case BLOCK_IDS.AMETISTA_ORE:
       return TILE_INDEX.AMETISTA_ORE;
     case BLOCK_IDS.TURMALINA_ORE:
@@ -562,19 +572,43 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if ((x - 8) ** 2 + (y - 8) ** 2 <= 22) return x % 2 === 0 && y % 2 === 0 ? '#e0f7ff' : '#38bdf8';
     return noiseByte(x, y, 67) > 0.5 ? '#7b8289' : '#6b7280';
   });
-  // Portal tiles: swirling colored energy
-  drawTile(ctx, TILE_INDEX.PORTAL_TO_OVERWORLD, (x, y) => {
-    if ((x + y) % 5 === 0) return '#e0f2fe';
-    return noiseByte(x, y, 41) > 0.5 ? '#0ea5e9' : '#0369a1';
-  });
-  drawTile(ctx, TILE_INDEX.PORTAL_TO_TESOURO, (x, y) => {
-    if ((x + y) % 5 === 0) return '#facc15';
-    return noiseByte(x, y, 43) > 0.5 ? '#22c55e' : '#15803d';
-  });
-  drawTile(ctx, TILE_INDEX.PORTAL_TO_SOMBRIA, (x, y) => {
-    if ((x - y) % 5 === 0) return '#f87171';
-    return noiseByte(x, y, 47) > 0.5 ? '#7e22ce' : '#3b0764';
-  });
+  // Miolo dos portais bonitinhos: espiral/redemoinho girando, igual
+  // ao portal do Nether, nas cores de cada portal.
+  const portalEspiral = (tile: number, escuro: string, meio: string, claro: string, brilho: string, seed: number) => {
+    drawTile(ctx, tile, (x, y) => {
+      const dx = x - 7.5;
+      const dy = y - 7.5;
+      const r = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+      const espiral = Math.sin(ang * 3 + r * 1.35);
+      if (r < 1.6) return brilho;
+      if (espiral > 0.72) return brilho;
+      if (espiral > 0.25) return claro;
+      if (espiral > -0.35) return meio;
+      return noiseByte(x, y, seed) > 0.82 ? meio : escuro;
+    });
+  };
+  portalEspiral(TILE_INDEX.PORTAL_TO_OVERWORLD, '#075985', '#0284c7', '#38bdf8', '#e0f2fe', 41);
+  portalEspiral(TILE_INDEX.PORTAL_TO_TESOURO, '#14532d', '#16a34a', '#4ade80', '#fde047', 43);
+  portalEspiral(TILE_INDEX.PORTAL_TO_SOMBRIA, '#2e1065', '#6d28d9', '#a855f7', '#f87171', 47);
+  // Molduras: bloco de pedra com veios/brilho da cor do portal.
+  const molduraPortal = (tile: number, base: string, sombra: string, luz: string, veio: string, brilho: string, seed: number) => {
+    drawTile(ctx, tile, (x, y) => {
+      const borda = x === 0 || x === 15 || y === 0 || y === 15;
+      const canto = (x <= 2 || x >= 13) && (y <= 2 || y >= 13);
+      const veioPx = (x + y * 2) % 9 === 0 || (x * 2 - y) % 11 === 0;
+      if (canto && (x + y) % 2 === 0) return brilho;
+      if (borda) return sombra;
+      if (veioPx) return veio;
+      const r = noiseByte(x, y, seed);
+      if (r > 0.84) return luz;
+      if (r < 0.2) return sombra;
+      return base;
+    });
+  };
+  molduraPortal(TILE_INDEX.MOLDURA_RETORNO, '#cbd5e1', '#64748b', '#f8fafc', '#38bdf8', '#e0f2fe', 71);
+  molduraPortal(TILE_INDEX.MOLDURA_TESOURO, '#b45309', '#713f12', '#f5c542', '#22c55e', '#fde047', 72);
+  molduraPortal(TILE_INDEX.MOLDURA_SOMBRIA, '#1e1b2e', '#0b0714', '#3b2d5c', '#7e22ce', '#c084fc', 73);
 
   drawTile(ctx, TILE_INDEX.SNOW_PEAK, (x, y) => {
     const r = noiseByte(x, y, 27);
