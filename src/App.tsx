@@ -1467,8 +1467,8 @@ export default function App() {
             <div className="mb-16 text-4xl font-black text-emerald-300">BrasilCraft</div>
             <div className="mb-10 text-xl">Você zerou o BrasilCraft!</div>
             <div className="mb-3 text-sm text-slate-400">Criado por</div>
-            <div className="mb-2 text-2xl font-bold">Gilberto — IIBERTOX</div>
-            <div className="mb-10 text-sm text-slate-400">© 2026 Gilberto — Brasilcraft criado por Gilberto. Todos os direitos reservados.</div>
+            <div className="mb-2 text-2xl font-bold">@IIBERTOX-YT</div>
+            <div className="mb-10 text-sm text-slate-400">Brasilcraft — criado por @IIBERTOX-YT — © 2026 @IIBERTOX-YT. Todos os direitos reservados.</div>
             <div className="mb-3 text-sm text-slate-400">Dimensões, portais e o Boitatá</div>
             <div className="mb-10 text-lg">Obrigado por explorar cada canto</div>
             <div className="mb-16 text-xl">Obrigado por jogar!</div>
@@ -1497,8 +1497,8 @@ export default function App() {
             </div>
             <div className="mb-2 text-2xl font-black">BrasilCraft</div>
             <div className="mb-1 text-sm text-slate-400">Criado por</div>
-            <div className="mb-1 text-xl font-bold">Gilberto — IIBERTOX</div>
-            <div className="mb-8 text-xs text-slate-400">© 2026 Gilberto. Brasilcraft é um jogo criado por Gilberto. Todos os direitos reservados.</div>
+            <div className="mb-1 text-xl font-bold">@IIBERTOX-YT</div>
+            <div className="mb-8 text-xs text-slate-400">Brasilcraft — criado por @IIBERTOX-YT — © 2026 @IIBERTOX-YT. Todos os direitos reservados.</div>
             <button
               onClick={() => setVictoryOpen(false)}
               className="rounded-lg border border-amber-400/60 bg-amber-500/20 px-6 py-2.5 text-sm font-bold text-amber-200 hover:bg-amber-500/30"
