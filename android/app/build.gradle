@@ -10,15 +10,15 @@ android {
         applicationId "com.brasilcraft.app"
         minSdk 24
         targetSdk 34
-        // versionCode ALTO e crescente (itens-animais-grandes): o workflow do
+        // versionCode ALTO e crescente (claro-minecraft): o workflow do
         // Actions NUNCA definiu BRASILCRAFT_VERSION_CODE, entao o
         // fallback "1" fazia todo APK sair como versao 1 e o Android
         // tratava o APK novo como a mesma versao do antigo — a correcao
         // da agua na caverna nunca chegava no celular. Fallback agora e
         // data+revisao (2026121104), bem acima de 1; se o workflow um dia
         // definir a variavel, ela tem que ser maior que isto.
-        versionCode (System.getenv("BRASILCRAFT_VERSION_CODE") ?: "2026121107").toInteger()
-        versionName "itens-animais-grandes"
+        versionCode (System.getenv("BRASILCRAFT_VERSION_CODE") ?: "2026121108").toInteger()
+        versionName "claro-minecraft"
     }
 
     // Assinatura debug FIXA (keystore em debug.keystore.b64, decodificada

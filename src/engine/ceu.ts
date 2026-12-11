@@ -75,15 +75,15 @@ const _tmp = new THREE.Color();
 const _tmp2 = new THREE.Color();
 
 // Paletas do céu (referência: degradê horizonte→zênite dos shaders voxel)
-const DIA_ZENITE = new THREE.Color(0x4a86c2);
-const DIA_HORIZONTE = new THREE.Color(0xc9e2f2);
+const DIA_ZENITE = new THREE.Color(0x5b96dc);
+const DIA_HORIZONTE = new THREE.Color(0xd6ecff);
 const POR_ZENITE = new THREE.Color(0x4a4a8f);
-const POR_HORIZONTE = new THREE.Color(0xe8935c);
+const POR_HORIZONTE = new THREE.Color(0xf2a05c);
 const POR_ROSA = new THREE.Color(0xe58aa8);
-const NOITE_ZENITE = new THREE.Color(0x040918);
-const NOITE_HORIZONTE = new THREE.Color(0x13233f);
-const CHUVA_CINZA = new THREE.Color(0x64748b);
-const TESOURO_ZENITE = new THREE.Color(0x5587c4);
+const NOITE_ZENITE = new THREE.Color(0x0a1430);
+const NOITE_HORIZONTE = new THREE.Color(0x1b2f52);
+const CHUVA_CINZA = new THREE.Color(0x8496ad);
+const TESOURO_ZENITE = new THREE.Color(0x6398d8);
 const TESOURO_HORIZONTE = new THREE.Color(0xffe3a3);
 const SOMBRIA_ZENITE = new THREE.Color(0x0d0618);
 const SOMBRIA_HORIZONTE = new THREE.Color(0x2a1545);

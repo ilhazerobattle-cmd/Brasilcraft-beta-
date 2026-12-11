@@ -223,11 +223,11 @@ const RAIN_COUNT = 750;
 
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
-const _dayCol = new THREE.Color(0x7fb4d6);
+const _dayCol = new THREE.Color(0x9fd0f2);
 const _sunsetCol = new THREE.Color(0xd9903f);
-const _nightCol = new THREE.Color(0x0b1528);
-const _rainCol = new THREE.Color(0x475569);
-const _stormCol = new THREE.Color(0x1e293b);
+const _nightCol = new THREE.Color(0x12203c);
+const _rainCol = new THREE.Color(0x7d8ea3);
+const _stormCol = new THREE.Color(0x3d4c63);
 const _flashCol = new THREE.Color(0xdbeafe);
 const _skyCol = new THREE.Color();
 
@@ -711,8 +711,14 @@ export class BrasilWorldEngine {
       stencil: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.99;
+    // Claro igual ao Minecraft (pedido do Gilberto: "agora ta muito
+    // escuro"): o ACES escurecia e dessaturava tudo. O Neutral
+    // (Khronos) mantem o brilho e a cor limpa do dia sem estourar a
+    // saturacao que ele pediu para baixar antes. Custo: zero, e so
+    // a curva de cor — a otimizacao (MSAA fora no celular, resolucao,
+    // sombra espacada, nuvens mescladas) continua intacta.
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
     // Desempenho: no celular, limitar a resolução de renderização a 1.25x
     // (antes 1.5x) e sombras menores — o jogo fica mais leve sem perder
     // quase nada de qualidade.
@@ -748,8 +754,8 @@ export class BrasilWorldEngine {
 
   private initScene() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x7fb4d6);
-    this.scene.fog = new THREE.FogExp2(0x8fbcd6, 0.0042);
+    this.scene.background = new THREE.Color(0x9fd0f2);
+    this.scene.fog = new THREE.FogExp2(0xaad6f5, 0.0042);
 
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -761,10 +767,10 @@ export class BrasilWorldEngine {
     // cor mais saturada/brilhante. Visual fosco estilo Minecraft, só com
     // luz do céu + sol.
 
-    this.hemiLight = new THREE.HemisphereLight(0xb4cfe0, 0x6b4c35, 0.75);
+    this.hemiLight = new THREE.HemisphereLight(0xcfe8ff, 0x8a6a4a, 1.0);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff1d0, 1.35);
+    this.sunLight = new THREE.DirectionalLight(0xfff6e0, 1.8);
     this.sunLight.position.set(45, 70, 30);
     this.sunLight.castShadow = !this.isSoftwareGl;
     this.sunLight.shadow.mapSize.width = 768;
@@ -2489,7 +2495,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🐷 Versão itens-animais-grandes: cada comida/item com a textura dele na mão e animais no tamanho de verdade!',
+        : '☀️ Versão claro-minecraft: dia claro igual ao Minecraft, cor viva sem estourar a saturação!',
     );
     this.pushHudSnapshot(true);
   }
@@ -5737,11 +5743,11 @@ export class BrasilWorldEngine {
 
     if (this.weather === 'chuva') {
       _skyCol.lerp(_rainCol, 0.58);
-      weatherDim = 0.62;
+      weatherDim = 0.74;
       targetFog = 0.0095;
     } else if (this.weather === 'tempestade') {
       _skyCol.lerp(_stormCol, 0.78);
-      weatherDim = 0.42;
+      weatherDim = 0.54;
       targetFog = 0.0145;
 
       if (elapsed > this.nextLightningAt) {
@@ -5786,8 +5792,11 @@ export class BrasilWorldEngine {
     this.ceu?.update(t, this.camera.position, this.weather, this.dimension, elapsed);
 
     const flashBoost = this.lightningFlash * 2.8;
-    this.sunLight.intensity = (0.2 + daylight * 1.45) * weatherDim * caveDim + flashBoost;
-    this.hemiLight.intensity = (0.3 + daylight * 0.62) * weatherDim * Math.max(0.35, caveDim) + flashBoost * 0.4;
+    // Dia claro igual ao Minecraft: sol e luz do ceu fortes de dia;
+    // a noite cai para um luar enxergavel (nunca preto total) e a
+    // caverna continua escura pelo caveDim, com a lava aparecendo.
+    this.sunLight.intensity = (0.28 + daylight * 1.72) * weatherDim * caveDim + flashBoost;
+    this.hemiLight.intensity = (0.42 + daylight * 0.82) * weatherDim * Math.max(0.3, caveDim) + flashBoost * 0.4;
     this.sunLight.position.set(this.pos.x + sunX * 55, Math.max(14, sunY * 75), this.pos.z + 25);
 
     // Update 3D Rain streaks anchored around camera

@@ -341,15 +341,15 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
 
   drawTile(ctx, TILE_INDEX.GRASS_TOP, (x, y) => {
     const r = noiseByte(x, y, 1);
-    if (r > 0.82) return '#51a854';
-    if (r < 0.2) return '#377d3a';
-    return '#419144';
+    if (r > 0.82) return '#6fbc5e';
+    if (r < 0.2) return '#4a8f47';
+    return '#5da653';
   });
 
   drawTile(ctx, TILE_INDEX.GRASS_SIDE, (x, y) => {
     const edge = 3 + Math.floor(noiseByte(x, 0, 2) * 2.5);
     if (y < edge) {
-      return noiseByte(x, y, 3) > 0.65 ? '#529e55' : '#3d8742';
+      return noiseByte(x, y, 3) > 0.65 ? '#68b45c' : '#4f9a4c';
     }
     const r = noiseByte(x, y, 4);
     if (r > 0.85) return '#a15636';
@@ -395,9 +395,9 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
 
   drawTile(ctx, TILE_INDEX.LEAVES_GREEN, (x, y) => {
     const r = noiseByte(x, y, 9);
-    if (r > 0.8) return '#439653';
-    if (r < 0.25) return '#22562c';
-    return '#2f7540';
+    if (r > 0.8) return '#55ad57';
+    if (r < 0.25) return '#2c6b34';
+    return '#3f9148';
   });
 
   drawTile(ctx, TILE_INDEX.LEAVES_IPE_YELLOW, (x, y) => {
