@@ -1407,6 +1407,59 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
     }
   }
 
+  // 4. Caverna seca POR COMPLETO (pedido do Gilberto, 2026-12-11:
+  // "ainda tem água na caverna, tira por completo"). Tirar as poças que
+  // nasciam na caverna não bastou: a caverna escavada na margem do rio/
+  // lago/mar abria boca direto na água (ar de caverna colado na água da
+  // superfície) e a física nova escorria por essa boca para dentro.
+  // Passada final, depois de todos os stamps:
+  //  - água funda (y <= 17 e abaixo da superfície da coluna) some;
+  //  - boca de caverna colada na água (do lado ou embaixo dela) é
+  //    tampada com terra, para a água da superfície não entrar.
+  // Água da superfície não muda: rio/mar/lagoa ficam acima do terreno
+  // da própria coluna (y > h) e canal da plantação/cocho ficam em y 18.
+  // Lava do fundo continua.
+  for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    const wx = startX + lx;
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      const wz = startZ + lz;
+      const h = getTerrainHeight(wx, wz);
+      for (let y = 1; y <= 17 && y <= h - 2; y++) {
+        const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+        const b = blocks[idx];
+        if (b === BLOCK_IDS.WATER) {
+          blocks[idx] = BLOCK_IDS.AIR;
+          continue;
+        }
+        if (b !== BLOCK_IDS.AIR) continue;
+        // Boca de caverna: ar fundo colado na água da superfície.
+        let bocaNaAgua = false;
+        const vizinhos: [number, number, number][] = [
+          [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0],
+        ];
+        for (const [dx, dy, dz] of vizinhos) {
+          const nx = wx + dx;
+          const ny = y + dy;
+          const nz = wz + dz;
+          const nlx = lx + dx;
+          const nlz = lz + dz;
+          if (nlx >= 0 && nlx < CHUNK_SIZE && nlz >= 0 && nlz < CHUNK_SIZE) {
+            if (blocks[(ny * CHUNK_SIZE + nlz) * CHUNK_SIZE + nlx] === BLOCK_IDS.WATER) {
+              bocaNaAgua = true;
+              break;
+            }
+          } else if (dy === 0 && ny <= WATER_LEVEL && getTerrainHeight(nx, nz) < ny) {
+            // Vizinho em outro chunk: coluna vizinha mais baixa que a
+            // boca e abaixo do nível da água = rio/lago/mar do lado.
+            bocaNaAgua = true;
+            break;
+          }
+        }
+        if (bocaNaAgua) blocks[idx] = BLOCK_IDS.DIRT;
+      }
+    }
+  }
+
   return blocks;
 }
 

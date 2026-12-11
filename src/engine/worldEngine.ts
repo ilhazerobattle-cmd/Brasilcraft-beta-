@@ -1532,19 +1532,23 @@ export class BrasilWorldEngine {
     this.ceu?.setNuvens(cfg.nuvens);
     // Água bonita = transparente com brilho; simples = opaca e barata.
     if (this.materials?.waterMaterial) {
-      const agua = this.materials.waterMaterial;
       const bonita = cfg.aguaBonita && nivel < 2;
-      agua.transparent = bonita;
-      agua.opacity = bonita ? 0.78 : 1;
-      agua.roughness = bonita ? 0.12 : 0.9;
-      agua.needsUpdate = true;
+      // Calma (com ondas) e escorrendo (sem ondas) acompanham juntas.
+      for (const agua of [this.materials.waterMaterial, this.materials.waterFlowMaterial]) {
+        agua.transparent = bonita;
+        agua.opacity = bonita ? 0.78 : 1;
+        agua.roughness = bonita ? 0.12 : 0.9;
+        agua.needsUpdate = true;
+      }
     }
   }
 
   // Ondas na água, igual ao Minecraft: as listras claras da textura da
   // água andam pela superfície (offset) e a superfície sobe/desce de
-  // leve, tudo junto para não abrir degrau entre chunks. Vale para mar,
-  // rio Amazonas, lagoas do Pantanal e canais — é o mesmo material.
+  // leve, tudo junto para não abrir degrau entre chunks. Vale só para a
+  // superfície CALMA (mar, rio Amazonas, lagoas do Pantanal e canais):
+  // a água caindo/escorrendo no buraco é malha própria, azul liso, sem
+  // listras de onda e sem sobe-e-desce (pedido do Gilberto).
   // Custo quase zero (dois números + a altura das malhas de água já
   // existentes); no Modo de Otimização as listras andam mais devagar e
   // a superfície fica parada. Água simples (aguaBonita desligada)
@@ -1584,6 +1588,33 @@ export class BrasilWorldEngine {
 
   private ehFluido(id: number): boolean {
     return id === BLOCK_IDS.WATER || id === BLOCK_IDS.LAVA;
+  }
+
+  /**
+   * Célula de caverna de verdade: funda (y <= 17), abaixo da superfície
+   * original da coluna e com teto sólido por cima. Buraco aberto cavado
+   * pelo jogador (sem teto) NÃO é caverna — a água continua escorrendo
+   * para ele igual ao Minecraft. Canal da plantação/cocho (y 18) e
+   * rio/mar/lagoa (acima do terreno da própria coluna) também não são.
+   * Pedido do Gilberto (2026-12-11): caverna sem água POR COMPLETO —
+   * a física não põe água aqui e a que estiver aqui seca/some.
+   */
+  private ehCelulaDeCaverna(x: number, y: number, z: number): boolean {
+    if (this.dimension !== 'overworld' || y < 1 || y > 17) return false;
+    const h = getTerrainHeight(x, z);
+    if (y > h - 2) return false;
+    for (let ty = y + 1; ty <= Math.min(h + 2, WORLD_HEIGHT - 1); ty++) {
+      const id = this.getBlockAt(x, ty, z);
+      if (
+        BLOCK_DEFS[id]?.solid &&
+        id !== BLOCK_IDS.LEAVES_GREEN &&
+        id !== BLOCK_IDS.LEAVES_IPE_YELLOW &&
+        id !== BLOCK_IDS.LEAVES_IPE_PURPLE
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Nível para a malha: 0 = fonte, 1..7 = escorrendo, 8 = caindo. */
@@ -1665,6 +1696,9 @@ export class BrasilWorldEngine {
     x: number, y: number, z: number, blockId: number,
     meta: { id: number; nivel: number; caindo: boolean } | null,
   ) {
+    // Caverna seca por completo: a física nunca põe água em caverna
+    // (lava do fundo continua normal).
+    if (blockId === BLOCK_IDS.WATER && this.ehCelulaDeCaverna(x, y, z)) return;
     const key = `${x},${y},${z}`;
     if (meta) this.fluidCells.set(key, meta);
     else this.fluidCells.delete(key);
@@ -1768,6 +1802,13 @@ export class BrasilWorldEngine {
     const id = this.getBlockAt(x, y, z);
     if (!this.ehFluido(id)) {
       this.fluidCells.delete(`${x},${y},${z}`);
+      return;
+    }
+    // Água que já estiver dentro da caverna (mundo antigo, escorrida
+    // antes desta regra) seca e some — caverna sem água por completo.
+    if (id === BLOCK_IDS.WATER && this.ehCelulaDeCaverna(x, y, z)) {
+      this.porBlocoFluido(x, y, z, BLOCK_IDS.AIR, null);
+      this.acordarFluidosAoRedor(x, y, z);
       return;
     }
     const passo = this.passoFluido(id);
@@ -2885,6 +2926,52 @@ export class BrasilWorldEngine {
           }
         }
       }
+      // Limpeza da caverna seca POR COMPLETO (pedido do Gilberto): água
+      // funda com teto por cima some ao carregar o chunk — vale para a
+      // água salva no mundo atual dele (escorrida/despejada antes desta
+      // regra), sem precisar criar mundo novo e sem tocar em construção
+      // nem na água da superfície (rio/mar/lagoa ficam acima do terreno
+      // da coluna; canal da plantação/cocho ficam em y 18; buraco aberto
+      // sem teto não é caverna). Lava do fundo continua.
+      if (this.dimension === 'overworld') {
+        let limpou = false;
+        for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+          const wx = startX + lx;
+          for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+            const wz = startZ + lz;
+            const h = getTerrainHeight(wx, wz);
+            for (let y = 1; y <= 17 && y <= h - 2; y++) {
+              const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+              if (data[idx] !== BLOCK_IDS.WATER) continue;
+              let temTeto = false;
+              for (let ty = y + 1; ty <= Math.min(h + 2, WORLD_HEIGHT - 1); ty++) {
+                const tid = data[(ty * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
+                if (
+                  BLOCK_DEFS[tid]?.solid &&
+                  tid !== BLOCK_IDS.LEAVES_GREEN &&
+                  tid !== BLOCK_IDS.LEAVES_IPE_YELLOW &&
+                  tid !== BLOCK_IDS.LEAVES_IPE_PURPLE
+                ) {
+                  temTeto = true;
+                  break;
+                }
+              }
+              if (!temTeto) continue;
+              data[idx] = BLOCK_IDS.AIR;
+              const ekey = `${wx},${y},${wz}`;
+              if (this.blockEdits.get(ekey) === BLOCK_IDS.WATER) {
+                this.blockEdits.set(ekey, BLOCK_IDS.AIR);
+                limpou = true;
+              }
+              if (this.fluidCells.delete(ekey)) limpou = true;
+            }
+          }
+        }
+        if (limpou) {
+          this.agendarSalvarEdicoes();
+          this.salvarFluidos();
+        }
+      }
       this.chunkData.set(key, data);
       if (this.chunkData.size > 520) {
         const oldestKey = this.chunkData.keys().next().value;
@@ -3999,6 +4086,12 @@ export class BrasilWorldEngine {
     const existing = this.getBlockAt(tx, ty, tz);
     if (existing !== BLOCK_IDS.AIR && existing !== BLOCK_IDS.WATER && existing !== BLOCK_IDS.LAVA) {
       this.callbacks.onPlayerStatusMsg?.('Não dá para despejar aí — mire num lugar livre.');
+      return true;
+    }
+    // Caverna seca por completo: nem o balde põe água dentro da caverna
+    // (o balde continua cheio; na superfície e em buraco aberto, normal).
+    if (fluidId === BLOCK_IDS.WATER && this.ehCelulaDeCaverna(tx, ty, tz)) {
+      this.callbacks.onPlayerStatusMsg?.('Na caverna não fica água — despeja na superfície!');
       return true;
     }
     if (this.callbacks.onBucketSwap && !this.callbacks.onBucketSwap(held, ITEM_IDS.BUCKET, source)) return true;

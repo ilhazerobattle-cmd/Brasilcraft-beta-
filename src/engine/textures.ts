@@ -283,6 +283,9 @@ export interface WorldMaterials {
   atlasTexture: THREE.CanvasTexture;
   opaqueMaterial: THREE.MeshStandardMaterial;
   waterMaterial: THREE.MeshStandardMaterial;
+  // Água caindo/escorrendo (cascata no buraco): azul liso, SEM as
+  // listras de onda — onda é só na superfície calma (mar/rio/lagoa).
+  waterFlowMaterial: THREE.MeshStandardMaterial;
   // Textura própria da água (fora do atlas): é ela que o motor desloca
   // a cada frame para as listras de onda andarem na superfície.
   waterTexture: THREE.CanvasTexture;
@@ -849,6 +852,18 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     side: THREE.DoubleSide,
   });
 
+  // Água que cai no buraco / escorre: mesmo azul e transparência da
+  // água calma, mas sem textura de ondas (pedido do Gilberto).
+  const waterFlowMaterial = new THREE.MeshStandardMaterial({
+    color: 0x3f76e4,
+    roughness: 0.12,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
   const glassMaterial = new THREE.MeshStandardMaterial({
     color: 0xbae6fd,
     roughness: 0.1,
@@ -862,6 +877,7 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     atlasTexture,
     opaqueMaterial,
     waterMaterial,
+    waterFlowMaterial,
     waterTexture,
     glassMaterial,
   };

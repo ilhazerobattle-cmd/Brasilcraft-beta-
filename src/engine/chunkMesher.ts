@@ -75,6 +75,8 @@ export interface ChunkMeshGroup {
   group: THREE.Group;
   opaqueMesh: THREE.Mesh | null;
   waterMesh: THREE.Mesh | null;
+  // Água caindo/escorrendo, sem ondas e sem o sobe-e-desce da superfície.
+  flowWaterMesh: THREE.Mesh | null;
   glassMesh: THREE.Mesh | null;
 }
 
@@ -100,6 +102,11 @@ export function buildChunkMesh(
   const watNorm: number[] = [];
   const watUv: number[] = [];
   const watIdx: number[] = [];
+  // Água escorrendo/caindo (nível 1..7 ou cascata 8): malha própria,
+  // material azul liso sem listras de onda.
+  const flowPos: number[] = [];
+  const flowNorm: number[] = [];
+  const flowIdx: number[] = [];
 
   const glsPos: number[] = [];
   const glsNorm: number[] = [];
@@ -373,21 +380,28 @@ export function buildChunkMesh(
             }
             const baseY = face.dir[1] === 0 && vizMesmoFluido ? alturaViz : 0;
             if (isWater) {
-              const base = watPos.length / 3;
+              // Fonte (nível 0) = superfície calma, com ondas. Escorrendo
+              // ou caindo no buraco (nível > 0) = sem ondas, azul liso.
+              const escorrendo = nivelFluido > 0;
+              const posArr = escorrendo ? flowPos : watPos;
+              const normArr = escorrendo ? flowNorm : watNorm;
+              const base = posArr.length / 3;
               for (let cIdx = 0; cIdx < 4; cIdx++) {
                 const c = face.corners[cIdx];
                 const cy = c[1] === 1 ? alturaPropria : baseY;
-                watPos.push(lx + c[0], y + cy, lz + c[2]);
-                watNorm.push(face.dir[0], face.dir[1], face.dir[2]);
+                posArr.push(lx + c[0], y + cy, lz + c[2]);
+                normArr.push(face.dir[0], face.dir[1], face.dir[2]);
                 // UV pela posição no mundo (1 textura de ondas a cada 2
                 // blocos): o desenho das ondas fica contínuo entre blocos e
                 // chunks, sem esticar, e anda junto quando o motor desloca
                 // o offset da textura. Sem UV a água era só cor chapada.
-                if (face.dir[1] !== 0) watUv.push((wx + c[0]) * 0.5, (wz + c[2]) * 0.5);
-                else if (face.dir[0] !== 0) watUv.push((wz + c[2]) * 0.5, (y + cy) * 0.5);
-                else watUv.push((wx + c[0]) * 0.5, (y + cy) * 0.5);
+                if (!escorrendo) {
+                  if (face.dir[1] !== 0) watUv.push((wx + c[0]) * 0.5, (wz + c[2]) * 0.5);
+                  else if (face.dir[0] !== 0) watUv.push((wz + c[2]) * 0.5, (y + cy) * 0.5);
+                  else watUv.push((wx + c[0]) * 0.5, (y + cy) * 0.5);
+                }
               }
-              watIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+              (escorrendo ? flowIdx : watIdx).push(base, base + 1, base + 2, base, base + 2, base + 3);
             } else {
               // Lava escorrendo também baixa a superfície (textura do
               // atlas, brilho forte como antes).
@@ -482,6 +496,20 @@ export function buildChunkMesh(
     group.add(waterMesh);
   }
 
+  let flowWaterMesh: THREE.Mesh | null = null;
+  if (flowPos.length > 0) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(flowPos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(flowNorm, 3));
+    geo.setIndex(flowIdx);
+    geo.computeBoundingSphere();
+
+    flowWaterMesh = new THREE.Mesh(geo, materials.waterFlowMaterial);
+    flowWaterMesh.receiveShadow = true;
+    flowWaterMesh.renderOrder = 2;
+    group.add(flowWaterMesh);
+  }
+
   let glassMesh: THREE.Mesh | null = null;
   if (glsPos.length > 0) {
     const geo = new THREE.BufferGeometry();
@@ -495,11 +523,12 @@ export function buildChunkMesh(
     group.add(glassMesh);
   }
 
-  return { group, opaqueMesh, waterMesh, glassMesh };
+  return { group, opaqueMesh, waterMesh, flowWaterMesh, glassMesh };
 }
 
 export function disposeChunkMesh(cm: ChunkMeshGroup) {
   if (cm.opaqueMesh) cm.opaqueMesh.geometry.dispose();
   if (cm.waterMesh) cm.waterMesh.geometry.dispose();
+  if (cm.flowWaterMesh) cm.flowWaterMesh.geometry.dispose();
   if (cm.glassMesh) cm.glassMesh.geometry.dispose();
 }
