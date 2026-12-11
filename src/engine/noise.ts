@@ -1063,8 +1063,8 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
   }
 
 
-  // 1b. Cavernas: paredes de pedra viram terra, água drenada, lava no fundo
-  // e um pouquinho de água no alto da caverna.
+  // 1b. Cavernas: paredes de pedra viram terra, SEM água (pedido do
+  // Gilberto: caverna seca), lava só no fundo profundo.
   // (O cemitério subterrâneo é uma sala construída e não muda: continua de pedra.)
   for (let lx = 0; lx < CHUNK_SIZE; lx++) {
     const wx = startX + lx;
@@ -1089,11 +1089,8 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
           blocks[idx] = BLOCK_IDS.LAVA;
           continue;
         }
-        // Um pouquinho de água no alto da caverna (y 12..14, poça rasa no chão).
-        if (floorSolid && y >= 12 && y <= 14 && hash3D(wx * 13, y * 7, wz * 17) > 0.88) {
-          blocks[idx] = BLOCK_IDS.WATER;
-          continue;
-        }
+        // Sem poça de água no alto da caverna: o Gilberto pediu as
+        // cavernas sem água, então o chão fica seco (só a lava do fundo).
         // Paredes da caverna: pedra ao redor do ar vira terra.
         const dirs: [number, number, number][] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
         for (const [dx, dy, dz] of dirs) {
@@ -1482,14 +1479,25 @@ function stampMinaAbandonada(blocks: Uint8Array, cx: number, cz: number) {
           }
         }
       }
-      // Boca da mina: poço 2x2 em (-36, 52) da superfície até a galeria,
-      // com água no fundo para amortecer a queda.
+      // Boca da mina: poço 2x2 em (-36, 52) da superfície até a galeria.
+      // Sem água no fundo (caverna seca, pedido do Gilberto): chão de
+      // tábuas e degraus de tábua alternando nos cantos para descer e
+      // subir sem tomar dano de queda, igual ao poço do cemitério.
       if (wx >= -37 && wx <= -36 && wz >= 51 && wz <= 52) {
         const h = getTerrainHeight(wx, wz);
         for (let y = MINA_ABANDONADA.yChao + 1; y <= h; y++) {
           setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.AIR);
         }
-        setLocal(blocks, cx, cz, wx, MINA_ABANDONADA.yChao, wz, BLOCK_IDS.WATER);
+        setLocal(blocks, cx, cz, wx, MINA_ABANDONADA.yChao, wz, BLOCK_IDS.WOOD_PLANKS);
+        const cantos: [number, number][] = [[-37, 51], [-36, 52], [-37, 52], [-36, 51]];
+        let degrau = 0;
+        for (let y = MINA_ABANDONADA.yChao + 2; y < h; y += 2) {
+          const [sx, sz] = cantos[degrau % cantos.length];
+          if (wx === sx && wz === sz) {
+            setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.WOOD_PLANKS);
+          }
+          degrau++;
+        }
       }
       // Túneis procedurais: 1 túnel curto por chunk sortudo, longe da vila,
       // só furando pedra/terra (nunca o céu nem a água).
