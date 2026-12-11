@@ -17,6 +17,24 @@ android {
         versionName "1.0.${System.getenv("BRASILCRAFT_VERSION_CODE") ?: "1"}"
     }
 
+    // Assinatura debug FIXA (keystore em debug.keystore.b64, decodificada
+    // aqui): sem isto, cada build do GitHub Actions assinava o APK com uma
+    // chave nova do runner e o Android RECUSAVA instalar por cima do APK
+    // antigo — o jogador ficava na versão velha achando que atualizou
+    // (foi o que aconteceu com a correção da água na caverna).
+    signingConfigs {
+        debug {
+            def ksFile = new File(projectDir, "build/debug.keystore.p12")
+            ksFile.parentFile.mkdirs()
+            ksFile.bytes = file("debug.keystore.b64").text.replaceAll(/\s/, "").decodeBase64()
+            storeFile ksFile
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+            storeType "PKCS12"
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
@@ -24,6 +42,7 @@ android {
         }
         debug {
             debuggable true
+            signingConfig signingConfigs.debug
         }
     }
 
