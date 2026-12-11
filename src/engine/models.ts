@@ -571,14 +571,24 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
 
   buildHat(skin.hatStyle);
 
-  group.add(leftLeg, rightLeg, torso, leftArm, rightArm, head);
+  // Corpo com pivô no quadril: nadando, o personagem inteiro deita
+  // (cabeça pra frente, pés pra trás) girando em volta do quadril,
+  // sem deslocar o grupo que a física/câmera controlam. O nome fica
+  // fora do corpo para continuar em pé acima da cabeça.
+  const body = new THREE.Group();
+  body.position.y = 0.9;
+  const bodyInner = new THREE.Group();
+  bodyInner.position.y = -0.9;
+  body.add(bodyInner);
+  group.add(body);
+  bodyInner.add(leftLeg, rightLeg, torso, leftArm, rightArm, head);
 
   const helmetArmorGroup = new THREE.Group();
   head.add(helmetArmorGroup);
 
   const chestArmorGroup = new THREE.Group();
   chestArmorGroup.position.set(0, 1.09, 0);
-  group.add(chestArmorGroup);
+  bodyInner.add(chestArmorGroup);
 
   const leftPauldronGroup = new THREE.Group();
   leftArm.add(leftPauldronGroup);
@@ -701,6 +711,19 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
     }
   };
 
+  // Estado da animação de nadar: mistura suave entrar/sair da água,
+  // fase da braçada e inclinação atual do corpo.
+  let swimBlend = 0;
+  let swimPhase = 0;
+  let swimPitch = 0;
+  let lastAnimateTime: number | null = null;
+  const lerpAngle = (a: number, b: number, t: number) => {
+    let d = (b - a) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return a + d * t;
+  };
+
   return {
     group,
     head,
@@ -751,6 +774,13 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
     },
     setArmor: rebuildArmor,
     animate: (time: number, walking: boolean, swimming: boolean, sitting: boolean, mining = false) => {
+      const dt =
+        lastAnimateTime === null || time < lastAnimateTime
+          ? 1 / 60
+          : Math.min(0.05, Math.max(0, time - lastAnimateTime));
+      lastAnimateTime = time;
+      const headBaseRotX = head.rotation.x;
+
       leftArm.rotation.z = 0;
       rightArm.rotation.z = 0;
       leftLeg.rotation.z = 0;
@@ -760,20 +790,19 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       head.position.y = 1.43;
 
       if (sitting) {
+        swimBlend = 0;
+        swimPitch = 0;
+        body.rotation.set(0, 0, 0);
+        body.position.y = 0.9;
+        if (nameSprite) nameSprite.position.set(0, 2.25, 0);
         leftLeg.rotation.x = -Math.PI / 2.2;
         rightLeg.rotation.x = -Math.PI / 2.2;
         leftArm.rotation.x = -Math.PI / 3;
         rightArm.rotation.x = -Math.PI / 3;
         return;
       }
-      if (swimming) {
-        const s = Math.sin(time * 9) * 0.7;
-        leftArm.rotation.x = -Math.PI / 2 + s;
-        rightArm.rotation.x = -Math.PI / 2 - s;
-        leftLeg.rotation.x = s * 0.5;
-        rightLeg.rotation.x = -s * 0.5;
-        return;
-      }
+
+      // Pose normal (andar/parado/minerar), depois mistura com a de nadar.
       if (walking) {
         const swing = Math.sin(time * 10) * 0.65;
         leftLeg.rotation.x = swing;
@@ -787,11 +816,75 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
         leftArm.rotation.x = idle;
         rightArm.rotation.x = -idle;
       }
-
-      if (mining) {
+      if (mining && !swimming) {
         rightArm.rotation.x = -0.95 - Math.abs(Math.sin(time * 18)) * 0.85;
         rightArm.rotation.z = 0.15;
       }
+
+      // Animação de nadar de verdade: entrando na água o corpo deita
+      // aos poucos; nadando pra frente é crawl (braçada alternada
+      // girando inteira + pernada batendo), parado na água é boiar
+      // batendo braço e perna devagar. Saindo, volta ao normal suave.
+      swimBlend = THREE.MathUtils.damp(swimBlend, swimming ? 1 : 0, 5.5, dt);
+      if (swimBlend < 0.01 && !swimming) {
+        swimBlend = 0;
+        swimPitch = 0;
+        body.rotation.set(0, 0, 0);
+        body.position.y = 0.9;
+        if (nameSprite) nameSprite.position.set(0, 2.25, 0);
+        return;
+      }
+      const moving = walking;
+      swimPhase += dt * (moving ? 7.6 : 3.4);
+      const targetPitch = moving ? 1.32 : 0.62;
+      swimPitch = THREE.MathUtils.damp(swimPitch, targetPitch, 4.5, dt);
+      const b = swimBlend;
+      const ph = swimPhase;
+
+      body.rotation.x = swimPitch * b;
+      body.rotation.z = Math.sin(ph) * (moving ? 0.13 : 0.05) * b;
+      body.position.y = 0.9 + Math.sin(ph * 2) * 0.045 * b;
+      head.rotation.x = THREE.MathUtils.lerp(headBaseRotX, moving ? -0.78 : -0.35, b);
+      if (nameSprite) {
+        nameSprite.position.set(0, THREE.MathUtils.lerp(2.25, 1.6, b), 0.35 * b);
+      }
+
+      let swimLeftArmX: number;
+      let swimRightArmX: number;
+      let swimLeftArmZ: number;
+      let swimRightArmZ: number;
+      let swimLeftLegX: number;
+      let swimRightLegX: number;
+      let swimLeftLegZ = 0;
+      let swimRightLegZ = 0;
+      if (moving) {
+        // Braçada de crawl: um braço gira inteiro de cada vez.
+        swimLeftArmX = ph;
+        swimRightArmX = ph + Math.PI;
+        swimLeftArmZ = -0.16;
+        swimRightArmZ = 0.16;
+        // Pernada batendo rápido, alternada.
+        swimLeftLegX = Math.sin(ph * 2) * 0.55;
+        swimRightLegX = Math.sin(ph * 2 + Math.PI) * 0.55;
+      } else {
+        // Boiando: braços remando dos lados e pernas batendo devagar.
+        swimLeftArmX = -0.75 + Math.sin(ph) * 0.5;
+        swimRightArmX = -0.75 + Math.sin(ph + Math.PI) * 0.5;
+        swimLeftArmZ = -0.55;
+        swimRightArmZ = 0.55;
+        swimLeftLegX = Math.sin(ph * 2) * 0.4;
+        swimRightLegX = Math.sin(ph * 2 + Math.PI) * 0.4;
+        swimLeftLegZ = -0.14;
+        swimRightLegZ = 0.14;
+      }
+      leftArm.rotation.x = lerpAngle(leftArm.rotation.x, swimLeftArmX, b);
+      rightArm.rotation.x = lerpAngle(rightArm.rotation.x, swimRightArmX, b);
+      leftArm.rotation.z = THREE.MathUtils.lerp(leftArm.rotation.z, swimLeftArmZ, b);
+      rightArm.rotation.z = THREE.MathUtils.lerp(rightArm.rotation.z, swimRightArmZ, b);
+      leftLeg.rotation.x = lerpAngle(leftLeg.rotation.x, swimLeftLegX, b);
+      rightLeg.rotation.x = lerpAngle(rightLeg.rotation.x, swimRightLegX, b);
+      leftLeg.rotation.z = THREE.MathUtils.lerp(leftLeg.rotation.z, swimLeftLegZ, b);
+      rightLeg.rotation.z = THREE.MathUtils.lerp(rightLeg.rotation.z, swimRightLegZ, b);
     },
   };
 }

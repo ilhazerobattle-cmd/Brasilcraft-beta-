@@ -416,6 +416,7 @@ export class BrasilWorldEngine {
   public maxOxygen = 300;
   private drownTimer = 0;
   private wasInWater = false;
+  private swimSplashTimer = 0;
   private fallPeakY = BASE_GROUND_Y + 2;
   private shieldBlocking = false;
   private rightMouseDown = false;
@@ -5405,7 +5406,7 @@ export class BrasilWorldEngine {
       }
 
       // Underwater oxygen & drowning in Survival
-      const underwater = !this.activeVehicleId && this.pos.y + 1.52 < WATER_LEVEL;
+      const underwater = !this.activeVehicleId && this.isHeadUnderwater();
       if (underwater && !this.creativeMode) {
         this.oxygen = Math.max(0, this.oxygen - 28 * dt);
         if (this.oxygen <= 0) {
@@ -5521,7 +5522,7 @@ export class BrasilWorldEngine {
             yaw: this.yaw,
             pitch: this.pitch,
             walking: speedXZ > 0.6,
-            swimming: this.pos.y < WATER_LEVEL - 0.1,
+            swimming: this.isPlayerInWater(),
             heldBlock: this.heldBlock,
             offhandItem: this.offhandItem,
             armor: this.armor,
@@ -6459,6 +6460,53 @@ export class BrasilWorldEngine {
     this.prevGpButtons = gp.buttons.map((b) => Boolean(b.pressed));
   }
 
+  // Água de verdade no corpo do jogador (bloco de água nas pernas ou
+  // no peito), em qualquer altura: mar, rio, lagoa, canal da
+  // plantação e poça de balde contam; caverna seca abaixo do nível
+  // do mar NÃO conta como nadar.
+  private isPlayerInWater(): boolean {
+    return (
+      this.getBlockAt(this.pos.x, this.pos.y + 0.35, this.pos.z) === BLOCK_IDS.WATER ||
+      this.getBlockAt(this.pos.x, this.pos.y + 0.95, this.pos.z) === BLOCK_IDS.WATER
+    );
+  }
+
+  private isHeadUnderwater(): boolean {
+    return this.getBlockAt(this.pos.x, this.pos.y + 1.55, this.pos.z) === BLOCK_IDS.WATER;
+  }
+
+  // Respingo leve ao nadar na superfície: poucas gotinhas claras
+  // reaproveitando as partículas de detrito, respeitando a
+  // configuração de partículas / Modo de Otimização.
+  private spawnSwimSplash() {
+    const poucas = this.modoOtimizacao || this.configRender.particulas === 'baixo';
+    const count = poucas ? 1 : this.configRender.particulas === 'medio' ? 2 : 3;
+    for (let i = 0; i < count; i++) {
+      if (this.debrisParticles.length > 70) break;
+      const mat = new THREE.MeshBasicMaterial({
+        color: i === 0 ? '#e0f2fe' : '#8fc1ff',
+        transparent: true,
+        opacity: 0.85,
+      });
+      const mesh = new THREE.Mesh(this.debrisGeo, mat);
+      mesh.scale.setScalar(0.55);
+      mesh.position.set(
+        this.pos.x + (Math.random() - 0.5) * 0.8,
+        this.pos.y + 1.05 + Math.random() * 0.25,
+        this.pos.z + (Math.random() - 0.5) * 0.8,
+      );
+      this.scene.add(mesh);
+      this.debrisParticles.push({
+        mesh,
+        vx: (Math.random() - 0.5) * 1.6 - this.vel.x * 0.25,
+        vy: 1.4 + Math.random() * 1.1,
+        vz: (Math.random() - 0.5) * 1.6 - this.vel.z * 0.25,
+        life: 0,
+        maxLife: 0.35 + Math.random() * 0.25,
+      });
+    }
+  }
+
   private updateFootPlayer(dt: number, elapsed: number) {
     const activeInput = !this.menuOpen && !this.chatFocused;
     let moveF = 0;
@@ -6505,7 +6553,7 @@ export class BrasilWorldEngine {
         ? 1.35
         : 1.0;
     const boosted = performance.now() < this.boostUntil;
-    const inWater = this.pos.y < WATER_LEVEL - 0.1;
+    const inWater = this.isPlayerInWater();
     if (inWater && !this.wasInWater && this.vel.y < -2.8) {
       soundEngine.playSplash();
     }
@@ -6513,6 +6561,17 @@ export class BrasilWorldEngine {
       this.fallPeakY = this.pos.y;
     }
     this.wasInWater = inWater;
+    // Respingo ao nadar se mexendo perto da superfície (cabeça fora).
+    this.swimSplashTimer -= dt;
+    if (
+      inWater &&
+      !this.isHeadUnderwater() &&
+      Math.hypot(this.vel.x, this.vel.z) > 1.2 &&
+      this.swimSplashTimer <= 0
+    ) {
+      this.swimSplashTimer = 0.16;
+      this.spawnSwimSplash();
+    }
 
     const sprinting = activeInput && (this.keyHeld('boost') || this.gpBoost) && (this.creativeMode || this.hunger > 6);
     const baseSpd = this.isFlying ? (sprinting ? 17.0 : 11.2) : inWater ? (sprinting ? 7.2 : 5.2) : sprinting ? 10.6 : 7.0;
@@ -7352,7 +7411,7 @@ export class BrasilWorldEngine {
       saturation: this.saturation,
       oxygen: Math.round(this.oxygen),
       maxOxygen: this.maxOxygen,
-      underwater: !this.activeVehicleId && this.pos.y + 1.52 < WATER_LEVEL,
+      underwater: !this.activeVehicleId && this.isHeadUnderwater(),
       shieldBlocking: this.shieldBlocking,
       nearbyChest,
       nearbyBauKey,
