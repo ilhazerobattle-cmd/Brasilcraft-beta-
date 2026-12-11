@@ -300,15 +300,15 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
 
   drawTile(ctx, TILE_INDEX.GRASS_TOP, (x, y) => {
     const r = noiseByte(x, y, 1);
-    if (r > 0.82) return '#4bb54e';
-    if (r < 0.2) return '#2d8231';
-    return '#3b9c3f';
+    if (r > 0.82) return '#51a854';
+    if (r < 0.2) return '#377d3a';
+    return '#419144';
   });
 
   drawTile(ctx, TILE_INDEX.GRASS_SIDE, (x, y) => {
     const edge = 3 + Math.floor(noiseByte(x, 0, 2) * 2.5);
     if (y < edge) {
-      return noiseByte(x, y, 3) > 0.65 ? '#48b04c' : '#358e39';
+      return noiseByte(x, y, 3) > 0.65 ? '#529e55' : '#3d8742';
     }
     const r = noiseByte(x, y, 4);
     if (r > 0.85) return '#a15636';
@@ -354,9 +354,9 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
 
   drawTile(ctx, TILE_INDEX.LEAVES_GREEN, (x, y) => {
     const r = noiseByte(x, y, 9);
-    if (r > 0.8) return '#399e49';
-    if (r < 0.25) return '#195423';
-    return '#277935';
+    if (r > 0.8) return '#439653';
+    if (r < 0.25) return '#22562c';
+    return '#2f7540';
   });
 
   drawTile(ctx, TILE_INDEX.LEAVES_IPE_YELLOW, (x, y) => {
@@ -439,16 +439,16 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
 
   drawTile(ctx, TILE_INDEX.CHALK_TURF, (x, y) => {
     if (x >= 6 && x <= 9) return '#f8fafc';
-    return noiseByte(x, y, 18) > 0.7 ? '#4bb54e' : '#3b9c3f';
+    return noiseByte(x, y, 18) > 0.7 ? '#51a854' : '#419144';
   });
 
-  // Água estilo Minecraft: azul #3f76e4 com listras de onda mais claras,
+  // Água estilo Minecraft: azul #4c79d4 com listras de onda mais claras,
   // como a água do Minecraft (faixas horizontais que lembram ondas).
   drawTile(ctx, TILE_INDEX.WATER, (x, y) => {
     const wave = (y % 4 === 0 && (x + Math.floor(y / 4)) % 3 !== 2) || (y % 4 === 2 && x % 5 === 0);
-    if (wave) return '#8fc1ff';
+    if (wave) return '#9ac2f2';
     const r = noiseByte(x, y, 19);
-    return r > 0.6 ? '#4a80e8' : '#3f76e4';
+    return r > 0.6 ? '#577fd6' : '#4c79d4';
   });
 
   drawTile(ctx, TILE_INDEX.GLASS, (x, y) => {
@@ -826,9 +826,9 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
       const faixa = ((py + onda) % 8 + 8) % 8;
       let cor: string;
       if (faixa < 1.1 && noiseByte(px, py, 41) > 0.25) cor = '#bfe0ff';
-      else if (faixa < 2.2) cor = '#8fc1ff';
+      else if (faixa < 2.2) cor = '#9ac2f2';
       else if (faixa < 3.1) cor = '#5b8def';
-      else cor = noiseByte(px, py, 19) > 0.6 ? '#4a80e8' : '#3f76e4';
+      else cor = noiseByte(px, py, 19) > 0.6 ? '#577fd6' : '#4c79d4';
       wctx.fillStyle = cor;
       wctx.fillRect(px, py, 1, 1);
     }
@@ -855,7 +855,7 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   // Água que cai no buraco / escorre: mesmo azul e transparência da
   // água calma, mas sem textura de ondas (pedido do Gilberto).
   const waterFlowMaterial = new THREE.MeshStandardMaterial({
-    color: 0x3f76e4,
+    color: 0x4c79d4,
     roughness: 0.12,
     metalness: 0.05,
     transparent: true,

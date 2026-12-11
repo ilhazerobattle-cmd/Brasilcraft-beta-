@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   type ArmorLoadout,
   BIOME_TROPHIES,
@@ -216,15 +215,15 @@ export const CONFIG_RENDER_PADRAO: ConfigRenderizacao = {
   particulas: 'medio',
   nuvens: true,
   aguaBonita: true,
-  distanciaEntidades: 64,
+  distanciaEntidades: 56,
   fpsMaximo: 60,
 };
-const RAIN_COUNT = 1050;
+const RAIN_COUNT = 750;
 
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
-const _dayCol = new THREE.Color(0x6ec6ff);
-const _sunsetCol = new THREE.Color(0xf59e0b);
+const _dayCol = new THREE.Color(0x7fb4d6);
+const _sunsetCol = new THREE.Color(0xd9903f);
 const _nightCol = new THREE.Color(0x0b1528);
 const _rainCol = new THREE.Color(0x475569);
 const _stormCol = new THREE.Color(0x1e293b);
@@ -699,17 +698,24 @@ export class BrasilWorldEngine {
   private initRenderer() {
     this.isSoftwareGl = this.detectSoftwareGl();
     this.chunkRadius = this.isSoftwareGl ? 3 : BASE_CHUNK_RADIUS;
+    // MSAA custa muito no Adreno do Moto G9 e quase não aparece numa tela
+    // pequena com blocos quadrados: só no PC (mouse fino + tela larga).
+    const ehPc =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(pointer: fine)').matches &&
+      window.innerWidth > 900;
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && ehPc,
       powerPreference: 'high-performance',
+      stencil: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 0.99;
     // Desempenho: no celular, limitar a resolução de renderização a 1.25x
     // (antes 1.5x) e sombras menores — o jogo fica mais leve sem perder
     // quase nada de qualidade.
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.25));
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.1));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // Otimização: o mapa de sombra não é redesenhado a cada frame (o sol se
@@ -725,9 +731,11 @@ export class BrasilWorldEngine {
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
-    // Saturação visual mais baixa: o jogo estava muito saturado no vídeo
-    // do Gilberto. O filtro dessatura um pouco as cores do mundo 3D.
-    this.renderer.domElement.style.filter = 'saturate(0.82)';
+    // Sem filtro CSS de saturação: ele forçava uma passada de tela cheia
+    // a cada frame E sumia quando a qualidade automática baixava, aí a
+    // cor estourava de volta. A saturação agora é baixa na fonte (luz,
+    // exposição, céu e textura da grama/folha/água), igual em todo nível.
+    this.renderer.domElement.style.filter = 'none';
     // Sem ponteiro no jogo: no emulador (teclado e mouse) o cursor ficava
     // aparecendo no meio da tela. Com pointer lock ele já sumia; sem ele
     // (emulador), o cursor do canvas também some agora. Os botões da
@@ -739,29 +747,30 @@ export class BrasilWorldEngine {
 
   private initScene() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x6ec6ff);
-    this.scene.fog = new THREE.FogExp2(0x7ccbff, 0.0042);
+    this.scene.background = new THREE.Color(0x7fb4d6);
+    this.scene.fog = new THREE.FogExp2(0x8fbcd6, 0.0042);
 
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
     this.camera = new THREE.PerspectiveCamera(72, w / h, 0.1, 440);
     this.scene.add(this.camera);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    // Sem ambiente de reflexo (RoomEnvironment): ele fazia todo material
+    // amostrar luz de ambiente por pixel, pesando no Moto G9 e deixando a
+    // cor mais saturada/brilhante. Visual fosco estilo Minecraft, só com
+    // luz do céu + sol.
 
-    this.hemiLight = new THREE.HemisphereLight(0xa5d8ff, 0x6b4c35, 0.85);
+    this.hemiLight = new THREE.HemisphereLight(0xb4cfe0, 0x6b4c35, 0.75);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff1d0, 1.55);
+    this.sunLight = new THREE.DirectionalLight(0xfff1d0, 1.35);
     this.sunLight.position.set(45, 70, 30);
     this.sunLight.castShadow = !this.isSoftwareGl;
     this.sunLight.shadow.mapSize.width = 768;
     this.sunLight.shadow.mapSize.height = 768;
     this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 180;
-    const d = 48;
+    this.sunLight.shadow.camera.far = 140;
+    const d = 40;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -1537,16 +1546,20 @@ export class BrasilWorldEngine {
     const cfg = this.configRender;
     const nivel = this.modoOtimizacao ? 2 : this.autoNivel;
     const tetoDpr =
-      nivel === 2 ? 0.85 : nivel === 1 ? 1 : 1.25 * cfg.escalaResolucao;
+      nivel === 2
+        ? 0.85
+        : nivel === 1
+          ? 0.95
+          : (cfg.graficos === 'alto' ? 1.25 : 1.1) * cfg.escalaResolucao;
     const dpr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, tetoDpr);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(
       this.container.clientWidth || window.innerWidth,
       this.container.clientHeight || window.innerHeight,
     );
-    // Filtro de saturação no canvas força uma passada extra de tela cheia
-    // a cada frame no celular; nos níveis leves ele sai.
-    this.renderer.domElement.style.filter = nivel === 0 ? 'saturate(0.82)' : 'none';
+    // Sem filtro de saturação em nenhum nível (ver initRenderer): a cor
+    // natural vem da fonte e não muda quando a qualidade automática cai.
+    this.renderer.domElement.style.filter = 'none';
     if (this.sunLight) {
       this.sunLight.castShadow = !this.isSoftwareGl && cfg.sombras && nivel < 2;
       const tam = nivel === 1 || cfg.graficos === 'baixo' ? 512 : cfg.graficos === 'alto' ? 1024 : 768;
@@ -1556,7 +1569,7 @@ export class BrasilWorldEngine {
         this.sunLight.shadow.map = null;
       }
     }
-    const tipoSombra = cfg.graficos === 'baixo' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    const tipoSombra = cfg.graficos === 'alto' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     if (this.renderer.shadowMap.type !== tipoSombra) {
       this.renderer.shadowMap.type = tipoSombra;
       this.scene?.traverse((o) => {
@@ -1567,7 +1580,7 @@ export class BrasilWorldEngine {
     }
     this.renderer.shadowMap.needsUpdate = true;
     this.distanciaCulling =
-      nivel === 2 ? Math.min(cfg.distanciaEntidades, 52) : nivel === 1 ? Math.min(cfg.distanciaEntidades, 64) : cfg.distanciaEntidades;
+      nivel === 2 ? Math.min(cfg.distanciaEntidades, 48) : nivel === 1 ? Math.min(cfg.distanciaEntidades, 56) : cfg.distanciaEntidades;
     // Nuvens/estrelas aparecem sempre (só em menor quantidade no Modo de
     // Otimização); a qualidade automática por FPS baixo NÃO esconde o céu.
     this.ceu?.setSimplificado(this.modoOtimizacao);
@@ -2081,15 +2094,15 @@ export class BrasilWorldEngine {
     if (this.modoOtimizacao || this.isSoftwareGl || this.menuOpen) return;
     this.fpsFrames++;
     this.fpsTempo += dt;
-    if (this.fpsTempo < 2) return;
+    if (this.fpsTempo < 1.2) return;
     const fps = this.fpsFrames / this.fpsTempo;
     this.fpsFrames = 0;
     this.fpsTempo = 0;
-    if (fps < 24 && this.autoNivel < 2) {
+    if (fps < 26 && this.autoNivel < 2) {
       this.autoNivel++;
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
-    } else if (fps > 50 && this.autoNivel > 0) {
+    } else if (fps > 52 && this.autoNivel > 0) {
       this.fpsJanelasBoas++;
       if (this.fpsJanelasBoas >= 2) {
         this.autoNivel--;
@@ -2475,7 +2488,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🌋 Versão caverna-profunda-lava: caverna mais funda, mar de lava no fundo e sem água!',
+        : '🎨 Versão otimizado-saturacao: cor mais natural e jogo mais leve!',
     );
     this.pushHudSnapshot(true);
   }
@@ -5522,7 +5535,7 @@ export class BrasilWorldEngine {
       // Fila de chunks com orçamento menor por frame: andar pelo mundo
       // não dá mais aquela travadinha de construir vários chunks de uma vez.
       this.processChunkQueue(this.modoOtimizacao ? 2 : 3);
-      this.atualizarOndasAgua(elapsed);
+      if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
       this.updateWorldProps(dt, elapsed);
       this.updatePlantacoes(dt);
@@ -5591,13 +5604,13 @@ export class BrasilWorldEngine {
 
       // HUD (React) atualizado com menos frequência: re-renderizar a tela
       // inteira 10x por segundo pesava no celular.
-      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel === 2 ? 250 : 150)) {
+      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel === 2 ? 300 : 200)) {
         this.lastHudSend = now;
         this.pushHudSnapshot(false);
       }
 
-      // Sombra redesenhada a cada 2 frames (o sol anda devagar).
-      if (this.frameContador % 2 === 0) this.renderer.shadowMap.needsUpdate = true;
+      // Sombra redesenhada a cada 3 frames (o sol anda devagar).
+      if (this.frameContador % 3 === 0) this.renderer.shadowMap.needsUpdate = true;
       this.renderer.render(this.scene, this.camera);
 
       if (this.isSoftwareGl) {
@@ -5999,7 +6012,7 @@ export class BrasilWorldEngine {
       }
       cap.rig.group.visible = true;
       // Longe do jogador, atualiza 1 em cada 3 frames (escalonado).
-      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > 38 && (this.frameContador + i) % 3 !== 0) continue;
+      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > 30 && (this.frameContador + i) % 3 !== 0) continue;
       const nextAngle = cap.angle + stepDt * 0.42 * cap.dir;
       const nx = cap.homeX + Math.cos(nextAngle) * 2.6;
       const nz = cap.homeZ + Math.sin(nextAngle * 0.85) * 2.2;
@@ -6030,7 +6043,7 @@ export class BrasilWorldEngine {
         continue;
       }
       jac.rig.group.visible = true;
-      if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > 38 && (this.frameContador + i) % 3 !== 0) continue;
+      if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > 30 && (this.frameContador + i) % 3 !== 0) continue;
       const nextAngle = jac.angle + stepDt * 0.42 * 0.5 * jac.dir;
       const nx = jac.homeX + Math.cos(nextAngle) * 3.2;
       const nz = jac.homeZ + Math.sin(nextAngle * 0.85) * 2.6;
@@ -6072,7 +6085,7 @@ export class BrasilWorldEngine {
       an.rig.group.visible = true;
       // Longe (>38 m): IA/colisão 1 em cada 3 frames, escalonado por animal.
       // Perto (vila/farm) continua todo frame, igual a antes.
-      if (distJogador > 38 && (this.frameContador + i) % 3 !== 0) continue;
+      if (distJogador > 30 && (this.frameContador + i) % 3 !== 0) continue;
       const behavior = ANIMAL_BEHAVIOR[an.kind];
 
       // Galinha e pato botam ovo de vez em quando.
@@ -6172,7 +6185,7 @@ export class BrasilWorldEngine {
         continue;
       }
       aq.rig.group.visible = true;
-      if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > 38 && (this.frameContador + i) % 3 !== 0) continue;
+      if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > 30 && (this.frameContador + i) % 3 !== 0) continue;
       const behavior = AQUATIC_BEHAVIOR[aq.kind];
       const nextAngle = aq.angle + stepDt * behavior.speed * aq.dir;
       const nx = aq.homeX + Math.cos(nextAngle) * behavior.radius;

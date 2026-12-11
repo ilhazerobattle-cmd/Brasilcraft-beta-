@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Céu bonito do Brasilcraft — leve para celular (Moto G9):
 // - Domo com degradê (shader simples, sem textura gigante): azul de dia,
@@ -74,15 +75,15 @@ const _tmp = new THREE.Color();
 const _tmp2 = new THREE.Color();
 
 // Paletas do céu (referência: degradê horizonte→zênite dos shaders voxel)
-const DIA_ZENITE = new THREE.Color(0x2e7fd9);
-const DIA_HORIZONTE = new THREE.Color(0xc4e7ff);
+const DIA_ZENITE = new THREE.Color(0x4a86c2);
+const DIA_HORIZONTE = new THREE.Color(0xc9e2f2);
 const POR_ZENITE = new THREE.Color(0x4a4a8f);
-const POR_HORIZONTE = new THREE.Color(0xff8a4a);
-const POR_ROSA = new THREE.Color(0xff6b9a);
+const POR_HORIZONTE = new THREE.Color(0xe8935c);
+const POR_ROSA = new THREE.Color(0xe58aa8);
 const NOITE_ZENITE = new THREE.Color(0x040918);
 const NOITE_HORIZONTE = new THREE.Color(0x13233f);
 const CHUVA_CINZA = new THREE.Color(0x64748b);
-const TESOURO_ZENITE = new THREE.Color(0x3a7bd5);
+const TESOURO_ZENITE = new THREE.Color(0x5587c4);
 const TESOURO_HORIZONTE = new THREE.Color(0xffe3a3);
 const SOMBRIA_ZENITE = new THREE.Color(0x0d0618);
 const SOMBRIA_HORIZONTE = new THREE.Color(0x2a1545);
@@ -303,20 +304,22 @@ export class CeuBonito {
       const grupo = new THREE.Group();
       const w = 30 + rndNuvem() * 42;
       const d = 16 + rndNuvem() * 22;
-      const base = new THREE.Mesh(new THREE.BoxGeometry(w, 2.6, d), this.nuvemMat);
-      base.renderOrder = -8;
-      base.frustumCulled = false;
-      grupo.add(base);
+      // Base + montinhos mesclados numa malha só: antes eram ~96 draw
+      // calls transparentes de nuvem por frame, agora são 24.
+      const partes: THREE.BufferGeometry[] = [new THREE.BoxGeometry(w, 2.6, d)];
       const montinhos = 2 + Math.floor(rndNuvem() * 3);
       for (let m = 0; m < montinhos; m++) {
         const mw = w * (0.32 + rndNuvem() * 0.3);
         const md = d * (0.5 + rndNuvem() * 0.4);
-        const montinho = new THREE.Mesh(new THREE.BoxGeometry(mw, 2.4, md), this.nuvemMat);
-        montinho.position.set((rndNuvem() - 0.5) * w * 0.55, 2.2, (rndNuvem() - 0.5) * d * 0.4);
-        montinho.renderOrder = -8;
-        montinho.frustumCulled = false;
-        grupo.add(montinho);
+        const parte = new THREE.BoxGeometry(mw, 2.4, md);
+        parte.translate((rndNuvem() - 0.5) * w * 0.55, 2.2, (rndNuvem() - 0.5) * d * 0.4);
+        partes.push(parte);
       }
+      const nuvemGeo = mergeGeometries(partes) ?? partes[0];
+      partes.forEach((g) => { if (g !== nuvemGeo) g.dispose(); });
+      const nuvem = new THREE.Mesh(nuvemGeo, this.nuvemMat);
+      nuvem.renderOrder = -8;
+      grupo.add(nuvem);
       const baseX = (rndNuvem() - 0.5) * 420;
       const z = (rndNuvem() - 0.5) * 420;
       grupo.position.set(baseX, 54 + rndNuvem() * 15, z);
