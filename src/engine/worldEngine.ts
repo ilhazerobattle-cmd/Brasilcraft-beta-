@@ -3843,7 +3843,12 @@ export class BrasilWorldEngine {
       this.pos.x = nextX;
     } else if ((this.onGround || inWater) && !this.collidesPlayer(nextX, this.pos.y + 1.05, this.pos.z)) {
       this.pos.x = nextX;
-      this.pos.y += 1.02;
+      // Subida suave em degrau/móvel baixo (cama, fornalha, baú): antes era um
+      // teleporte instantâneo de +1.02 num só quadro, e o personagem subia e
+      // caía de repente toda vez que encostava num móvel — dentro da casa,
+      // onde os móveis ficam no caminho, isso virava tremor. Agora a física
+      // levanta o jogador aos poucos e ele pousa no topo do móvel.
+      this.vel.y = Math.max(this.vel.y, 5.5);
     } else {
       this.vel.x = 0;
     }
@@ -3854,7 +3859,8 @@ export class BrasilWorldEngine {
       this.pos.z = nextZ;
     } else if ((this.onGround || inWater) && !this.collidesPlayer(this.pos.x, this.pos.y + 1.05, nextZ)) {
       this.pos.z = nextZ;
-      this.pos.y += 1.02;
+      // Subida suave (mesmo motivo do eixo X): sem teleporte de +1.02.
+      this.vel.y = Math.max(this.vel.y, 5.5);
     } else {
       this.vel.z = 0;
     }
@@ -3933,9 +3939,39 @@ export class BrasilWorldEngine {
       const cp = Math.cos(this.pitch);
       // 3ª pessoa: câmera atrás do personagem. 2ª pessoa: câmera na frente, vendo o rosto.
       const side = this.cameraMode === 'second' ? -1 : 1;
-      const camX = eyeX + side * Math.sin(this.yaw) * cp * dist;
-      const camZ = eyeZ + side * Math.cos(this.yaw) * cp * dist;
-      const camY = Math.max(this.getSurfaceY(camX, camZ) + 0.4, eyeY - Math.sin(this.pitch) * dist + 0.55);
+      // Posição desejada na altura dos olhos — NÃO usa getSurfaceY aqui:
+      // ele devolve o topo da coluna inteira, então quando a câmera ficava
+      // sobre o telhado de uma casa o alvo pulava ~7 blocos para cima e a
+      // câmera perseguia esse alvo a cada quadro: era o "tremor" do
+      // personagem ao entrar numa casa. A altura agora segue o olho.
+      const desiredX = eyeX + side * Math.sin(this.yaw) * cp * dist;
+      const desiredZ = eyeZ + side * Math.cos(this.yaw) * cp * dist;
+      const desiredY = eyeY - Math.sin(this.pitch) * dist + 0.55;
+      // Marcha do olho até a câmera desejada: para antes de entrar numa
+      // parede ou no teto, então dentro de casa a câmera encurta a
+      // distância em vez de atravessar o telhado.
+      let camX = desiredX;
+      let camY = desiredY;
+      let camZ = desiredZ;
+      for (let i = 1; i <= 24; i++) {
+        const f = i / 24;
+        const px = eyeX + (desiredX - eyeX) * f;
+        const py = eyeY + (desiredY - eyeY) * f;
+        const pz = eyeZ + (desiredZ - eyeZ) * f;
+        if (this.isSolidAt(Math.floor(px), Math.floor(py), Math.floor(pz))) {
+          const fb = Math.max(0, (i - 2) / 24);
+          camX = eyeX + (desiredX - eyeX) * fb;
+          camY = eyeY + (desiredY - eyeY) * fb;
+          camZ = eyeZ + (desiredZ - eyeZ) * fb;
+          break;
+        }
+        camX = px;
+        camY = py;
+        camZ = pz;
+      }
+      // Não deixa a câmera afundar no chão quando o jogador olha para cima.
+      const floorY = this.getWalkableGroundY(camX, camZ, eyeY) + 0.35;
+      if (camY < floorY) camY = floorY;
       this.camera.position.lerp(_v1.set(camX, camY, camZ), 1 - Math.exp(-15 * dt));
       this.camera.lookAt(eyeX, eyeY - 0.22, eyeZ);
       this.fpHand.group.visible = false;
