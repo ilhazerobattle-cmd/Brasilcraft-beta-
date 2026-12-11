@@ -1845,6 +1845,299 @@ export default function App() {
   const hungerCount = Math.ceil(hud.hunger / 2);
   const bubblesCount = Math.ceil((hud.oxygen / Math.max(1, hud.maxOxygen)) * 10);
 
+  // Configurações completas (as mesmas do lobby): uma fonte só, usada no
+  // lobby e dentro do jogo (menu ⚙️). Mudou num lugar, vale no outro,
+  // aplica na hora e fica salvo neste aparelho.
+  const painelConfiguracoes = (
+  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    {/* Modo de Otimização — bem visível, no topo das Configurações */}
+    <div className="rounded-xl border-2 border-emerald-400/60 bg-slate-950/80 p-3 sm:col-span-2">
+      <div className="text-sm font-extrabold text-white">🚀 Modo de Otimização</div>
+      <p className="mt-0.5 text-[11px] text-slate-400">
+        Se o jogo estiver lagado no celular, liga este modo: sombra desligada,
+        resolução e visão menores, céu e chuva simplificados — o jogo fica bem
+        leve. Desligado, volta ao visual bonito normal. A tua escolha fica salva.
+      </p>
+      <button
+        onClick={handleToggleModoOtimizacao}
+        aria-label={modoOtimizacao ? 'Desligar Modo de Otimização' : 'Ligar Modo de Otimização'}
+        className={`mt-2 w-full rounded-lg border px-3 py-2 text-sm font-extrabold ${
+          modoOtimizacao
+            ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
+            : 'border-white/15 bg-slate-900 text-slate-200'
+        }`}
+      >
+        {modoOtimizacao ? '🚀 Modo de Otimização: LIGADO' : 'Modo de Otimização: Desligado'}
+      </button>
+    </div>
+
+    {/* Configuração de Renderização — igual à do Minecraft */}
+    <div className="rounded-xl border border-sky-400/40 bg-slate-950/80 p-3 sm:col-span-2">
+      <div className="text-sm font-extrabold text-white">🖥️ Configuração de Renderização</div>
+      <p className="mt-0.5 text-[11px] text-slate-400">
+        Ajusta os gráficos do jogo. Aplica na hora e fica salvo neste aparelho.
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-semibold text-slate-300">Gráficos:</span>
+        {(
+          [
+            ['baixo', 'Baixo (leve)'],
+            ['medio', 'Médio (otimizado)'],
+            ['alto', 'Alto (bonito)'],
+          ] as [ConfigRenderizacao['graficos'], string][]
+        ).map(([g, label]) => (
+          <button
+            key={g}
+            onClick={() => handlePresetRender(g)}
+            className={`rounded border px-2.5 py-1 text-[11px] font-bold ${
+              configRender.graficos === g
+                ? 'border-sky-400 bg-sky-500/25 text-sky-100'
+                : 'border-white/10 bg-slate-900 text-slate-300'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="text-[11px] font-semibold text-slate-300">
+          Distância de renderização: {configRender.distanciaChunks} chunks
+          <input
+            type="range" min={2} max={7} step={1}
+            value={configRender.distanciaChunks}
+            aria-label="Distância de renderização em chunks"
+            onChange={(e) => aplicarConfigRender({ ...configRender, distanciaChunks: Number(e.target.value) })}
+            className="mt-1 w-full accent-sky-500"
+          />
+        </label>
+        <label className="text-[11px] font-semibold text-slate-300">
+          Resolução: {Math.round(configRender.escalaResolucao * 100)}%
+          <input
+            type="range" min={50} max={100} step={10}
+            value={Math.round(configRender.escalaResolucao * 100)}
+            aria-label="Escala de resolução"
+            onChange={(e) => aplicarConfigRender({ ...configRender, escalaResolucao: Number(e.target.value) / 100 })}
+            className="mt-1 w-full accent-sky-500"
+          />
+        </label>
+        <label className="text-[11px] font-semibold text-slate-300">
+          Animais e entidades longe: até {configRender.distanciaEntidades} m
+          <input
+            type="range" min={32} max={96} step={8}
+            value={configRender.distanciaEntidades}
+            aria-label="Distância das entidades"
+            onChange={(e) => aplicarConfigRender({ ...configRender, distanciaEntidades: Number(e.target.value) })}
+            className="mt-1 w-full accent-sky-500"
+          />
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold text-slate-300">FPS máximo:</span>
+          {[30, 60, 0].map((f) => (
+            <button
+              key={f}
+              onClick={() => aplicarConfigRender({ ...configRender, fpsMaximo: f })}
+              className={`rounded border px-2 py-0.5 text-[11px] font-bold ${
+                configRender.fpsMaximo === f
+                  ? 'border-sky-400 bg-sky-500/25 text-sky-100'
+                  : 'border-white/10 bg-slate-900 text-slate-300'
+              }`}
+            >
+              {f === 0 ? 'Livre' : f}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          onClick={() => aplicarConfigRender({ ...configRender, sombras: !configRender.sombras })}
+          className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${configRender.sombras ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200' : 'border-white/10 bg-slate-900 text-slate-300'}`}
+        >
+          Sombras: {configRender.sombras ? 'Ligadas' : 'Desligadas'}
+        </button>
+        <button
+          onClick={() => aplicarConfigRender({ ...configRender, nuvens: !configRender.nuvens })}
+          className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${configRender.nuvens ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200' : 'border-white/10 bg-slate-900 text-slate-300'}`}
+        >
+          Nuvens: {configRender.nuvens ? 'Ligadas' : 'Desligadas'}
+        </button>
+        <button
+          onClick={() => aplicarConfigRender({ ...configRender, aguaBonita: !configRender.aguaBonita })}
+          className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${configRender.aguaBonita ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200' : 'border-white/10 bg-slate-900 text-slate-300'}`}
+        >
+          Água: {configRender.aguaBonita ? 'Bonita' : 'Simples'}
+        </button>
+        <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-300">
+          Partículas:
+          {(
+            [
+              ['baixo', 'Poucas'],
+              ['medio', 'Médias'],
+              ['alto', 'Muitas'],
+            ] as [ConfigRenderizacao['particulas'], string][]
+          ).map(([pp, label]) => (
+            <button
+              key={pp}
+              onClick={() => aplicarConfigRender({ ...configRender, particulas: pp })}
+              className={`rounded border px-2 py-0.5 text-[11px] font-bold ${
+                configRender.particulas === pp
+                  ? 'border-sky-400 bg-sky-500/25 text-sky-100'
+                  : 'border-white/10 bg-slate-900 text-slate-300'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </span>
+      </div>
+    </div>
+    {/* Landscape Fullscreen */}
+    <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
+      <div className="text-xs font-bold text-white">Tela Paisagem (Horizontal)</div>
+      <p className="mt-0.5 text-[11px] text-slate-400">
+        Ativa tela cheia e trava em paisagem ao entrar.
+      </p>
+      <div className="mt-2 flex items-center gap-2">
+        <button
+          onClick={() => setLandscapeLock((v) => !v)}
+          className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+            landscapeLock
+              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+              : 'border-white/10 bg-slate-900 text-slate-300'
+          }`}
+        >
+          {landscapeLock ? 'Auto Paisagem: Ligado' : 'Auto Paisagem: Desligado'}
+        </button>
+        <button
+          onClick={requestLandscapeFullscreen}
+          className="rounded-md border border-sky-400/40 bg-sky-600/20 px-2.5 py-1 text-[11px] font-semibold text-sky-200"
+        >
+          Ativar Agora
+        </button>
+      </div>
+    </div>
+
+    {/* Time of Day */}
+    <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
+      <div className="text-xs font-bold text-white">Ciclo Dia / Noite</div>
+      <div className="mt-2 flex flex-wrap gap-1">
+        {(
+          [
+            ['auto', 'Automático'],
+            ['amanhecer', 'Amanhecer'],
+            ['meio-dia', 'Meio-dia'],
+            ['tarde', 'Tarde'],
+            ['noite', 'Noite'],
+            ['meia-noite', 'Meia-noite'],
+          ] as [TimePreset, string][]
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            onClick={() => handleChangeTimePreset(id)}
+            className={`rounded border px-2 py-1 text-[10px] font-semibold ${
+              timePreset === id
+                ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                : 'border-white/10 bg-slate-900 text-slate-300'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+
+    {/* Auto Weather & Sound */}
+    <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
+      <div className="text-xs font-bold text-white">🎵 Som, Música & Ambiente</div>
+      <p className="mt-0.5 text-[11px] text-slate-400">
+        Aumenta ou abaixa a música e o som do ambiente (chuva, natureza,
+        passarinhos). Fica salvo neste aparelho, para cada jogador.
+        No chat de voz, o efeito pega sozinho: eco na caverna e voz
+        abafada embaixo d'água.
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          onClick={handleToggleAutoWeather}
+          className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+            autoWeather
+              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+              : 'border-white/10 bg-slate-900 text-slate-300'
+          }`}
+        >
+          {autoWeather ? 'Clima Automático: On' : 'Clima Automático: Off'}
+        </button>
+        <button
+          onClick={toggleMute}
+          className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+            !muted
+              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+              : 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+          }`}
+        >
+          {muted ? 'Som: Mudo' : 'Som: Ativado'}
+        </button>
+        <button
+          onClick={() => setMusicaOn(alternarMusica())}
+          aria-label={musicaOn ? 'Desligar música do lobby' : 'Ligar música do lobby'}
+          className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+            musicaOn
+              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+              : 'border-white/10 bg-slate-900 text-slate-300'
+          }`}
+        >
+          {musicaOn ? 'Música do lobby: Ligada' : 'Música do lobby: Desligada'}
+        </button>
+        <label className="flex w-full items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+          🎵 Volume da música: {Math.round(volMusica * 100)}%
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={volMusica}
+            aria-label="Volume da música"
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              setVolumeMusica(v);
+              setVolMusica(v);
+            }}
+            className="min-w-0 flex-1 accent-emerald-500"
+          />
+        </label>
+        <label className="flex w-full items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+          🌧️ Volume do ambiente: {Math.round(volAmbiente * 100)}%
+          <input
+            type="range"
+            min={0}
+            max={1.5}
+            step={0.05}
+            value={volAmbiente}
+            aria-label="Volume do som do ambiente"
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              soundEngine.setVolumeAmbiente(v);
+              setVolAmbiente(v);
+            }}
+            className="min-w-0 flex-1 accent-sky-500"
+          />
+        </label>
+      </div>
+    </div>
+
+    {/* Render Distance & Touch HUD */}
+    <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
+      <div className="text-xs font-bold text-white">Desempenho & Controles</div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button
+          onClick={cycleTouchHud}
+          className="rounded border border-white/15 bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-sky-200"
+        >
+          Touch: {touchHudMode === 'auto' ? 'Auto' : touchHudMode === 'on' ? 'On' : 'Off'}
+        </button>
+      </div>
+    </div>
+  </div>
+  );
+
   return (
     <div className="relative h-[100dvh] w-screen overflow-hidden bg-slate-950">
       {/* Dedicated WebGL Mount Container */}
@@ -2106,6 +2399,15 @@ export default function App() {
               >
                 <Menu className="h-3.5 w-3.5 text-emerald-400" />
                 <span className="hidden sm:inline">Menu</span>
+              </button>
+              <button
+                onClick={() => openMenuTab('configuracoes')}
+                title="Configurações (gráficos, otimização, som e controles) sem sair do jogo"
+                aria-label="Configurações"
+                className="flex items-center gap-1 rounded-md border border-white/15 bg-slate-950/88 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
+              >
+                <Settings className="h-3.5 w-3.5 text-sky-300" />
+                <span className="hidden sm:inline">Configurações</span>
               </button>
               <button
                 onClick={() => engineRef.current?.toggleCameraMode()}
@@ -2792,7 +3094,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">teclado-mouse-graficos · 11/12</span>
+              Versão: <span className="text-[#55ffff]">config-no-jogo · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
@@ -3261,295 +3563,7 @@ export default function App() {
                 </div>
               )}
 
-              {lobbyView === 'settings' && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {/* Modo de Otimização — bem visível, no topo das Configurações */}
-                  <div className="rounded-xl border-2 border-emerald-400/60 bg-slate-950/80 p-3 sm:col-span-2">
-                    <div className="text-sm font-extrabold text-white">🚀 Modo de Otimização</div>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      Se o jogo estiver lagado no celular, liga este modo: sombra desligada,
-                      resolução e visão menores, céu e chuva simplificados — o jogo fica bem
-                      leve. Desligado, volta ao visual bonito normal. A tua escolha fica salva.
-                    </p>
-                    <button
-                      onClick={handleToggleModoOtimizacao}
-                      aria-label={modoOtimizacao ? 'Desligar Modo de Otimização' : 'Ligar Modo de Otimização'}
-                      className={`mt-2 w-full rounded-lg border px-3 py-2 text-sm font-extrabold ${
-                        modoOtimizacao
-                          ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
-                          : 'border-white/15 bg-slate-900 text-slate-200'
-                      }`}
-                    >
-                      {modoOtimizacao ? '🚀 Modo de Otimização: LIGADO' : 'Modo de Otimização: Desligado'}
-                    </button>
-                  </div>
-
-                  {/* Configuração de Renderização — igual à do Minecraft */}
-                  <div className="rounded-xl border border-sky-400/40 bg-slate-950/80 p-3 sm:col-span-2">
-                    <div className="text-sm font-extrabold text-white">🖥️ Configuração de Renderização</div>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      Ajusta os gráficos do jogo. Aplica na hora e fica salvo neste aparelho.
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-semibold text-slate-300">Gráficos:</span>
-                      {(
-                        [
-                          ['baixo', 'Baixo (leve)'],
-                          ['medio', 'Médio (otimizado)'],
-                          ['alto', 'Alto (bonito)'],
-                        ] as [ConfigRenderizacao['graficos'], string][]
-                      ).map(([g, label]) => (
-                        <button
-                          key={g}
-                          onClick={() => handlePresetRender(g)}
-                          className={`rounded border px-2.5 py-1 text-[11px] font-bold ${
-                            configRender.graficos === g
-                              ? 'border-sky-400 bg-sky-500/25 text-sky-100'
-                              : 'border-white/10 bg-slate-900 text-slate-300'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="text-[11px] font-semibold text-slate-300">
-                        Distância de renderização: {configRender.distanciaChunks} chunks
-                        <input
-                          type="range" min={2} max={7} step={1}
-                          value={configRender.distanciaChunks}
-                          aria-label="Distância de renderização em chunks"
-                          onChange={(e) => aplicarConfigRender({ ...configRender, distanciaChunks: Number(e.target.value) })}
-                          className="mt-1 w-full accent-sky-500"
-                        />
-                      </label>
-                      <label className="text-[11px] font-semibold text-slate-300">
-                        Resolução: {Math.round(configRender.escalaResolucao * 100)}%
-                        <input
-                          type="range" min={50} max={100} step={10}
-                          value={Math.round(configRender.escalaResolucao * 100)}
-                          aria-label="Escala de resolução"
-                          onChange={(e) => aplicarConfigRender({ ...configRender, escalaResolucao: Number(e.target.value) / 100 })}
-                          className="mt-1 w-full accent-sky-500"
-                        />
-                      </label>
-                      <label className="text-[11px] font-semibold text-slate-300">
-                        Animais e entidades longe: até {configRender.distanciaEntidades} m
-                        <input
-                          type="range" min={32} max={96} step={8}
-                          value={configRender.distanciaEntidades}
-                          aria-label="Distância das entidades"
-                          onChange={(e) => aplicarConfigRender({ ...configRender, distanciaEntidades: Number(e.target.value) })}
-                          className="mt-1 w-full accent-sky-500"
-                        />
-                      </label>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-semibold text-slate-300">FPS máximo:</span>
-                        {[30, 60, 0].map((f) => (
-                          <button
-                            key={f}
-                            onClick={() => aplicarConfigRender({ ...configRender, fpsMaximo: f })}
-                            className={`rounded border px-2 py-0.5 text-[11px] font-bold ${
-                              configRender.fpsMaximo === f
-                                ? 'border-sky-400 bg-sky-500/25 text-sky-100'
-                                : 'border-white/10 bg-slate-900 text-slate-300'
-                            }`}
-                          >
-                            {f === 0 ? 'Livre' : f}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button
-                        onClick={() => aplicarConfigRender({ ...configRender, sombras: !configRender.sombras })}
-                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${configRender.sombras ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200' : 'border-white/10 bg-slate-900 text-slate-300'}`}
-                      >
-                        Sombras: {configRender.sombras ? 'Ligadas' : 'Desligadas'}
-                      </button>
-                      <button
-                        onClick={() => aplicarConfigRender({ ...configRender, nuvens: !configRender.nuvens })}
-                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${configRender.nuvens ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200' : 'border-white/10 bg-slate-900 text-slate-300'}`}
-                      >
-                        Nuvens: {configRender.nuvens ? 'Ligadas' : 'Desligadas'}
-                      </button>
-                      <button
-                        onClick={() => aplicarConfigRender({ ...configRender, aguaBonita: !configRender.aguaBonita })}
-                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${configRender.aguaBonita ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200' : 'border-white/10 bg-slate-900 text-slate-300'}`}
-                      >
-                        Água: {configRender.aguaBonita ? 'Bonita' : 'Simples'}
-                      </button>
-                      <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-300">
-                        Partículas:
-                        {(
-                          [
-                            ['baixo', 'Poucas'],
-                            ['medio', 'Médias'],
-                            ['alto', 'Muitas'],
-                          ] as [ConfigRenderizacao['particulas'], string][]
-                        ).map(([pp, label]) => (
-                          <button
-                            key={pp}
-                            onClick={() => aplicarConfigRender({ ...configRender, particulas: pp })}
-                            className={`rounded border px-2 py-0.5 text-[11px] font-bold ${
-                              configRender.particulas === pp
-                                ? 'border-sky-400 bg-sky-500/25 text-sky-100'
-                                : 'border-white/10 bg-slate-900 text-slate-300'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </span>
-                    </div>
-                  </div>
-                  {/* Landscape Fullscreen */}
-                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
-                    <div className="text-xs font-bold text-white">Tela Paisagem (Horizontal)</div>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      Ativa tela cheia e trava em paisagem ao entrar.
-                    </p>
-                    <div className="mt-2 flex items-center gap-2">
-                      <button
-                        onClick={() => setLandscapeLock((v) => !v)}
-                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
-                          landscapeLock
-                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                            : 'border-white/10 bg-slate-900 text-slate-300'
-                        }`}
-                      >
-                        {landscapeLock ? 'Auto Paisagem: Ligado' : 'Auto Paisagem: Desligado'}
-                      </button>
-                      <button
-                        onClick={requestLandscapeFullscreen}
-                        className="rounded-md border border-sky-400/40 bg-sky-600/20 px-2.5 py-1 text-[11px] font-semibold text-sky-200"
-                      >
-                        Ativar Agora
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Time of Day */}
-                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
-                    <div className="text-xs font-bold text-white">Ciclo Dia / Noite</div>
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {(
-                        [
-                          ['auto', 'Automático'],
-                          ['amanhecer', 'Amanhecer'],
-                          ['meio-dia', 'Meio-dia'],
-                          ['tarde', 'Tarde'],
-                          ['noite', 'Noite'],
-                          ['meia-noite', 'Meia-noite'],
-                        ] as [TimePreset, string][]
-                      ).map(([id, label]) => (
-                        <button
-                          key={id}
-                          onClick={() => handleChangeTimePreset(id)}
-                          className={`rounded border px-2 py-1 text-[10px] font-semibold ${
-                            timePreset === id
-                              ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                              : 'border-white/10 bg-slate-900 text-slate-300'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Auto Weather & Sound */}
-                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
-                    <div className="text-xs font-bold text-white">🎵 Som, Música & Ambiente</div>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      Aumenta ou abaixa a música e o som do ambiente (chuva, natureza,
-                      passarinhos). Fica salvo neste aparelho, para cada jogador.
-                      No chat de voz, o efeito pega sozinho: eco na caverna e voz
-                      abafada embaixo d'água.
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <button
-                        onClick={handleToggleAutoWeather}
-                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
-                          autoWeather
-                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                            : 'border-white/10 bg-slate-900 text-slate-300'
-                        }`}
-                      >
-                        {autoWeather ? 'Clima Automático: On' : 'Clima Automático: Off'}
-                      </button>
-                      <button
-                        onClick={toggleMute}
-                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
-                          !muted
-                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                            : 'border-rose-400/50 bg-rose-500/20 text-rose-200'
-                        }`}
-                      >
-                        {muted ? 'Som: Mudo' : 'Som: Ativado'}
-                      </button>
-                      <button
-                        onClick={() => setMusicaOn(alternarMusica())}
-                        aria-label={musicaOn ? 'Desligar música do lobby' : 'Ligar música do lobby'}
-                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
-                          musicaOn
-                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                            : 'border-white/10 bg-slate-900 text-slate-300'
-                        }`}
-                      >
-                        {musicaOn ? 'Música do lobby: Ligada' : 'Música do lobby: Desligada'}
-                      </button>
-                      <label className="flex w-full items-center gap-1.5 text-[11px] font-semibold text-slate-300">
-                        🎵 Volume da música: {Math.round(volMusica * 100)}%
-                        <input
-                          type="range"
-                          min={0}
-                          max={1}
-                          step={0.05}
-                          value={volMusica}
-                          aria-label="Volume da música"
-                          onChange={(e) => {
-                            const v = Number(e.target.value);
-                            setVolumeMusica(v);
-                            setVolMusica(v);
-                          }}
-                          className="min-w-0 flex-1 accent-emerald-500"
-                        />
-                      </label>
-                      <label className="flex w-full items-center gap-1.5 text-[11px] font-semibold text-slate-300">
-                        🌧️ Volume do ambiente: {Math.round(volAmbiente * 100)}%
-                        <input
-                          type="range"
-                          min={0}
-                          max={1.5}
-                          step={0.05}
-                          value={volAmbiente}
-                          aria-label="Volume do som do ambiente"
-                          onChange={(e) => {
-                            const v = Number(e.target.value);
-                            soundEngine.setVolumeAmbiente(v);
-                            setVolAmbiente(v);
-                          }}
-                          className="min-w-0 flex-1 accent-sky-500"
-                        />
-                      </label>
-                    </div>
-                  </div>
-
-                  {/* Render Distance & Touch HUD */}
-                  <div className="rounded-xl border border-white/10 bg-slate-950/80 p-3">
-                    <div className="text-xs font-bold text-white">Desempenho & Controles</div>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <button
-                        onClick={cycleTouchHud}
-                        className="rounded border border-white/15 bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-sky-200"
-                      >
-                        Touch: {touchHudMode === 'auto' ? 'Auto' : touchHudMode === 'on' ? 'On' : 'Off'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
+              {lobbyView === 'settings' && painelConfiguracoes}
             </div>
           </div>
         </div>
@@ -3848,6 +3862,7 @@ export default function App() {
         hudEditMode={hudEditMode}
         onHudEditModeChange={setHudEditMode}
         onResetHudLayout={handleResetHudLayout}
+        painelConfiguracoes={painelConfiguracoes}
       />
 
       {/* Loja "EM BREVE" — só abre pelo botão LOJA da tela inicial (lobby) */}

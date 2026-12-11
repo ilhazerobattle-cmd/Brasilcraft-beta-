@@ -2916,7 +2916,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🖱️🎮 Versão teclado-mouse-graficos: teclado e mouse Bluetooth detectados igual ao Minecraft — WASD anda e mover o mouse vira a visão sem segurar clique, mesmo no celular; gráficos otimizados e mais lisos sem ficar feio!',
+        : '⚙️ Versão config-no-jogo: as configurações do lobby agora ficam dentro do jogo também — botão ⚙️ Configurações no topo da tela ou Menu → Configurações, sem sair da partida. Gráficos, Modo de Otimização, som e controles aplicando na hora!',
     );
     this.pushHudSnapshot(true);
   }

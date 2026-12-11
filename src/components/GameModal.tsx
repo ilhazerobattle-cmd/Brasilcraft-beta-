@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Anchor,
   ArrowRight,
@@ -17,6 +17,7 @@ import {
   Palette,
   Plane,
   Shapes,
+  Settings,
   Shield,
   Sun,
   Trophy,
@@ -67,7 +68,8 @@ export type MenuTab =
   | 'mapa'
   | 'controles'
   | 'amigos'
-  | 'mundos';
+  | 'mundos'
+  | 'configuracoes';
 
 interface GameModalProps {
   open: boolean;
@@ -122,6 +124,8 @@ interface GameModalProps {
   hudEditMode: boolean;
   onHudEditModeChange: (editing: boolean) => void;
   onResetHudLayout: () => void;
+  // Painel de configurações do lobby, reusado dentro do jogo (mesma fonte).
+  painelConfiguracoes?: ReactNode;
 }
 
 const VEHICLE_COLORS = ['#eab308', '#16a34a', '#0284c7', '#ea580c', '#dc2626', '#f8fafc', '#1e293b'];
@@ -191,6 +195,7 @@ export function GameModal({
   hudEditMode,
   onHudEditModeChange,
   onResetHudLayout,
+  painelConfiguracoes,
 }: GameModalProps) {
   const [tab, setTab] = useState<MenuTab>(initialTab);
   const [craftFilter, setCraftFilter] = useState<
@@ -223,6 +228,7 @@ export function GameModal({
     { id: 'controles', label: 'Teclado & Controle', icon: Keyboard },
     { id: 'amigos', label: 'Amigos', icon: Users },
     { id: 'mundos', label: 'Mundos', icon: Globe },
+    { id: 'configuracoes', label: 'Configurações', icon: Settings },
   ];
 
   const allEquipableIds = [
@@ -1169,6 +1175,19 @@ export function GameModal({
               onHudEditModeChange={onHudEditModeChange}
               onResetHudLayout={onResetHudLayout}
             />
+          )}
+
+          {tab === 'configuracoes' && (
+            <div className="space-y-3">
+              <div>
+                <h3 className="font-display text-sm font-bold text-white">⚙️ Configurações</h3>
+                <p className="mt-1 text-xs text-slate-400">
+                  As mesmas configurações do lobby, sem sair do jogo. Mudou aqui, aplica
+                  na hora na partida e fica salvo — vale também no lobby.
+                </p>
+              </div>
+              {painelConfiguracoes}
+            </div>
           )}
 
           {tab === 'amigos' && <FriendsPanel playerName={playerName} onlineNames={onlineNames} />}
