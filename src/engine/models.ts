@@ -9,6 +9,9 @@ import {
   type VehicleType,
 } from '../shared/types.ts';
 import { createArmorPlateTexture, getEquipmentCanvasTexture } from './equipmentTextures.ts';
+import { getBlockFaceTexture } from './textures.ts';
+import { ANIMAL_TAMANHO } from './animais.ts';
+import { AQUATIC_ESCALA } from './animaisAquaticos.ts';
 
 // --- Ajudantes para deixar os bichos mais bonitinhos (olhinhos com brilho,
 // bochecha rosada, manchinhas) sem pesar: só caixinhas coloridas, sem textura.
@@ -371,14 +374,46 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
       perna.position.set(lx, 0.035, lz);
       g.add(perna);
     }
-  } else if (info.kind === 'material') {
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.06), iconMat);
-    plate.position.y = 0.13;
+  } else if (info.kind === 'food' || info.kind === 'potion' || info.kind === 'material') {
+    // Comida, poção e material na mão com a TEXTURA PRÓPRIA de cada um
+    // (desenho pixel a pixel em equipmentTextures.ts), igual ao item do
+    // Minecraft: plaquinha fina com o desenho na frente e atrás.
+    // Antes comida caía num cubinho genérico da cor do item.
+    const tam = info.kind === 'food' ? 0.38 : 0.34;
+    // Plano fino dos dois lados (sem caixinha: a lateral da caixa virava
+    // uma barra colorida feia na frente da câmera em 1ª pessoa).
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(tam, tam), iconMat);
+    plate.position.y = tam / 2;
     g.add(plate);
+  } else if (info.kind === 'block') {
+    // Bloco na mão com a textura DE VERDADE dele (recortada do atlas do
+    // mundo: grama com topo verde, fornalha com a boca, baú com
+    // fechadura, minério com as pintinhas...), igual ao Minecraft.
+    const texTopo = getBlockFaceTexture(itemId, 'top');
+    const texLado = getBlockFaceTexture(itemId, 'side');
+    const texBaixo = getBlockFaceTexture(itemId, 'bottom');
+    if (texTopo && texLado && texBaixo) {
+      const matLado = new THREE.MeshStandardMaterial({ map: texLado, roughness: 0.85, alphaTest: 0.4 });
+      const matTopo = new THREE.MeshStandardMaterial({ map: texTopo, roughness: 0.85, alphaTest: 0.4 });
+      const matBaixo = new THREE.MeshStandardMaterial({ map: texBaixo, roughness: 0.85, alphaTest: 0.4 });
+      const fino =
+        itemId === BLOCK_IDS.CERCA || itemId === BLOCK_IDS.PORTAO || itemId === BLOCK_IDS.PORTAO_ABERTO;
+      const cube = new THREE.Mesh(
+        new THREE.BoxGeometry(0.26, 0.26, fino ? 0.07 : 0.26),
+        [matLado, matLado, matTopo, matBaixo, matLado, matLado],
+      );
+      cube.position.y = 0.13;
+      g.add(cube);
+    } else {
+      // Sem atlas ainda (prévia fora do mundo): usa o desenho do item.
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), iconMat);
+      plate.position.y = 0.15;
+      g.add(plate);
+    }
   } else {
-    const cube = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), mainMat);
-    cube.position.y = 0.11;
-    g.add(cube);
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.32), iconMat);
+    plate.position.y = 0.16;
+    g.add(plate);
   }
   return g;
 }
@@ -1674,6 +1709,7 @@ export function createCapybaraModel() {
   for (const sx of [-0.15, 0.15]) caixaBonita(group, [0.05, 0.06, 0.03], '#d9a066', [sx, 0.82, 0.39]);
 
   group.add(body, head, snout);
+  group.scale.setScalar(1.15); // capivara no tamanho de verdade
   return { group, legs };
 }
 
@@ -2051,7 +2087,13 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
     }
   }
 
-  return { group, legs };
+  // Tamanho da vida real, igual ao Minecraft (ANIMAL_TAMANHO): escala
+  // por dentro, num grupo interno, para o piscar ao apanhar (que mexe
+  // na escala do grupo de fora) não apagar o tamanho do animal.
+  const grupoExterno = new THREE.Group();
+  group.scale.setScalar(ANIMAL_TAMANHO[kind].escala);
+  grupoExterno.add(group);
+  return { group: grupoExterno, legs };
 }
 
 // ============================================================================
@@ -2351,7 +2393,11 @@ export function createAquaticModel(kind: AquaticKind): {
     group.add(snout);
   }
 
-  return { group, tail, fins };
+  // Tamanho de verdade também nos aquáticos (baleia/tubarão grandes).
+  const grupoExterno = new THREE.Group();
+  group.scale.setScalar(AQUATIC_ESCALA[kind]);
+  grupoExterno.add(group);
+  return { group: grupoExterno, tail, fins };
 }
 
 export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss';

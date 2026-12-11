@@ -64,6 +64,26 @@ export function sortearCorLaOvelha(aleatorio: number = Math.random()): CorLaOvel
   return CORES_LA_OVELHA[0];
 }
 
+/** Tamanho de verdade de cada animal (pedido do Gilberto: porco e os
+ * outros estavam muito pequenos; agora no tamanho da vida real, igual
+ * ao Minecraft, proporcional ao personagem de ~1,9 de altura).
+ * escala: multiplica o modelo; raio: colisão no chão (cerca/portão/
+ * parede); alturaMira: onde o golpe do jogador acerta no corpo. */
+export const ANIMAL_TAMANHO: Record<AnimalKind, { escala: number; raio: number; alturaMira: number }> = {
+  porco: { escala: 1.35, raio: 0.4, alturaMira: 0.55 }, // ~0,9 de altura, igual ao porco do Minecraft
+  macaco: { escala: 1.15, raio: 0.32, alturaMira: 0.6 },
+  galinha: { escala: 1.1, raio: 0.26, alturaMira: 0.45 }, // menorzinha, proporcional
+  cavalo: { escala: 1.45, raio: 0.45, alturaMira: 0.95 }, // ~1,7, maior que o personagem no ombro
+  ovelha: { escala: 1.35, raio: 0.42, alturaMira: 0.7 }, // ~1,3 com a lã fofa
+  vaca: { escala: 1.5, raio: 0.46, alturaMira: 0.85 }, // ~1,4, igual à vaca do Minecraft
+  burro: { escala: 1.3, raio: 0.42, alturaMira: 0.85 },
+  cachorro: { escala: 1.25, raio: 0.34, alturaMira: 0.55 },
+  gato: { escala: 1.15, raio: 0.28, alturaMira: 0.42 },
+  pato: { escala: 1.1, raio: 0.27, alturaMira: 0.45 },
+  cabra: { escala: 1.45, raio: 0.4, alturaMira: 0.75 }, // ~1,3 com os chifres
+  onca: { escala: 1.45, raio: 0.45, alturaMira: 0.7 }, // onça grande e comprida
+};
+
 export interface AnimalSpawn {
   id: string;
   kind: AnimalKind;

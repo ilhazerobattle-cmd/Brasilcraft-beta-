@@ -23,6 +23,418 @@ function px(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, 
   ctx.fillRect(x, y, w, h);
 }
 
+// =====================================================================
+// Textura PRÓPRIA de cada item (pedido do Gilberto): toda comida e todo
+// item tem o desenho dele — nada de cubinho genérico nem textura trocada
+// (antes, por exemplo, quase toda comida caía no desenho do coco verde).
+// Vale para o ícone do inventário E para o item na mão do personagem,
+// que usa esta mesma textura. Devolve true se desenhou.
+// =====================================================================
+
+function bolinha(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, color: string) {
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+      if (d <= 1) px(ctx, x, y, color);
+    }
+  }
+}
+
+function desenharItemProprio(
+  ctx: CanvasRenderingContext2D,
+  itemId: number,
+  main: string,
+  hi: string,
+  lo: string,
+  accent: string,
+): boolean {
+  const I = ITEM_IDS;
+  const B = BLOCK_IDS;
+  const info = getItemInfo(itemId);
+  if (!info) return false;
+
+  // ---------- Comidas da farm e da plantação ----------
+  if (itemId === I.BIFE_CRU || itemId === I.BIFE_ASSADO || itemId === I.CARNEIRO_CRU || itemId === I.CARNEIRO_ASSADO) {
+    // Bife/carneiro: corte de carne com osso no meio; assado ganha listras da grelha.
+    bolinha(ctx, 7.5, 8, 5.5, 4.5, lo);
+    bolinha(ctx, 7.5, 7.5, 5, 4, main);
+    bolinha(ctx, 6, 6, 2.5, 1.8, hi);
+    bolinha(ctx, 9.5, 8.5, 1.6, 1.3, '#f8fafc'); // ossinho
+    if (itemId === I.BIFE_ASSADO || itemId === I.CARNEIRO_ASSADO) {
+      px(ctx, 4, 6, accent, 7, 1);
+      px(ctx, 4, 9, accent, 7, 1);
+    }
+    return true;
+  }
+  if (itemId === I.PORCO_CRU || itemId === I.PORCO_ASSADO) {
+    // Costelinha de porco: carne rosada com os ossinhos da costela.
+    bolinha(ctx, 7.5, 8.5, 5.5, 4, lo);
+    bolinha(ctx, 7.5, 8, 5, 3.6, main);
+    for (const ox of [4, 6, 8, 10]) px(ctx, ox, 5, '#f8fafc', 1, 4);
+    if (itemId === I.PORCO_ASSADO) px(ctx, 4, 10, accent, 8, 1);
+    return true;
+  }
+  if (itemId === I.FRANGO_CRU || itemId === I.FRANGO_ASSADO) {
+    // Coxa de frango com o ossinho aparecendo.
+    bolinha(ctx, 6.5, 6.5, 4.2, 3.8, lo);
+    bolinha(ctx, 6.5, 6, 3.8, 3.4, main);
+    bolinha(ctx, 5.5, 5, 2, 1.5, hi);
+    for (let i = 0; i < 4; i++) px(ctx, 9 + i, 9 + i, '#f8fafc', 2, 2);
+    bolinha(ctx, 13.5, 13.5, 1.4, 1.4, '#f8fafc');
+    if (itemId === I.FRANGO_ASSADO) px(ctx, 4, 7, accent, 5, 1);
+    return true;
+  }
+  if (itemId === I.OVO) {
+    bolinha(ctx, 7.5, 8.5, 3.6, 4.6, accent);
+    bolinha(ctx, 7.5, 8, 3.3, 4.3, main);
+    bolinha(ctx, 6.3, 6.3, 1.2, 1.8, '#ffffff');
+    return true;
+  }
+  if (itemId === I.LEITE) {
+    // Garrafa de leite: vidro, leite branco e tampinha.
+    px(ctx, 6, 1, '#dc2626', 4, 2);
+    px(ctx, 6, 3, '#bae6fd', 4, 2);
+    px(ctx, 5, 5, '#bae6fd', 6, 9);
+    px(ctx, 6, 6, '#ffffff', 4, 7);
+    px(ctx, 6, 6, '#e0f2fe', 1, 7);
+    return true;
+  }
+  if (itemId === I.PAO) {
+    bolinha(ctx, 7.5, 9, 5.8, 3.6, lo);
+    bolinha(ctx, 7.5, 8.3, 5.4, 3.3, main);
+    for (const ox of [5, 8, 11]) px(ctx, ox, 6, accent, 1, 3); // cortes do pão
+    return true;
+  }
+  if (itemId === I.BATATA || itemId === I.BATATA_ASSADA) {
+    bolinha(ctx, 7.5, 8.5, 4.6, 3.8, lo);
+    bolinha(ctx, 7.5, 8, 4.2, 3.5, main);
+    for (const [ox, oy] of [[5, 7], [9, 6], [7, 10], [10, 9]] as [number, number][]) px(ctx, ox, oy, accent);
+    if (itemId === I.BATATA_ASSADA) {
+      px(ctx, 4, 7, '#fef3c7', 8, 2); // miolo aberto da batata assada
+      px(ctx, 6, 6, '#facc15', 3, 1); // manteiga derretendo
+    }
+    return true;
+  }
+  if (itemId === I.MILHO) {
+    // Espiga de milho amarelinha com palha verde.
+    px(ctx, 6, 2, accent, 4, 9);
+    px(ctx, 6, 2, main, 4, 9);
+    for (let y = 3; y <= 10; y += 2) px(ctx, 6, y, accent, 4, 1);
+    px(ctx, 7, 2, hi, 1, 9);
+    px(ctx, 4, 9, '#65a30d', 3, 5);
+    px(ctx, 9, 9, '#4d7c0f', 3, 5);
+    px(ctx, 7, 12, '#65a30d', 2, 3);
+    return true;
+  }
+  if (itemId === I.MANDIOCA) {
+    // Raiz de mandioca comprida, casca marrom e miolo claro na ponta.
+    for (let i = 0; i < 10; i++) px(ctx, 3 + i, 11 - i, i < 2 ? '#f8fafc' : '#8a5a2b', 3, 3);
+    for (let i = 2; i < 9; i++) px(ctx, 4 + i, 10 - i, '#a97c50', 1, 1);
+    px(ctx, 12, 1, '#65a30d', 3, 2); // folhinha
+    return true;
+  }
+  if (itemId === I.TRIGO) {
+    // Feixe de trigo dourado.
+    for (const ox of [5, 7, 9]) {
+      px(ctx, ox, 7, '#a16207', 1, 8);
+      bolinha(ctx, ox + 0.5, 4.5, 1.6, 3, main);
+      px(ctx, ox, 3, hi, 1, 4);
+    }
+    px(ctx, 4, 11, accent, 8, 2); // amarrado do feixe
+    return true;
+  }
+  if (itemId === I.CENOURA) {
+    px(ctx, 6, 1, accent, 1, 4);
+    px(ctx, 8, 1, accent, 1, 4);
+    px(ctx, 7, 0, '#22c55e', 2, 4);
+    for (let y = 0; y < 9; y++) {
+      const w = Math.max(1, 6 - Math.floor(y * 0.7));
+      px(ctx, 8 - Math.floor(w / 2), 5 + y, y % 3 === 2 ? lo : main, w, 1);
+    }
+    return true;
+  }
+  if (itemId === I.ABOBORA) {
+    bolinha(ctx, 7.5, 9, 5.8, 4.6, lo);
+    bolinha(ctx, 7.5, 8.6, 5.4, 4.3, main);
+    for (const ox of [4, 7, 10]) px(ctx, ox, 5, accent, 1, 8); // gomos
+    px(ctx, 7, 2, '#365314', 2, 3); // cabinho
+    return true;
+  }
+  if (itemId === I.MELANCIA) {
+    // Fatia de melancia: casca verde, polpa vermelha e sementinhas.
+    bolinha(ctx, 7.5, 8.5, 6, 5, '#15803d');
+    bolinha(ctx, 7.5, 8.5, 5.2, 4.2, '#f8fafc');
+    bolinha(ctx, 7.5, 8.5, 4.6, 3.7, accent);
+    for (const [ox, oy] of [[5, 7], [8, 6], [10, 8], [6, 10], [9, 11]] as [number, number][]) px(ctx, ox, oy, '#1c1917');
+    return true;
+  }
+  if (itemId === I.FEIJAO) {
+    // Vagem aberta com os grãozinhos de feijão.
+    for (let i = 0; i < 10; i++) px(ctx, 3 + i, 12 - i, '#65a30d', 3, 3);
+    for (const [ox, oy] of [[5, 10], [7, 8], [9, 6], [11, 4]] as [number, number][]) {
+      bolinha(ctx, ox + 0.5, oy + 0.5, 1.5, 1.1, main);
+      px(ctx, ox, oy, hi);
+    }
+    return true;
+  }
+  if (itemId === I.ARROZ) {
+    // Tigelinha de arroz branquinho soltinho.
+    bolinha(ctx, 7.5, 6.5, 4.6, 2.4, '#ffffff');
+    for (const [ox, oy] of [[5, 5], [8, 4], [10, 6], [6, 7], [9, 7]] as [number, number][]) px(ctx, ox, oy, accent);
+    px(ctx, 3, 8, '#2563eb', 10, 2);
+    px(ctx, 4, 10, '#1d4ed8', 8, 3);
+    px(ctx, 6, 13, '#1e3a8a', 4, 1);
+    return true;
+  }
+  if (itemId === I.TOMATE) {
+    bolinha(ctx, 7.5, 9, 5, 4.4, lo);
+    bolinha(ctx, 7.5, 8.6, 4.7, 4.1, main);
+    bolinha(ctx, 5.8, 6.8, 1.6, 1.3, hi);
+    px(ctx, 4, 4, accent, 8, 2); // folhinha do tomate
+    px(ctx, 7, 2, '#365314', 2, 3);
+    return true;
+  }
+  if (itemId === I.COCO_VERDE) {
+    bolinha(ctx, 7.5, 9.5, 5, 4.6, lo);
+    bolinha(ctx, 7.5, 9, 4.7, 4.3, main);
+    bolinha(ctx, 5.8, 7.3, 1.7, 1.4, hi);
+    px(ctx, 6, 4, '#f8fafc', 3, 2); // buraquinho do canudo
+    px(ctx, 8, 0, '#facc15', 1, 5); // canudinho
+    px(ctx, 9, 0, '#facc15', 2, 1);
+    return true;
+  }
+
+  // ---------- Poções: garrafinha com o líquido da cor dela ----------
+  if (info.kind === 'potion') {
+    px(ctx, 6, 1, '#a16207', 4, 2); // rolha
+    px(ctx, 6, 3, '#bae6fd', 4, 3); // gargalo de vidro
+    bolinha(ctx, 7.5, 10.5, 4.4, 4, '#bae6fd');
+    bolinha(ctx, 7.5, 11, 3.8, 3.4, main); // líquido
+    bolinha(ctx, 6, 9.5, 1.1, 1.6, '#ffffff'); // brilho do vidro
+    px(ctx, 7, 8, hi);
+    px(ctx, 9, 10, hi);
+    return true;
+  }
+
+  // ---------- Materiais da farm ----------
+  if (
+    itemId === I.LA_BRANCA || itemId === I.LA_PRETA || itemId === I.LA_MARROM ||
+    itemId === I.LA_CINZA || itemId === I.LA_ROSA || itemId === I.LA_DOURADA
+  ) {
+    // Novelo de lã fofinho da cor da ovelha (a dourada brilha).
+    bolinha(ctx, 7.5, 8.5, 5.4, 4.8, lo);
+    bolinha(ctx, 5.5, 6.5, 3.2, 2.8, main);
+    bolinha(ctx, 9.8, 6.8, 3, 2.6, main);
+    bolinha(ctx, 7.5, 10, 3.8, 3, main);
+    bolinha(ctx, 6.3, 6, 1.4, 1.1, hi);
+    if (itemId === I.LA_DOURADA) {
+      px(ctx, 3, 3, '#fef08a');
+      px(ctx, 12, 4, '#fef08a');
+      px(ctx, 11, 12, '#fef08a');
+    }
+    return true;
+  }
+  if (itemId === I.COURO) {
+    // Pedaço de couro com o formato da pele.
+    px(ctx, 5, 3, main, 6, 3);
+    px(ctx, 3, 5, main, 10, 6);
+    px(ctx, 5, 11, main, 6, 3);
+    px(ctx, 4, 6, hi, 3, 4);
+    px(ctx, 10, 8, accent, 2, 3);
+    return true;
+  }
+  if (itemId === I.PENA) {
+    // Peninha branca com o cabinho no meio.
+    for (let i = 0; i < 10; i++) {
+      const w = i < 3 ? 2 + i : 5 - Math.floor((i - 3) / 2);
+      px(ctx, 8 - Math.floor(w / 2) + Math.floor(i / 3), 2 + i, i % 2 ? main : hi, w, 1);
+    }
+    for (let i = 0; i < 12; i++) px(ctx, 7 + Math.floor(i / 4), 2 + i, accent);
+    return true;
+  }
+  if (info.seedCropBlock) {
+    // Saquinho de sementes com a cor da comida que nasce dele.
+    px(ctx, 5, 3, '#a16207', 6, 2); // boca amarrada do saquinho
+    px(ctx, 4, 5, '#d6a35c', 8, 9);
+    px(ctx, 4, 5, '#b45309', 8, 1);
+    bolinha(ctx, 7.5, 9.5, 2.6, 2.4, main); // desenho da comida no saquinho
+    px(ctx, 7, 6, accent, 2, 2); // brotinho
+    return true;
+  }
+
+  // ---------- Gemas, plantas das dimensões e chaves ----------
+  const gemas: number[] = [I.DIAMOND, I.EMERALD, I.TOPAZ, I.AMETISTA, I.TURMALINA, I.AGUA_MARINHA, I.OPALA, I.CITRINO, I.QUARTZO_ROSA];
+  if (gemas.includes(itemId)) {
+    // Cristal lapidado da cor da gema, com brilho.
+    px(ctx, 6, 2, hi, 4, 2);
+    px(ctx, 4, 4, main, 8, 4);
+    px(ctx, 5, 8, main, 6, 3);
+    px(ctx, 6, 11, lo, 4, 2);
+    px(ctx, 7, 13, lo, 2, 1);
+    px(ctx, 5, 5, '#ffffff', 2, 3);
+    px(ctx, 9, 4, accent, 2, 6);
+    px(ctx, 2, 3, '#ffffff');
+    px(ctx, 13, 6, '#ffffff');
+    return true;
+  }
+  if (itemId === I.ERVA_DOURADA || itemId === I.FLOR_SOMBRIA) {
+    // Florzinha com caule e folhas, da cor da dimensão dela.
+    px(ctx, 7, 8, '#365314', 2, 7);
+    px(ctx, 4, 11, '#4d7c0f', 3, 2);
+    px(ctx, 9, 12, '#4d7c0f', 3, 2);
+    for (const [ox, oy] of [[7, 2], [4, 4], [10, 4], [5, 7], [9, 7]] as [number, number][]) {
+      bolinha(ctx, ox + 0.5, oy + 0.5, 1.8, 1.8, main);
+    }
+    bolinha(ctx, 7.5, 5, 1.7, 1.7, accent);
+    return true;
+  }
+  if (itemId === I.COGUMELO_DOURADO_ITEM || itemId === I.COGUMELO_SOMBRIO_ITEM) {
+    bolinha(ctx, 7.5, 6.5, 5.4, 3.6, lo);
+    bolinha(ctx, 7.5, 6, 5, 3.3, main);
+    for (const [ox, oy] of [[5, 5], [9, 4], [7, 7]] as [number, number][]) px(ctx, ox, oy, '#f8fafc', 2, 1);
+    px(ctx, 6, 9, '#f8fafc', 4, 5); // cabinho
+    px(ctx, 6, 13, accent, 4, 1);
+    return true;
+  }
+  if (itemId === I.CHAVE_SOMBRIA || itemId === I.CHAVE_DO_BRASIL) {
+    // Chave dourada/sombria: argola, haste e dentinhos.
+    bolinha(ctx, 5, 5, 3.2, 3.2, main);
+    ctx.clearRect(4, 4, 3, 3); // buraco da argola da chave
+    for (let i = 0; i < 7; i++) px(ctx, 7 + i, 7 + i, main, 2, 2);
+    px(ctx, 12, 11, accent, 3, 2);
+    px(ctx, 11, 13, accent, 2, 2);
+    px(ctx, 3, 3, hi, 2, 1);
+    return true;
+  }
+  if (itemId === I.COROA_DO_BRASIL) {
+    // Coroa dourada com as cores do Brasil.
+    px(ctx, 3, 6, main, 2, 5);
+    px(ctx, 7, 4, main, 2, 7);
+    px(ctx, 11, 6, main, 2, 5);
+    px(ctx, 3, 10, main, 10, 3);
+    px(ctx, 3, 12, lo, 10, 1);
+    px(ctx, 4, 5, '#facc15');
+    px(ctx, 7, 3, '#22c55e');
+    px(ctx, 11, 5, '#2563eb');
+    px(ctx, 7, 10, '#22c55e', 2, 2);
+    return true;
+  }
+  if (itemId === I.ENXADA) {
+    // Enxada: cabo comprido e lâmina virada para baixo.
+    for (let i = 0; i <= 10; i++) {
+      px(ctx, 2 + i, 15 - i, '#8b5a2b');
+      px(ctx, 2 + i, 14 - i, '#5c381b');
+    }
+    px(ctx, 9, 2, hi, 5, 2);
+    px(ctx, 12, 4, main, 2, 4);
+    px(ctx, 10, 4, lo, 2, 2);
+    return true;
+  }
+
+  // ---------- Blocos especiais na mão ----------
+  if (itemId === B.CHEST) {
+    px(ctx, 2, 4, '#8a5a2b', 12, 10);
+    px(ctx, 2, 4, '#a97c50', 12, 3);
+    px(ctx, 2, 7, '#5d3413', 12, 1);
+    px(ctx, 2, 13, '#5d3413', 12, 1);
+    px(ctx, 7, 6, '#facc15', 2, 4); // fechadura dourada
+    px(ctx, 3, 5, '#5d3413', 1, 8);
+    px(ctx, 12, 5, '#5d3413', 1, 8);
+    return true;
+  }
+  if (itemId === B.BED) {
+    px(ctx, 2, 3, '#8a5a2b', 3, 10); // cabeceira
+    px(ctx, 5, 6, '#f8fafc', 4, 4); // travesseiro
+    px(ctx, 5, 8, '#dc2626', 9, 5); // coberta vermelha
+    px(ctx, 5, 12, '#8a5a2b', 9, 2); // estrado
+    return true;
+  }
+  if (itemId === B.GRILL) {
+    px(ctx, 2, 5, '#334155', 12, 6);
+    for (const ox of [3, 6, 9, 12]) px(ctx, ox, 5, '#94a3b8', 1, 6);
+    px(ctx, 4, 7, '#f97316', 8, 2); // brasa
+    px(ctx, 3, 11, '#1e293b', 2, 4);
+    px(ctx, 11, 11, '#1e293b', 2, 4);
+    return true;
+  }
+  if (itemId === B.CERCA || itemId === B.PORTAO || itemId === B.PORTAO_ABERTO) {
+    for (const ox of [3, 11]) px(ctx, ox, 2, '#8a5a2b', 2, 13);
+    px(ctx, 2, 5, '#a97c50', 12, 2);
+    px(ctx, 2, 10, '#a97c50', 12, 2);
+    if (itemId !== B.CERCA) px(ctx, 7, 2, '#5d3413', 2, 13);
+    return true;
+  }
+  if (itemId === B.LANTERN) {
+    px(ctx, 6, 1, '#334155', 4, 2);
+    px(ctx, 4, 3, '#facc15', 8, 10);
+    px(ctx, 5, 4, '#fef08a', 6, 8);
+    px(ctx, 7, 6, '#f97316', 2, 4);
+    px(ctx, 4, 13, '#334155', 8, 2);
+    return true;
+  }
+  if (itemId === B.GLASS) {
+    px(ctx, 2, 2, '#bae6fd', 12, 12);
+    px(ctx, 3, 3, '#e0f2fe', 10, 10);
+    for (let i = 0; i < 6; i++) px(ctx, 4 + i, 10 - i, '#ffffff', 2, 1);
+    px(ctx, 2, 2, '#7dd3fc', 12, 1);
+    px(ctx, 2, 13, '#7dd3fc', 12, 1);
+    return true;
+  }
+  if (itemId === B.TOMBSTONE) {
+    px(ctx, 4, 3, '#9ca3af', 8, 10);
+    px(ctx, 5, 2, '#9ca3af', 6, 2);
+    px(ctx, 7, 5, '#4b5563', 2, 5);
+    px(ctx, 6, 6, '#4b5563', 4, 1);
+    px(ctx, 3, 13, '#6b7280', 10, 2);
+    return true;
+  }
+  if (itemId === B.PORTAL_TO_TESOURO || itemId === B.PORTAL_TO_SOMBRIA || itemId === B.PORTAL_TO_OVERWORLD) {
+    px(ctx, 3, 1, '#334155', 10, 14);
+    px(ctx, 5, 3, main, 6, 10);
+    px(ctx, 6, 4, hi, 2, 8);
+    px(ctx, 9, 5, accent, 1, 6);
+    return true;
+  }
+  if (itemId === B.ALTAR_TESOURO || itemId === B.ALTAR_FINAL) {
+    px(ctx, 3, 9, '#78716c', 10, 5);
+    px(ctx, 5, 6, '#a8a29e', 6, 3);
+    bolinha(ctx, 7.5, 4, 2.4, 2.4, main); // gema brilhando no altar
+    px(ctx, 7, 3, '#ffffff');
+    return true;
+  }
+  if (
+    itemId === B.PLANTA_DOURADA || itemId === B.PLANTA_SOMBRIA ||
+    itemId === B.COGUMELO_DOURADO || itemId === B.COGUMELO_SOMBRIO ||
+    itemId === B.BROTO || (itemId >= B.CROP_MILHO && itemId <= B.CROP_TOMATE)
+  ) {
+    // Plantinha no chão: caule, folhas e a cor da comida/planta no topo.
+    px(ctx, 7, 8, '#365314', 2, 7);
+    px(ctx, 4, 10, '#4d7c0f', 3, 2);
+    px(ctx, 9, 11, '#4d7c0f', 3, 2);
+    bolinha(ctx, 7.5, 5.5, 3.6, 3.2, main);
+    bolinha(ctx, 6.3, 4.3, 1.4, 1.2, hi);
+    px(ctx, 3, 14, '#8d482b', 10, 2);
+    return true;
+  }
+  if (info.kind === 'block') {
+    // Bloco comum (grama, terra, pedra, tábua, minério...): cubinho com
+    // a cor dele, topo mais claro e pintinhas próprias de cada um.
+    px(ctx, 2, 2, hi, 12, 4);
+    px(ctx, 2, 6, main, 12, 8);
+    px(ctx, 2, 12, lo, 12, 2);
+    let seed = itemId * 37 + 11;
+    for (let i = 0; i < 14; i++) {
+      seed = (seed * 73 + 41) % 997;
+      const ox = 3 + (seed % 10);
+      const oy = 3 + (Math.floor(seed / 10) % 10);
+      px(ctx, ox, oy, i % 2 ? accent : lo);
+    }
+    return true;
+  }
+  return false;
+}
+
+
 function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
   const info = getItemInfo(itemId);
   if (!info) return;
@@ -35,6 +447,9 @@ function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
   const woodDark = '#5c381b';
 
   const kind: ItemKind = info.kind;
+
+  // Textura própria de cada comida/item (ver desenharItemProprio).
+  if (desenharItemProprio(ctx, itemId, main, hi, lo, accent)) return;
 
   if (kind === 'pickaxe') {
     // Diagonal wooden handle

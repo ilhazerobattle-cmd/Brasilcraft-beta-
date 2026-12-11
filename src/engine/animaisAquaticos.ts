@@ -50,6 +50,26 @@ export const AQUATIC_NAMES: Record<AquaticKind, string> = {
   lula: 'Lula',
 };
 
+/** Tamanho de verdade dos aquáticos (mesmo pedido dos animais de
+ * terra): baleia/tubarão/golfinho grandes, peixinho proporcional. */
+export const AQUATIC_ESCALA: Record<AquaticKind, number> = {
+  peixe: 1.2,
+  tartaruga: 1.3,
+  golfinho: 1.5,
+  tubarao: 1.6,
+  baleia: 1.8,
+  polvo: 1.4,
+  arraia: 1.4,
+  caranguejo: 1.3,
+  camarao: 1.2,
+  peixeBoi: 1.4,
+  piranha: 1.1,
+  dourado: 1.2,
+  tucunare: 1.2,
+  cavaloMarinho: 1.1,
+  lula: 1.4,
+};
+
 export interface AquaticSpawn {
   id: string;
   kind: AquaticKind;

@@ -292,8 +292,49 @@ export interface WorldMaterials {
   glassMaterial: THREE.MeshStandardMaterial;
 }
 
+// Canvas do atlas guardado para recortar a textura de um bloco só
+// (bloco na mão do personagem com a textura de verdade dele).
+let atlasCanvasRef: HTMLCanvasElement | null = null;
+const blockFaceTexCache = new Map<string, THREE.CanvasTexture>();
+
+/** Textura 16x16 de uma face do bloco, recortada do atlas do mundo.
+ * Devolve null se o atlas ainda não foi criado (ex.: prévia no lobby). */
+export function getBlockFaceTexture(
+  blockId: number,
+  faceDir: 'top' | 'bottom' | 'side',
+): THREE.CanvasTexture | null {
+  if (!atlasCanvasRef) return null;
+  const tile = getBlockFaceTile(blockId, faceDir);
+  const key = `${blockId}:${faceDir}`;
+  const cached = blockFaceTexCache.get(key);
+  if (cached) return cached;
+  const c = document.createElement('canvas');
+  c.width = TILE_PX;
+  c.height = TILE_PX;
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(
+    atlasCanvasRef,
+    (tile % GRID_TILES) * TILE_PX,
+    Math.floor(tile / GRID_TILES) * TILE_PX,
+    TILE_PX,
+    TILE_PX,
+    0,
+    0,
+    TILE_PX,
+    TILE_PX,
+  );
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.needsUpdate = true;
+  blockFaceTexCache.set(key, tex);
+  return tex;
+}
+
 export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMaterials {
   const canvas = document.createElement('canvas');
+  atlasCanvasRef = canvas;
   canvas.width = ATLAS_PX;
   canvas.height = ATLAS_PX;
   const ctx = canvas.getContext('2d')!;

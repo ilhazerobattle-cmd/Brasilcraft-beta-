@@ -79,6 +79,7 @@ import {
   ANIMAL_HP,
   ANIMAL_NAMES,
   ANIMAL_SPAWNS,
+  ANIMAL_TAMANHO,
   sortearCorLaOvelha,
   type AnimalKind,
 } from './animais.ts';
@@ -2488,7 +2489,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🎨 Versão otimizado-saturacao: cor mais natural e jogo mais leve!',
+        : '🐷 Versão itens-animais-grandes: cada comida/item com a textura dele na mão e animais no tamanho de verdade!',
     );
     this.pushHudSnapshot(true);
   }
@@ -3524,6 +3525,33 @@ export class BrasilWorldEngine {
     return this.findSpawnGroundY(x, z);
   }
 
+  /** Cerca/portão barra o animal? Testa o centro e um ponto na frente
+   * do corpo, do tamanho do raio dele — animal grande (vaca, cavalo)
+   * não atravessa a cerca da farm nem fica preso no portão. */
+  private animalBarradoPorCerca(
+    nx: number,
+    nz: number,
+    y: number,
+    dirX: number,
+    dirZ: number,
+    raio: number,
+  ): boolean {
+    for (const [px, pz] of [
+      [nx, nz],
+      [nx + dirX * raio, nz + dirZ * raio],
+    ] as [number, number][]) {
+      const bloco = this.getBlockAt(px, y + 0.5, pz);
+      if (
+        bloco === BLOCK_IDS.CERCA ||
+        bloco === BLOCK_IDS.PORTAO ||
+        bloco === BLOCK_IDS.PORTAO_ABERTO
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private tryEntityStepY(nx: number, nz: number, currentY: number, homeY: number, radius: number): number | null {
     const centerY = this.getWalkableGroundY(nx, nz, currentY);
     if (centerY <= WATER_LEVEL) return null;
@@ -3731,7 +3759,7 @@ export class BrasilWorldEngine {
     for (const an of this.animals) {
       if (an.morto) continue;
       const mx = an.x - eyeX;
-      const my = an.y + 0.7 - eyeY;
+      const my = an.y + ANIMAL_TAMANHO[an.kind].alturaMira - eyeY;
       const mz = an.z - eyeZ;
       const d = Math.hypot(mx, my, mz);
       if (d > bestAnimalDist || d < 0.1) continue;
@@ -6129,13 +6157,11 @@ export class BrasilWorldEngine {
         const dl = Math.max(0.05, Math.hypot(dx, dz));
         const nx = an.x + (dx / dl) * velocidade * stepDt;
         const nz = an.z + (dz / dl) * velocidade * stepDt;
-        const stepY = this.tryEntityStepY(nx, nz, an.y, an.homeY, 0.32);
-        // Cerca e portão (aberto ou fechado) barram o animal.
-        const blocoFrente = this.getBlockAt(nx, an.y + 0.5, nz);
-        const barrado =
-          blocoFrente === BLOCK_IDS.CERCA ||
-          blocoFrente === BLOCK_IDS.PORTAO ||
-          blocoFrente === BLOCK_IDS.PORTAO_ABERTO;
+        const raioAnimal = ANIMAL_TAMANHO[an.kind].raio;
+        const stepY = this.tryEntityStepY(nx, nz, an.y, an.homeY, raioAnimal);
+        // Cerca e portão (aberto ou fechado) barram o animal — testa o
+        // centro e a frente do corpo (animal grande não atravessa).
+        const barrado = this.animalBarradoPorCerca(nx, nz, an.y, dx / dl, dz / dl, raioAnimal);
         if (stepY !== null && !barrado) {
           an.yaw = Math.atan2(nx - an.x, nz - an.z);
           an.x = nx;
@@ -6146,12 +6172,12 @@ export class BrasilWorldEngine {
         const nextAngle = an.angle + stepDt * behavior.speed * an.dir;
         const nx = an.homeX + Math.cos(nextAngle) * behavior.radius;
         const nz = an.homeZ + Math.sin(nextAngle * 0.85) * (behavior.radius * 0.85);
-        const stepY = this.tryEntityStepY(nx, nz, an.y, an.homeY, 0.32);
-        const blocoFrente = this.getBlockAt(nx, an.y + 0.5, nz);
-        const barrado =
-          blocoFrente === BLOCK_IDS.CERCA ||
-          blocoFrente === BLOCK_IDS.PORTAO ||
-          blocoFrente === BLOCK_IDS.PORTAO_ABERTO;
+        const raioAnimal = ANIMAL_TAMANHO[an.kind].raio;
+        const stepY = this.tryEntityStepY(nx, nz, an.y, an.homeY, raioAnimal);
+        const dlPasseio = Math.max(0.05, Math.hypot(nx - an.x, nz - an.z));
+        const barrado = this.animalBarradoPorCerca(
+          nx, nz, an.y, (nx - an.x) / dlPasseio, (nz - an.z) / dlPasseio, raioAnimal,
+        );
         if (stepY !== null && !barrado) {
           an.angle = nextAngle;
           an.yaw = Math.atan2(nx - an.x, nz - an.z);
