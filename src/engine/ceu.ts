@@ -100,7 +100,9 @@ export class CeuBonito {
   private luaBrilhoMat: THREE.SpriteMaterial;
   private estrelas: THREE.Points;
   private estrelasMat: THREE.PointsMaterial;
-  private nuvens: { mesh: THREE.Mesh; baseX: number; z: number }[] = [];
+  private nuvens: { mesh: THREE.Group; baseX: number; z: number }[] = [];
+  private estrelas2: THREE.Points;
+  private estrelas2Mat: THREE.PointsMaterial;
   private nuvemMat: THREE.MeshBasicMaterial;
   private simplificado = false;
   private nuvensLigadas = true;
@@ -108,18 +110,28 @@ export class CeuBonito {
   /** Configuração de Renderização: nuvens ligadas/desligadas. */
   setNuvens(on: boolean) {
     this.nuvensLigadas = on;
-    for (const n of this.nuvens) n.mesh.visible = on && !this.simplificado;
+    this.aplicarVisibilidadeCeu();
   }
 
-  /** Modo de Otimização: esconde estrelas e nuvens (sol, lua e degradê ficam). */
+  /**
+   * Modo de Otimização / qualidade baixa: nuvens e estrelas CONTINUAM
+   * aparecendo (pedido do Gilberto), só em menor quantidade — são bem
+   * baratinhas (caixinhas + pontinhos), não pesam no Moto G9. Nuvem só
+   * some se ele desligar nas Configurações; estrela só some na chuva.
+   */
   setSimplificado(on: boolean) {
     this.simplificado = on;
-    if (on) {
-      this.estrelas.visible = false;
-      for (const n of this.nuvens) n.mesh.visible = false;
-    } else {
-      for (const n of this.nuvens) n.mesh.visible = this.nuvensLigadas;
-    }
+    this.aplicarVisibilidadeCeu();
+  }
+
+  private aplicarVisibilidadeCeu() {
+    this.nuvens.forEach((n, i) => {
+      n.mesh.visible = this.nuvensLigadas && (!this.simplificado || i % 2 === 0);
+    });
+    const total = this.estrelas.geometry.getAttribute('position').count;
+    this.estrelas.geometry.setDrawRange(0, this.simplificado ? Math.floor(total / 2) : total);
+    const total2 = this.estrelas2.geometry.getAttribute('position').count;
+    this.estrelas2.geometry.setDrawRange(0, this.simplificado ? Math.floor(total2 / 2) : total2);
   }
   private sunDir = new THREE.Vector3(0, 1, 0);
 
@@ -223,7 +235,7 @@ export class CeuBonito {
 
     // Estrelas: pontinhos no domo, aparecem de noite
     const rnd = mulberry(987654);
-    const N = 650;
+    const N = 900;
     const pos = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
       const ang = rnd() * Math.PI * 2;
@@ -237,7 +249,7 @@ export class CeuBonito {
     starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.estrelasMat = new THREE.PointsMaterial({
       color: 0xffffff,
-      size: 1.7,
+      size: 2.3,
       sizeAttenuation: false,
       transparent: true,
       opacity: 0,
@@ -248,27 +260,68 @@ export class CeuBonito {
     this.estrelas.renderOrder = -9;
     this.estrelas.frustumCulled = false;
     this.group.add(this.estrelas);
+    // Segunda camada: estrelinhas menores e mais fraquinhas, cintilando
+    // fora de fase com a primeira — céu de noite bem cheio e vivo.
+    const N2 = 700;
+    const pos2 = new Float32Array(N2 * 3);
+    for (let i = 0; i < N2; i++) {
+      const ang = rnd() * Math.PI * 2;
+      const y = Math.pow(rnd(), 0.6);
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      pos2[i * 3] = Math.cos(ang) * r * 363;
+      pos2[i * 3 + 1] = y * 363 - 6;
+      pos2[i * 3 + 2] = Math.sin(ang) * r * 363;
+    }
+    const starGeo2 = new THREE.BufferGeometry();
+    starGeo2.setAttribute('position', new THREE.BufferAttribute(pos2, 3));
+    this.estrelas2Mat = new THREE.PointsMaterial({
+      color: 0xcfe0ff,
+      size: 1.4,
+      sizeAttenuation: false,
+      transparent: true,
+      opacity: 0,
+      fog: false,
+      depthWrite: false,
+    });
+    this.estrelas2 = new THREE.Points(starGeo2, this.estrelas2Mat);
+    this.estrelas2.renderOrder = -9;
+    this.estrelas2.frustumCulled = false;
+    this.group.add(this.estrelas2);
 
     // Nuvens quadradinhas estilo Minecraft, andando devagar
     this.nuvemMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.92,
       fog: false,
       depthWrite: false,
     });
     const rndNuvem = mulberry(13579);
-    for (let i = 0; i < 18; i++) {
-      const w = 26 + rndNuvem() * 44;
-      const d = 14 + rndNuvem() * 22;
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), this.nuvemMat);
-      const baseX = (rndNuvem() - 0.5) * 440;
-      const z = (rndNuvem() - 0.5) * 440;
-      mesh.position.set(baseX, 58 + rndNuvem() * 16, z);
-      mesh.renderOrder = -8;
-      mesh.frustumCulled = false;
-      this.group.add(mesh);
-      this.nuvens.push({ mesh, baseX, z });
+    for (let i = 0; i < 24; i++) {
+      // Nuvem fofinha estilo Minecraft: grupinho de caixinhas quadradas
+      // juntas (base larga + montinhos em cima), bem visível no céu.
+      const grupo = new THREE.Group();
+      const w = 30 + rndNuvem() * 42;
+      const d = 16 + rndNuvem() * 22;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(w, 2.6, d), this.nuvemMat);
+      base.renderOrder = -8;
+      base.frustumCulled = false;
+      grupo.add(base);
+      const montinhos = 2 + Math.floor(rndNuvem() * 3);
+      for (let m = 0; m < montinhos; m++) {
+        const mw = w * (0.32 + rndNuvem() * 0.3);
+        const md = d * (0.5 + rndNuvem() * 0.4);
+        const montinho = new THREE.Mesh(new THREE.BoxGeometry(mw, 2.4, md), this.nuvemMat);
+        montinho.position.set((rndNuvem() - 0.5) * w * 0.55, 2.2, (rndNuvem() - 0.5) * d * 0.4);
+        montinho.renderOrder = -8;
+        montinho.frustumCulled = false;
+        grupo.add(montinho);
+      }
+      const baseX = (rndNuvem() - 0.5) * 420;
+      const z = (rndNuvem() - 0.5) * 420;
+      grupo.position.set(baseX, 54 + rndNuvem() * 15, z);
+      this.group.add(grupo);
+      this.nuvens.push({ mesh: grupo, baseX, z });
     }
   }
 
@@ -349,15 +402,19 @@ export class CeuBonito {
     this.luaBrilho.visible = this.lua.visible;
     this.luaBrilhoMat.opacity = luaVisivel * 0.75;
 
-    // Estrelas cintilando de noite
-    const cintila = 0.82 + Math.sin(elapsed * 2.3) * 0.18;
+    // Estrelas cintilando de noite (bem visíveis; só somem na chuva)
+    const cintila = 0.85 + Math.sin(elapsed * 2.3) * 0.15;
     this.estrelasMat.opacity = noite * limpo * cintila;
-    this.estrelas.visible = !this.simplificado && this.estrelasMat.opacity > 0.01;
+    this.estrelas.visible = this.estrelasMat.opacity > 0.01;
     this.estrelas.rotation.y = elapsed * 0.004; // céu girando bem devagarinho
+    const cintila2 = 0.7 + Math.sin(elapsed * 3.1 + 1.7) * 0.3;
+    this.estrelas2Mat.opacity = noite * limpo * cintila2 * 0.85;
+    this.estrelas2.visible = this.estrelas2Mat.opacity > 0.01;
+    this.estrelas2.rotation.y = elapsed * 0.004;
 
     // Nuvens: brancas de dia, rosinhas no pôr do sol, escurinhas de noite
     for (const n of this.nuvens) {
-      if (this.simplificado || !this.nuvensLigadas) break;
+      if (!this.nuvensLigadas) break;
       const x = ((n.baseX + elapsed * 1.6 + 230) % 460) - 230;
       n.mesh.position.x = x;
       n.mesh.position.z = n.z;
@@ -368,6 +425,6 @@ export class CeuBonito {
     _tmp.set(0x2b3a55);
     this.nuvemMat.color.lerp(_tmp, noite * 0.85);
     if (weather !== 'sol') this.nuvemMat.color.lerp(CHUVA_CINZA, 0.7);
-    this.nuvemMat.opacity = weather === 'sol' ? 0.5 + dia * 0.32 : 0.9;
+    this.nuvemMat.opacity = weather === 'sol' ? 0.62 + dia * 0.3 : 0.92;
   }
 }

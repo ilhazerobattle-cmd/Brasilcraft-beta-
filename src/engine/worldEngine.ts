@@ -1568,7 +1568,9 @@ export class BrasilWorldEngine {
     this.renderer.shadowMap.needsUpdate = true;
     this.distanciaCulling =
       nivel === 2 ? Math.min(cfg.distanciaEntidades, 52) : nivel === 1 ? Math.min(cfg.distanciaEntidades, 64) : cfg.distanciaEntidades;
-    this.ceu?.setSimplificado(nivel === 2);
+    // Nuvens/estrelas aparecem sempre (só em menor quantidade no Modo de
+    // Otimização); a qualidade automática por FPS baixo NÃO esconde o céu.
+    this.ceu?.setSimplificado(this.modoOtimizacao);
     this.ceu?.setNuvens(cfg.nuvens);
     // Água bonita = transparente com brilho; simples = opaca e barata.
     if (this.materials?.waterMaterial) {

@@ -122,7 +122,7 @@ import {
 const PRESETS_RENDER: Record<ConfigRenderizacao['graficos'], ConfigRenderizacao> = {
   baixo: {
     distanciaChunks: 3, graficos: 'baixo', sombras: false, escalaResolucao: 0.7,
-    particulas: 'baixo', nuvens: false, aguaBonita: false, distanciaEntidades: 48, fpsMaximo: 30,
+    particulas: 'baixo', nuvens: true, aguaBonita: false, distanciaEntidades: 48, fpsMaximo: 30,
   },
   medio: { ...CONFIG_RENDER_PADRAO },
   alto: {
