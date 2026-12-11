@@ -210,6 +210,8 @@ export const ITEM_IDS = {
   TOMATE: 206,
   PAO: 207,
   BATATA_ASSADA: 208,
+  // Máquina de cortar árvores (motosserra), pedido do Gilberto.
+  MOTOSSERRA: 216,
 } as const;
 
 export type ItemKind =
@@ -1258,6 +1260,10 @@ ITEM_DEFS[ITEM_IDS.COURO] = {
 ITEM_DEFS[ITEM_IDS.PENA] = {
   id: ITEM_IDS.PENA, name: 'Pena', kind: 'material', tier: 0, miningSpeed: 1,
   placeable: false, previewColor: '#f8fafc', accentColor: '#94a3b8',
+};
+ITEM_DEFS[ITEM_IDS.MOTOSSERRA] = {
+  id: ITEM_IDS.MOTOSSERRA, name: 'Motosserra', kind: 'axe', tier: 3, materialTier: 'iron',
+  damage: 6, miningSpeed: 16, placeable: false, previewColor: '#f97316', accentColor: '#334155',
 };
 ITEM_DEFS[ITEM_IDS.ENXADA] = {
   id: ITEM_IDS.ENXADA, name: 'Enxada', kind: 'shovel', tier: 1, materialTier: 'wood',

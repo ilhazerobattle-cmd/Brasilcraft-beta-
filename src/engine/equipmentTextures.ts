@@ -50,6 +50,18 @@ function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
     px(ctx, 12, 7, lo, 1, 3);
     px(ctx, 3, 4, lo, 2, 2);
     px(ctx, 10, 3, accent, 2, 1);
+  } else if (itemId === ITEM_IDS.MOTOSSERRA) {
+    // Motosserra: motor laranja, cabo preto e sabre comprido prateado
+    // com dentinhos da corrente.
+    px(ctx, 1, 8, '#1f2937', 5, 5);
+    px(ctx, 2, 6, main, 5, 7);
+    px(ctx, 3, 5, hi, 3, 2);
+    px(ctx, 3, 9, accent, 3, 3);
+    px(ctx, 4, 10, '#facc15', 1, 1);
+    px(ctx, 7, 7, '#cbd5e1', 8, 3);
+    px(ctx, 7, 7, '#f1f5f9', 8, 1);
+    for (let i = 7; i <= 14; i += 2) px(ctx, i, 10, '#64748b');
+    px(ctx, 14, 8, '#94a3b8', 1, 1);
   } else if (kind === 'axe') {
     for (let i = 2; i <= 12; i++) {
       px(ctx, i, 15 - i, wood);

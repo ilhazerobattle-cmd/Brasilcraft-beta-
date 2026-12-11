@@ -249,6 +249,26 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     tipR.position.set(0.16, 0.26, 0);
     tipR.rotation.z = -0.28;
     g.add(handle, collar, headCenter, tipL, tipR);
+  } else if (itemId === ITEM_IDS.MOTOSSERRA) {
+    // Motosserra na mão: motor laranja, cabo e sabre comprido prateado.
+    const motor = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 0.13), mainMat);
+    motor.position.set(-0.05, 0.16, 0);
+    const tampa = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.14), accentMat);
+    tampa.position.set(-0.05, 0.27, 0);
+    const cabo = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.05), accentMat);
+    cabo.position.set(-0.16, 0.1, 0);
+    cabo.rotation.z = 0.5;
+    const sabre = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.07, 0.03),
+      new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.35, metalness: 0.6 }),
+    );
+    sabre.position.set(0.24, 0.2, 0);
+    const corrente = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.025, 0.045),
+      new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.5, metalness: 0.5 }),
+    );
+    corrente.position.set(0.24, 0.155, 0);
+    g.add(motor, tampa, cabo, sabre, corrente);
   } else if (info.kind === 'axe') {
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.4, 0.055), handleMat);
     handle.position.y = 0.14;

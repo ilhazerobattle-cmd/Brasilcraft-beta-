@@ -134,6 +134,18 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 1,
   },
   {
+    id: 'rec-motosserra',
+    name: 'Motosserra',
+    description: 'Máquina de cortar árvores: segure o botão de quebrar no tronco e a árvore inteira tomba rapidinho, igual na vida real.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: ITEM_IDS.IRON_INGOT, count: 3 },
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.MOTOSSERRA,
+    outputCount: 1,
+  },
+  {
     id: 'rec-pa-madeira',
     name: 'Pá de Madeira',
     description: 'Cava o chão (terra, grama, areia e neve) bem mais rápido que a mão.',

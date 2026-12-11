@@ -458,6 +458,19 @@ export class BrasilWorldEngine {
   private debrisParticles: DebrisParticle[] = [];
   private debrisGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
   private droppedItems = new Map<string, DroppedItemEntity>();
+  // Árvores tombando igual na vida real (tronco + copa girando juntos).
+  private arvoresCaindo: {
+    group: THREE.Group;
+    baseX: number; baseY: number; baseZ: number;
+    dirX: number; dirZ: number;
+    eixo: THREE.Vector3;
+    angulo: number; velAngular: number;
+    fase: 'caindo' | 'no-chao';
+    timer: number;
+    troncos: { id: number; altura: number }[];
+    folhas: number;
+    idFolha: number;
+  }[] = [];
 
   // World interactive props & Hostile Night/Cave Mobs
   private trophyMeshes = new Map<string, ReturnType<typeof createTrophyModel>>();
@@ -3812,7 +3825,189 @@ export class BrasilWorldEngine {
     an.rig.group.visible = true;
   }
 
+
+  /**
+   * Derruba a árvore natural inteira a partir do tronco cortado: coleta
+   * tronco + copa conectados, tira os blocos do mundo de uma vez e cria
+   * um grupo 3D que tomba girando para longe do jogador, bate no chão e
+   * vira troncos caídos para pegar. Construção do jogador não cai assim:
+   * bloco com edição salva (colocado por alguém) não é árvore natural.
+   * Devolve false se não era árvore natural (quebra normal de 1 bloco).
+   */
+  private derrubarArvore(x: number, y: number, z: number): boolean {
+    const ehTronco = (id: number) =>
+      id === BLOCK_IDS.LOG_PAU_BRASIL || id === BLOCK_IDS.LOG_PALM;
+    const ehFolha = (id: number) =>
+      id === BLOCK_IDS.LEAVES_GREEN || id === BLOCK_IDS.LEAVES_IPE_YELLOW ||
+      id === BLOCK_IDS.LEAVES_IPE_PURPLE;
+    // BFS pelo tronco e pela copa acima do corte (raio 3 do eixo, para
+    // não levar a árvore vizinha junto).
+    const vistos = new Set<string>();
+    const blocos: { x: number; y: number; z: number; id: number }[] = [];
+    const fila: [number, number, number][] = [[x, y, z]];
+    vistos.add(`${x},${y},${z}`);
+    while (fila.length > 0) {
+      const [bx, by, bz] = fila.pop()!;
+      const id = this.getBlockAt(bx, by, bz);
+      if (!ehTronco(id) && !ehFolha(id)) continue;
+      if (this.blockEdits.has(`${bx},${by},${bz}`)) return false; // colocado por jogador
+      blocos.push({ x: bx, y: by, z: bz, id });
+      if (blocos.length > 220) return false;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+        if (!dx && !dy && !dz) continue;
+        const nx = bx + dx, ny = by + dy, nz = bz + dz;
+        if (ny < y || ny > y + 16) continue;
+        if (Math.abs(nx - x) > 3 || Math.abs(nz - z) > 3) continue;
+        const chave = `${nx},${ny},${nz}`;
+        if (vistos.has(chave)) continue;
+        const nid = this.getBlockAt(nx, ny, nz);
+        if (!ehTronco(nid) && !ehFolha(nid)) continue;
+        vistos.add(chave);
+        fila.push([nx, ny, nz]);
+      }
+    }
+    const troncos = blocos.filter((b) => ehTronco(b.id));
+    const folhas = blocos.filter((b) => ehFolha(b.id));
+    if (troncos.length < 3 || folhas.length < 5) return false;
+    // Embaixo do corte tem que ser chão natural ou o resto do tronco
+    // (toco). Em cima de tábua/tijolo é construção, não cai.
+    const embaixo = this.getBlockAt(x, y - 1, z);
+    const chaoNatural = [
+      BLOCK_IDS.GRASS, BLOCK_IDS.DIRT, BLOCK_IDS.SAND, BLOCK_IDS.SNOW_PEAK,
+      BLOCK_IDS.CHALK_TURF, BLOCK_IDS.TERRA_ARADA,
+    ].includes(embaixo as never);
+    if (!chaoNatural && !ehTronco(embaixo)) return false;
+
+    // Direção da queda: para longe do jogador, nas 8 direções.
+    let dirX = x + 0.5 - this.pos.x;
+    let dirZ = z + 0.5 - this.pos.z;
+    const len = Math.hypot(dirX, dirZ) || 1;
+    dirX = Math.round((dirX / len) * 1.4);
+    dirZ = Math.round((dirZ / len) * 1.4);
+    if (dirX === 0 && dirZ === 0) dirX = 1;
+    const dl = Math.hypot(dirX, dirZ);
+    dirX /= dl; dirZ /= dl;
+
+    // Grupo 3D da árvore (instâncias por tipo de bloco = leve no celular),
+    // com o pivô na base do corte para girar tombando.
+    const cores: Record<number, string> = {
+      [BLOCK_IDS.LOG_PAU_BRASIL]: '#7c4a21',
+      [BLOCK_IDS.LOG_PALM]: '#b08954',
+      [BLOCK_IDS.LEAVES_GREEN]: '#2e8b3a',
+      [BLOCK_IDS.LEAVES_IPE_YELLOW]: '#f2c531',
+      [BLOCK_IDS.LEAVES_IPE_PURPLE]: '#b45fd6',
+    };
+    const group = new THREE.Group();
+    group.position.set(x + 0.5, y, z + 0.5);
+    const geo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
+    const porId = new Map<number, typeof blocos>();
+    for (const b of blocos) {
+      const lista = porId.get(b.id) ?? [];
+      lista.push(b);
+      porId.set(b.id, lista);
+    }
+    const m4 = new THREE.Matrix4();
+    for (const [id, lista] of porId) {
+      const mat = new THREE.MeshStandardMaterial({ color: cores[id] ?? '#888888', roughness: 0.9 });
+      const inst = new THREE.InstancedMesh(geo, mat, lista.length);
+      lista.forEach((b, i) => {
+        m4.makeTranslation(b.x - x, b.y - y + 0.5, b.z - z);
+        inst.setMatrixAt(i, m4);
+      });
+      inst.castShadow = true;
+      group.add(inst);
+    }
+    this.scene.add(group);
+
+    // Tira os blocos do mundo de uma vez (1 rebuild por chunk afetado).
+    this.aplicarBlocosEmLote(blocos.map((b) => ({ x: b.x, y: b.y, z: b.z, bloco: BLOCK_IDS.AIR })));
+    for (const b of blocos) {
+      this.sendWs({ type: 'block:set', x: b.x, y: b.y, z: b.z, blockId: BLOCK_IDS.AIR });
+    }
+
+    this.arvoresCaindo.push({
+      group, baseX: x + 0.5, baseY: y, baseZ: z + 0.5, dirX, dirZ,
+      eixo: new THREE.Vector3(dirZ, 0, -dirX),
+      angulo: 0, velAngular: 0.12, fase: 'caindo', timer: 0,
+      troncos: troncos.map((b) => ({ id: b.id, altura: b.y - y })),
+      folhas: folhas.length,
+      idFolha: folhas[0]?.id ?? BLOCK_IDS.LEAVES_GREEN,
+    });
+    soundEngine.playTreeFall();
+    this.addExhaustion(0.08);
+    this.callbacks.onPlayerStatusMsg?.('🌳 A árvore está tombando! Sai de baixo!');
+    return true;
+  }
+
+  /** Anima as árvores tombando; no chão, viram troncos para pegar. */
+  private updateArvoresCaindo(dt: number) {
+    for (let i = this.arvoresCaindo.length - 1; i >= 0; i--) {
+      const a = this.arvoresCaindo[i];
+      if (a.fase === 'caindo') {
+        // Gravidade: começa devagar (rangendo) e acelera até o chão.
+        a.velAngular += dt * (0.55 + a.angulo * 2.4);
+        a.angulo += a.velAngular * dt;
+        if (a.angulo >= Math.PI / 2 - 0.06) {
+          a.angulo = Math.PI / 2 - 0.06;
+          a.fase = 'no-chao';
+          a.timer = 0;
+          soundEngine.playTreeThud();
+          const ponta = Math.max(...a.troncos.map((t) => t.altura), 3);
+          for (let k = 0; k < 4; k++) {
+            const d = 1 + (ponta * k) / 3;
+            this.spawnBlockDebris(
+              Math.floor(a.baseX + a.dirX * d), a.baseY,
+              Math.floor(a.baseZ + a.dirZ * d), a.idFolha, 8,
+            );
+          }
+        }
+        a.group.quaternion.setFromAxisAngle(a.eixo, a.angulo);
+      } else {
+        a.timer += dt;
+        if (a.timer < 0.55) continue;
+        // Troncos caídos ao longo do tronco no chão, para pegar/coletar.
+        for (const t of a.troncos) {
+          const d = t.altura + 0.5;
+          this.spawnDroppedItem(
+            t.id, 1,
+            a.baseX + a.dirX * d, a.baseY + 0.6, a.baseZ + a.dirZ * d,
+            (Math.random() - 0.5) * 0.5, 1.2, (Math.random() - 0.5) * 0.5, true,
+          );
+        }
+        // Copa: chance de semente e coco, como ao quebrar folha a folha.
+        const ponta = Math.max(...a.troncos.map((t) => t.altura), 3) + 1;
+        const cxp = a.baseX + a.dirX * ponta;
+        const czp = a.baseZ + a.dirZ * ponta;
+        if (Math.random() < 0.7) {
+          const sorteada = CROPS[Math.floor(Math.random() * CROPS.length)];
+          this.spawnDroppedItem(sorteada.seedId, 1 + Math.floor(Math.random() * 2),
+            cxp, a.baseY + 0.8, czp, 0.15, 2.0, 0.1, true);
+        }
+        if (a.troncos.some((t) => t.id === BLOCK_IDS.LOG_PALM) && Math.random() < 0.8) {
+          this.spawnDroppedItem(ITEM_IDS.COCO_VERDE, 1 + Math.floor(Math.random() * 2),
+            cxp, a.baseY + 0.7, czp, -0.2, 1.6, -0.1, true);
+        }
+        this.scene.remove(a.group);
+        a.group.traverse((obj) => {
+          const m = obj as THREE.Mesh;
+          if (m.isMesh) {
+            m.geometry?.dispose();
+            (m.material as THREE.Material)?.dispose();
+          }
+        });
+        this.arvoresCaindo.splice(i, 1);
+        this.callbacks.onPlayerStatusMsg?.('🌳 Árvore no chão! Pegue os troncos caídos.');
+      }
+    }
+  }
+
   private finishBreakBlock(x: number, y: number, z: number, prevId: number) {
+    // Cortou o tronco de uma árvore natural: ela tomba inteira, igual
+    // na vida real (não fica copa flutuando bloco por bloco).
+    if ((prevId === BLOCK_IDS.LOG_PAU_BRASIL || prevId === BLOCK_IDS.LOG_PALM) &&
+        this.derrubarArvore(x, y, z)) {
+      return;
+    }
     // Quebrar qualquer metade da cama inteira tira as DUAS metades e
     // dropa UMA cama inteira (o item), igual ao Minecraft.
     if (prevId === BLOCK_IDS.BED || prevId === BLOCK_IDS.BED_CABECEIRA) {
@@ -4081,9 +4276,10 @@ export class BrasilWorldEngine {
     this.mineProgress += (dt * speedMult) / Math.max(0.18, spec.hardness);
     this.mineHitTimer -= dt;
     if (this.mineHitTimer <= 0) {
-      this.mineHitTimer = 0.17;
+      this.mineHitTimer = this.heldBlock === ITEM_IDS.MOTOSSERRA ? 0.16 : 0.17;
       this.handSwing = 0.85;
-      soundEngine.playMiningHit();
+      if (this.heldBlock === ITEM_IDS.MOTOSSERRA) soundEngine.playChainsaw();
+      else soundEngine.playMiningHit();
       this.spawnBlockDebris(x, y, z, blockId, 3);
     }
 
@@ -5261,6 +5457,7 @@ export class BrasilWorldEngine {
       this.updatePlantacoes(dt);
       this.updateNightMobs(dt, elapsed, daylight);
       this.updateDroppedItems(dt, elapsed);
+      this.updateArvoresCaindo(dt);
       this.updateRemoteEntities(dt, elapsed);
       this.updateParticles(dt);
       this.updateSunTracking();
