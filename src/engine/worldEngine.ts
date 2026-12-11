@@ -177,6 +177,8 @@ export interface WorldCallbacks {
   onNpcTalk: (name: string, role: string, line: string) => void;
   onCycleHotbar?: (dir: 1 | -1) => void;
   onPlayerStatusMsg?: (msg: string) => void;
+  /** O jogador morreu: o App mostra a tela de morte (Jogar de novo / Sair). */
+  onPlayerDeath?: (causa: string) => void;
   onOpenChest?: (chest: ShipwreckInfo) => void;
   /** O jogador abriu um baú de madeira para guardar/tirar itens. */
   onOpenBau?: (bauKey: string) => void;
@@ -450,6 +452,13 @@ export class BrasilWorldEngine {
   private yaw = 0;
   private pitch = -0.06;
   private onGround = false;
+  // Agachar (botão no celular, C/Ctrl no PC, B no controle): anda devagar,
+  // olho mais baixo, pose agachada e NÃO cai da borda — dá para ir até a
+  // pontinha e colocar bloco do lado fazendo pontezinha, igual Minecraft.
+  private agachado = false;
+  private agacharBlend = 0;
+  // Tela de morte: morto = true congela o jogador até Jogar de novo/Sair.
+  private morto = false;
   private cameraMode: CameraMode = 'third';
   private boostUntil = 0;
   private localCharRig!: CharacterRig;
@@ -2475,6 +2484,9 @@ export class BrasilWorldEngine {
     this.exhaustion = 0;
     this.oxygen = this.maxOxygen;
     this.isFlying = false;
+    this.morto = false;
+    this.agachado = false;
+    this.agacharBlend = 0;
 
     if (opts.mode === 'offline') {
       try {
@@ -2531,7 +2543,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🎙️ Versão som-voz-efeitos: volumes de música e ambiente nas Configurações, renderização ajustável e voz com eco na caverna e abafada embaixo d\'água!',
+        : '🧎 Versão agachar-morte: botão Agachar no HUD (segura para não cair da borda e fazer pontezinha de bloco) e tela de morte com Jogar de novo / Sair!',
     );
     this.pushHudSnapshot(true);
   }
@@ -2851,6 +2863,7 @@ export class BrasilWorldEngine {
     action: 'jump' | 'break' | 'place' | 'vehicle' | 'horn' | 'camera' | 'unstuck' | 'swap' | 'drop' | 'eat' | 'fly',
   ) {
     soundEngine.unlockAudio();
+    if (this.morto) return;
     if (action === 'jump') {
       if (this.isFlying) {
         this.vel.y = 8.5;
@@ -3760,7 +3773,7 @@ export class BrasilWorldEngine {
 
   private raycastVoxel(): { x: number; y: number; z: number; nx: number; ny: number; nz: number } | null {
     const eyeX = this.pos.x;
-    const eyeY = this.pos.y + 1.62;
+    const eyeY = this.pos.y + 1.62 - 0.34 * this.agacharBlend;
     const eyeZ = this.pos.z;
 
     const cp = Math.cos(this.pitch);
@@ -4441,6 +4454,7 @@ export class BrasilWorldEngine {
   }
 
   private breakTargetBlockInstant() {
+    if (this.morto) return;
     this.handSwing = 1.0;
     if (this.tryAttackMob()) return;
     if (!this.targetBlock) return;
@@ -4489,7 +4503,7 @@ export class BrasilWorldEngine {
   }
 
   private updateMining(dt: number) {
-    const isMining = this.miningHeld && !this.menuOpen && !this.chatFocused && !this.activeVehicleId;
+    const isMining = this.miningHeld && !this.morto && !this.menuOpen && !this.chatFocused && !this.activeVehicleId;
     // Cama na mira: segurar o botão de quebrar quebra a cama (dureza 1,
     // igual ao bloco Cama Brasileira; machado quebra mais rápido).
     if (isMining) {
@@ -4617,7 +4631,7 @@ export class BrasilWorldEngine {
   /** Raio que para no primeiro bloco sólido OU fluido (o raycastVoxel ignora água). */
   private raycastBucketTarget(): { x: number; y: number; z: number; nx: number; ny: number; nz: number; blockId: number } | null {
     const eyeX = this.pos.x;
-    const eyeY = this.pos.y + 1.62;
+    const eyeY = this.pos.y + 1.62 - 0.34 * this.agacharBlend;
     const eyeZ = this.pos.z;
     const cp = Math.cos(this.pitch);
     const dx = -Math.sin(this.yaw) * cp;
@@ -4726,6 +4740,7 @@ export class BrasilWorldEngine {
   }
 
   private placeBlockAtTarget() {
+    if (this.morto) return;
     // Balde na mão: o clique de usar enche (água/lava) ou despeja, não coloca bloco.
     if (this.useBucket()) return;
     // Mirando numa cama colocada: usar = clicar nela (spawn/dormir) —
@@ -4888,9 +4903,38 @@ export class BrasilWorldEngine {
       return;
     }
 
-    const tx = this.targetBlock.x + this.targetBlock.nx;
-    const ty = this.targetBlock.y + this.targetBlock.ny;
-    const tz = this.targetBlock.z + this.targetBlock.nz;
+    let tx = this.targetBlock.x + this.targetBlock.nx;
+    let ty = this.targetBlock.y + this.targetBlock.ny;
+    let tz = this.targetBlock.z + this.targetBlock.nz;
+    // Pontezinha agachado: mirando no TOPO do bloco do chão na borda,
+    // olhando para trás (jeito clássico de fazer ponte andando de costas
+    // agachado), o Colocar põe o bloco DO LADO, no mesmo nível do chão,
+    // em vez de empilhar em cima — no celular acertar a lateralzinha do
+    // bloco com a mira é quase impossível.
+    if (
+      this.agachado &&
+      this.targetBlock.ny === 1 &&
+      this.targetBlock.y === Math.floor(this.pos.y) - 1
+    ) {
+      const difX = this.pos.x - (this.targetBlock.x + 0.5);
+      const difZ = this.pos.z - (this.targetBlock.z + 0.5);
+      const dirX = Math.abs(difX) >= Math.abs(difZ) ? Math.sign(difX) : 0;
+      const dirZ = dirX === 0 ? Math.sign(difZ) : 0;
+      const olharX = -Math.sin(this.yaw);
+      const olharZ = -Math.cos(this.yaw);
+      const bx = this.targetBlock.x + dirX;
+      const bz = this.targetBlock.z + dirZ;
+      if (
+        (Math.abs(difX) > 0.25 || Math.abs(difZ) > 0.25) &&
+        dirX * olharX + dirZ * olharZ < 0 &&
+        this.getBlockAt(bx, ty - 1, bz) === BLOCK_IDS.AIR &&
+        this.getBlockAt(bx, ty, bz) === BLOCK_IDS.AIR
+      ) {
+        tx = bx;
+        ty = ty - 1;
+        tz = bz;
+      }
+    }
     if (ty < 1 || ty >= WORLD_HEIGHT - 1) return;
 
     const pbx = Math.floor(this.pos.x);
@@ -5031,25 +5075,55 @@ export class BrasilWorldEngine {
   }
 
   private applyPlayerDamage(rawDmg: number, deathReason: string, soundKind: 'hurt' | 'fall' = 'hurt') {
-    if (this.creativeMode) return;
+    if (this.creativeMode || this.morto) return;
     this.hp = Math.max(0, this.hp - rawDmg);
     this.hurtFlashAt = performance.now();
     if (soundKind === 'fall') soundEngine.playFallDamage();
     else soundEngine.playHurt();
     if (this.hp <= 0) {
-      this.hp = this.maxHp;
-      this.hunger = this.maxHunger;
-      this.saturation = 5.0;
-      this.oxygen = this.maxOxygen;
-      // Derrotado: se o spawn está marcado numa cama, renasce na cama;
-      // senão volta ao spawn na Amazônia (-70,-70), não à vila.
-      if (this.spawnNaCama && this.dimension === 'overworld') {
-        this.irParaSpawnNaCama();
-      } else {
-        this.teleportTo(DIM_SPAWN.overworld.x, DIM_SPAWN.overworld.z);
-      }
-      this.callbacks.onPlayerStatusMsg?.(deathReason);
+      // Tela de morte (igual Minecraft): NÃO renasce na hora. Congela o
+      // jogador onde caiu e o App mostra "Você morreu!" com a causa e os
+      // botões Jogar de novo / Sair. Renascer é renascerAposMorte().
+      this.morto = true;
+      this.agachado = false;
+      this.miningHeld = false;
+      this.vel.x = 0;
+      this.vel.z = 0;
+      this.exitPointerLock();
+      this.callbacks.onPlayerDeath?.(deathReason);
     }
+    this.pushHudSnapshot(true);
+  }
+
+  /** Botão "Jogar de novo" da tela de morte: renasce com tudo cheio. */
+  public renascerAposMorte() {
+    if (!this.morto) return;
+    this.morto = false;
+    this.hp = this.maxHp;
+    this.hunger = this.maxHunger;
+    this.saturation = 5.0;
+    this.oxygen = this.maxOxygen;
+    this.vel.set(0, 0, 0);
+    // Se o spawn está marcado numa cama, renasce na cama; senão volta
+    // ao spawn na Amazônia (-70,-70), não à vila. (Regra de sempre.)
+    if (this.spawnNaCama && this.dimension === 'overworld') {
+      this.irParaSpawnNaCama();
+    } else {
+      if (this.dimension !== 'overworld') this.enterDimension('overworld', Math.floor(this.pos.x), Math.floor(this.pos.z));
+      this.teleportTo(DIM_SPAWN.overworld.x, DIM_SPAWN.overworld.z);
+    }
+    this.fallPeakY = this.pos.y;
+    this.pushHudSnapshot(true);
+  }
+
+  /** Botão "Sair" da tela de morte: deixa o jogador pronto p/ próxima entrada. */
+  public prepararSaidaAposMorte() {
+    this.morto = false;
+    this.hp = this.maxHp;
+    this.hunger = this.maxHunger;
+    this.saturation = 5.0;
+    this.oxygen = this.maxOxygen;
+    this.vel.set(0, 0, 0);
     this.pushHudSnapshot(true);
   }
 
@@ -5796,7 +5870,7 @@ export class BrasilWorldEngine {
       }
 
       // Underwater oxygen & drowning in Survival
-      const underwater = !this.activeVehicleId && this.isHeadUnderwater();
+      const underwater = !this.morto && !this.activeVehicleId && this.isHeadUnderwater();
       if (underwater && !this.creativeMode) {
         this.oxygen = Math.max(0, this.oxygen - 28 * dt);
         if (this.oxygen <= 0) {
@@ -5812,14 +5886,14 @@ export class BrasilWorldEngine {
       }
 
       // Gentle Minecraft hunger regen & starvation
-      if (this.hp < this.maxHp && this.damageCooldown <= 0 && (this.creativeMode || this.hunger >= 18)) {
+      if (!this.morto && this.hp < this.maxHp && this.damageCooldown <= 0 && (this.creativeMode || this.hunger >= 18)) {
         this.regenTimer += dt;
         if (this.regenTimer >= 3.5) {
           this.regenTimer = 0;
           this.hp = Math.min(this.maxHp, this.hp + 1);
           this.addExhaustion(1.2);
         }
-      } else if (!this.creativeMode && this.hunger === 0) {
+      } else if (!this.morto && !this.creativeMode && this.hunger === 0) {
         this.starveTimer += dt;
         if (this.starveTimer >= 4.0) {
           this.starveTimer = 0;
@@ -6737,14 +6811,26 @@ export class BrasilWorldEngine {
           m.vx = (pushX / pushLen) * 7.5;
           m.vz = (pushZ / pushLen) * 7.5;
           if (blockedDmg > 0) {
-            this.applyPlayerDamage(blockedDmg, 'Você foi derrotado pelos mobs e retornou ao spawn, na Amazônia!');
+            this.applyPlayerDamage(blockedDmg, m.kind === 'goldboss'
+              ? 'O Guardião Dourado derrotou você na Dimensão Dourada!'
+              : m.kind === 'finalboss'
+                ? 'O Rei Boitatá derrotou você na Dimensão Sombria!'
+                : m.kind === 'boss'
+                  ? 'O Boitatá derrotou você na Dimensão Sombria!'
+                  : 'Você foi derrotado pelos mobs!');
           } else {
             this.pushHudSnapshot(true);
           }
         } else {
           const def = this.getTotalDefense();
           const finalDmg = Math.max(1, Math.round(rawDmg * (1 - Math.min(0.75, def * 0.042))));
-          this.applyPlayerDamage(finalDmg, 'Você foi derrotado pelos mobs e retornou ao spawn, na Amazônia!');
+          this.applyPlayerDamage(finalDmg, m.kind === 'goldboss'
+              ? 'O Guardião Dourado derrotou você na Dimensão Dourada!'
+              : m.kind === 'finalboss'
+                ? 'O Rei Boitatá derrotou você na Dimensão Sombria!'
+                : m.kind === 'boss'
+                  ? 'O Boitatá derrotou você na Dimensão Sombria!'
+                  : 'Você foi derrotado pelos mobs!');
         }
       }
 
@@ -6948,7 +7034,7 @@ export class BrasilWorldEngine {
   }
 
   private updateFootPlayer(dt: number, elapsed: number) {
-    const activeInput = !this.menuOpen && !this.chatFocused;
+    const activeInput = !this.menuOpen && !this.chatFocused && !this.morto;
     let moveF = 0;
     let moveR = 0;
     if (activeInput) {
@@ -7001,6 +7087,12 @@ export class BrasilWorldEngine {
       this.fallPeakY = this.pos.y;
     }
     this.wasInWater = inWater;
+    const wantUp = activeInput && (this.keyHeld('jump') || this.gpJump);
+    const wantDown = activeInput && (this.keyHeld('down') || this.gpDown);
+    // Agachado só no chão, fora da água e sem voar. Na água/voando, o
+    // mesmo botão continua sendo Descer, como sempre foi.
+    this.agachado = wantDown && this.onGround && !inWater && !this.isFlying;
+    this.agacharBlend = THREE.MathUtils.damp(this.agacharBlend, this.agachado ? 1 : 0, 12, dt);
     // Respingo ao nadar se mexendo perto da superfície (cabeça fora).
     this.swimSplashTimer -= dt;
     if (
@@ -7013,10 +7105,11 @@ export class BrasilWorldEngine {
       this.spawnSwimSplash();
     }
 
-    const sprinting = activeInput && (this.keyHeld('boost') || this.gpBoost) && (this.creativeMode || this.hunger > 6);
+    const sprinting = !this.agachado && activeInput && (this.keyHeld('boost') || this.gpBoost) && (this.creativeMode || this.hunger > 6);
     const baseSpd = this.isFlying ? (sprinting ? 17.0 : 11.2) : inWater ? (sprinting ? 7.2 : 5.2) : sprinting ? 10.6 : 7.0;
     const potionSpeedMult = performance.now() < this.potionVelocidadeUntil ? 1.5 : 1;
-    const maxSpeed = (boosted ? baseSpd * 1.45 : baseSpd) * bootsBonus * potionSpeedMult;
+    // Agachado anda devagarinho (pontezinha com calma), igual Minecraft.
+    const maxSpeed = (boosted ? baseSpd * 1.45 : baseSpd) * bootsBonus * potionSpeedMult * (this.agachado ? 0.34 : 1);
 
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);
@@ -7031,9 +7124,6 @@ export class BrasilWorldEngine {
       if (inWater) this.addExhaustion(0.08 * dt);
       else if (sprinting) this.addExhaustion(0.14 * dt);
     }
-
-    const wantUp = activeInput && (this.keyHeld('jump') || this.gpJump);
-    const wantDown = activeInput && (this.keyHeld('down') || this.gpDown);
 
     if (this.isFlying && this.creativeMode) {
       this.vel.y = THREE.MathUtils.damp(this.vel.y, (wantUp ? 9.0 : 0) - (wantDown ? 9.0 : 0), 12, dt);
@@ -7055,10 +7145,24 @@ export class BrasilWorldEngine {
       this.vel.y -= 23 * dt;
     }
 
+    // Agachado na beira NÃO cai da borda (pontezinha): o passo no eixo só
+    // anda até onde ainda tem chão embaixo do jogador; o resto é cortado.
+    const passoComChao = (dx: number, dz: number): [number, number] => {
+      if (!this.agachado || !this.onGround) return [dx, dz];
+      for (const f of [1, 0.75, 0.5, 0.25, 0]) {
+        if (this.temChaoEmbaixo(this.pos.x + dx * f, this.pos.z + dz * f)) {
+          return [dx * f, dz * f];
+        }
+      }
+      return [0, 0];
+    };
+
     // Axis-separated swept AABB X
-    const nextX = this.pos.x + this.vel.x * dt;
+    const [passoX] = passoComChao(this.vel.x * dt, 0);
+    const nextX = this.pos.x + passoX;
     if (!this.collidesPlayer(nextX, this.pos.y, this.pos.z)) {
       this.pos.x = nextX;
+      if (passoX === 0 && this.vel.x !== 0) this.vel.x = 0;
     } else if ((this.onGround || inWater) && !this.collidesPlayer(nextX, this.pos.y + 1.05, this.pos.z)) {
       this.pos.x = nextX;
       // Subida suave em degrau/móvel baixo (cama, fornalha, baú): antes era um
@@ -7072,9 +7176,11 @@ export class BrasilWorldEngine {
     }
 
     // Axis-separated swept AABB Z
-    const nextZ = this.pos.z + this.vel.z * dt;
+    const [, passoZ] = passoComChao(0, this.vel.z * dt);
+    const nextZ = this.pos.z + passoZ;
     if (!this.collidesPlayer(this.pos.x, this.pos.y, nextZ)) {
       this.pos.z = nextZ;
+      if (passoZ === 0 && this.vel.z !== 0) this.vel.z = 0;
     } else if ((this.onGround || inWater) && !this.collidesPlayer(this.pos.x, this.pos.y + 1.05, nextZ)) {
       this.pos.z = nextZ;
       // Subida suave (mesmo motivo do eixo X): sem teleporte de +1.02.
@@ -7120,10 +7226,15 @@ export class BrasilWorldEngine {
     if (this.pos.y < 1.5 && this.dimension !== 'overworld') {
       // Queda no vazio de uma dimensão: dano e volta ao início dela
       this.applyPlayerDamage(6, 'Você caiu no vazio e foi derrotado nesta dimensão.');
-      const spawn = DIM_SPAWN[this.dimension];
-      this.pos.set(spawn.x, this.getSurfaceY(spawn.x, spawn.z) + 0.5, spawn.z);
-      this.vel.set(0, 0, 0);
-      this.fallPeakY = this.pos.y;
+      if (!this.morto) {
+        const spawn = DIM_SPAWN[this.dimension];
+        this.pos.set(spawn.x, this.getSurfaceY(spawn.x, spawn.z) + 0.5, spawn.z);
+        this.vel.set(0, 0, 0);
+        this.fallPeakY = this.pos.y;
+      } else {
+        // Morreu no vazio: a tela de morte aparece e o corpo para de cair.
+        this.vel.set(0, 0, 0);
+      }
     } else if (this.pos.y < 1.5) {
       this.pos.y = this.getSurfaceY(this.pos.x, this.pos.z) + 0.5;
       this.fallPeakY = this.pos.y;
@@ -7131,7 +7242,7 @@ export class BrasilWorldEngine {
     }
 
     const eyeX = this.pos.x;
-    const eyeY = this.pos.y + 1.62;
+    const eyeY = this.pos.y + 1.62 - 0.34 * this.agacharBlend;
     const eyeZ = this.pos.z;
 
     if (this.cameraMode === 'first') {
@@ -7203,6 +7314,7 @@ export class BrasilWorldEngine {
         inWater,
         false,
         this.miningHeld || this.handSwing > 0.2,
+        this.agachado,
       );
     }
   }
@@ -7232,6 +7344,18 @@ export class BrasilWorldEngine {
     const lx = dx * cosY - dz * sinY;
     const lz = dx * sinY + dz * cosY;
     return Math.abs(lx) <= col.halfW + padding && Math.abs(lz) <= col.halfL + padding;
+  }
+
+  /** Tem bloco sólido logo embaixo dos pés nesta posição? (pontezinha) */
+  private temChaoEmbaixo(x: number, z: number): boolean {
+    const r = 0.26;
+    const by = Math.floor(this.pos.y - 0.5);
+    for (let bx = Math.floor(x - r); bx <= Math.floor(x + r); bx++) {
+      for (let bz = Math.floor(z - r); bz <= Math.floor(z + r); bz++) {
+        if (this.isSolidAt(bx, by, bz)) return true;
+      }
+    }
+    return false;
   }
 
   private collidesPlayer(x: number, y: number, z: number): boolean {

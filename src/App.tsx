@@ -320,6 +320,8 @@ export default function App() {
   // Brasil Quest: vitória final (Rei Boitatá derrotado)
   const [questComplete, setQuestComplete] = useState(false);
   const [victoryOpen, setVictoryOpen] = useState(false);
+  // Tela de morte: causa da morte (null = vivo). Jogar de novo / Sair.
+  const [causaMorte, setCausaMorte] = useState<string | null>(null);
   const [armor, setArmor] = useState<ArmorLoadout>({ helmet: 0, chestplate: 0, leggings: 0, boots: 0 });
   const armorRef = useRef(armor);
   armorRef.current = armor;
@@ -951,6 +953,9 @@ export default function App() {
       onPlayerStatusMsg: (msg) => {
         showToast(msg);
       },
+      onPlayerDeath: (causa) => {
+        setCausaMorte(causa);
+      },
       // O dono tocou numa casa/cama no mundo (ou qualquer jogador tocou numa cama).
       onPickCasaOuCama: (alvo) => {
         pickHandlerRef.current?.(alvo);
@@ -1108,6 +1113,7 @@ export default function App() {
       setCreativeMode(targetMode === 'creative');
       setActiveChest(null);
       setActiveBau(null);
+      setCausaMorte(null);
       setEntered(true);
       setMenuOpen(false);
       // /darouro: presentes de ouro guardados para este jogador entram agora.
@@ -1843,6 +1849,43 @@ export default function App() {
       {/* Brief Damage Red Vignette */}
       {entered && hurtFlashVisible && (
         <div className="pointer-events-none fixed inset-0 z-10 bg-rose-600/30 transition-opacity" />
+      )}
+
+      {/* Tela de morte (igual Minecraft): causa + Jogar de novo / Sair */}
+      {entered && causaMorte && (
+        <div className="fixed inset-0 z-[140] flex flex-col items-center justify-center bg-red-950/70 px-6 text-center backdrop-blur-[1px]">
+          <div className="mb-3 text-6xl">💀</div>
+          <div className="font-display text-4xl font-black tracking-wide text-white [text-shadow:3px_3px_0_#7f1d1d] sm:text-5xl">
+            Você morreu!
+          </div>
+          <div className="mt-4 max-w-md text-base font-semibold text-red-100 sm:text-lg">
+            {causaMorte}
+          </div>
+          <div className="mt-10 flex w-full max-w-xs flex-col gap-3">
+            <button
+              onClick={() => {
+                engineRef.current?.renascerAposMorte();
+                setCausaMorte(null);
+              }}
+              className="h-14 rounded-xl border-2 border-emerald-300 bg-emerald-600 text-lg font-black text-white shadow-2xl active:scale-95"
+            >
+              ▶ Jogar de novo
+            </button>
+            <button
+              onClick={() => {
+                engineRef.current?.prepararSaidaAposMorte();
+                if (engineRef.current) engineRef.current.menuOpen = true;
+                setCausaMorte(null);
+                setMenuOpen(false);
+                setEntered(false);
+                setLobbyView('home');
+              }}
+              className="h-14 rounded-xl border-2 border-white/40 bg-slate-900/90 text-lg font-black text-white shadow-2xl active:scale-95"
+            >
+              Sair
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Center Crosshair */}
@@ -2721,7 +2764,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">som-voz-efeitos · 11/12</span>
+              Versão: <span className="text-[#55ffff]">agachar-morte · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}

@@ -453,7 +453,7 @@ export interface CharacterRig {
   setHeldBlock: (itemId: number) => void;
   setOffhandItem: (itemId: number) => void;
   setArmor: (armor?: ArmorLoadout) => void;
-  animate: (time: number, walking: boolean, swimming: boolean, sitting: boolean, mining?: boolean) => void;
+  animate: (time: number, walking: boolean, swimming: boolean, sitting: boolean, mining?: boolean, crouching?: boolean) => void;
 }
 
 export function createCharacterModel(name: string, skin: SkinConfig, showNameplate = true): CharacterRig {
@@ -762,6 +762,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   // Estado da animação de nadar: mistura suave entrar/sair da água,
   // fase da braçada e inclinação atual do corpo.
   let swimBlend = 0;
+  let crouchBlend = 0;
   let swimPhase = 0;
   let swimPitch = 0;
   let lastAnimateTime: number | null = null;
@@ -821,7 +822,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       }
     },
     setArmor: rebuildArmor,
-    animate: (time: number, walking: boolean, swimming: boolean, sitting: boolean, mining = false) => {
+    animate: (time: number, walking: boolean, swimming: boolean, sitting: boolean, mining = false, crouching = false) => {
       const dt =
         lastAnimateTime === null || time < lastAnimateTime
           ? 1 / 60
@@ -867,6 +868,23 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       if (mining && !swimming) {
         rightArm.rotation.x = -0.95 - Math.abs(Math.sin(time * 18)) * 0.85;
         rightArm.rotation.z = 0.15;
+      }
+
+      // Pose de agachar: corpo abaixa, tronco inclina pra frente, pernas
+      // dobram e braços descem — entrando e saindo suave (crouchBlend).
+      crouchBlend = THREE.MathUtils.damp(crouchBlend, crouching && !swimming ? 1 : 0, 12, dt);
+      if (crouchBlend > 0.01 && !swimming) {
+        const c = crouchBlend;
+        body.position.y = 0.9 - 0.34 * c;
+        torso.rotation.x = 0.42 * c;
+        head.position.y = 1.43 - 0.1 * c;
+        head.rotation.x = headBaseRotX - 0.25 * c;
+        const passo = walking ? Math.sin(time * 6) * 0.3 : 0;
+        leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, -0.85 + passo, c);
+        rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, -0.85 - passo, c);
+        leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, 0.35 - passo * 0.6, c);
+        rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, 0.35 + passo * 0.6, c);
+        if (nameSprite) nameSprite.position.set(0, 2.25 - 0.4 * c, 0);
       }
 
       // Animação de nadar de verdade: entrando na água o corpo deita

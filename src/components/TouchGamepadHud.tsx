@@ -77,6 +77,7 @@ export function TouchGamepadHud({
   const padRef = useRef<HTMLDivElement | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [drag, setDrag] = useState<DragState | null>(null);
+  const [agacharSegurado, setAgacharSegurado] = useState(false);
 
   if (!visible) return null;
 
@@ -326,6 +327,32 @@ export function TouchGamepadHud({
                   <PackageMinus className="h-3 w-3 text-amber-300" />
                   <span>Soltar</span>
                 </button>
+                {!isFlying && !underwater && (
+                  <button
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      setAgacharSegurado(true);
+                      onVirtualKey('down', true);
+                    }}
+                    onPointerUp={() => {
+                      setAgacharSegurado(false);
+                      onVirtualKey('down', false);
+                    }}
+                    onPointerCancel={() => {
+                      setAgacharSegurado(false);
+                      onVirtualKey('down', false);
+                    }}
+                    className={`${btnPrimary} ${
+                      agacharSegurado
+                        ? 'border-amber-300 bg-amber-500/90 text-slate-950'
+                        : 'border-amber-400/50 bg-slate-950/90 text-amber-200'
+                    }`}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                    <span>Agachar</span>
+                  </button>
+                )}
                 <button
                   onPointerDown={(e) => {
                     e.preventDefault();
