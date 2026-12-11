@@ -54,7 +54,7 @@ import {
 import { GameModal, type MenuTab } from './components/GameModal.tsx';
 import { LojaEmBreve } from './components/LojaEmBreve.tsx';
 import { PainelDono } from './components/PainelDono.tsx';
-import { PainelPedidos } from './components/PainelPedidos.tsx';
+import { PainelAmizade } from './components/PainelAmizade.tsx';
 import { RecargaPix } from './components/RecargaPix.tsx';
 import { darOuro, interpretarDarouro, resgatarPresentesOuro } from './engine/recarga.ts';
 import {
@@ -236,11 +236,12 @@ export default function App() {
   const [lojaAberta, setLojaAberta] = useState(false);
   // Recarga via Pix (moedas de ouro) — abre pelo botão do lobby.
   const [recargaAberta, setRecargaAberta] = useState(false);
-  // NICK e pedidos (ADICIONAR) agora ficam na tela do lobby (home), como
-  // no print do Gilberto — o nick saiu da tela de Skin e a loja saiu do
-  // HUD dentro do jogo.
+  // NICK e ADICIONAR agora ficam na tela do lobby (home), como no print
+  // do Gilberto — o nick saiu da tela de Skin e a loja saiu do HUD
+  // dentro do jogo. ADICIONAR é SÓ para amizade (enviar e aceitar
+  // pedido de amizade); os pedidos da loja ficam no Painel do Dono.
   const [nickAberto, setNickAberto] = useState(false);
-  const [pedidosAberto, setPedidosAberto] = useState(false);
+  const [amizadeAberta, setAmizadeAberta] = useState(false);
   const [painelDonoAberto, setPainelDonoAberto] = useState(false);
   // Mover clicando (jeito novo do Gilberto — sem digitar coordenada):
   // o dono toca na casa/cama no mundo e empurra com as setinhas.
@@ -374,7 +375,25 @@ export default function App() {
     hurtFlashAt: 0,
     questStage: 0,
     questLabel: 'Brasil Quest: entre na Dimensão Sombria',
+    placeName: null,
   });
+
+  // Nome do lugar no canto: quando o jogador entra num lugar com nome
+  // (vila, pântano, vulcão, mina, cemitério...), o nome aparece no canto
+  // superior esquerdo por alguns segundos.
+  const [lugarBanner, setLugarBanner] = useState<string | null>(null);
+  const lugarAnteriorRef = useRef<string | null>(null);
+  useEffect(() => {
+    const lugar = hud.placeName;
+    if (lugar && lugar !== lugarAnteriorRef.current) {
+      lugarAnteriorRef.current = lugar;
+      setLugarBanner(lugar);
+      const t = window.setTimeout(() => setLugarBanner(null), 4000);
+      return () => window.clearTimeout(t);
+    }
+    if (!lugar) lugarAnteriorRef.current = null;
+    return undefined;
+  }, [hud.placeName]);
 
   // Sistema do dono: o painel 👑 Dono só aparece para o dono do mundo.
   // hud.players inclui o jogador local (ver worldEngine.pushHudSnapshot).
@@ -1573,6 +1592,18 @@ export default function App() {
         </button>
       )}
 
+      {/* Nome do lugar no canto superior esquerdo */}
+      {entered && lugarBanner && (
+        <div className="pointer-events-none fixed left-2 top-16 z-30 rounded-lg border border-amber-400/60 bg-slate-950/90 px-3 py-1.5 shadow-xl sm:left-3.5 sm:top-20">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+            📍 Você chegou em
+          </div>
+          <div className="font-display text-base font-black text-white sm:text-lg">
+            {lugarBanner}
+          </div>
+        </div>
+      )}
+
       {/* Toast Notification */}
       {toast && (
         <div className="pointer-events-none fixed left-1/2 top-16 z-30 -translate-x-1/2 rounded-lg border border-emerald-400/50 bg-slate-950/95 px-3.5 py-1.5 text-center text-xs font-semibold text-emerald-300 shadow-xl">
@@ -1599,6 +1630,11 @@ export default function App() {
             <div className="mt-0.5 flex items-center gap-1 text-[9px] font-bold text-amber-300 sm:text-[10px]">
               <span>🏆 {hud.questLabel}</span>
             </div>
+            {hud.placeName && (
+              <div className="mt-0.5 flex items-center gap-1 text-[9px] font-bold text-sky-200 sm:text-[10px]">
+                <span>📍 {hud.placeName}</span>
+              </div>
+            )}
             <div className="hidden flex-wrap items-center gap-x-2 gap-y-0 text-[9px] text-slate-400 sm:flex sm:text-[10px]">
               <span className="font-mono-hud text-slate-200">
                 X {hud.x} · Y {hud.y} · Z {hud.z}
@@ -2262,9 +2298,9 @@ export default function App() {
             </button>
           </div>
 
-          {/* Lado direito: ADICIONAR — abre os pedidos da loja */}
+          {/* Lado direito: ADICIONAR — só para amizade (enviar e aceitar pedido) */}
           <div className="absolute right-3 top-[28%] flex w-[150px] flex-col gap-2.5 sm:w-[170px]">
-            <button onClick={() => setPedidosAberto(true)} className={mcButton}>
+            <button onClick={() => setAmizadeAberta(true)} className={mcButton}>
               <Plus className="mr-2 h-5 w-5" /> Adicionar
             </button>
           </div>
@@ -2965,12 +3001,12 @@ export default function App() {
         onCreditarOuro={handleCreditarOuro}
       />
 
-      {/* Painel de pedidos (ADICIONAR) — abre pelo botão ADICIONAR da tela inicial */}
-      <PainelPedidos
-        aberta={pedidosAberto}
-        onFechar={() => setPedidosAberto(false)}
+      {/* Painel de amizade (ADICIONAR) — só para amizade: enviar e aceitar
+          pedido de amizade. Os pedidos da loja ficam no Painel do Dono. */}
+      <PainelAmizade
+        aberta={amizadeAberta}
+        onFechar={() => setAmizadeAberta(false)}
         jogadorNome={playerName}
-        isDono={euSouDono}
         jogadoresOnline={jogadoresOnline}
       />
 
