@@ -76,6 +76,12 @@ export const BLOCK_IDS = {
   MOLDURA_RETORNO: 65,
   MOLDURA_TESOURO: 66,
   MOLDURA_SOMBRIA: 67,
+  // Mina abandonada explorável (pedido do Gilberto): trilhos,
+  // carrinhos de mina (um com baú de loot) e teia de aranha.
+  TRILHO: 68,
+  CARRINHO_MINA: 69,
+  CARRINHO_BAU: 70,
+  TEIA: 71,
 } as const;
 
 export type BlockId = (typeof BLOCK_IDS)[keyof typeof BLOCK_IDS];
@@ -1432,6 +1438,10 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.MOLDURA_RETORNO]: { hardness: 1.8, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.MOLDURA_TESOURO]: { hardness: 1.8, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.MOLDURA_SOMBRIA]: { hardness: 1.8, preferredTool: 'pickaxe', minPickaxeTier: 1 },
+  [BLOCK_IDS.TRILHO]: { hardness: 0.4, preferredTool: 'pickaxe', minPickaxeTier: 0 },
+  [BLOCK_IDS.CARRINHO_MINA]: { hardness: 1.0, preferredTool: 'pickaxe', minPickaxeTier: 0 },
+  [BLOCK_IDS.CARRINHO_BAU]: { hardness: 1.2, preferredTool: 'pickaxe', minPickaxeTier: 0 },
+  [BLOCK_IDS.TEIA]: { hardness: 0.15, preferredTool: 'any', minPickaxeTier: 0, dropItemId: ITEM_IDS.STRING },
   [BLOCK_IDS.BED_CABECEIRA]: { hardness: 1.0, preferredTool: 'axe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.BED },
   [BLOCK_IDS.CHEST]: { hardness: 1.2, preferredTool: 'axe', minPickaxeTier: 0 },
   [BLOCK_IDS.GRILL]: { hardness: 1.5, preferredTool: 'pickaxe', minPickaxeTier: 1 },
@@ -1967,6 +1977,10 @@ Object.assign(BLOCK_DEFS, {
   [BLOCK_IDS.PORTAO_ABERTO]: { id: BLOCK_IDS.PORTAO_ABERTO, name: 'Portão da Farm (aberto)', category: 'construcao', transparent: true, solid: false, previewColor: '#eab308', accentColor: '#713f12' },
   [BLOCK_IDS.TERRA_ARADA]: { id: BLOCK_IDS.TERRA_ARADA, name: 'Terra Arada', category: 'natural', transparent: false, solid: true, previewColor: '#5b3418', accentColor: '#3b2110' },
   [BLOCK_IDS.BROTO]: { id: BLOCK_IDS.BROTO, name: 'Broto', category: 'natural', transparent: true, solid: false, previewColor: '#84cc16', accentColor: '#3f6212' },
+  [BLOCK_IDS.TRILHO]: { id: BLOCK_IDS.TRILHO, name: 'Trilho de Mina', category: 'especial', transparent: true, solid: false, previewColor: '#94a3b8', accentColor: '#6b4423' },
+  [BLOCK_IDS.CARRINHO_MINA]: { id: BLOCK_IDS.CARRINHO_MINA, name: 'Carrinho de Mina', category: 'especial', transparent: true, solid: true, previewColor: '#64748b', accentColor: '#334155' },
+  [BLOCK_IDS.CARRINHO_BAU]: { id: BLOCK_IDS.CARRINHO_BAU, name: 'Carrinho de Mina com Baú', category: 'especial', transparent: true, solid: true, previewColor: '#92400e', accentColor: '#f59e0b' },
+  [BLOCK_IDS.TEIA]: { id: BLOCK_IDS.TEIA, name: 'Teia de Aranha', category: 'natural', transparent: true, solid: false, previewColor: '#e2e8f0', accentColor: '#94a3b8' },
 });
 for (const crop of CROPS) {
   BLOCK_DEFS[crop.cropBlock] = {

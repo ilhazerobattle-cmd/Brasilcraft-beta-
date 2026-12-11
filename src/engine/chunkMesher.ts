@@ -230,6 +230,56 @@ export function buildChunkMesh(
           );
           continue;
         }
+        if (blockId === BLOCK_IDS.TRILHO) {
+          // Trilho baixinho no chão; gira conforme o vizinho de
+          // trilho/carrinho (galeria corre em X, ramais em Z).
+          const ehTrilho = (v: number) =>
+            v === BLOCK_IDS.TRILHO || v === BLOCK_IDS.CARRINHO_MINA || v === BLOCK_IDS.CARRINHO_BAU;
+          const correZ = (ehTrilho(blocoVizinho(wx, y, wz + 1)) || ehTrilho(blocoVizinho(wx, y, wz - 1))) &&
+            !ehTrilho(blocoVizinho(wx + 1, y, wz)) && !ehTrilho(blocoVizinho(wx - 1, y, wz));
+          const [tu0, tv0, tu1, tv1] = getTileUVRect(TILE_INDEX.TRILHO);
+          const uvTopo: [number, number][] = correZ
+            ? [[tu0, tv0], [tu0, tv1], [tu1, tv1], [tu1, tv0]]
+            : [[tu0, tv0], [tu1, tv0], [tu1, tv1], [tu0, tv1]];
+          empurrarCaixa(lx, y, lz, lx + 1, y + 0.1, lz + 1, {
+            top: TILE_INDEX.TRILHO, bottom: TILE_INDEX.TRILHO, side: TILE_INDEX.TRILHO,
+          }, { pularFaces: new Set([1]), uvTopo });
+          continue;
+        }
+        if (blockId === BLOCK_IDS.CARRINHO_MINA || blockId === BLOCK_IDS.CARRINHO_BAU) {
+          // Carrinho de mina: caixa de ferro aberta com rodinhas;
+          // o de baú leva um baú de madeira dentro.
+          const tilesFerro = { top: TILE_INDEX.CARRINHO, bottom: TILE_INDEX.CARRINHO, side: TILE_INDEX.CARRINHO };
+          empurrarCaixa(lx + 0.08, y + 0.12, lz + 0.08, lx + 0.92, y + 0.3, lz + 0.92, tilesFerro);
+          empurrarCaixa(lx + 0.08, y + 0.3, lz + 0.08, lx + 0.92, y + 0.72, lz + 0.2, tilesFerro);
+          empurrarCaixa(lx + 0.08, y + 0.3, lz + 0.8, lx + 0.92, y + 0.72, lz + 0.92, tilesFerro);
+          empurrarCaixa(lx + 0.08, y + 0.3, lz + 0.2, lx + 0.2, y + 0.72, lz + 0.8, tilesFerro);
+          empurrarCaixa(lx + 0.8, y + 0.3, lz + 0.2, lx + 0.92, y + 0.72, lz + 0.8, tilesFerro);
+          for (const [rx, rz] of [[0.18, 0.18], [0.7, 0.18], [0.18, 0.7], [0.7, 0.7]] as [number, number][]) {
+            empurrarCaixa(lx + rx, y, lz + rz, lx + rx + 0.12, y + 0.14, lz + rz + 0.12, tilesFerro);
+          }
+          if (blockId === BLOCK_IDS.CARRINHO_BAU) {
+            empurrarCaixa(lx + 0.24, y + 0.3, lz + 0.24, lx + 0.76, y + 0.78, lz + 0.76, {
+              top: TILE_INDEX.CHEST_TOP_ABERTO, bottom: TILE_INDEX.CHEST, side: TILE_INDEX.CHEST,
+            });
+          }
+          continue;
+        }
+        if (blockId === BLOCK_IDS.TEIA) {
+          // Teia cruzada em X, igual à plantinha, sem colisão.
+          const m = 0.04;
+          empurrarQuad(
+            [[lx + m, y, lz + m], [lx + 1 - m, y, lz + 1 - m],
+             [lx + 1 - m, y + 1, lz + 1 - m], [lx + m, y + 1, lz + m]],
+            TILE_INDEX.TEIA, 0.95, [0, 1, 0], undefined, true,
+          );
+          empurrarQuad(
+            [[lx + 1 - m, y, lz + m], [lx + m, y, lz + 1 - m],
+             [lx + m, y + 1, lz + 1 - m], [lx + 1 - m, y + 1, lz + m]],
+            TILE_INDEX.TEIA, 0.88, [0, 1, 0], undefined, true,
+          );
+          continue;
+        }
         if (blockId === BLOCK_IDS.TERRA_ARADA) {
           // Farmland rebaixada (15/16), com sulcos no topo.
           empurrarCaixa(lx, y, lz, lx + 1, y + 0.9375, lz + 1, {

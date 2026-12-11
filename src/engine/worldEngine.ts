@@ -2348,7 +2348,57 @@ export class BrasilWorldEngine {
     return true;
   }
 
+  /**
+   * Baús da mina abandonada (e carrinhos com baú): na primeira vez
+   * que abre, ganha itens especiais — minérios, gemas, poções,
+   * flechas, livro e item raro. Uma vez por baú e por mundo: depois
+   * de esvaziar não enche de novo.
+   */
+  private semearLootDaMina(bauKey: string): void {
+    const partes = bauKey.split(':');
+    if (partes[0] !== 'overworld' || !partes[1]) return;
+    const [x, y, z] = partes[1].split(',').map(Number);
+    const naMina = x >= -66 && x <= -34 && z >= 42 && z <= 62 && y >= 3 && y <= 8;
+    if (!naMina) return;
+    const bloco = this.getBlockAt(x, y, z);
+    if (bloco !== BLOCK_IDS.CHEST && bloco !== BLOCK_IDS.CARRINHO_BAU) return;
+    const chave = `brasilcraft_mina_baus_${this.worldId}`;
+    let semeados: string[] = [];
+    try {
+      const raw = localStorage.getItem(chave);
+      if (raw) semeados = JSON.parse(raw) as string[];
+    } catch { /* segue sem registro */ }
+    if (semeados.includes(bauKey)) return;
+    semeados.push(bauKey);
+    try { localStorage.setItem(chave, JSON.stringify(semeados)); } catch { /* storage cheio */ }
+    if (this.bausGuardados.has(bauKey)) return;
+    const semente = Math.abs((x * 73856093) ^ (z * 19349663) ^ (y * 83492791));
+    const sorte = (n: number) => ((semente >> (n % 24)) & 255) / 255;
+    const loot: Record<number, number> = {};
+    const por = (id: number, qtd: number) => { if (qtd > 0) loot[id] = (loot[id] || 0) + qtd; };
+    por(ITEM_IDS.IRON_INGOT, 2 + Math.floor(sorte(1) * 4));
+    por(ITEM_IDS.GOLD_INGOT, 1 + Math.floor(sorte(2) * 3));
+    por(ITEM_IDS.COAL, 3 + Math.floor(sorte(3) * 5));
+    por(ITEM_IDS.FLECHA, 4 + Math.floor(sorte(4) * 9));
+    por(ITEM_IDS.GOLD_COIN, 5 + Math.floor(sorte(5) * 16));
+    por(ITEM_IDS.PAO_DE_QUEIJO, 1 + Math.floor(sorte(6) * 3));
+    if (sorte(7) > 0.35) por(ITEM_IDS.DIAMOND, 1 + Math.floor(sorte(8) * 2));
+    if (sorte(9) > 0.45) por(ITEM_IDS.TOPAZ, 1 + Math.floor(sorte(10) * 2));
+    const gemas = [ITEM_IDS.OPALA, ITEM_IDS.CITRINO, ITEM_IDS.QUARTZO_ROSA, ITEM_IDS.AMETISTA, ITEM_IDS.TURMALINA, ITEM_IDS.AGUA_MARINHA];
+    por(gemas[semente % gemas.length], 1);
+    if (sorte(11) > 0.5) por(gemas[(semente >> 3) % gemas.length], 1);
+    const pocoes = [ITEM_IDS.POCAO_CURAR, ITEM_IDS.POCAO_FORCA, ITEM_IDS.POCAO_VELOCIDADE];
+    if (sorte(12) > 0.3) por(pocoes[semente % pocoes.length], 1);
+    if (sorte(13) > 0.72) por(ITEM_IDS.LIVRO_PORTAIS, 1);
+    if (sorte(14) > 0.8) por(ITEM_IDS.ARCO, 1);
+    if (sorte(15) > 0.86) por(ITEM_IDS.ESPADA_OPALA, 1);
+    this.bausGuardados.set(bauKey, loot);
+    this.salvarBaus();
+    this.callbacks.onPlayerStatusMsg?.('⛏️ Baú da mina abandonada: itens especiais dentro!');
+  }
+
   public abrirBau(bauKey: string): void {
+    this.semearLootDaMina(bauKey);
     this.miningHeld = false;
     this.rightMouseDown = false;
     this.exitPointerLock();
@@ -2575,7 +2625,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🐷 Versão animais-minecraft: animais redesenhados igual ao Minecraft — corpo blocado, cabeça grande, focinho saliente e textura pixelada de cada espécie!',
+        : '⛏️ Versão mobs-caverna-mina: aranha, esqueleto de arco e zumbi nas cavernas, e mina abandonada com trilhos, carrinhos e baús de itens especiais!',
     );
     this.pushHudSnapshot(true);
   }
@@ -3764,7 +3814,9 @@ export class BrasilWorldEngine {
 
   private tryEntityStepY(nx: number, nz: number, currentY: number, homeY: number, radius: number): number | null {
     const centerY = this.getWalkableGroundY(nx, nz, currentY);
-    if (centerY <= WATER_LEVEL) return null;
+    // Embaixo do nível do mar só barra quem está vindo da superfície
+    // (não entrar no mar); quem já está na caverna funda anda normal.
+    if (centerY <= WATER_LEVEL && currentY > WATER_LEVEL) return null;
     if (Math.abs(centerY - currentY) > 1.05) return null;
     if (Math.abs(centerY - homeY) > 1.55) return null;
 
@@ -4411,7 +4463,7 @@ export class BrasilWorldEngine {
       return;
     }
     // Quebrar um baú de madeira derruba tudo que estava guardado nele.
-    if (prevId === BLOCK_IDS.CHEST) {
+    if (prevId === BLOCK_IDS.CHEST || prevId === BLOCK_IDS.CARRINHO_BAU) {
       const key = this.bauKey(x, y, z);
       const guardados = this.bausGuardados.get(key);
       if (guardados) {
@@ -5218,7 +5270,8 @@ export class BrasilWorldEngine {
   private findTargetedBauKey(): string | null {
     if (this.targetBlock) {
       const { x, y, z } = this.targetBlock;
-      if (this.getBlockAt(x, y, z) === BLOCK_IDS.CHEST) return this.bauKey(x, y, z);
+      const b = this.getBlockAt(x, y, z);
+      if (b === BLOCK_IDS.CHEST || b === BLOCK_IDS.CARRINHO_BAU) return this.bauKey(x, y, z);
     }
     return null;
   }
@@ -5235,7 +5288,8 @@ export class BrasilWorldEngine {
     for (let dx = -3; dx <= 3; dx++) {
       for (let dy = -2; dy <= 3; dy++) {
         for (let dz = -3; dz <= 3; dz++) {
-          if (this.getBlockAt(px + dx, py + dy, pz + dz) !== BLOCK_IDS.CHEST) continue;
+          const bb = this.getBlockAt(px + dx, py + dy, pz + dz);
+          if (bb !== BLOCK_IDS.CHEST && bb !== BLOCK_IDS.CARRINHO_BAU) continue;
           const d = dx * dx + dy * dy + dz * dz;
           if (d < bestDist) {
             bestDist = d;
@@ -5273,7 +5327,7 @@ export class BrasilWorldEngine {
       prev = cell;
       const b = this.getBlockAt(bx, by, bz);
       if (b === BLOCK_IDS.AIR || b === BLOCK_IDS.WATER) continue;
-      if (b !== BLOCK_IDS.CHEST) return false;
+      if (b !== BLOCK_IDS.CHEST && b !== BLOCK_IDS.CARRINHO_BAU) return false;
       // Só abre de perto, igual ao baú do tesouro e à fornalha.
       if (Math.hypot(bx + 0.5 - this.pos.x, by + 0.5 - this.pos.y, bz + 0.5 - this.pos.z) > 6.5) return false;
       this.abrirBau(this.bauKey(bx, by, bz));
@@ -6834,23 +6888,48 @@ export class BrasilWorldEngine {
 
     this.mobSpawnTimer -= dt;
     if (this.mobSpawnTimer <= 0) {
-      this.mobSpawnTimer = 3.2;
-      // Cavernas são mais perigosas: mais mobs ao mesmo tempo
-      if (this.dimension === 'overworld' && (isNight || playerInCave) && this.mobs.length < (playerInCave ? 10 : 7)) {
-        const angle = Math.random() * Math.PI * 2;
-        const dist = 12 + Math.random() * 14;
-        const sx = this.pos.x + Math.cos(angle) * dist;
-        const sz = this.pos.z + Math.sin(angle) * dist;
-        const surfY = this.getWalkableGroundY(sx, sz, this.pos.y);
-        const insideCave = surfY < getTerrainHeight(Math.floor(sx), Math.floor(sz)) - 3;
-        const hasFloor = this.isSolidAt(Math.floor(sx), Math.floor(surfY) - 1, Math.floor(sz));
-        // Proteção da Vila Brasilis: mob hostil não nasce dentro da muralha
-        // (na superfície; caverna embaixo da vila continua perigosa).
-        const dentroDaVila =
-          this.dimension === 'overworld' && !insideCave && dentroDaVilaProtegida(sx, sz);
-        if (hasFloor && surfY > WATER_LEVEL && (isNight || insideCave) && !dentroDaVila) {
+      this.mobSpawnTimer = 2.6;
+      // Mobs noturnos nas cavernas (pedido do Gilberto): aranha,
+      // esqueleto de arco e zumbi nascem no escuro da caverna a
+      // qualquer hora, inclusive bem fundo (y<=14, onde antes nem
+      // nasciam nem andavam) e na mina abandonada. Várias tentativas
+      // de lugar, longe do jogador para não nascer na cara, com teto
+      // de mobs para não lotar nem pesar em nenhum celular.
+      const tetoMobs = playerInCave ? 9 : 7;
+      if (this.dimension === 'overworld' && (isNight || playerInCave) && this.mobs.length < tetoMobs && !this.creativeMode && !this.morto) {
+        const tentativas = playerInCave ? 48 : 3;
+        for (let t = 0; t < tentativas; t++) {
+          const angle = Math.random() * Math.PI * 2;
+          const dist = 9 + Math.random() * 12;
+          const sx = this.pos.x + Math.cos(angle) * dist;
+          const sz = this.pos.z + Math.sin(angle) * dist;
+          const bx = Math.floor(sx);
+          const bz = Math.floor(sz);
+          // Procura chão com 2 blocos livres perto da altura do
+          // jogador (na caverna, o chão dela; na superfície, o dela).
+          let surfY = -1;
+          const yTopo = Math.min(WORLD_HEIGHT - 3, Math.floor(this.pos.y + 2));
+          const yFundo = Math.max(2, Math.floor(this.pos.y - 7));
+          for (let y = yTopo; y >= yFundo; y--) {
+            if (this.isSolidAt(bx, y, bz) && !this.isSolidAt(bx, y + 1, bz) && !this.isSolidAt(bx, y + 2, bz)) {
+              surfY = y + 1;
+              break;
+            }
+          }
+          if (surfY < 2) continue;
+          const pe = this.getBlockAt(bx, surfY, bz);
+          const chao = this.getBlockAt(bx, surfY - 1, bz);
+          if (pe === BLOCK_IDS.WATER || pe === BLOCK_IDS.LAVA || chao === BLOCK_IDS.LAVA) continue;
+          const insideCave = surfY < getTerrainHeight(bx, bz) - 3;
+          if (!isNight && !insideCave) continue;
+          if (!insideCave && surfY <= WATER_LEVEL) continue;
+          // Proteção da Vila Brasilis: mob hostil não nasce dentro da
+          // muralha (na superfície; caverna embaixo continua perigosa).
+          if (!insideCave && dentroDaVilaProtegida(sx, sz)) continue;
           const roll = Math.random();
-          const kind: NightMobKind = roll < 0.45 ? 'zombie' : roll < 0.78 ? 'skeleton' : 'spider';
+          const kind: NightMobKind = insideCave
+            ? (roll < 0.34 ? 'spider' : roll < 0.68 ? 'skeleton' : 'zombie')
+            : (roll < 0.45 ? 'zombie' : roll < 0.78 ? 'skeleton' : 'spider');
           const maxHp = kind === 'spider' ? 14 : kind === 'skeleton' ? 16 : 20;
           const rig = createNightMobModel(kind);
           rig.group.position.set(sx, surfY, sz);
@@ -6871,6 +6950,7 @@ export class BrasilWorldEngine {
             hitFlashUntil: 0,
             burnTimer: 0,
           });
+          break;
         }
       }
     }

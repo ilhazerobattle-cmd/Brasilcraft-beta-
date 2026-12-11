@@ -85,6 +85,10 @@ export const TILE_INDEX = {
   MOLDURA_RETORNO: 71,
   MOLDURA_TESOURO: 72,
   MOLDURA_SOMBRIA: 73,
+  // Mina abandonada: trilho, carrinho de ferro e teia.
+  TRILHO: 74,
+  CARRINHO: 75,
+  TEIA: 76,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -153,6 +157,13 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.MOLDURA_TESOURO;
     case BLOCK_IDS.MOLDURA_SOMBRIA:
       return TILE_INDEX.MOLDURA_SOMBRIA;
+    case BLOCK_IDS.TRILHO:
+      return TILE_INDEX.TRILHO;
+    case BLOCK_IDS.CARRINHO_MINA:
+    case BLOCK_IDS.CARRINHO_BAU:
+      return TILE_INDEX.CARRINHO;
+    case BLOCK_IDS.TEIA:
+      return TILE_INDEX.TEIA;
     case BLOCK_IDS.AMETISTA_ORE:
       return TILE_INDEX.AMETISTA_ORE;
     case BLOCK_IDS.TURMALINA_ORE:
@@ -609,6 +620,40 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   molduraPortal(TILE_INDEX.MOLDURA_RETORNO, '#cbd5e1', '#64748b', '#f8fafc', '#38bdf8', '#e0f2fe', 71);
   molduraPortal(TILE_INDEX.MOLDURA_TESOURO, '#b45309', '#713f12', '#f5c542', '#22c55e', '#fde047', 72);
   molduraPortal(TILE_INDEX.MOLDURA_SOMBRIA, '#1e1b2e', '#0b0714', '#3b2d5c', '#7e22ce', '#c084fc', 73);
+
+  // Trilho de mina (vista de cima, trilhos correndo no eixo X):
+  // dormentes de madeira e duas barras de ferro brilhando.
+  drawTile(ctx, TILE_INDEX.TRILHO, (x, y) => {
+    if (y === 3 || y === 12) return x % 4 === 0 ? '#cbd5e1' : '#94a3b8';
+    if (y === 4 || y === 11) return '#64748b';
+    if (x % 4 === 1 && y >= 1 && y <= 14) {
+      return noiseByte(x, y, 74) > 0.5 ? '#7c4a21' : '#5d3413';
+    }
+    return 'rgba(0,0,0,0)';
+  });
+  // Carrinho de mina: ferro escuro com painéis, rebites e ferrugem.
+  drawTile(ctx, TILE_INDEX.CARRINHO, (x, y) => {
+    const borda = x === 0 || x === 15 || y === 0 || y === 15;
+    if (borda) return '#1e293b';
+    if ((x === 2 || x === 13) && (y === 2 || y === 13)) return '#cbd5e1';
+    if (x === 7 || x === 8) return '#334155';
+    const r = noiseByte(x, y, 75);
+    if (r > 0.9) return '#b45309';
+    if (r > 0.72) return '#7d8aa0';
+    if (r < 0.2) return '#475569';
+    return '#64748b';
+  });
+  // Teia de aranha: fios radiais e anéis, fundo transparente.
+  drawTile(ctx, TILE_INDEX.TEIA, (x, y) => {
+    const dx = x - 7.5;
+    const dy = y - 7.5;
+    const r = Math.hypot(dx, dy);
+    const ang = Math.atan2(dy, dx);
+    const fioRadial = Math.abs(Math.sin(ang * 4)) < 0.14;
+    const anel = [2.2, 4.2, 6.2, 8.2].some((rr) => Math.abs(r - rr - Math.sin(ang * 8) * 0.35) < 0.42);
+    if (r < 1.1 || fioRadial || anel) return 'rgba(226,232,240,0.92)';
+    return 'rgba(0,0,0,0)';
+  });
 
   drawTile(ctx, TILE_INDEX.SNOW_PEAK, (x, y) => {
     const r = noiseByte(x, y, 27);

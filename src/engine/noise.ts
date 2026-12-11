@@ -1739,6 +1739,35 @@ function stampMinaAbandonada(blocks: Uint8Array, cx: number, cz: number) {
           }
         }
       }
+      // Mina abandonada explorável (pedido do Gilberto): trilhos na
+      // galeria e nos ramais, carrinhos de mina (alguns com baú de
+      // itens especiais), baús no fim dos ramais e teias de aranha.
+      {
+        const yM = MINA_ABANDONADA.yChao + 1;
+        const carrinhos: Record<string, typeof BLOCK_IDS.CARRINHO_MINA | typeof BLOCK_IDS.CARRINHO_BAU> = {
+          '-60,51': BLOCK_IDS.CARRINHO_MINA,
+          '-46,51': BLOCK_IDS.CARRINHO_BAU,
+          '-58,47': BLOCK_IDS.CARRINHO_BAU,
+          '-50,57': BLOCK_IDS.CARRINHO_MINA,
+          '-42,47': BLOCK_IDS.CARRINHO_BAU,
+        };
+        const bausDaMina = new Set(['-64,51', '-57,59', '-49,45', '-41,59']);
+        const teias = new Set(['-63,50', '-55,52', '-47,50', '-39,52', '-59,45', '-51,59', '-43,45', '-41,59']);
+        const chave = `${wx},${wz}`;
+        const trilhoGaleria = wz === 51 && wx >= -63 && wx <= -38;
+        const trilhoRamal =
+          (wx === -58 || wx === -50 || wx === -42) && wz >= 45 && wz <= 59;
+        if (carrinhos[chave] !== undefined) {
+          setLocal(blocks, cx, cz, wx, yM, wz, carrinhos[chave]);
+        } else if (bausDaMina.has(chave)) {
+          setLocal(blocks, cx, cz, wx, yM, wz, BLOCK_IDS.CHEST);
+        } else if (trilhoGaleria || trilhoRamal) {
+          setLocal(blocks, cx, cz, wx, yM, wz, BLOCK_IDS.TRILHO);
+        }
+        if (teias.has(chave) && !bausDaMina.has(chave)) {
+          setLocal(blocks, cx, cz, wx, MINA_ABANDONADA.yTet, wz, BLOCK_IDS.TEIA);
+        }
+      }
       // Boca da mina: poço 2x2 em (-36, 52) da superfície até a galeria.
       // Sem água no fundo (caverna seca, pedido do Gilberto): chão de
       // tábuas e degraus de tábua alternando nos cantos para descer e
