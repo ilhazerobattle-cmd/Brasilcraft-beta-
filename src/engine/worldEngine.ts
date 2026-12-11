@@ -2475,7 +2475,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🏜️ Versão caverna-seca-4: caverna sem água!',
+        : '🌋 Versão caverna-profunda-lava: caverna mais funda, mar de lava no fundo e sem água!',
     );
     this.pushHudSnapshot(true);
   }

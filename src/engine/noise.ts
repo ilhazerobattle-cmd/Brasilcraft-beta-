@@ -930,6 +930,56 @@ function stampFarm(blocks: Uint8Array, cx: number, cz: number) {
 }
 
 
+// O bloco natural gerado em (wx,y,wz) é sólido? Réplica determinística
+// da base + escavação da caverna + mar de lava, para a limpeza de
+// blocos bugados enxergar o vizinho do chunk ao lado sem gerar o chunk
+// vizinho (antes a borda do chunk ficava sem limpeza e com remendo).
+function solidoNaturalGerado(wx: number, y: number, wz: number): boolean {
+  if (y <= 0) return true;
+  const h = getTerrainHeight(wx, wz);
+  if (y > h) return false;
+  if (y === h) return true;
+  const biome = getBiomeAt(wx, wz);
+  // Mar de lava das profundezas: y 1..2 é lava (ilha de pedra em y 2).
+  if (y <= 2 && h >= 15 && !isProtectedFromCaves(wx, wz) &&
+      !(wx >= -56 && wx <= -40 && wz >= -56 && wz <= -40) &&
+      !(wx >= -66 && wx <= -34 && wz >= 42 && wz <= 62) &&
+      fbm2D(wx * 0.014 + 321.7, wz * 0.014 - 87.3, 2) > 0.52) {
+    return y === 2 && fbm2D(wx * 0.09 - 45.2, wz * 0.09 + 123.9, 2) > 0.68;
+  }
+  // Só pedra/terra é escavada; areia e basalto ficam.
+  let escavavel = true;
+  if (y >= h - 3) {
+    const steep = Math.max(Math.abs(h - getTerrainHeight(wx + 1, wz)), Math.abs(h - getTerrainHeight(wx, wz + 1))) >= 2;
+    if (biome === 'vulcao' && hash2D(wx * 3 + 1, wz * 3 + 2) > 0.45) escavavel = false;
+    else if (biome === 'praia' && h < 37 && !steep) escavavel = false;
+  }
+  if (!escavavel) return true;
+  const protectedZone = isProtectedFromCaves(wx, wz);
+  const canCarveDepth = protectedZone ? y >= 2 && y <= 11 : y >= 1 && y <= h - 1;
+  const avoidOceanFlood = biome === 'praia' && y > 9 && y >= h - 4;
+  if (canCarveDepth && !avoidOceanFlood) {
+    const c1 = Math.abs(fbm3D(wx * 0.058, y * 0.088, wz * 0.058) - 0.5);
+    const c2 = Math.abs(fbm3D(wx * 0.042 + 71.3, y * 0.072 - 19.1, wz * 0.042 + 12.7) - 0.5);
+    const isDeepBand = y >= 1 && y <= 18;
+    const deepThreshold = isDeepBand ? 0.09 : 0.055;
+    const carveSurface = !protectedZone && y >= h - 3 && Math.abs(wx) > 26 && Math.abs(wz) > 26;
+    const deepChamber = y >= 1 && y <= 6 && c1 < 0.13 && c2 < 0.24;
+    const shaft = y >= 1 && y <= 18 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.982;
+    if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || shaft || (carveSurface && c1 < 0.045 && c2 < 0.08)) {
+      return false;
+    }
+  }
+  // Salão aberto sobre o mar de lava (y 3..4 de pedra/terra vira ar).
+  if ((y === 3 || y === 4) && h >= 15 && !protectedZone &&
+      !(wx >= -56 && wx <= -40 && wz >= -56 && wz <= -40) &&
+      !(wx >= -66 && wx <= -34 && wz >= 42 && wz <= 62)) {
+    const mar = fbm2D(wx * 0.014 + 321.7, wz * 0.014 - 87.3, 2);
+    if (mar > 0.56 && fbm2D(wx * 0.09 - 45.2, wz * 0.09 + 123.9, 2) <= 0.68) return false;
+  }
+  return true;
+}
+
 export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
   const blocks = new Uint8Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);
   const startX = cx * CHUNK_SIZE;
@@ -989,7 +1039,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
 
         // Deep 3D Caves & Underground Minerals (y = 2..h-2)
         if (block === BLOCK_IDS.STONE || block === BLOCK_IDS.DIRT) {
-          const canCarveDepth = protectedZone ? y >= 2 && y <= 11 : y >= 2 && y <= h - 1;
+          const canCarveDepth = protectedZone ? y >= 2 && y <= 11 : y >= 1 && y <= h - 1;
           const avoidOceanFlood = biome === 'praia' && y > 9 && y >= h - 4;
           if (canCarveDepth && !avoidOceanFlood) {
             const c1 = Math.abs(fbm3D(wx * 0.058, y * 0.088, wz * 0.058) - 0.5);
@@ -997,15 +1047,17 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
             // Cavernas mais fundas que as do Minecraft: a faixa funda vai até
             // y 18 (no Minecraft as cavernas param bem antes, em y -59, mas aqui
             // o mundo é mais raso — então as cavernas ocupam quase tudo até o fundo).
-            const isDeepBand = y >= 2 && y <= 18;
+            const isDeepBand = y >= 1 && y <= 18;
             const cavernBoost = isDeepBand ? 0.03 : 0;
             const deepThreshold = isDeepBand ? 0.06 + cavernBoost : 0.055;
             const carveSurface = !protectedZone && y >= h - 3 && Math.abs(wx) > 26 && Math.abs(wz) > 26;
-            // Abismo: salões enormes na faixa mais profunda (y 1..5).
-            const deepChamber = y >= 1 && y <= 5 && c1 < 0.11 && c2 < 0.22;
-            // Poços verticais: colunas que descem de y 16 até o Abismo,
-            // para a caverna ser explorável de cima até embaixo.
-            const shaft = y >= 2 && y <= 16 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.985;
+            // Abismo: salões enormes na faixa mais profunda (y 1..6),
+            // abrindo espaço sobre o mar de lava das profundezas.
+            const deepChamber = y >= 1 && y <= 6 && c1 < 0.13 && c2 < 0.24;
+            // Poços verticais: colunas que descem de y 18 até o Abismo
+            // (y 1), para a caverna ser explorável de cima até embaixo,
+            // até a beira do mar de lava.
+            const shaft = y >= 1 && y <= 18 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.982;
             if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || shaft || (carveSurface && c1 < 0.045 && c2 < 0.08)) {
               block = BLOCK_IDS.AIR;
             }
@@ -1101,6 +1153,160 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
           if (nlx < 0 || nlx >= CHUNK_SIZE || nlz < 0 || nlz >= CHUNK_SIZE) continue;
           const nIdx = (ny * CHUNK_SIZE + nlz) * CHUNK_SIZE + nlx;
           if (blocks[nIdx] === BLOCK_IDS.STONE) blocks[nIdx] = BLOCK_IDS.DIRT;
+        }
+      }
+    }
+  }
+
+  // 1b1. Blocos bugados da caverna (pedido do Gilberto, 2026-12-11):
+  // a escavação por ruído deixava bloco natural solto/pendurado no ar
+  // (só 1 vizinho sólido ou nenhum), buraco isolado de 1 bloco no meio
+  // da pedra e parede remendada de pedra/terra na borda do chunk (a
+  // conversão pedra->terra da parede não enxerga o chunk vizinho).
+  // Limpeza: bloco natural pendurado some, buraco isolado fecha e
+  // parede de caverna acima da faixa profunda vira terra por igual.
+  // Roda ANTES da mina/vila/cemitério serem carimbados, então nenhuma
+  // construção é tocada; a superfície (y > h-2) também não.
+  {
+    const natural = new Set<number>([
+      BLOCK_IDS.GRASS, BLOCK_IDS.DIRT, BLOCK_IDS.STONE, BLOCK_IDS.SAND,
+      BLOCK_IDS.BASALT, BLOCK_IDS.SNOW_PEAK, BLOCK_IDS.COAL_ORE,
+      BLOCK_IDS.IRON_ORE, BLOCK_IDS.GOLD_ORE, BLOCK_IDS.DIAMOND_ORE,
+      BLOCK_IDS.EMERALD_ORE, BLOCK_IDS.TOPAZ_ORE, BLOCK_IDS.AMETISTA_ORE,
+      BLOCK_IDS.TURMALINA_ORE, BLOCK_IDS.AGUA_MARINHA_ORE,
+      BLOCK_IDS.OPALA_ORE, BLOCK_IDS.CITRINO_ORE, BLOCK_IDS.QUARTZO_ROSA_ORE,
+    ]);
+    const solido = (b: number) => b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER && b !== BLOCK_IDS.LAVA;
+    const dirs6: [number, number, number][] = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+    // Duas passadas: tirar um pendurado pode deixar o vizinho pendurado.
+    for (let passada = 0; passada < 2; passada++) {
+      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        const wx = startX + lx;
+        for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+          const wz = startZ + lz;
+          if (wx >= -56 && wx <= -40 && wz >= -56 && wz <= -40) continue; // cemitério
+          const h = getTerrainHeight(wx, wz);
+          const yMax = Math.min(h - 2, WORLD_HEIGHT - 2);
+          for (let y = 3; y <= yMax; y++) {
+            const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+            const b = blocks[idx];
+            let vizSolidos = 0;
+            let vizAr = 0;
+            for (const [dx, dy, dz] of dirs6) {
+              const nlx = lx + dx;
+              const nlz = lz + dz;
+              if (nlx >= 0 && nlx < CHUNK_SIZE && nlz >= 0 && nlz < CHUNK_SIZE) {
+                const nb = blocks[((y + dy) * CHUNK_SIZE + nlz) * CHUNK_SIZE + nlx];
+                if (solido(nb)) vizSolidos++;
+                else if (nb === BLOCK_IDS.AIR) vizAr++;
+              } else if (solidoNaturalGerado(wx + dx, y + dy, wz + dz)) {
+                vizSolidos++;
+              } else {
+                vizAr++;
+              }
+            }
+            if (natural.has(b) && vizSolidos <= 1) {
+              blocks[idx] = BLOCK_IDS.AIR;
+            } else if (b === BLOCK_IDS.AIR && y <= 16 && vizSolidos === 6) {
+              blocks[idx] = y <= 8 ? BLOCK_IDS.STONE : BLOCK_IDS.DIRT;
+            } else if (b === BLOCK_IDS.STONE && y >= 7 && vizAr > 0) {
+              // Parede da caverna por igual (terra), sem remendo de pedra
+              // na borda do chunk. A faixa profunda (y <= 6) fica de pedra.
+              blocks[idx] = BLOCK_IDS.DIRT;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 1b1b. Mar de lava nas profundezas (pedido do Gilberto, 2026-12-11):
+  // no fundo da caverna, um mar largo de lava (superfície em y 2, lava
+  // também em y 1 sobre a rocha-mãe de y 0), com ilhas de pedra/basalt
+  // no meio e salão aberto por cima onde o mar é forte, para dar para
+  // descer pelo poço e ver o mar brilhando. Fora das áreas protegidas
+  // (vila, cemitério, mina, vulcão). Sem água: a regra da caverna seca
+  // continua valendo e o rio/mar da superfície não muda.
+  for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    const wx = startX + lx;
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      const wz = startZ + lz;
+      if (isProtectedFromCaves(wx, wz)) continue;
+      if (wx >= -56 && wx <= -40 && wz >= -56 && wz <= -40) continue; // cemitério
+      if (wx >= -66 && wx <= -34 && wz >= 42 && wz <= 62) continue; // mina abandonada
+      const h = getTerrainHeight(wx, wz);
+      if (h < 15) continue; // fundo do mar/rio da superfície não vira lava
+      const mar = fbm2D(wx * 0.014 + 321.7, wz * 0.014 - 87.3, 2);
+      if (mar <= 0.52) continue;
+      const idx1 = (1 * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+      const idx2 = (2 * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+      const ilha = fbm2D(wx * 0.09 - 45.2, wz * 0.09 + 123.9, 2);
+      blocks[idx1] = BLOCK_IDS.LAVA;
+      if (ilha > 0.68) {
+        // Ilha de pedra no meio do mar (a mais alta ganha um topo de basalt)
+        blocks[idx2] = BLOCK_IDS.STONE;
+        const idx3 = (3 * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+        if (ilha > 0.78 && (blocks[idx3] === BLOCK_IDS.AIR || blocks[idx3] === BLOCK_IDS.LAVA)) {
+          blocks[idx3] = BLOCK_IDS.BASALT;
+        }
+      } else {
+        blocks[idx2] = BLOCK_IDS.LAVA;
+        // Salão aberto sobre o mar onde ele é forte: teto alto para ver
+        // a superfície da lava de longe ao descer.
+        if (mar > 0.56) {
+          for (const y of [3, 4]) {
+            const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+            if (blocks[idx] === BLOCK_IDS.STONE || blocks[idx] === BLOCK_IDS.DIRT) {
+              blocks[idx] = BLOCK_IDS.AIR;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Segunda limpeza, depois do mar de lava: abrir o salão sobre o mar
+  // (y 3..4) pode deixar minério/pedra pendurado sobre a lava. Tira o
+  // bloco natural solto, sem tocar no topo das ilhas (basalt em y 3
+  // sobre pedra em y 2) nem nas construções carimbadas depois.
+  {
+    const natural = new Set<number>([
+      BLOCK_IDS.GRASS, BLOCK_IDS.DIRT, BLOCK_IDS.STONE, BLOCK_IDS.SAND,
+      BLOCK_IDS.BASALT, BLOCK_IDS.SNOW_PEAK, BLOCK_IDS.COAL_ORE,
+      BLOCK_IDS.IRON_ORE, BLOCK_IDS.GOLD_ORE, BLOCK_IDS.DIAMOND_ORE,
+      BLOCK_IDS.EMERALD_ORE, BLOCK_IDS.TOPAZ_ORE, BLOCK_IDS.AMETISTA_ORE,
+      BLOCK_IDS.TURMALINA_ORE, BLOCK_IDS.AGUA_MARINHA_ORE,
+      BLOCK_IDS.OPALA_ORE, BLOCK_IDS.CITRINO_ORE, BLOCK_IDS.QUARTZO_ROSA_ORE,
+    ]);
+    const solido = (b: number) => b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER && b !== BLOCK_IDS.LAVA;
+    const dirs6: [number, number, number][] = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+    for (let passada = 0; passada < 2; passada++) {
+      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        const wx = startX + lx;
+        for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+          const wz = startZ + lz;
+          if (wx >= -56 && wx <= -40 && wz >= -56 && wz <= -40) continue;
+          const h = getTerrainHeight(wx, wz);
+          const yMax = Math.min(h - 2, WORLD_HEIGHT - 2);
+          for (let y = 3; y <= yMax; y++) {
+            const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+            const b = blocks[idx];
+            if (!natural.has(b)) continue;
+            // Topo de ilha do mar de lava fica.
+            if (y === 3 && b === BLOCK_IDS.BASALT &&
+                blocks[(2 * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] === BLOCK_IDS.STONE) continue;
+            let vizSolidos = 0;
+            for (const [dx, dy, dz] of dirs6) {
+              const nlx = lx + dx;
+              const nlz = lz + dz;
+              if (nlx >= 0 && nlx < CHUNK_SIZE && nlz >= 0 && nlz < CHUNK_SIZE) {
+                if (solido(blocks[((y + dy) * CHUNK_SIZE + nlz) * CHUNK_SIZE + nlx])) vizSolidos++;
+              } else if (solidoNaturalGerado(wx + dx, y + dy, wz + dz)) {
+                vizSolidos++;
+              }
+            }
+            if (vizSolidos <= 1) blocks[idx] = BLOCK_IDS.AIR;
+          }
         }
       }
     }
