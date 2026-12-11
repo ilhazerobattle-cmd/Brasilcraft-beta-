@@ -53,6 +53,21 @@ export const BLOCK_IDS = {
   COGUMELO_SOMBRIO: 49,
   // Altar Final do Brasil Quest (Dimensão Sombria)
   ALTAR_FINAL: 50,
+  // Farm e plantação (pedido do Gilberto): cercado, portão, terra arada,
+  // broto e as plantações de comida.
+  CERCA: 51,
+  PORTAO: 52,
+  PORTAO_ABERTO: 53,
+  TERRA_ARADA: 54,
+  BROTO: 55,
+  CROP_TRIGO: 56,
+  CROP_CENOURA: 57,
+  CROP_BATATA: 58,
+  CROP_ABOBORA: 59,
+  CROP_MELANCIA: 60,
+  CROP_FEIJAO: 61,
+  CROP_ARROZ: 62,
+  CROP_TOMATE: 63,
 } as const;
 
 export type BlockId = (typeof BLOCK_IDS)[keyof typeof BLOCK_IDS];
@@ -147,6 +162,51 @@ export const ITEM_IDS = {
   IRON_SHOVEL: 210,
   GOLD_SHOVEL: 211,
   DIAMOND_SHOVEL: 212,
+  // Lã das ovelhas (uma de cada cor; a dourada é a rara)
+  LA_BRANCA: 168,
+  LA_PRETA: 169,
+  LA_MARROM: 170,
+  LA_CINZA: 171,
+  LA_ROSA: 172,
+  LA_DOURADA: 173,
+  // Comidas e drops dos animais da farm
+  BIFE_CRU: 174,
+  BIFE_ASSADO: 175,
+  PORCO_CRU: 176,
+  PORCO_ASSADO: 177,
+  FRANGO_CRU: 178,
+  FRANGO_ASSADO: 179,
+  OVO: 180,
+  LEITE: 181,
+  COURO: 182,
+  PENA: 183,
+  CARNEIRO_CRU: 184,
+  CARNEIRO_ASSADO: 185,
+  ENXADA: 186,
+  // Sementes de todas as comidas plantáveis
+  SEMENTE_MILHO: 187,
+  SEMENTE_MANDIOCA: 188,
+  SEMENTE_TRIGO: 189,
+  SEMENTE_CENOURA: 190,
+  SEMENTE_BATATA: 191,
+  SEMENTE_ABOBORA: 192,
+  SEMENTE_MELANCIA: 193,
+  SEMENTE_FEIJAO: 194,
+  SEMENTE_ARROZ: 213, // 195-197 são os baldes
+  SEMENTE_TOMATE: 214,
+  // Comidas colhidas na plantação
+  MILHO: 215,
+  MANDIOCA: 198,
+  TRIGO: 199,
+  CENOURA: 200,
+  BATATA: 201,
+  ABOBORA: 202,
+  MELANCIA: 203,
+  FEIJAO: 204,
+  ARROZ: 205,
+  TOMATE: 206,
+  PAO: 207,
+  BATATA_ASSADA: 208,
 } as const;
 
 export type ItemKind =
@@ -178,6 +238,8 @@ export interface ItemDef {
   healAmount?: number;
   potionEffect?: 'forca' | 'velocidade';
   potionSeconds?: number;
+  /** Semente: bloco da plantação que nasce ao plantar na terra arada. */
+  seedCropBlock?: number;
   hungerRestore?: number;
   saturationRestore?: number;
   miningSpeed: number;
@@ -1101,6 +1163,131 @@ export const ITEM_DEFS: Record<number, ItemDef> = {
   },
 };
 
+// =====================================================================// Farm e plantação — lã, carnes, sementes e comidas plantáveis
+// =====================================================================
+/** Lã de cada cor de ovelha (a dourada é a rara, 2% das ovelhas). */
+export const LA_POR_COR: Record<string, number> = {
+  branca: ITEM_IDS.LA_BRANCA,
+  preta: ITEM_IDS.LA_PRETA,
+  marrom: ITEM_IDS.LA_MARROM,
+  cinza: ITEM_IDS.LA_CINZA,
+  rosa: ITEM_IDS.LA_ROSA,
+  'dourada rara': ITEM_IDS.LA_DOURADA,
+};
+
+export interface CropDef {
+  /** Nome da comida (Milho, Mandioca, Trigo...). */
+  name: string;
+  cropBlock: number;
+  seedId: number;
+  foodId: number;
+  /** Segundos do broto até ficar pronta para colher. */
+  growSeconds: number;
+  /** Quantas comidas a colheita madura dá (além das sementes). */
+  foodCount: number;
+  hungerRestore: number;
+  previewColor: string;
+  accentColor: string;
+}
+
+/** Todas as comidas que dá para plantar na plantação / terra arada. */
+export const CROPS: CropDef[] = [
+  { name: 'Milho', cropBlock: BLOCK_IDS.CROP_MILHO, seedId: ITEM_IDS.SEMENTE_MILHO, foodId: ITEM_IDS.MILHO, growSeconds: 75, foodCount: 2, hungerRestore: 4, previewColor: '#facc15', accentColor: '#65a30d' },
+  { name: 'Mandioca', cropBlock: BLOCK_IDS.CROP_MANDIOCA, seedId: ITEM_IDS.SEMENTE_MANDIOCA, foodId: ITEM_IDS.MANDIOCA, growSeconds: 75, foodCount: 2, hungerRestore: 4, previewColor: '#a3e635', accentColor: '#365314' },
+  { name: 'Trigo', cropBlock: BLOCK_IDS.CROP_TRIGO, seedId: ITEM_IDS.SEMENTE_TRIGO, foodId: ITEM_IDS.TRIGO, growSeconds: 60, foodCount: 2, hungerRestore: 2, previewColor: '#eab308', accentColor: '#a16207' },
+  { name: 'Cenoura', cropBlock: BLOCK_IDS.CROP_CENOURA, seedId: ITEM_IDS.SEMENTE_CENOURA, foodId: ITEM_IDS.CENOURA, growSeconds: 60, foodCount: 3, hungerRestore: 3, previewColor: '#f97316', accentColor: '#15803d' },
+  { name: 'Batata', cropBlock: BLOCK_IDS.CROP_BATATA, seedId: ITEM_IDS.SEMENTE_BATATA, foodId: ITEM_IDS.BATATA, growSeconds: 60, foodCount: 3, hungerRestore: 2, previewColor: '#d6a35c', accentColor: '#92400e' },
+  { name: 'Abóbora', cropBlock: BLOCK_IDS.CROP_ABOBORA, seedId: ITEM_IDS.SEMENTE_ABOBORA, foodId: ITEM_IDS.ABOBORA, growSeconds: 110, foodCount: 1, hungerRestore: 6, previewColor: '#ea580c', accentColor: '#365314' },
+  { name: 'Melancia', cropBlock: BLOCK_IDS.CROP_MELANCIA, seedId: ITEM_IDS.SEMENTE_MELANCIA, foodId: ITEM_IDS.MELANCIA, growSeconds: 110, foodCount: 2, hungerRestore: 5, previewColor: '#22c55e', accentColor: '#dc2626' },
+  { name: 'Feijão', cropBlock: BLOCK_IDS.CROP_FEIJAO, seedId: ITEM_IDS.SEMENTE_FEIJAO, foodId: ITEM_IDS.FEIJAO, growSeconds: 70, foodCount: 3, hungerRestore: 4, previewColor: '#7c2d12', accentColor: '#451a03' },
+  { name: 'Arroz', cropBlock: BLOCK_IDS.CROP_ARROZ, seedId: ITEM_IDS.SEMENTE_ARROZ, foodId: ITEM_IDS.ARROZ, growSeconds: 70, foodCount: 3, hungerRestore: 4, previewColor: '#fef9c3', accentColor: '#a3a380' },
+  { name: 'Tomate', cropBlock: BLOCK_IDS.CROP_TOMATE, seedId: ITEM_IDS.SEMENTE_TOMATE, foodId: ITEM_IDS.TOMATE, growSeconds: 65, foodCount: 3, hungerRestore: 3, previewColor: '#ef4444', accentColor: '#15803d' },
+];
+
+export const CROP_BY_BLOCK: Record<number, CropDef> = Object.fromEntries(
+  CROPS.map((c) => [c.cropBlock, c]),
+);
+export const CROP_BY_SEED: Record<number, CropDef> = Object.fromEntries(
+  CROPS.map((c) => [c.seedId, c]),
+);
+
+const LA_DEFS: [number, string, string, string][] = [
+  [ITEM_IDS.LA_BRANCA, 'Lã Branca', '#f8fafc', '#cbd5e1'],
+  [ITEM_IDS.LA_PRETA, 'Lã Preta', '#27272a', '#52525b'],
+  [ITEM_IDS.LA_MARROM, 'Lã Marrom', '#8a5a2b', '#5c381b'],
+  [ITEM_IDS.LA_CINZA, 'Lã Cinza', '#9ca3af', '#6b7280'],
+  [ITEM_IDS.LA_ROSA, 'Lã Rosa', '#f9a8d4', '#ec4899'],
+  [ITEM_IDS.LA_DOURADA, 'Lã Dourada Rara', '#facc15', '#b45309'],
+];
+for (const [id, name, previewColor, accentColor] of LA_DEFS) {
+  ITEM_DEFS[id] = {
+    id, name, kind: 'material', tier: 0, miningSpeed: 1, placeable: false,
+    previewColor, accentColor,
+  };
+}
+
+const FARM_FOODS: [number, string, number, string, string][] = [
+  [ITEM_IDS.BIFE_CRU, 'Bife Cru', 3, '#dc2626', '#7f1d1d'],
+  [ITEM_IDS.BIFE_ASSADO, 'Bife Assado', 8, '#92400e', '#451a03'],
+  [ITEM_IDS.PORCO_CRU, 'Carne de Porco Crua', 3, '#f9a8d4', '#be185d'],
+  [ITEM_IDS.PORCO_ASSADO, 'Carne de Porco Assada', 8, '#b45309', '#78350f'],
+  [ITEM_IDS.FRANGO_CRU, 'Frango Cru', 2, '#fde68a', '#d97706'],
+  [ITEM_IDS.FRANGO_ASSADO, 'Frango Assado', 6, '#d97706', '#92400e'],
+  [ITEM_IDS.OVO, 'Ovo', 2, '#fef3c7', '#f59e0b'],
+  [ITEM_IDS.LEITE, 'Leite', 4, '#ffffff', '#cbd5e1'],
+  [ITEM_IDS.CARNEIRO_CRU, 'Carne de Carneiro Crua', 3, '#fca5a5', '#991b1b'],
+  [ITEM_IDS.CARNEIRO_ASSADO, 'Carne de Carneiro Assada', 7, '#78350f', '#451a03'],
+  [ITEM_IDS.PAO, 'Pão', 5, '#fcd34d', '#b45309'],
+  [ITEM_IDS.BATATA_ASSADA, 'Batata Assada', 5, '#d6a35c', '#92400e'],
+];
+for (const [id, name, hungerRestore, previewColor, accentColor] of FARM_FOODS) {
+  ITEM_DEFS[id] = {
+    id, name, kind: 'food', tier: 0, hungerRestore,
+    saturationRestore: hungerRestore * 1.1, miningSpeed: 1, placeable: false,
+    previewColor, accentColor,
+  };
+}
+
+ITEM_DEFS[ITEM_IDS.COURO] = {
+  id: ITEM_IDS.COURO, name: 'Couro', kind: 'material', tier: 0, miningSpeed: 1,
+  placeable: false, previewColor: '#b45309', accentColor: '#78350f',
+};
+ITEM_DEFS[ITEM_IDS.PENA] = {
+  id: ITEM_IDS.PENA, name: 'Pena', kind: 'material', tier: 0, miningSpeed: 1,
+  placeable: false, previewColor: '#f8fafc', accentColor: '#94a3b8',
+};
+ITEM_DEFS[ITEM_IDS.ENXADA] = {
+  id: ITEM_IDS.ENXADA, name: 'Enxada', kind: 'shovel', tier: 1, materialTier: 'wood',
+  miningSpeed: 2.2, placeable: false, previewColor: '#a16207', accentColor: '#5c381b',
+};
+
+for (const crop of CROPS) {
+  ITEM_DEFS[crop.seedId] = {
+    id: crop.seedId,
+    name: `Semente de ${crop.name}`,
+    kind: 'material',
+    tier: 0,
+    miningSpeed: 1,
+    placeable: true,
+    seedCropBlock: crop.cropBlock,
+    previewColor: crop.previewColor,
+    accentColor: crop.accentColor,
+  };
+  ITEM_DEFS[crop.foodId] = {
+    id: crop.foodId,
+    name: crop.name,
+    kind: 'food',
+    tier: 0,
+    hungerRestore: crop.hungerRestore,
+    saturationRestore: crop.hungerRestore * 1.1,
+    miningSpeed: 1,
+    placeable: false,
+    previewColor: crop.previewColor,
+    accentColor: crop.accentColor,
+  };
+}
+
+
 export interface BlockMiningSpec {
   hardness: number;
   preferredTool: 'pickaxe' | 'axe' | 'shovel' | 'any';
@@ -1158,7 +1345,16 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.TOMBSTONE]: { hardness: 1.6, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.LAVA]: { hardness: 99, preferredTool: 'any', minPickaxeTier: 99 },
   [BLOCK_IDS.BASALT]: { hardness: 1.7, preferredTool: 'pickaxe', minPickaxeTier: 1 },
+  // Farm e plantação
+  [BLOCK_IDS.CERCA]: { hardness: 0.7, preferredTool: 'axe', minPickaxeTier: 0 },
+  [BLOCK_IDS.PORTAO]: { hardness: 0.7, preferredTool: 'axe', minPickaxeTier: 0 },
+  [BLOCK_IDS.PORTAO_ABERTO]: { hardness: 0.7, preferredTool: 'axe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.PORTAO },
+  [BLOCK_IDS.TERRA_ARADA]: { hardness: 0.4, preferredTool: 'shovel', minPickaxeTier: 0, dropItemId: BLOCK_IDS.DIRT },
+  [BLOCK_IDS.BROTO]: { hardness: 0.15, preferredTool: 'any', minPickaxeTier: 0 },
 };
+for (const crop of CROPS) {
+  BLOCK_MINING[crop.cropBlock] = { hardness: 0.35, preferredTool: 'any', minPickaxeTier: 0 };
+}
 
 export function getItemInfo(id: number): ItemDef | null {
   if (!id) return null;
@@ -1655,6 +1851,26 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
   },
 };
 
+// Blocos da farm e das plantações novas
+Object.assign(BLOCK_DEFS, {
+  [BLOCK_IDS.CERCA]: { id: BLOCK_IDS.CERCA, name: 'Cerca de Madeira', category: 'construcao', transparent: false, solid: true, previewColor: '#a16207', accentColor: '#5c381b' },
+  [BLOCK_IDS.PORTAO]: { id: BLOCK_IDS.PORTAO, name: 'Portão da Farm', category: 'construcao', transparent: false, solid: true, previewColor: '#ca8a04', accentColor: '#713f12' },
+  [BLOCK_IDS.PORTAO_ABERTO]: { id: BLOCK_IDS.PORTAO_ABERTO, name: 'Portão da Farm (aberto)', category: 'construcao', transparent: true, solid: false, previewColor: '#eab308', accentColor: '#713f12' },
+  [BLOCK_IDS.TERRA_ARADA]: { id: BLOCK_IDS.TERRA_ARADA, name: 'Terra Arada', category: 'natural', transparent: false, solid: true, previewColor: '#5b3418', accentColor: '#3b2110' },
+  [BLOCK_IDS.BROTO]: { id: BLOCK_IDS.BROTO, name: 'Broto', category: 'natural', transparent: true, solid: false, previewColor: '#84cc16', accentColor: '#3f6212' },
+});
+for (const crop of CROPS) {
+  BLOCK_DEFS[crop.cropBlock] = {
+    id: crop.cropBlock as BlockId,
+    name: `${crop.name} Plantado`,
+    category: 'natural',
+    transparent: true,
+    solid: false,
+    previewColor: crop.previewColor,
+    accentColor: crop.accentColor,
+  };
+}
+
 export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.GRASS,
   BLOCK_IDS.DIRT,
@@ -1691,6 +1907,12 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.LEAVES_IPE_PURPLE,
   BLOCK_IDS.LOG_PALM,
   BLOCK_IDS.CHALK_TURF,
+  BLOCK_IDS.CERCA,
+  BLOCK_IDS.PORTAO,
+  BLOCK_IDS.TERRA_ARADA,
+  BLOCK_IDS.BED,
+  BLOCK_IDS.CHEST,
+  BLOCK_IDS.GRILL,
 ];
 
 export type WeatherKind = 'sol' | 'chuva' | 'tempestade';

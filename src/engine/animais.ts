@@ -9,6 +9,8 @@
 // tela para não pesar no celular (mesmo culling das capivaras).
 // ============================================================================
 
+import { ITEM_IDS } from '../shared/types.ts';
+
 export type AnimalKind =
   | 'porco'
   | 'macaco'
@@ -148,4 +150,99 @@ export const ANIMAL_SPAWNS: AnimalSpawn[] = [
   { id: 'vac-5', kind: 'vaca', x: -52, z: 70 },
   { id: 'ove-7', kind: 'ovelha', x: -30, z: 78 },
   { id: 'ove-12', kind: 'ovelha', x: -38, z: 66 },
+  // --- Farm da Vila Brasilis: cercado a oeste da plantação
+  // (x -40..-28, z 24..38, com cerca e portão — ver noise.ts).
+  // Os animais daqui moram dentro do cercado e não fogem. ---
+  { id: 'farm-vac-1', kind: 'vaca', x: -36, z: 28 },
+  { id: 'farm-vac-2', kind: 'vaca', x: -32, z: 33 },
+  { id: 'farm-por-1', kind: 'porco', x: -37, z: 34 },
+  { id: 'farm-por-2', kind: 'porco', x: -31, z: 27 },
+  { id: 'farm-gal-1', kind: 'galinha', x: -34, z: 30 },
+  { id: 'farm-gal-2', kind: 'galinha', x: -30, z: 35 },
+  { id: 'farm-gal-3', kind: 'galinha', x: -38, z: 31 },
+  { id: 'farm-ove-1', kind: 'ovelha', x: -35, z: 36 },
+  { id: 'farm-ove-2', kind: 'ovelha', x: -30, z: 29 },
+  { id: 'farm-ove-3', kind: 'ovelha', x: -33, z: 26 },
 ];
+
+// ============================================================================
+// Farm: abater animais, drops e atração com comida
+// ============================================================================
+
+/** Vida de cada animal (quantos golpes aguenta antes de cair). */
+export const ANIMAL_HP: Record<AnimalKind, number> = {
+  porco: 10,
+  macaco: 8,
+  galinha: 4,
+  cavalo: 16,
+  ovelha: 8,
+  vaca: 12,
+  burro: 14,
+  cachorro: 10,
+  gato: 8,
+  pato: 4,
+  cabra: 10,
+  onca: 20,
+};
+
+export interface AnimalDrop {
+  itemId: number;
+  min: number;
+  max: number;
+  chance: number;
+}
+
+/**
+ * O que cada animal dropa ao ser abatido. A ovelha também dropa a lã
+ * da cor dela (o motor junta a lã separada, porque a cor é sorteada).
+ */
+export const ANIMAL_DROPS: Record<AnimalKind, AnimalDrop[]> = {
+  vaca: [
+    { itemId: ITEM_IDS.BIFE_CRU, min: 1, max: 3, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 0.8 },
+    { itemId: ITEM_IDS.LEITE, min: 1, max: 1, chance: 0.35 },
+  ],
+  porco: [{ itemId: ITEM_IDS.PORCO_CRU, min: 1, max: 3, chance: 1 }],
+  galinha: [
+    { itemId: ITEM_IDS.FRANGO_CRU, min: 1, max: 1, chance: 1 },
+    { itemId: ITEM_IDS.PENA, min: 1, max: 2, chance: 0.9 },
+    { itemId: ITEM_IDS.OVO, min: 1, max: 1, chance: 0.4 },
+  ],
+  ovelha: [{ itemId: ITEM_IDS.CARNEIRO_CRU, min: 1, max: 2, chance: 1 }],
+  cabra: [
+    { itemId: ITEM_IDS.CARNEIRO_CRU, min: 1, max: 2, chance: 1 },
+    { itemId: ITEM_IDS.LEITE, min: 1, max: 1, chance: 0.4 },
+  ],
+  pato: [
+    { itemId: ITEM_IDS.FRANGO_CRU, min: 1, max: 1, chance: 1 },
+    { itemId: ITEM_IDS.PENA, min: 1, max: 2, chance: 0.9 },
+    { itemId: ITEM_IDS.OVO, min: 1, max: 1, chance: 0.4 },
+  ],
+  cavalo: [{ itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 1 }],
+  burro: [{ itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 1 }],
+  cachorro: [{ itemId: ITEM_IDS.BONE, min: 1, max: 1, chance: 0.7 }],
+  gato: [{ itemId: ITEM_IDS.STRING, min: 1, max: 2, chance: 0.8 }],
+  macaco: [{ itemId: ITEM_IDS.COCO_VERDE, min: 1, max: 2, chance: 0.8 }],
+  onca: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 2, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 0.8 },
+  ],
+};
+
+/**
+ * Comida que atrai cada animal da farm: com ela na mão, o animal segue
+ * o jogador; apertando E (Entrar/Usar) perto dele, ele come, fica
+ * morando naquele lugar (dá para trazer para dentro do cercado).
+ */
+export const ANIMAL_ATRACT_FOOD: Partial<Record<AnimalKind, number[]>> = {
+  vaca: [ITEM_IDS.TRIGO, ITEM_IDS.SEMENTE_TRIGO],
+  ovelha: [ITEM_IDS.TRIGO, ITEM_IDS.SEMENTE_TRIGO],
+  cabra: [ITEM_IDS.TRIGO, ITEM_IDS.CENOURA],
+  porco: [ITEM_IDS.CENOURA, ITEM_IDS.BATATA],
+  galinha: [ITEM_IDS.SEMENTE_MILHO, ITEM_IDS.SEMENTE_TRIGO, ITEM_IDS.MILHO],
+  pato: [ITEM_IDS.SEMENTE_MILHO, ITEM_IDS.SEMENTE_ARROZ],
+  cavalo: [ITEM_IDS.CENOURA, ITEM_IDS.MILHO],
+  burro: [ITEM_IDS.CENOURA, ITEM_IDS.MILHO],
+  cachorro: [ITEM_IDS.BONE, ITEM_IDS.BIFE_CRU],
+  gato: [ITEM_IDS.RAW_FISH],
+};

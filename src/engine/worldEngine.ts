@@ -6,6 +6,10 @@ import {
   BLOCK_DEFS,
   BLOCK_IDS,
   BLOCK_MINING,
+  CROP_BY_BLOCK,
+  CROP_BY_SEED,
+  CROPS,
+  LA_POR_COR,
   type GameMode,
   getItemInfo,
   ITEM_IDS,
@@ -69,7 +73,16 @@ import {
   WORLD_HEIGHT,
 } from './noise.ts';
 import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, JACARE_SPAWNS, type NpcProfile } from './npcs.ts';
-import { ANIMAL_BEHAVIOR, ANIMAL_SPAWNS, sortearCorLaOvelha, type AnimalKind } from './animais.ts';
+import {
+  ANIMAL_ATRACT_FOOD,
+  ANIMAL_BEHAVIOR,
+  ANIMAL_DROPS,
+  ANIMAL_HP,
+  ANIMAL_NAMES,
+  ANIMAL_SPAWNS,
+  sortearCorLaOvelha,
+  type AnimalKind,
+} from './animais.ts';
 import {
   AQUATIC_BEHAVIOR,
   AQUATIC_SPAWNS,
@@ -445,6 +458,7 @@ export class BrasilWorldEngine {
   // burro, cachorro, gato, pato, cabra, onça) — mesmo passeio manso das
   // capivaras, com culling de 82 m para não pesar no celular.
   private animals: {
+    id: string;
     kind: AnimalKind;
     rig: ReturnType<typeof createAnimalModel>;
     x: number;
@@ -456,7 +470,20 @@ export class BrasilWorldEngine {
     yaw: number;
     angle: number;
     dir: number;
+    hp: number;
+    corLaNome: string | null;
+    morto: boolean;
+    respawnTimer: number;
+    fleeTimer: number;
+    fleeX: number;
+    fleeZ: number;
+    eggTimer: number;
+    hitFlashUntil: number;
   }[] = [];
+  // Plantações do jogador: chave "x,y,z" -> o que foi plantado e quando
+  // (para crescer em etapas: broto -> planta -> pronta para colher).
+  private plantacoes = new Map<string, { cropBlock: number; plantedAt: number }>();
+  private plantacaoTimer = 0;
   // Animais aquáticos (peixe, tartaruga, golfinho, tubarão, baleia, polvo,
   // arraia, caranguejo, camarão, peixe-boi, piranha, dourado, tucunaré,
   // cavalo-marinho e lula) — nadam na água, nunca andam na terra, com o
@@ -862,6 +889,7 @@ export class BrasilWorldEngine {
       rig.group.position.set(spawn.x, gy, spawn.z);
       this.scene.add(rig.group);
       this.animals.push({
+        id: spawn.id,
         kind: spawn.kind,
         rig,
         x: spawn.x,
@@ -873,6 +901,15 @@ export class BrasilWorldEngine {
         yaw: 0,
         angle: idx * 1.7,
         dir: 1,
+        hp: ANIMAL_HP[spawn.kind],
+        corLaNome: corLa ? corLa.nome : null,
+        morto: false,
+        respawnTimer: 0,
+        fleeTimer: 0,
+        fleeX: 0,
+        fleeZ: 0,
+        eggTimer: 45 + Math.random() * 75,
+        hitFlashUntil: 0,
       });
     });
 
@@ -1568,6 +1605,9 @@ export class BrasilWorldEngine {
 
     for (let i = 0; i < this.animals.length; i++) {
       const an = this.animals[i];
+      an.morto = false;
+      an.hp = ANIMAL_HP[an.kind];
+      an.rig.group.visible = true;
       const gy = this.findSpawnGroundY(an.homeX, an.homeZ);
       an.x = an.homeX;
       an.z = an.homeZ;
@@ -1611,6 +1651,7 @@ export class BrasilWorldEngine {
     this.worldId = opts.worldId || (opts.mode === 'online' ? 'online-default' : 'offline-default');
     this.carregarCamasQuebradas();
     this.carregarBaus();
+    this.carregarPlantacoes();
     this.posicionarCamasDasCasas();
     if (opts.serverUrl !== undefined) {
       this.serverUrl = opts.serverUrl.trim();
@@ -2808,6 +2849,26 @@ export class BrasilWorldEngine {
         hitMob = mob;
       }
     }
+    // Animais da farm também podem ser abatidos: vale o alvo mais
+    // perto na mira, seja mob da noite ou animal.
+    let hitAnimal: (typeof this.animals)[number] | null = null;
+    let bestAnimalDist = 3.9;
+    for (const an of this.animals) {
+      if (an.morto) continue;
+      const mx = an.x - eyeX;
+      const my = an.y + 0.7 - eyeY;
+      const mz = an.z - eyeZ;
+      const d = Math.hypot(mx, my, mz);
+      if (d > bestAnimalDist || d < 0.1) continue;
+      const dot = (mx * fx + my * fy + mz * fz) / d;
+      if (dot > 0.68) {
+        bestAnimalDist = d;
+        hitAnimal = an;
+      }
+    }
+    if (hitAnimal && (!hitMob || bestAnimalDist < bestDist)) {
+      return this.atacarAnimal(hitAnimal);
+    }
     if (!hitMob) return false;
 
     this.attackCooldown = 0.34;
@@ -2875,6 +2936,79 @@ export class BrasilWorldEngine {
     return true;
   }
 
+
+  /** Golpeia um animal da farm; ao cair, dropa comida/lã e renasce depois. */
+  private atacarAnimal(an: (typeof this.animals)[number]): boolean {
+    this.attackCooldown = 0.34;
+    this.handSwing = 1.0;
+    this.addExhaustion(0.1);
+    const tool = getItemInfo(this.heldBlock);
+    let dmg = tool?.damage ?? 2;
+    if (performance.now() < this.potionForcaUntil) dmg = Math.round(dmg * 2);
+    soundEngine.playHitMob();
+    an.hp -= dmg;
+    an.hitFlashUntil = performance.now() + 220;
+    // O animal foge do jogador por alguns segundos.
+    an.fleeTimer = 2.6;
+    an.fleeX = an.x - this.pos.x;
+    an.fleeZ = an.z - this.pos.z;
+    if (an.hp > 0) return true;
+
+    // Abatido: dropa a comida (e a lã da cor dela, se for ovelha).
+    an.morto = true;
+    an.respawnTimer = 50 + Math.random() * 40;
+    an.rig.group.visible = false;
+    for (const drop of ANIMAL_DROPS[an.kind]) {
+      if (Math.random() > drop.chance) continue;
+      const count = drop.min + Math.floor(Math.random() * (drop.max - drop.min + 1));
+      this.spawnDroppedItem(
+        drop.itemId, count,
+        an.x + (Math.random() - 0.5) * 0.5, an.y + 0.8, an.z + (Math.random() - 0.5) * 0.5,
+        (Math.random() - 0.5) * 1.6, 3.2, (Math.random() - 0.5) * 1.6, true,
+      );
+    }
+    if (an.kind === 'ovelha' && an.corLaNome) {
+      const laId = LA_POR_COR[an.corLaNome];
+      if (laId) {
+        const count = 1 + Math.floor(Math.random() * 3);
+        this.spawnDroppedItem(laId, count, an.x, an.y + 1.0, an.z, 0.6, 3.6, 0.2, true);
+        this.callbacks.onPlayerStatusMsg?.(
+          `Ovelha abatida: caiu Lã ${an.corLaNome} (x${count}) e carne de carneiro! Outra ovelha nasce aqui em ~1 minuto.`,
+        );
+      }
+    } else {
+      this.callbacks.onPlayerStatusMsg?.(
+        `${ANIMAL_NAMES[an.kind]} abatido! Pegue a comida que caiu. Outro nasce aqui em ~1 minuto.`,
+      );
+    }
+    return true;
+  }
+
+  /** Animal abatido renasce em casa (ovelha com cor de lã nova sorteada). */
+  private renascerAnimal(an: (typeof this.animals)[number]) {
+    an.morto = false;
+    an.hp = ANIMAL_HP[an.kind];
+    an.fleeTimer = 0;
+    an.eggTimer = 45 + Math.random() * 75;
+    if (an.kind === 'ovelha') {
+      const corLa = sortearCorLaOvelha();
+      an.corLaNome = corLa.nome;
+      this.scene.remove(an.rig.group);
+      an.rig = createAnimalModel('ovelha', {
+        woolColor: corLa.hex,
+        woolRare: corLa.nome === 'dourada rara',
+      });
+      this.scene.add(an.rig.group);
+    }
+    const gy = this.findSpawnGroundY(an.homeX, an.homeZ);
+    an.x = an.homeX;
+    an.z = an.homeZ;
+    an.y = gy;
+    an.homeY = gy;
+    an.rig.group.position.set(an.x, an.y, an.z);
+    an.rig.group.visible = true;
+  }
+
   private finishBreakBlock(x: number, y: number, z: number, prevId: number) {
     // Quebrar um baú de madeira derruba tudo que estava guardado nele.
     if (prevId === BLOCK_IDS.CHEST) {
@@ -2890,6 +3024,45 @@ export class BrasilWorldEngine {
         this.bausGuardados.delete(key);
         this.salvarBaus();
       }
+    }
+    // Colheita: quebrar a planta madura dá a comida + sementes para
+    // replantar; quebrar o broto/planta verde devolve só a semente.
+    const chavePlantacao = `${x},${y},${z}`;
+    const plantada = this.plantacoes.get(chavePlantacao);
+    const cropColhida = CROP_BY_BLOCK[prevId] ??
+      (prevId === BLOCK_IDS.BROTO && plantada ? CROP_BY_BLOCK[plantada.cropBlock] : undefined);
+    if (cropColhida) {
+      const madura = !plantada ||
+        Date.now() - plantada.plantedAt >= cropColhida.growSeconds * 1000;
+      this.setBlockLocal(x, y, z, BLOCK_IDS.AIR);
+      // Milho tem 2 blocos: colher um tira o outro junto.
+      if (prevId === BLOCK_IDS.CROP_MILHO) {
+        if (this.getBlockAt(x, y + 1, z) === BLOCK_IDS.CROP_MILHO) {
+          this.setBlockLocal(x, y + 1, z, BLOCK_IDS.AIR);
+        }
+        if (this.getBlockAt(x, y - 1, z) === BLOCK_IDS.CROP_MILHO) {
+          this.setBlockLocal(x, y - 1, z, BLOCK_IDS.AIR);
+        }
+      }
+      this.plantacoes.delete(chavePlantacao);
+      this.salvarPlantacoes();
+      soundEngine.playBreak();
+      this.addExhaustion(0.04);
+      this.spawnBlockDebris(x, y, z, prevId, 10);
+      if (madura) {
+        this.spawnDroppedItem(cropColhida.foodId, cropColhida.foodCount, x + 0.5, y + 0.6, z + 0.5, 0.2, 2.4, 0.1, true);
+        this.spawnDroppedItem(cropColhida.seedId, 1 + Math.floor(Math.random() * 2), x + 0.5, y + 0.8, z + 0.5, -0.2, 2.8, -0.1, true);
+        this.callbacks.onPlayerStatusMsg?.(
+          `Colheu ${cropColhida.name} (x${cropColhida.foodCount}) + sementes para replantar!`,
+        );
+      } else {
+        this.spawnDroppedItem(cropColhida.seedId, 1, x + 0.5, y + 0.6, z + 0.5, 0, 2.2, 0, true);
+        this.callbacks.onPlayerStatusMsg?.(
+          `O ${cropColhida.name} ainda estava verde — voltou só a semente. Espere crescer até a cor da comida aparecer.`,
+        );
+      }
+      this.sendWs({ type: 'block:set', x, y, z, blockId: BLOCK_IDS.AIR });
+      return;
     }
     this.setBlockLocal(x, y, z, BLOCK_IDS.AIR);
     soundEngine.playBreak();
@@ -2909,6 +3082,15 @@ export class BrasilWorldEngine {
         (Math.random() - 0.5) * 0.4,
         true,
       );
+      if (
+        (prevId === BLOCK_IDS.GRASS || prevId === BLOCK_IDS.LEAVES_GREEN ||
+          prevId === BLOCK_IDS.LEAVES_IPE_YELLOW || prevId === BLOCK_IDS.LEAVES_IPE_PURPLE) &&
+        Math.random() < 0.18
+      ) {
+        // Semente aleatória de alguma comida, para começar a plantação.
+        const sorteada = CROPS[Math.floor(Math.random() * CROPS.length)];
+        this.spawnDroppedItem(sorteada.seedId, 1, x + 0.5, y + 0.7, z + 0.5, 0.15, 2.0, 0.1, true);
+      }
       if ((prevId === BLOCK_IDS.LEAVES_GREEN || prevId === BLOCK_IDS.LOG_PALM) && Math.random() < 0.24) {
         this.spawnDroppedItem(ITEM_IDS.COCO_VERDE, 1, x + 0.5, y + 0.6, z + 0.5, 0.2, 0, -0.1, true);
       } else if (prevId === BLOCK_IDS.SAND && y <= WATER_LEVEL && Math.random() < 0.25) {
@@ -3220,6 +3402,48 @@ export class BrasilWorldEngine {
     if (this.useBucket()) return;
     this.handSwing = 1.0;
     if (!this.targetBlock) return;
+    // Semente na mão: planta na terra arada (ou na terra/grama da
+    // plantação). Enxada na mão: ara a terra/grama mirando nela.
+    const heldInfo = getItemInfo(this.heldBlock);
+    if (heldInfo?.seedCropBlock || this.heldBlock === ITEM_IDS.ENXADA) {
+      const { x, y, z } = this.targetBlock;
+      const alvo = this.getBlockAt(x, y, z);
+      if (this.heldBlock === ITEM_IDS.ENXADA) {
+        if (alvo === BLOCK_IDS.GRASS || alvo === BLOCK_IDS.DIRT) {
+          this.setBlockLocal(x, y, z, BLOCK_IDS.TERRA_ARADA);
+          soundEngine.playPlace();
+          this.callbacks.onPlayerStatusMsg?.('Terra arada! Agora plante uma semente nela.');
+          this.sendWs({ type: 'block:set', x, y, z, blockId: BLOCK_IDS.TERRA_ARADA });
+        } else {
+          this.callbacks.onPlayerStatusMsg?.('A enxada ara grama ou terra. Mire no chão de grama/terra.');
+        }
+        return;
+      }
+      const crop = CROP_BY_SEED[this.heldBlock];
+      const soloOk =
+        alvo === BLOCK_IDS.TERRA_ARADA || alvo === BLOCK_IDS.DIRT || alvo === BLOCK_IDS.GRASS;
+      if (!crop || !soloOk || this.targetBlock.ny !== 1) {
+        this.callbacks.onPlayerStatusMsg?.(
+          'Para plantar: are a terra com a enxada (ou use a terra da plantação) e mire no topo dela com a semente na mão.',
+        );
+        return;
+      }
+      if (this.getBlockAt(x, y + 1, z) !== BLOCK_IDS.AIR) return;
+      if (!this.callbacks.onBlockPlaced(this.heldBlock, 'main')) return;
+      // Nasce como broto e cresce em etapas até a planta pronta.
+      this.setBlockLocal(x, y + 1, z, BLOCK_IDS.BROTO);
+      this.plantacoes.set(`${x},${y + 1},${z}`, {
+        cropBlock: crop.cropBlock,
+        plantedAt: Date.now(),
+      });
+      this.salvarPlantacoes();
+      soundEngine.playPlace();
+      this.callbacks.onPlayerStatusMsg?.(
+        `Semente de ${crop.name} plantada! Cresce em ~${crop.growSeconds}s (perto da água, mais rápido).`,
+      );
+      this.sendWs({ type: 'block:set', x, y: y + 1, z, blockId: BLOCK_IDS.BROTO });
+      return;
+    }
     const mainInfo = getItemInfo(this.heldBlock);
     const offInfo = getItemInfo(this.offhandItem);
     let placeId = 0;
@@ -3528,6 +3752,133 @@ export class BrasilWorldEngine {
     return true;
   }
 
+
+  // --- Plantações do jogador: crescer em etapas e salvar no mundo ---
+  private carregarPlantacoes() {
+    try {
+      const raw = localStorage.getItem(`brasilcraft_plantacoes_${this.worldId}`);
+      const obj = raw ? (JSON.parse(raw) as Record<string, { cropBlock: number; plantedAt: number }>) : {};
+      this.plantacoes = new Map(Object.entries(obj));
+    } catch {
+      this.plantacoes = new Map();
+    }
+  }
+
+  private salvarPlantacoes() {
+    try {
+      localStorage.setItem(
+        `brasilcraft_plantacoes_${this.worldId}`,
+        JSON.stringify(Object.fromEntries(this.plantacoes)),
+      );
+    } catch {
+      // Storage full fallback
+    }
+  }
+
+  /**
+   * Crescimento em etapas: broto (0-40%) -> planta verde (40-100%) ->
+   * madura, pronta para colher. Perto da água cresce 2x mais rápido.
+   */
+  private updatePlantacoes(dt: number) {
+    if (this.plantacoes.size === 0) return;
+    this.plantacaoTimer -= dt;
+    if (this.plantacaoTimer > 0) return;
+    this.plantacaoTimer = 1;
+    const agora = Date.now();
+    for (const [chave, plantada] of Array.from(this.plantacoes.entries())) {
+      const [x, y, z] = chave.split(',').map(Number);
+      const atual = this.getBlockAt(x, y, z);
+      if (atual !== BLOCK_IDS.BROTO && atual !== plantada.cropBlock) {
+        this.plantacoes.delete(chave);
+        this.salvarPlantacoes();
+        continue;
+      }
+      const crop = CROP_BY_BLOCK[plantada.cropBlock];
+      if (!crop) continue;
+      // Água do lado ou embaixo: cresce o dobro de rápido.
+      const pertoDaAgua =
+        this.getBlockAt(x + 1, y - 1, z) === BLOCK_IDS.WATER ||
+        this.getBlockAt(x - 1, y - 1, z) === BLOCK_IDS.WATER ||
+        this.getBlockAt(x, y - 1, z + 1) === BLOCK_IDS.WATER ||
+        this.getBlockAt(x, y - 1, z - 1) === BLOCK_IDS.WATER;
+      const idade = (agora - plantada.plantedAt) / 1000 * (pertoDaAgua ? 2 : 1);
+      if (atual === BLOCK_IDS.BROTO && idade >= crop.growSeconds * 0.4) {
+        this.setBlockLocal(x, y, z, plantada.cropBlock);
+        // Milho cresce para 2 blocos de altura.
+        if (plantada.cropBlock === BLOCK_IDS.CROP_MILHO &&
+            this.getBlockAt(x, y + 1, z) === BLOCK_IDS.AIR) {
+          this.setBlockLocal(x, y + 1, z, BLOCK_IDS.CROP_MILHO);
+        }
+      }
+    }
+  }
+
+  /**
+   * E (Entrar/Usar) na farm: abre/fecha o portão mirado ou perto, e
+   * alimenta o animal perto com a comida certa na mão (ele passa a
+   * morar ali — é assim que fica dentro do cercado).
+   */
+  private interagirFarm(): boolean {
+    // Portão na mira ou a até 3 blocos.
+    const candidatos: [number, number, number][] = [];
+    if (this.targetBlock) {
+      candidatos.push([this.targetBlock.x, this.targetBlock.y, this.targetBlock.z]);
+    }
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          candidatos.push([
+            Math.floor(this.pos.x) + dx,
+            Math.floor(this.pos.y) + dy,
+            Math.floor(this.pos.z) + dz,
+          ]);
+        }
+      }
+    }
+    for (const [x, y, z] of candidatos) {
+      const b = this.getBlockAt(x, y, z);
+      if (b === BLOCK_IDS.PORTAO || b === BLOCK_IDS.PORTAO_ABERTO) {
+        const novo = b === BLOCK_IDS.PORTAO ? BLOCK_IDS.PORTAO_ABERTO : BLOCK_IDS.PORTAO;
+        this.setBlockLocal(x, y, z, novo);
+        soundEngine.playPlace();
+        this.callbacks.onPlayerStatusMsg?.(
+          novo === BLOCK_IDS.PORTAO_ABERTO
+            ? 'Portão aberto! (Animal não passa pelo portão.)'
+            : 'Portão fechado!',
+        );
+        this.sendWs({ type: 'block:set', x, y, z, blockId: novo });
+        return true;
+      }
+    }
+    // Alimentar animal perto com a comida que ele gosta.
+    for (const an of this.animals) {
+      if (an.morto) continue;
+      if (Math.hypot(this.pos.x - an.x, this.pos.z - an.z) > 3.2) continue;
+      const comidas = ANIMAL_ATRACT_FOOD[an.kind];
+      if (!comidas) continue;
+      const comidaNaMao = comidas.includes(this.heldBlock)
+        ? this.heldBlock
+        : comidas.includes(this.offhandItem)
+          ? this.offhandItem
+          : 0;
+      if (!comidaNaMao) continue;
+      if (!this.creativeMode && this.callbacks.onConsumeItem &&
+          !this.callbacks.onConsumeItem(comidaNaMao)) {
+        continue;
+      }
+      an.homeX = an.x;
+      an.homeZ = an.z;
+      an.homeY = an.y;
+      an.hp = Math.min(ANIMAL_HP[an.kind], an.hp + 4);
+      soundEngine.playEat();
+      this.callbacks.onPlayerStatusMsg?.(
+        `${ANIMAL_NAMES[an.kind]} alimentado! Agora ele mora aqui — dentro do cercado ele não foge.`,
+      );
+      return true;
+    }
+    return false;
+  }
+
   private toggleVehicleInteraction() {
     if (this.activeVehicleId) {
       this.exitCurrentVehicle();
@@ -3551,6 +3902,7 @@ export class BrasilWorldEngine {
       this.pushHudSnapshot(true);
       return;
     }
+    if (this.interagirFarm()) return;
     const chest = this.findNearbyChest();
     if (chest) {
       this.exitPointerLock();
@@ -3970,6 +4322,7 @@ export class BrasilWorldEngine {
       this.updateChunksAround(this.pos.x, this.pos.z, false);
       this.processChunkQueue(5);
       this.updateWorldProps(dt, elapsed);
+      this.updatePlantacoes(dt);
       this.updateNightMobs(dt, elapsed, daylight);
       this.updateDroppedItems(dt, elapsed);
       this.updateRemoteEntities(dt, elapsed);
@@ -4486,30 +4839,104 @@ export class BrasilWorldEngine {
       jac.rig.legs[2].rotation.x = -swing;
     }
 
-    // Animais do mundo — passeio manso, igual às capivaras (com 82m culling)
+    // Animais do mundo e da farm — passeio manso (com 82m culling),
+    // fuga quando apanha, segue a comida na mão, não atravessa cerca
+    // nem portão, galinha/pato bota ovo e abatido renasce em ~1 min.
     for (let i = 0; i < this.animals.length; i++) {
       const an = this.animals[i];
-      if (Math.hypot(this.pos.x - an.x, this.pos.z - an.z) > 82) {
+      if (an.morto) {
+        an.rig.group.visible = false;
+        an.respawnTimer -= stepDt;
+        if (an.respawnTimer <= 0) this.renascerAnimal(an);
+        continue;
+      }
+      const distJogador = Math.hypot(this.pos.x - an.x, this.pos.z - an.z);
+      if (distJogador > 82) {
         an.rig.group.visible = false;
         continue;
       }
       an.rig.group.visible = true;
       const behavior = ANIMAL_BEHAVIOR[an.kind];
-      const nextAngle = an.angle + stepDt * behavior.speed * an.dir;
-      const nx = an.homeX + Math.cos(nextAngle) * behavior.radius;
-      const nz = an.homeZ + Math.sin(nextAngle * 0.85) * (behavior.radius * 0.85);
-      const stepY = this.tryEntityStepY(nx, nz, an.y, an.homeY, 0.32);
-      if (stepY !== null) {
-        an.angle = nextAngle;
-        an.yaw = Math.atan2(nx - an.x, nz - an.z);
-        an.x = nx;
-        an.z = nz;
-        an.y = stepY;
+
+      // Galinha e pato botam ovo de vez em quando.
+      if (an.kind === 'galinha' || an.kind === 'pato') {
+        an.eggTimer -= stepDt;
+        if (an.eggTimer <= 0) {
+          an.eggTimer = 60 + Math.random() * 90;
+          if (distJogador < 45) {
+            this.spawnDroppedItem(ITEM_IDS.OVO, 1, an.x, an.y + 0.5, an.z, 0, 1.2, 0, true);
+          }
+        }
+      }
+
+      // Para onde o animal quer ir neste instante.
+      let alvoX: number | null = null;
+      let alvoZ: number | null = null;
+      let velocidade = behavior.speed;
+      if (an.fleeTimer > 0) {
+        an.fleeTimer -= stepDt;
+        const fl = Math.max(0.1, Math.hypot(an.fleeX, an.fleeZ));
+        alvoX = an.x + (an.fleeX / fl) * 3;
+        alvoZ = an.z + (an.fleeZ / fl) * 3;
+        velocidade = behavior.speed * 4.2;
       } else {
-        an.dir *= -1;
+        // Com a comida certa na mão, o animal segue o jogador
+        // (é assim que ele atrai o bicho para dentro do cercado).
+        const comidas = ANIMAL_ATRACT_FOOD[an.kind];
+        const seguindo =
+          comidas && distJogador < 9 && distJogador > 1.7 &&
+          (comidas.includes(this.heldBlock) || comidas.includes(this.offhandItem));
+        if (seguindo) {
+          alvoX = this.pos.x;
+          alvoZ = this.pos.z;
+          velocidade = behavior.speed * 3.4;
+        }
+      }
+
+      if (alvoX !== null && alvoZ !== null) {
+        const dx = alvoX - an.x;
+        const dz = alvoZ - an.z;
+        const dl = Math.max(0.05, Math.hypot(dx, dz));
+        const nx = an.x + (dx / dl) * velocidade * stepDt;
+        const nz = an.z + (dz / dl) * velocidade * stepDt;
+        const stepY = this.tryEntityStepY(nx, nz, an.y, an.homeY, 0.32);
+        // Cerca e portão (aberto ou fechado) barram o animal.
+        const blocoFrente = this.getBlockAt(nx, an.y + 0.5, nz);
+        const barrado =
+          blocoFrente === BLOCK_IDS.CERCA ||
+          blocoFrente === BLOCK_IDS.PORTAO ||
+          blocoFrente === BLOCK_IDS.PORTAO_ABERTO;
+        if (stepY !== null && !barrado) {
+          an.yaw = Math.atan2(nx - an.x, nz - an.z);
+          an.x = nx;
+          an.z = nz;
+          an.y = stepY;
+        }
+      } else {
+        const nextAngle = an.angle + stepDt * behavior.speed * an.dir;
+        const nx = an.homeX + Math.cos(nextAngle) * behavior.radius;
+        const nz = an.homeZ + Math.sin(nextAngle * 0.85) * (behavior.radius * 0.85);
+        const stepY = this.tryEntityStepY(nx, nz, an.y, an.homeY, 0.32);
+        const blocoFrente = this.getBlockAt(nx, an.y + 0.5, nz);
+        const barrado =
+          blocoFrente === BLOCK_IDS.CERCA ||
+          blocoFrente === BLOCK_IDS.PORTAO ||
+          blocoFrente === BLOCK_IDS.PORTAO_ABERTO;
+        if (stepY !== null && !barrado) {
+          an.angle = nextAngle;
+          an.yaw = Math.atan2(nx - an.x, nz - an.z);
+          an.x = nx;
+          an.z = nz;
+          an.y = stepY;
+        } else {
+          an.dir *= -1;
+        }
       }
       an.rig.group.position.set(an.x, an.y, an.z);
       an.rig.group.rotation.y = an.yaw;
+      // Pisca/pula rapidinho quando apanha.
+      const apanhando = performance.now() < an.hitFlashUntil;
+      an.rig.group.scale.setScalar(apanhando ? 1.12 : 1);
       const swing = Math.sin(elapsed * 5.2 + i) * 0.32;
       const legs = an.rig.legs;
       for (let li = 0; li < legs.length; li++) {

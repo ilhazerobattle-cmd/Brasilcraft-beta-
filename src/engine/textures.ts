@@ -61,6 +61,19 @@ export const TILE_INDEX = {
   COGUMELO_SOMBRIO: 51,
   ALTAR_FINAL: 52,
   CHEST_TOP_ABERTO: 53,
+  // Farm e plantação
+  CERCA: 54,
+  PORTAO: 55,
+  TERRA_ARADA: 56,
+  BROTO: 57,
+  CROP_TRIGO: 58,
+  CROP_CENOURA: 59,
+  CROP_BATATA: 60,
+  CROP_ABOBORA: 61,
+  CROP_MELANCIA: 62,
+  CROP_FEIJAO: 63,
+  CROP_ARROZ: 64,
+  CROP_TOMATE: 65,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -146,6 +159,31 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.CROP;
     case BLOCK_IDS.CROP_MANDIOCA:
       return TILE_INDEX.CROP;
+    case BLOCK_IDS.CERCA:
+      return TILE_INDEX.CERCA;
+    case BLOCK_IDS.PORTAO:
+    case BLOCK_IDS.PORTAO_ABERTO:
+      return TILE_INDEX.PORTAO;
+    case BLOCK_IDS.TERRA_ARADA:
+      return TILE_INDEX.TERRA_ARADA;
+    case BLOCK_IDS.BROTO:
+      return TILE_INDEX.BROTO;
+    case BLOCK_IDS.CROP_TRIGO:
+      return TILE_INDEX.CROP_TRIGO;
+    case BLOCK_IDS.CROP_CENOURA:
+      return TILE_INDEX.CROP_CENOURA;
+    case BLOCK_IDS.CROP_BATATA:
+      return TILE_INDEX.CROP_BATATA;
+    case BLOCK_IDS.CROP_ABOBORA:
+      return TILE_INDEX.CROP_ABOBORA;
+    case BLOCK_IDS.CROP_MELANCIA:
+      return TILE_INDEX.CROP_MELANCIA;
+    case BLOCK_IDS.CROP_FEIJAO:
+      return TILE_INDEX.CROP_FEIJAO;
+    case BLOCK_IDS.CROP_ARROZ:
+      return TILE_INDEX.CROP_ARROZ;
+    case BLOCK_IDS.CROP_TOMATE:
+      return TILE_INDEX.CROP_TOMATE;
     case BLOCK_IDS.TOMBSTONE:
       return TILE_INDEX.TOMBSTONE;
     case BLOCK_IDS.LAVA:
@@ -631,6 +669,53 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (r > 0.6) return '#57534e';
     return '#44403c';
   });
+
+  // Cerca da farm: mourões verticais e duas travessas de madeira.
+  drawTile(ctx, TILE_INDEX.CERCA, (x, y) => {
+    if (x === 1 || x === 2 || x === 7 || x === 8 || x === 13 || x === 14) {
+      return noiseByte(x, y, 70) > 0.5 ? '#a16207' : '#854d0e';
+    }
+    if (y === 4 || y === 5 || y === 10 || y === 11) return '#ca8a04';
+    return noiseByte(x, y, 71) > 0.6 ? '#65a30d' : '#4d7c0f';
+  });
+  // Portão da farm: moldura com X de madeira.
+  drawTile(ctx, TILE_INDEX.PORTAO, (x, y) => {
+    if (x <= 1 || x >= 14 || y <= 1 || y >= 14) return '#854d0e';
+    if (Math.abs(x - y) <= 1 || Math.abs(x + y - 15) <= 1) return '#ca8a04';
+    return noiseByte(x, y, 72) > 0.5 ? '#a16207' : '#92400e';
+  });
+  // Terra arada: sulcos escuros em fileiras, pronta para plantar.
+  drawTile(ctx, TILE_INDEX.TERRA_ARADA, (x, y) => {
+    if (y % 4 === 0) return '#3b2110';
+    if (y % 4 === 2) return '#6b4423';
+    return noiseByte(x, y, 73) > 0.6 ? '#5b3418' : '#4a2a12';
+  });
+  // Broto: mudinha verde pequena na terra (primeira etapa do crescimento).
+  drawTile(ctx, TILE_INDEX.BROTO, (x, y) => {
+    const muda = (x >= 7 && x <= 8 && y >= 8) || (y >= 6 && y <= 7 && x >= 5 && x <= 10);
+    if (muda) return (x + y) % 2 === 0 ? '#84cc16' : '#65a30d';
+    return noiseByte(x, y, 74) > 0.6 ? '#5b3418' : '#4a2a12';
+  });
+  // Plantações maduras: folhas verdes com a cor da comida aparecendo.
+  const cropTiles: [number, string, number][] = [
+    [TILE_INDEX.CROP_TRIGO, '#eab308', 80],
+    [TILE_INDEX.CROP_CENOURA, '#f97316', 81],
+    [TILE_INDEX.CROP_BATATA, '#d6a35c', 82],
+    [TILE_INDEX.CROP_ABOBORA, '#ea580c', 83],
+    [TILE_INDEX.CROP_MELANCIA, '#dc2626', 84],
+    [TILE_INDEX.CROP_FEIJAO, '#7c2d12', 85],
+    [TILE_INDEX.CROP_ARROZ, '#fef9c3', 86],
+    [TILE_INDEX.CROP_TOMATE, '#ef4444', 87],
+  ];
+  for (const [tile, corComida, seed] of cropTiles) {
+    drawTile(ctx, tile, (x, y) => {
+      if (x % 4 === 1 || x % 4 === 2) {
+        if (noiseByte(x, y, seed) > 0.72) return corComida;
+        return (x + y) % 3 === 0 ? '#4d7c0f' : '#65a30d';
+      }
+      return noiseByte(x, y, seed + 20) > 0.6 ? '#5b3418' : '#4a2a12';
+    });
+  }
 
   const atlasTexture = new THREE.CanvasTexture(canvas);
   atlasTexture.colorSpace = THREE.SRGBColorSpace;

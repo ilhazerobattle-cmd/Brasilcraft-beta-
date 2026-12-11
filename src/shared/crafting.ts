@@ -1,4 +1,4 @@
-import { BLOCK_IDS, ITEM_IDS, type VehicleType } from './types.ts';
+import { BLOCK_IDS, CROPS, ITEM_IDS, type VehicleType } from './types.ts';
 
 export interface CraftingIngredient {
   blockId: number;
@@ -739,26 +739,145 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   },
   {
     id: 'rec-milho',
-    name: 'Plantação de Milho',
-    description: 'Planta milho na terra roxa usando terra e um graveto como muda (não há semente no jogo).',
+    name: 'Sementes de Milho (x2)',
+    description: 'Sementes para plantar milho na terra arada (enxada na terra/grama).',
     category: 'materiais',
     ingredients: [
       { blockId: BLOCK_IDS.DIRT, count: 1 },
       { blockId: ITEM_IDS.STICK, count: 1 },
     ],
-    outputBlockId: BLOCK_IDS.CROP_MILHO,
-    outputCount: 1,
+    outputBlockId: ITEM_IDS.SEMENTE_MILHO,
+    outputCount: 2,
   },
   {
     id: 'rec-mandioca',
-    name: 'Plantação de Mandioca',
-    description: 'Planta mandioca na terra roxa usando terra e um graveto como muda (não há semente no jogo).',
+    name: 'Sementes de Mandioca (x2)',
+    description: 'Sementes para plantar mandioca na terra arada (enxada na terra/grama).',
     category: 'materiais',
     ingredients: [
       { blockId: BLOCK_IDS.DIRT, count: 1 },
       { blockId: ITEM_IDS.STICK, count: 1 },
     ],
-    outputBlockId: BLOCK_IDS.CROP_MANDIOCA,
+    outputBlockId: ITEM_IDS.SEMENTE_MANDIOCA,
+    outputCount: 2,
+  },
+
+  // --- Farm: cerca, portão, enxada e cama de lã ---
+  {
+    id: 'rec-cerca',
+    name: 'Cerca de Madeira (x4)',
+    description: 'Cerca para montar o cercado da farm e manter os animais dentro.',
+    category: 'materiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 4 },
+      { blockId: ITEM_IDS.STICK, count: 2 },
+    ],
+    outputBlockId: BLOCK_IDS.CERCA,
+    outputCount: 4,
+  },
+  {
+    id: 'rec-portao',
+    name: 'Portão da Farm',
+    description: 'Portão do cercado: aperte E (Entrar/Usar) perto dele para abrir e fechar. Animal não passa pelo portão.',
+    category: 'materiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 2 },
+      { blockId: ITEM_IDS.STICK, count: 4 },
+    ],
+    outputBlockId: BLOCK_IDS.PORTAO,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-enxada',
+    name: 'Enxada',
+    description: 'Use na grama ou na terra para arar a terra e plantar sementes.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 2 },
+      { blockId: ITEM_IDS.STICK, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.ENXADA,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-cama-la-branca',
+    name: 'Cama de Lã Branca',
+    description: 'Cama feita com 3 lãs brancas de ovelha e 3 tábuas, igual ao Minecraft.',
+    category: 'materiais',
+    ingredients: [
+      { blockId: ITEM_IDS.LA_BRANCA, count: 3 },
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 3 },
+    ],
+    outputBlockId: BLOCK_IDS.BED,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-cama-la-preta',
+    name: 'Cama de Lã Preta',
+    description: 'Cama feita com 3 lãs pretas de ovelha e 3 tábuas.',
+    category: 'materiais',
+    ingredients: [
+      { blockId: ITEM_IDS.LA_PRETA, count: 3 },
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 3 },
+    ],
+    outputBlockId: BLOCK_IDS.BED,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-cama-la-marrom',
+    name: 'Cama de Lã Marrom',
+    description: 'Cama feita com 3 lãs marrons de ovelha e 3 tábuas.',
+    category: 'materiais',
+    ingredients: [
+      { blockId: ITEM_IDS.LA_MARROM, count: 3 },
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 3 },
+    ],
+    outputBlockId: BLOCK_IDS.BED,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-cama-la-cinza',
+    name: 'Cama de Lã Cinza',
+    description: 'Cama feita com 3 lãs cinzas de ovelha e 3 tábuas.',
+    category: 'materiais',
+    ingredients: [
+      { blockId: ITEM_IDS.LA_CINZA, count: 3 },
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 3 },
+    ],
+    outputBlockId: BLOCK_IDS.BED,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-cama-la-rosa',
+    name: 'Cama de Lã Rosa',
+    description: 'Cama feita com 3 lãs rosas de ovelha e 3 tábuas.',
+    category: 'materiais',
+    ingredients: [
+      { blockId: ITEM_IDS.LA_ROSA, count: 3 },
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 3 },
+    ],
+    outputBlockId: BLOCK_IDS.BED,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-cama-la-dourada',
+    name: 'Cama de Lã Dourada Rara',
+    description: 'Cama lendária feita com 3 lãs douradas raras e 3 tábuas.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.LA_DOURADA, count: 3 },
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 3 },
+    ],
+    outputBlockId: BLOCK_IDS.BED,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-pao',
+    name: 'Pão',
+    description: 'Pão assado com 3 trigos colhidos na plantação.',
+    category: 'materiais',
+    ingredients: [{ blockId: ITEM_IDS.TRIGO, count: 3 }],
+    outputBlockId: ITEM_IDS.PAO,
     outputCount: 1,
   },
 
@@ -824,6 +943,19 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   },
 ];
 
+// Sementes de todas as comidas: 1 comida colhida vira 2 sementes para replantar.
+for (const crop of CROPS) {
+  CRAFTING_RECIPES.push({
+    id: `rec-semente-${crop.name.toLowerCase()}`,
+    name: `Sementes de ${crop.name} (x2)`,
+    description: `Tira as sementes de ${crop.name} para plantar na terra arada.`,
+    category: 'materiais',
+    ingredients: [{ blockId: crop.foodId, count: 1 }],
+    outputBlockId: crop.seedId,
+    outputCount: 2,
+  });
+}
+
 export interface FurnaceRecipe {
   inputId: number;
   outputId: number;
@@ -836,6 +968,11 @@ export const FURNACE_SMELT_SECONDS = 4.5;
 export const FURNACE_RECIPES: FurnaceRecipe[] = [
   { inputId: ITEM_IDS.RAW_FISH, outputId: ITEM_IDS.COOKED_FISH, outputCount: 1, label: 'Peixe Assado' },
   { inputId: ITEM_IDS.RAW_MEAT, outputId: ITEM_IDS.COOKED_MEAT, outputCount: 1, label: 'Churrasco Assado' },
+  { inputId: ITEM_IDS.BIFE_CRU, outputId: ITEM_IDS.BIFE_ASSADO, outputCount: 1, label: 'Bife Assado' },
+  { inputId: ITEM_IDS.PORCO_CRU, outputId: ITEM_IDS.PORCO_ASSADO, outputCount: 1, label: 'Carne de Porco Assada' },
+  { inputId: ITEM_IDS.FRANGO_CRU, outputId: ITEM_IDS.FRANGO_ASSADO, outputCount: 1, label: 'Frango Assado' },
+  { inputId: ITEM_IDS.CARNEIRO_CRU, outputId: ITEM_IDS.CARNEIRO_ASSADO, outputCount: 1, label: 'Carne de Carneiro Assada' },
+  { inputId: ITEM_IDS.BATATA, outputId: ITEM_IDS.BATATA_ASSADA, outputCount: 1, label: 'Batata Assada' },
   { inputId: BLOCK_IDS.IRON_ORE, outputId: ITEM_IDS.IRON_INGOT, outputCount: 1, label: 'Barra de Ferro' },
   { inputId: BLOCK_IDS.GOLD_ORE, outputId: ITEM_IDS.GOLD_INGOT, outputCount: 1, label: 'Barra de Ouro' },
   { inputId: BLOCK_IDS.SAND, outputId: BLOCK_IDS.GLASS, outputCount: 1, label: 'Vidro Temperado' },

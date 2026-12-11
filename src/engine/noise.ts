@@ -774,7 +774,14 @@ function stampCemiterioSubterraneo(blocks: Uint8Array, cx: number, cz: number) {
 // praça (z 18) até a plantação (z 24).
 function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
   const CROP_MILHO = 38 as BlockId;
-  const CROP_MANDIOCA = 39 as BlockId;
+  // Todas as comidas plantáveis, uma por fileira: milho, mandioca,
+  // trigo, cenoura, batata, abóbora, melancia, feijão, arroz e tomate.
+  const TODAS_PLANTACOES = [
+    BLOCK_IDS.CROP_MILHO, BLOCK_IDS.CROP_MANDIOCA, BLOCK_IDS.CROP_TRIGO,
+    BLOCK_IDS.CROP_CENOURA, BLOCK_IDS.CROP_BATATA, BLOCK_IDS.CROP_ABOBORA,
+    BLOCK_IDS.CROP_MELANCIA, BLOCK_IDS.CROP_FEIJAO, BLOCK_IDS.CROP_ARROZ,
+    BLOCK_IDS.CROP_TOMATE,
+  ] as BlockId[];
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
   const H = BASE_GROUND_Y; // 18 — chão nivelado da plantação
@@ -793,7 +800,7 @@ function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
   for (let wz = 24; wz <= 42; wz++) {
     const row = wz - 24;
     const isWaterRow = row % 4 === 3;
-    const crop = row % 2 === 0 ? CROP_MILHO : CROP_MANDIOCA;
+    const crop = TODAS_PLANTACOES[row % TODAS_PLANTACOES.length];
     const isBorderRow = wz === 24 || wz === 42;
     for (let wx = -24; wx <= 24; wx++) {
       const isBorderCol = wx === -24 || wx === 24;
@@ -807,7 +814,9 @@ function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
       // Cerca de tábuas na borda do campo (1 bloco de altura).
       if (isBorderRow || isBorderCol) {
         setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.DIRT);
-        setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.WOOD_PLANKS);
+        // Cerca de verdade na borda, com portão na entrada do caminho.
+        const ehPortao = (wz === 24 && wx === 2) || (wx === 28 && wz === -10);
+        setLocal(blocks, cx, cz, wx, H + 1, wz, ehPortao ? BLOCK_IDS.PORTAO : BLOCK_IDS.CERCA);
         setLocal(blocks, cx, cz, wx, H + 2, wz, BLOCK_IDS.AIR);
         continue;
       }
@@ -816,7 +825,7 @@ function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
         setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.AIR);
         setLocal(blocks, cx, cz, wx, H + 2, wz, BLOCK_IDS.AIR);
       } else {
-        setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.DIRT);
+        setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.TERRA_ARADA);
         setLocal(blocks, cx, cz, wx, H + 1, wz, crop);
         // Milho com 2 blocos de altura, para aparecer de longe.
         setLocal(blocks, cx, cz, wx, H + 2, wz, crop === CROP_MILHO ? crop : BLOCK_IDS.AIR);
@@ -839,7 +848,7 @@ function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
     for (let wz = -20; wz <= -2; wz++) {
       const row = wz + 20;
       const isWaterRow = row % 4 === 3;
-      const crop = row % 2 === 0 ? CROP_MILHO : CROP_MANDIOCA;
+      const crop = TODAS_PLANTACOES[row % TODAS_PLANTACOES.length];
       const isBorderRow = wz === -20 || wz === -2;
       for (let wx = 28; wx <= 52; wx++) {
         const isBorderCol = wx === 28 || wx === 52;
@@ -851,7 +860,9 @@ function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
         }
         if (isBorderRow || isBorderCol) {
           setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.DIRT);
-          setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.WOOD_PLANKS);
+          // x=28 é a muralha da vila; o portão fica na borda norte.
+          const ehPortao = wz === -20 && wx === 30;
+          setLocal(blocks, cx, cz, wx, H + 1, wz, ehPortao ? BLOCK_IDS.PORTAO : BLOCK_IDS.CERCA);
           setLocal(blocks, cx, cz, wx, H + 2, wz, BLOCK_IDS.AIR);
           continue;
         }
@@ -860,7 +871,7 @@ function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
           setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.AIR);
           setLocal(blocks, cx, cz, wx, H + 2, wz, BLOCK_IDS.AIR);
         } else {
-          setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.DIRT);
+          setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.TERRA_ARADA);
           setLocal(blocks, cx, cz, wx, H + 1, wz, crop);
           setLocal(blocks, cx, cz, wx, H + 2, wz, crop === CROP_MILHO ? crop : BLOCK_IDS.AIR);
         }
@@ -868,6 +879,54 @@ function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
     }
   }
 }
+
+// Farm da Vila Brasilis: cercado a oeste da plantação (x -40..-28,
+// z 24..38), com cerca, portão na parede leste (virado para a
+// plantação), cocho de água, lampião e caminho de terra até a
+// plantação. Os animais da farm moram dentro (ver animais.ts).
+function stampFarm(blocks: Uint8Array, cx: number, cz: number) {
+  const startX = cx * CHUNK_SIZE;
+  const startZ = cz * CHUNK_SIZE;
+  const H = BASE_GROUND_Y;
+  // Caminho de terra da farm até a plantação (x -27..-25, z 30..32).
+  if (startX + CHUNK_SIZE >= -27 && startX <= -25 && startZ + CHUNK_SIZE >= 30 && startZ <= 32) {
+    for (let wz = 30; wz <= 32; wz++) {
+      for (let wx = -27; wx <= -25; wx++) {
+        setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.DIRT);
+        setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.AIR);
+        setLocal(blocks, cx, cz, wx, H + 2, wz, BLOCK_IDS.AIR);
+      }
+    }
+  }
+  if (startX + CHUNK_SIZE < -40 || startX > -28 || startZ + CHUNK_SIZE < 24 || startZ > 38) return;
+  for (let wz = 24; wz <= 38; wz++) {
+    for (let wx = -40; wx <= -28; wx++) {
+      const h = getTerrainHeight(wx, wz);
+      if (h < H) {
+        for (let y = h + 1; y <= H; y++) setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.DIRT);
+      } else if (h > H) {
+        for (let y = H + 1; y <= h + 2; y++) setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.AIR);
+      }
+      const borda = wx === -40 || wx === -28 || wz === 24 || wz === 38;
+      setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.GRASS);
+      setLocal(blocks, cx, cz, wx, H + 2, wz, BLOCK_IDS.AIR);
+      if (borda) {
+        // Portão na parede leste, no caminho para a plantação.
+        const ehPortao = wx === -28 && wz === 31;
+        setLocal(blocks, cx, cz, wx, H + 1, wz, ehPortao ? BLOCK_IDS.PORTAO : BLOCK_IDS.CERCA);
+      } else if (wx >= -39 && wx <= -37 && wz >= 25 && wz <= 26) {
+        // Cocho de água no canto do cercado.
+        setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.WATER);
+        setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.AIR);
+      } else if (wx === -29 && wz === 37) {
+        setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.LANTERN);
+      } else {
+        setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.AIR);
+      }
+    }
+  }
+}
+
 
 export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
   const blocks = new Uint8Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);
@@ -1163,6 +1222,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
   // Cemitério subterrâneo (sala em y 4..8, debaixo da superfície) + plantação ao sul da vila
   stampCemiterioSubterraneo(blocks, cx, cz);
   stampPlantacao(blocks, cx, cz);
+  stampFarm(blocks, cx, cz);
   // Proteção da vila por último: a parede leste é a borda da 2ª plantação.
   stampMuralhaVila(blocks, cx, cz);
 
@@ -1466,6 +1526,7 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Pântano do Jacaré', x: 195, z: 175, desc: 'Pântano alagado com jacarés e capivaras' },
   { name: 'Vulcão do Sertão', x: -170, z: 150, desc: 'Bioma vulcânico com lava, cratera e pedra vulcânica' },
   { name: 'Mina Abandonada', x: -50, z: 52, desc: 'Galeria subterrânea com minérios novos do Brasil' },
+  { name: 'Farm da Vila Brasilis', x: -34, z: 31, desc: 'Cercado com vaca, porco, galinha e ovelha, do lado da plantação' },
 ];
 
 /**
