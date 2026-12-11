@@ -272,6 +272,10 @@ export default function App() {
   >(null);
   const [menuDefaultTab, setMenuDefaultTab] = useState<MenuTab>('crafting');
   const [activeChest, setActiveChest] = useState<ShipwreckInfo | null>(null);
+  // Baú de madeira aberto (casa ou colocado): guardar/tirar itens.
+  const [activeBau, setActiveBau] = useState<{ key: string; itens: Record<number, number> } | null>(null);
+  const activeBauRef = useRef(activeBau);
+  activeBauRef.current = activeBau;
   const [hurtFlashVisible, setHurtFlashVisible] = useState(false);
   const lastHurtAtRef = useRef(0);
 
@@ -376,6 +380,7 @@ export default function App() {
     underwater: false,
     shieldBlocking: false,
     nearbyChest: null,
+    nearbyBauKey: null,
     nearbyFurnaceKey: null,
     hurtFlashAt: 0,
     questStage: 0,
@@ -664,6 +669,40 @@ export default function App() {
     [showToast],
   );
 
+  // --- Baú de madeira: guardar/tirar itens (salva na hora no motor) ---
+  const transferirParaBau = useCallback((itemId: number, quantidade: number) => {
+    const bau = activeBauRef.current;
+    if (!bau) return;
+    const tenho = inventoryRef.current[itemId] || 0;
+    const mover = Math.min(quantidade, tenho);
+    if (mover <= 0) return;
+    const itens = { ...bau.itens, [itemId]: (bau.itens[itemId] || 0) + mover };
+    engineRef.current?.definirItensDoBau(bau.key, itens);
+    setInventory((prev) => ({ ...prev, [itemId]: Math.max(0, (prev[itemId] || 0) - mover) }));
+    if (tenho - mover <= 0) {
+      setHotbar((prev) => prev.map((id) => (id === itemId ? 0 : id)));
+      setOffhandItem((prev) => (prev === itemId ? 0 : prev));
+    }
+    setActiveBau({ ...bau, itens });
+  }, []);
+
+  const transferirDoBau = useCallback(
+    (itemId: number, quantidade: number) => {
+      const bau = activeBauRef.current;
+      if (!bau) return;
+      const guardado = bau.itens[itemId] || 0;
+      const mover = Math.min(quantidade, guardado);
+      if (mover <= 0) return;
+      const itens = { ...bau.itens, [itemId]: guardado - mover };
+      if (itens[itemId] <= 0) delete itens[itemId];
+      engineRef.current?.definirItensDoBau(bau.key, itens);
+      setInventory((prev) => ({ ...prev, [itemId]: (prev[itemId] || 0) + mover }));
+      ensureInHotbar(itemId);
+      setActiveBau({ ...bau, itens });
+    },
+    [ensureInHotbar],
+  );
+
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
@@ -785,6 +824,9 @@ export default function App() {
       onOpenChest: (chest) => {
         setActiveChest(chest);
       },
+      onOpenBau: (bauKey) => {
+        setActiveBau({ key: bauKey, itens: engine.itensDoBau(bauKey) });
+      },
       onOpenFurnace: (furnaceKey) => {
         setFurnace((prev) => ({ ...prev, key: furnaceKey }));
         setMenuDefaultTab('fornalha');
@@ -881,6 +923,7 @@ export default function App() {
       setActiveWorldId(world.id);
       setCreativeMode(targetMode === 'creative');
       setActiveChest(null);
+      setActiveBau(null);
       setEntered(true);
       setMenuOpen(false);
       // /darouro: presentes de ouro guardados para este jogador entram agora.
@@ -952,6 +995,7 @@ export default function App() {
     try {
       localStorage.removeItem(`brasilcraft_edits_${id}`);
       localStorage.removeItem(`brasilcraft_chests_${id}`);
+      localStorage.removeItem(`brasilcraft_baus_${id}`);
     } catch {
       // Ignore
     }
@@ -1908,13 +1952,13 @@ export default function App() {
 
       {/* Mobile & Emulator Touch HUD */}
       <TouchGamepadHud
-        visible={entered && !menuOpen && !chatOpen && !activeChest && showTouchHud}
+        visible={entered && !menuOpen && !chatOpen && !activeChest && !activeBau && showTouchHud}
         inVehicle={hud.inVehicle}
-        hasNearbyAction={Boolean(hud.nearbyVehicle || hud.nearbyChest || hud.nearbyFurnaceKey || hud.nearbyNpc)}
+        hasNearbyAction={Boolean(hud.nearbyVehicle || hud.nearbyChest || hud.nearbyBauKey || hud.nearbyFurnaceKey || hud.nearbyNpc)}
         nearbyLabel={
           hud.nearbyVehicle
             ? 'Entrar (E)'
-            : hud.nearbyChest
+            : hud.nearbyChest || hud.nearbyBauKey
               ? 'Abrir Baú (E)'
               : hud.nearbyFurnaceKey
                 ? 'Fornalha (E)'
@@ -2078,7 +2122,17 @@ export default function App() {
             </button>
           )}
 
-          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && hud.nearbyFurnaceKey && (
+          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && hud.nearbyBauKey && (
+            <button
+              onClick={() => engineRef.current?.abrirBau(hud.nearbyBauKey!)}
+              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3.5 py-1.5 text-xs font-bold text-amber-200 shadow-lg hover:bg-amber-900"
+            >
+              <Gem className="h-3.5 w-3.5 text-amber-400" />
+              <span>[E] Abrir Baú — guardar / tirar itens</span>
+            </button>
+          )}
+
+          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && hud.nearbyFurnaceKey && (
             <button
               onClick={() => openMenuTab('fornalha')}
               className="pointer-events-auto flex items-center gap-2 rounded-lg border border-orange-400/60 bg-slate-950/92 px-3.5 py-1.5 text-xs font-bold text-orange-300 shadow-lg hover:bg-slate-900"
@@ -2088,7 +2142,7 @@ export default function App() {
             </button>
           )}
 
-          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyFurnaceKey && hud.nearbyNpc && (
+          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && !hud.nearbyFurnaceKey && hud.nearbyNpc && (
             <button
               onClick={() => engineRef.current?.talkToNearbyNpc()}
               className="pointer-events-auto flex items-center gap-2 rounded-lg border border-emerald-400/50 bg-slate-950/92 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 shadow-lg hover:bg-slate-900"
@@ -3083,6 +3137,118 @@ export default function App() {
                 className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
               >
                 {activeChest.looted ? 'Tesouro Já Coletado' : 'Coletar Todo o Tesouro'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Baú de madeira: guardar / tirar itens (salvo naquele mundo) */}
+      {activeBau && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3">
+          <div className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-2xl border border-amber-400/50 bg-slate-900 p-4 shadow-2xl sm:p-5">
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div>
+                <h3 className="font-display text-sm font-bold text-white sm:text-base">🧰 Baú de Madeira</h3>
+                <p className="text-[11px] text-amber-300">
+                  Toque em Guardar para pôr no baú e em Tirar para pegar de volta. Fica salvo neste mundo.
+                </p>
+              </div>
+              <button
+                onClick={() => setActiveBau(null)}
+                aria-label="Fechar baú"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-300 hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+              <section>
+                <h4 className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-amber-300">
+                  Dentro do baú
+                </h4>
+                {Object.entries(activeBau.itens).filter(([, q]) => q > 0).length === 0 ? (
+                  <p className="rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-xs text-slate-400">
+                    Baú vazio — guarda alguma coisa do teu inventário aqui embaixo.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {Object.entries(activeBau.itens)
+                      .filter(([, q]) => q > 0)
+                      .sort((a, b) => Number(a[0]) - Number(b[0]))
+                      .map(([idStr, qtd]) => {
+                        const itemId = Number(idStr);
+                        const info = getItemInfo(itemId);
+                        if (!info) return null;
+                        return (
+                          <div key={itemId} className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/20 bg-slate-950 px-2.5 py-1.5">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <ItemIcon itemId={itemId} sizeClass="h-7 w-7" />
+                              <span className="truncate text-xs font-bold text-white">{info.name}</span>
+                              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-extrabold text-amber-300">x{qtd}</span>
+                            </div>
+                            <div className="flex shrink-0 gap-1">
+                              <button onClick={() => transferirDoBau(itemId, 1)} className="rounded-lg border border-emerald-400/50 bg-emerald-600/80 px-2 py-1 text-[11px] font-bold text-white hover:bg-emerald-500">
+                                Tirar 1
+                              </button>
+                              <button onClick={() => transferirDoBau(itemId, qtd)} className="rounded-lg bg-emerald-500 px-2 py-1 text-[11px] font-extrabold text-slate-950 hover:bg-emerald-400">
+                                Tirar tudo
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </section>
+
+              <section>
+                <h4 className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-sky-300">
+                  Teu inventário
+                </h4>
+                {Object.entries(inventory).filter(([, q]) => q > 0).length === 0 ? (
+                  <p className="rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-xs text-slate-400">
+                    Inventário vazio.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {Object.entries(inventory)
+                      .filter(([, q]) => q > 0)
+                      .sort((a, b) => Number(a[0]) - Number(b[0]))
+                      .map(([idStr, qtd]) => {
+                        const itemId = Number(idStr);
+                        const info = getItemInfo(itemId);
+                        if (!info) return null;
+                        return (
+                          <div key={itemId} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950 px-2.5 py-1.5">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <ItemIcon itemId={itemId} sizeClass="h-7 w-7" />
+                              <span className="truncate text-xs font-bold text-white">{info.name}</span>
+                              <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[11px] font-extrabold text-sky-300">x{qtd}</span>
+                            </div>
+                            <div className="flex shrink-0 gap-1">
+                              <button onClick={() => transferirParaBau(itemId, 1)} className="rounded-lg border border-amber-400/50 bg-amber-600/80 px-2 py-1 text-[11px] font-bold text-white hover:bg-amber-500">
+                                Guardar 1
+                              </button>
+                              <button onClick={() => transferirParaBau(itemId, qtd)} className="rounded-lg bg-amber-500 px-2 py-1 text-[11px] font-extrabold text-slate-950 hover:bg-amber-400">
+                                Guardar tudo
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            <div className="mt-4 flex items-center justify-end border-t border-white/10 pt-3">
+              <button
+                onClick={() => setActiveBau(null)}
+                className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400"
+              >
+                Fechar baú
               </button>
             </div>
           </div>

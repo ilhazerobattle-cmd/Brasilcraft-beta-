@@ -129,6 +129,8 @@ export interface HudSnapshot {
   underwater: boolean;
   shieldBlocking: boolean;
   nearbyChest: ShipwreckInfo | null;
+  /** Baú de madeira (casa ou colocado pelo jogador) perto/mirado. */
+  nearbyBauKey: string | null;
   nearbyFurnaceKey: string | null;
   hurtFlashAt: number;
   questStage: number;
@@ -160,6 +162,8 @@ export interface WorldCallbacks {
   onCycleHotbar?: (dir: 1 | -1) => void;
   onPlayerStatusMsg?: (msg: string) => void;
   onOpenChest?: (chest: ShipwreckInfo) => void;
+  /** O jogador abriu um baú de madeira para guardar/tirar itens. */
+  onOpenBau?: (bauKey: string) => void;
   /** O dono tocou numa casa/cama no mundo (modo mover, ou clique na cama). */
   onPickCasaOuCama?: (alvo: { tipo: 'casa' | 'cama'; casaId: string } | null) => void;
   /** O jogador quebrou a cama de uma casa (segurando o botão de quebrar). */
@@ -385,6 +389,10 @@ export class BrasilWorldEngine {
   // ele pega o item Cama Brasileira. Fica salvo neste aparelho, por
   // mundo; o "Arrumar o mundo" do dono traz as camas de volta.
   private camasQuebradas = new Set<string>();
+  // Conteúdo dos baús de madeira (casa ou colocado pelo jogador),
+  // guardado por mundo + dimensão + posição do bloco. Fica salvo
+  // neste aparelho, como as edições de bloco e os pedidos da loja.
+  private bausGuardados = new Map<string, Record<number, number>>();
   private collectedTrophies = new Set<string>();
   private soccerBall!: THREE.Mesh;
   private ballPos = new THREE.Vector3(-12, BASE_GROUND_Y + 1.36, -10);
@@ -1022,6 +1030,7 @@ export class BrasilWorldEngine {
           Math.hypot(t.clientX - this.touchTapStart.x, t.clientY - this.touchTapStart.y) < 14;
         this.lookTouchId = null;
         if (foiToque && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
+          if (this.modoSelecao === 'nenhum' && this.abrirBauNaTela(t.clientX, t.clientY)) return;
           const alvo = this.pickCasaOuCama(t.clientX, t.clientY);
           if (alvo) this.callbacks.onPickCasaOuCama?.(alvo);
           else if (this.modoSelecao !== 'nenhum') this.callbacks.onPickCasaOuCama?.(null);
@@ -1140,6 +1149,11 @@ export class BrasilWorldEngine {
         this.requestPointerLock();
       }
     } else if (e.button === 2) {
+      const bauKey = this.findTargetedBauKey();
+      if (bauKey) {
+        this.abrirBau(bauKey);
+        return;
+      }
       const furnaceKey = this.findTargetedFurnaceKey();
       if (furnaceKey) {
         this.exitPointerLock();
@@ -1163,14 +1177,16 @@ export class BrasilWorldEngine {
     if (this.isDraggingLook) {
       this.isDraggingLook = false;
       if (e.button === 0 && !this.dragMoved && !this.pointerLocked && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
-        // Clique sem arrastar no mundo: no modo mover seleciona a
-        // casa/cama; no jogo normal, clicar na cama marca o spawn nela.
+        // Clique sem arrastar no mundo: clicar num baú de madeira abre
+        // ele; no modo mover seleciona a casa/cama; no jogo normal,
+        // clicar na cama marca o spawn nela.
+        if (this.modoSelecao === 'nenhum' && this.abrirBauNaTela(e.clientX, e.clientY)) return;
         const alvo = this.pickCasaOuCama(e.clientX, e.clientY);
         if (alvo) this.callbacks.onPickCasaOuCama?.(alvo);
         else if (this.modoSelecao !== 'nenhum') this.callbacks.onPickCasaOuCama?.(null);
       }
       if (!this.dragMoved && !this.pointerLocked && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
-        if (e.button === 2 && !this.hasShieldEquipped() && !this.hasFoodInHands() && !this.findTargetedFurnaceKey()) {
+        if (e.button === 2 && !this.hasShieldEquipped() && !this.hasFoodInHands() && !this.findTargetedFurnaceKey() && !this.findTargetedBauKey()) {
           this.placeBlockAtTarget();
         }
       }
@@ -1225,7 +1241,9 @@ export class BrasilWorldEngine {
     } else if (this.codeIs(e.code, 'horn') && this.activeVehicleId) {
       soundEngine.playHorn();
     } else if (this.codeIs(e.code, 'place') && !this.activeVehicleId) {
-      if (this.hasFoodInHands()) this.eatHeldFood();
+      const bauKey = this.findTargetedBauKey();
+      if (bauKey) this.abrirBau(bauKey);
+      else if (this.hasFoodInHands()) this.eatHeldFood();
       else this.placeBlockAtTarget();
     }
   };
@@ -1412,6 +1430,75 @@ export class BrasilWorldEngine {
     }
   }
 
+  // --- Baús de madeira: guardar/tirar itens (todos os baús abrem) ---
+  private chaveBaus() {
+    return `brasilcraft_baus_${this.worldId}`;
+  }
+
+  private carregarBaus() {
+    try {
+      const raw = localStorage.getItem(this.chaveBaus());
+      const parsed = raw ? (JSON.parse(raw) as Record<string, Record<string, number>>) : {};
+      this.bausGuardados = new Map(
+        Object.entries(parsed).map(([k, itens]) => [
+          k,
+          Object.fromEntries(
+            Object.entries(itens || {})
+              .map(([id, qtd]) => [Number(id), Math.floor(Number(qtd))])
+              .filter(([id, qtd]) => id > 0 && qtd > 0),
+          ) as Record<number, number>,
+        ]),
+      );
+    } catch {
+      this.bausGuardados = new Map();
+    }
+  }
+
+  private salvarBaus() {
+    try {
+      const obj: Record<string, Record<number, number>> = {};
+      for (const [k, itens] of this.bausGuardados.entries()) {
+        const limpos = Object.fromEntries(Object.entries(itens).filter(([, qtd]) => qtd > 0));
+        if (Object.keys(limpos).length > 0) obj[k] = limpos;
+      }
+      localStorage.setItem(this.chaveBaus(), JSON.stringify(obj));
+    } catch {
+      // Storage full fallback
+    }
+  }
+
+  /** Chave única do baú: dimensão + posição do bloco. */
+  private bauKey(x: number, y: number, z: number): string {
+    return `${this.dimension}:${x},${y},${z}`;
+  }
+
+  /** Itens guardados num baú (cópia — o App devolve com definirItensDoBau). */
+  public itensDoBau(bauKey: string): Record<number, number> {
+    return { ...(this.bausGuardados.get(bauKey) || {}) };
+  }
+
+  /** Grava os itens de um baú e salva na hora (não some ao reentrar). */
+  public definirItensDoBau(bauKey: string, itens: Record<number, number>): void {
+    const limpos: Record<number, number> = {};
+    for (const [id, qtd] of Object.entries(itens)) {
+      const itemId = Number(id);
+      const n = Math.floor(Number(qtd));
+      if (itemId > 0 && n > 0) limpos[itemId] = n;
+    }
+    if (Object.keys(limpos).length > 0) this.bausGuardados.set(bauKey, limpos);
+    else this.bausGuardados.delete(bauKey);
+    this.salvarBaus();
+  }
+
+  /** Abre um baú de madeira: som, sai do pointer lock e chama a tela. */
+  public abrirBau(bauKey: string): void {
+    this.miningHeld = false;
+    this.rightMouseDown = false;
+    this.exitPointerLock();
+    soundEngine.playChestOpen();
+    this.callbacks.onOpenBau?.(bauKey);
+  }
+
   private posicionarCamasDasCasas() {
     const casas = listarCasasDaVila();
     casas.forEach((casa, i) => {
@@ -1514,6 +1601,7 @@ export class BrasilWorldEngine {
     this.playMode = opts.mode;
     this.worldId = opts.worldId || (opts.mode === 'online' ? 'online-default' : 'offline-default');
     this.carregarCamasQuebradas();
+    this.carregarBaus();
     this.posicionarCamasDasCasas();
     if (opts.serverUrl !== undefined) {
       this.serverUrl = opts.serverUrl.trim();
@@ -1885,6 +1973,11 @@ export class BrasilWorldEngine {
     } else if (action === 'break') {
       this.breakTargetBlockInstant();
     } else if (action === 'place') {
+      const bauKey = this.findTargetedBauKey() || this.findNearbyBauKey();
+      if (bauKey) {
+        this.abrirBau(bauKey);
+        return;
+      }
       const furnaceKey = this.findTargetedFurnaceKey();
       if (furnaceKey) {
         this.callbacks.onOpenFurnace?.(furnaceKey);
@@ -2163,6 +2256,24 @@ export class BrasilWorldEngine {
     const bz = Math.floor(wz);
     if (by < 1 || by >= WORLD_HEIGHT - 1) return;
 
+    // Baú de madeira apagado por cima (dono/online/fluido): o que
+    // estava guardado cai no chão, não some. Ao quebrar segurando o
+    // botão, finishBreakBlock já derrubou e limpou antes daqui.
+    if (blockId !== BLOCK_IDS.CHEST && this.getBlockAt(bx, by, bz) === BLOCK_IDS.CHEST) {
+      const key = this.bauKey(bx, by, bz);
+      const guardados = this.bausGuardados.get(key);
+      if (guardados) {
+        for (const [id, qtd] of Object.entries(guardados)) {
+          if (qtd > 0) {
+            this.spawnDroppedItem(Number(id), qtd, bx + 0.5, by + 0.7, bz + 0.5,
+              (Math.random() - 0.5) * 0.6, 1.6, (Math.random() - 0.5) * 0.6, true);
+          }
+        }
+        this.bausGuardados.delete(key);
+        this.salvarBaus();
+      }
+    }
+
     this.blockEdits.set(`${bx},${by},${bz}`, blockId);
     if (this.playMode === 'offline') {
       if (this.offlineSaveTimer) clearTimeout(this.offlineSaveTimer);
@@ -2219,6 +2330,36 @@ export class BrasilWorldEngine {
    * chunk a cada bloco). Usado para mover casas e restaurar a vila.
    */
   public aplicarBlocosEmLote = (blocos: { x: number; y: number; z: number; bloco: number }[]): void => {
+    // Mover casa / arrumar o mundo apaga o baú num lugar e desenha em
+    // outro: o conteúdo guardado acompanha o baú para o lugar novo.
+    const bausRemovidos: Record<number, number>[] = [];
+    const bausNovos: string[] = [];
+    for (const b of blocos) {
+      const bx = Math.floor(b.x);
+      const by = Math.floor(b.y);
+      const bz = Math.floor(b.z);
+      const atual = this.getBlockAt(bx, by, bz);
+      if (atual === BLOCK_IDS.CHEST && b.bloco !== BLOCK_IDS.CHEST) {
+        const guardados = this.bausGuardados.get(this.bauKey(bx, by, bz));
+        if (guardados) bausRemovidos.push(guardados);
+      } else if (atual !== BLOCK_IDS.CHEST && b.bloco === BLOCK_IDS.CHEST) {
+        bausNovos.push(this.bauKey(bx, by, bz));
+      }
+    }
+    if (bausRemovidos.length > 0 && bausNovos.length > 0) {
+      for (const b of blocos) {
+        const bx = Math.floor(b.x);
+        const by = Math.floor(b.y);
+        const bz = Math.floor(b.z);
+        if (this.getBlockAt(bx, by, bz) === BLOCK_IDS.CHEST && b.bloco !== BLOCK_IDS.CHEST) {
+          this.bausGuardados.delete(this.bauKey(bx, by, bz));
+        }
+      }
+      bausNovos.forEach((key, i) => {
+        if (bausRemovidos[i]) this.bausGuardados.set(key, bausRemovidos[i]);
+      });
+      this.salvarBaus();
+    }
     const chunks = new Set<string>();
     for (const b of blocos) {
       const bx = Math.floor(b.x);
@@ -2726,6 +2867,21 @@ export class BrasilWorldEngine {
   }
 
   private finishBreakBlock(x: number, y: number, z: number, prevId: number) {
+    // Quebrar um baú de madeira derruba tudo que estava guardado nele.
+    if (prevId === BLOCK_IDS.CHEST) {
+      const key = this.bauKey(x, y, z);
+      const guardados = this.bausGuardados.get(key);
+      if (guardados) {
+        for (const [id, qtd] of Object.entries(guardados)) {
+          if (qtd > 0) {
+            this.spawnDroppedItem(Number(id), qtd, x + 0.5, y + 0.7, z + 0.5,
+              (Math.random() - 0.5) * 0.6, 1.6, (Math.random() - 0.5) * 0.6, true);
+          }
+        }
+        this.bausGuardados.delete(key);
+        this.salvarBaus();
+      }
+    }
     this.setBlockLocal(x, y, z, BLOCK_IDS.AIR);
     soundEngine.playBreak();
     this.addExhaustion(0.04);
@@ -3133,6 +3289,74 @@ export class BrasilWorldEngine {
     return null;
   }
 
+  /** Baú de madeira na mira (bloco alvo), se houver. */
+  private findTargetedBauKey(): string | null {
+    if (this.targetBlock) {
+      const { x, y, z } = this.targetBlock;
+      if (this.getBlockAt(x, y, z) === BLOCK_IDS.CHEST) return this.bauKey(x, y, z);
+    }
+    return null;
+  }
+
+  /** Baú de madeira mais perto do jogador (para o botão [E] / tela). */
+  private findNearbyBauKey(): string | null {
+    const targeted = this.findTargetedBauKey();
+    if (targeted) return targeted;
+    const px = Math.floor(this.pos.x);
+    const py = Math.floor(this.pos.y);
+    const pz = Math.floor(this.pos.z);
+    let best: string | null = null;
+    let bestDist = 16;
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dy = -2; dy <= 3; dy++) {
+        for (let dz = -3; dz <= 3; dz++) {
+          if (this.getBlockAt(px + dx, py + dy, pz + dz) !== BLOCK_IDS.CHEST) continue;
+          const d = dx * dx + dy * dy + dz * dz;
+          if (d < bestDist) {
+            bestDist = d;
+            best = this.bauKey(px + dx, py + dy, pz + dz);
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Clique/toque direto num baú na tela: anda pelo raio da câmera até
+   * o primeiro bloco sólido; se for um baú de madeira perto do
+   * jogador, abre ele. Devolve true quando abriu.
+   */
+  private abrirBauNaTela(clientX: number, clientY: number): boolean {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return false;
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const o = ray.ray.origin;
+    const d = ray.ray.direction;
+    let prev = '';
+    for (let t = 0.2; t <= 14; t += 0.05) {
+      const bx = Math.floor(o.x + d.x * t);
+      const by = Math.floor(o.y + d.y * t);
+      const bz = Math.floor(o.z + d.z * t);
+      const cell = `${bx},${by},${bz}`;
+      if (cell === prev) continue;
+      prev = cell;
+      const b = this.getBlockAt(bx, by, bz);
+      if (b === BLOCK_IDS.AIR || b === BLOCK_IDS.WATER) continue;
+      if (b !== BLOCK_IDS.CHEST) return false;
+      // Só abre de perto, igual ao baú do tesouro e à fornalha.
+      if (Math.hypot(bx + 0.5 - this.pos.x, by + 0.5 - this.pos.y, bz + 0.5 - this.pos.z) > 6.5) return false;
+      this.abrirBau(this.bauKey(bx, by, bz));
+      return true;
+    }
+    return false;
+  }
+
   private findNearbyChest(): ShipwreckInfo | null {
     let best: ShipwreckInfo | null = null;
     let bestDist = 4.6;
@@ -3195,6 +3419,11 @@ export class BrasilWorldEngine {
       this.exitPointerLock();
       soundEngine.playChestOpen();
       this.callbacks.onOpenChest?.(chest);
+      return;
+    }
+    const bauKey = this.findNearbyBauKey();
+    if (bauKey) {
+      this.abrirBau(bauKey);
       return;
     }
     const furnaceKey = this.findNearbyFurnaceKey();
@@ -4486,7 +4715,11 @@ export class BrasilWorldEngine {
       if (!this.activeVehicleId) {
         if (this.padJust('mine')) this.setMiningHeld(true);
         if (this.padReleased('mine')) this.setMiningHeld(false);
-        if (this.padJust('place')) this.placeBlockAtTarget();
+        if (this.padJust('place')) {
+          const bauKey = this.findTargetedBauKey();
+          if (bauKey) this.abrirBau(bauKey);
+          else this.placeBlockAtTarget();
+        }
       } else if (this.padJust('horn')) {
         soundEngine.playHorn();
       }
@@ -5328,8 +5561,9 @@ export class BrasilWorldEngine {
     const inVehicle = this.activeVehicleId ? this.vehicles.get(this.activeVehicleId) ?? null : null;
     const nearbyVehicle = inVehicle ? null : this.findNearbyVehicle();
     const nearbyChest = inVehicle || nearbyVehicle ? null : this.findNearbyChest();
-    const nearbyFurnaceKey = inVehicle || nearbyVehicle || nearbyChest ? null : this.findNearbyFurnaceKey();
-    const nearbyNpc = inVehicle || nearbyVehicle || nearbyChest || nearbyFurnaceKey ? null : this.findNearbyNpc();
+    const nearbyBauKey = inVehicle || nearbyVehicle || nearbyChest ? null : this.findNearbyBauKey();
+    const nearbyFurnaceKey = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey ? null : this.findNearbyFurnaceKey();
+    const nearbyNpc = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey || nearbyFurnaceKey ? null : this.findNearbyNpc();
 
     const allPlayers: PlayerState[] = [
       {
@@ -5396,6 +5630,7 @@ export class BrasilWorldEngine {
       underwater: !this.activeVehicleId && this.pos.y + 1.52 < WATER_LEVEL,
       shieldBlocking: this.shieldBlocking,
       nearbyChest,
+      nearbyBauKey,
       nearbyFurnaceKey,
       hurtFlashAt: this.hurtFlashAt,
       questStage: this.getQuestStage(),
