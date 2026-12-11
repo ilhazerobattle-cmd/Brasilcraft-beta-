@@ -3132,7 +3132,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">mouse-sem-cursor · 11/12</span>
+              Versão: <span className="text-[#55ffff]">texturas-lava · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
@@ -3528,6 +3528,14 @@ export default function App() {
                               ['rubronegro', 'Rubro'],
                               ['explorador', 'Selva'],
                               ['aviador', 'Piloto'],
+                              ['camiseta_azul', 'Camiseta Azul'],
+                              ['camisa_xadrez', 'Xadrez'],
+                              ['moletom_verde', 'Moletom'],
+                              ['blusa_verde', 'Blusa Verde'],
+                              ['blusa_saia', 'Blusa + Saia'],
+                              ['vestido_floral', 'Vestido Floral'],
+                              ['blusa_rosa', 'Blusa Rosa'],
+                              ['jaqueta_vaqueira', 'Jaqueta Vaqueira'],
                             ] as [ShirtStyle, string][]
                           ).map(([id, label]) => (
                             <button
@@ -3585,6 +3593,45 @@ export default function App() {
                               🔒 Mamãe Noel
                             </button>
                           )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <div className="mb-1 text-[11px] font-semibold text-slate-300">Personagem</div>
+                        <div className="flex flex-wrap gap-1">
+                          {([['masculino', '👦 Masculino'], ['feminino', '👧 Feminino']] as const).map(([id, label]) => (
+                            <button
+                              key={id}
+                              onClick={() => setSkin({ ...skin, genero: id, cabelo: id === 'feminino' ? (skin.cabelo ?? 'longo') : 'curto', presetName: 'Personalizado' })}
+                              className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                                (skin.genero ?? 'masculino') === id
+                                  ? 'border-emerald-400 bg-emerald-600 text-white'
+                                  : 'border-white/10 bg-slate-950 text-slate-300'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="mb-1 text-[11px] font-semibold text-slate-300">Cabelo</div>
+                        <div className="flex flex-wrap gap-1">
+                          {([['curto', 'Curto'], ['longo', 'Longo'], ['cacheado', 'Cacheado'], ['coque', 'Coque']] as const).map(([id, label]) => (
+                            <button
+                              key={id}
+                              onClick={() => setSkin({ ...skin, cabelo: id, genero: id === 'curto' ? skin.genero : 'feminino', presetName: 'Personalizado' })}
+                              className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                                (skin.cabelo ?? 'curto') === id
+                                  ? 'border-emerald-400 bg-emerald-600 text-white'
+                                  : 'border-white/10 bg-slate-950 text-slate-300'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
                         </div>
                       </div>
                     </div>

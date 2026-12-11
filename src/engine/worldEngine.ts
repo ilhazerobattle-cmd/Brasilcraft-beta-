@@ -3127,7 +3127,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🖱️ Versão mouse-sem-cursor: um clique prende o mouse igual ao Minecraft e o cursor some da tela — no celular com mouse Bluetooth a captura é nativa do Android, sem setinha andando nem aviso preso. Câmera em primeira pessoa mais lisa também.',
+        : '🖱️ Versão texturas-lava: baú, mesa de trabalho e fornalha com textura nova e bonita (fechadura e boca de fogo só na frente), lava sempre visível brilhando e sem teleportar ninguém para terra firme — dentro da lava você queima e sai nadando/pulando, igual ao Minecraft.',
     );
     this.pushHudSnapshot(true);
   }
@@ -8445,7 +8445,14 @@ export class BrasilWorldEngine {
       moveR /= len;
     }
 
-    // Anti-stuck depenetration: if feet or body ever overlap solid terrain, lift smoothly to surface
+    // Anti-stuck: se o corpo sobrepor bloco sólido, levanta só até o
+    // topo do bloco logo ali — NUNCA teleporta para a superfície.
+    // Antes, quando o topo estava longe (ex.: encostado na ilha de
+    // basalto dentro do mar de lava, no fundo da caverna), o resgate
+    // jogava a pessoa para getSurfaceY: ela aparecia teleportada em
+    // terra firme na superfície (bug relatado pelo Gilberto). Agora o
+    // resgate é sempre local: sobe no máximo alguns blocos procurando
+    // espaço livre na mesma coluna; se não achar, fica onde está.
     if (this.collidesPlayer(this.pos.x, this.pos.y, this.pos.z)) {
       const safeTop = this.findCollisionTopY(this.pos.x, this.pos.y, this.pos.z);
       if (safeTop !== null && safeTop - this.pos.y <= 2.2) {
@@ -8453,8 +8460,13 @@ export class BrasilWorldEngine {
         this.vel.y = Math.max(0, this.vel.y);
         this.onGround = true;
       } else {
-        this.pos.y = this.getSurfaceY(this.pos.x, this.pos.z) + 0.05;
-        this.vel.y = 0;
+        for (let dy = 0.25; dy <= 4; dy += 0.25) {
+          if (!this.collidesPlayer(this.pos.x, this.pos.y + dy, this.pos.z)) {
+            this.pos.y += dy;
+            this.vel.y = Math.max(0, this.vel.y);
+            break;
+          }
+        }
       }
     }
 
@@ -8715,8 +8727,14 @@ export class BrasilWorldEngine {
         // Morreu no vazio: a tela de morte aparece e o corpo para de cair.
         this.vel.set(0, 0, 0);
       }
-    } else if (this.pos.y < 1.5) {
-      this.pos.y = this.getSurfaceY(this.pos.x, this.pos.z) + 0.5;
+    } else if (this.pos.y < 0.2 && !inWater && !inLava) {
+      // Caiu para fora do mundo de verdade (buraco na rocha-mãe):
+      // pousa no chão logo abaixo daqui, sem teleportar para a
+      // superfície. O mar de lava fica em y 1/2 sobre a rocha de
+      // y 0 — afundando na lava os pés chegam a y 1 e o resgate
+      // antigo (pos.y < 1.5) jogava a pessoa para terra firme na
+      // superfície. Dentro da lava/água nunca teleporta.
+      this.pos.y = this.getFloorBelow(this.pos.x, Math.max(2, this.pos.y + 2), this.pos.z) + 0.05;
       this.fallPeakY = this.pos.y;
       this.vel.y = 0;
     }

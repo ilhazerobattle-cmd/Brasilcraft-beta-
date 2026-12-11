@@ -217,6 +217,100 @@ function createShirtTexture(style: ShirtStyle): THREE.CanvasTexture {
     ctx.fillRect(30, 18, 4, 4);
     ctx.fillRect(30, 28, 4, 4);
     ctx.fillRect(30, 38, 4, 4);
+  } else if (style === 'blusa_verde') {
+    // Blusa verde-azulada com gola clara e cinto marrom.
+    ctx.fillStyle = '#0f766e';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#99f6e4';
+    ctx.fillRect(24, 0, 16, 8);
+    ctx.fillStyle = '#134e4a';
+    ctx.fillRect(0, 52, 64, 6);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(29, 52, 6, 6);
+    ctx.fillStyle = '#14b8a6';
+    ctx.fillRect(0, 20, 64, 5);
+  } else if (style === 'vestido_floral') {
+    // Vestido coral com flores brancas/amarelas e barra clara.
+    ctx.fillStyle = '#e11d63';
+    ctx.fillRect(0, 0, 64, 64);
+    const flores = ['#ffffff', '#fde047', '#fda4af'];
+    for (let i = 0; i < 16; i++) {
+      ctx.fillStyle = flores[i % flores.length];
+      const fx = (i * 23) % 54 + 4;
+      const fy = (i * 31) % 48 + 6;
+      ctx.fillRect(fx, fy, 5, 5);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(fx + 2, fy + 2, 1, 1);
+    }
+    ctx.fillStyle = '#fff1f2';
+    ctx.fillRect(0, 56, 64, 8);
+    ctx.fillRect(24, 0, 16, 6);
+  } else if (style === 'jaqueta_vaqueira') {
+    // Jaqueta de couro marrom com camisa xadrez por baixo.
+    ctx.fillStyle = '#7c4521';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(24, 6, 16, 58);
+    ctx.fillStyle = '#991b1b';
+    for (let y = 6; y < 64; y += 10) ctx.fillRect(24, y, 16, 3);
+    for (let x = 24; x < 40; x += 8) ctx.fillRect(x, 6, 3, 58);
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(10, 18, 6, 6);
+    ctx.fillRect(48, 18, 6, 6);
+    ctx.fillStyle = '#5c3317';
+    ctx.fillRect(0, 56, 64, 8);
+  } else if (style === 'blusa_saia') {
+    // Blusa branca com gola e faixa azul (a saia é a malha da saia).
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#2563eb';
+    ctx.fillRect(22, 0, 20, 8);
+    ctx.fillRect(0, 50, 64, 8);
+    ctx.fillStyle = '#93c5fd';
+    ctx.fillRect(0, 20, 64, 5);
+    ctx.fillStyle = '#f472b6';
+    ctx.fillRect(29, 30, 6, 6);
+  } else if (style === 'blusa_rosa') {
+    ctx.fillStyle = '#ec4899';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#fbcfe8';
+    ctx.fillRect(24, 0, 16, 8);
+    ctx.fillRect(0, 54, 64, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(28, 24, 8, 8);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(30, 26, 4, 4);
+  } else if (style === 'camiseta_azul') {
+    ctx.fillStyle = '#2563eb';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 44, 64, 7);
+    ctx.fillRect(24, 14, 16, 16);
+    ctx.fillStyle = '#2563eb';
+    ctx.fillRect(28, 18, 8, 8);
+    ctx.fillStyle = '#1e40af';
+    ctx.fillRect(0, 0, 64, 7);
+  } else if (style === 'camisa_xadrez') {
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#7f1d1d';
+    for (let y = 0; y < 64; y += 16) ctx.fillRect(0, y, 64, 6);
+    for (let x = 0; x < 64; x += 16) ctx.fillRect(x, 0, 6, 64);
+    ctx.fillStyle = '#f8fafc';
+    for (let y = 0; y < 64; y += 16) ctx.fillRect(0, y + 7, 64, 2);
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(30, 0, 4, 64);
+  } else if (style === 'moletom_verde') {
+    ctx.fillStyle = '#166534';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#14532d';
+    ctx.fillRect(18, 38, 28, 18); // bolso canguru
+    ctx.fillRect(0, 56, 64, 8);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(28, 8, 3, 14);
+    ctx.fillRect(34, 8, 3, 14);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(0, 0, 64, 7);
   } else {
     ctx.fillStyle = '#f8fafc';
     ctx.fillRect(0, 0, 64, 64);
@@ -231,7 +325,7 @@ function createShirtTexture(style: ShirtStyle): THREE.CanvasTexture {
   return tex;
 }
 
-function createFaceTexture(skinTone: string, hairColor: string): THREE.CanvasTexture {
+function createFaceTexture(skinTone: string, hairColor: string, feminino = false): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 32;
   c.height = 32;
@@ -258,11 +352,26 @@ function createFaceTexture(skinTone: string, hairColor: string): THREE.CanvasTex
   ctx.fillRect(6, 10, 6, 2);
   ctx.fillRect(20, 10, 6, 2);
 
-  // Smile
-  ctx.fillStyle = '#7c3f2c';
-  ctx.fillRect(11, 22, 10, 3);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(12, 22, 8, 1.5);
+  if (feminino) {
+    // Cílios, bochechas rosadas e boca mais suave — reconhecível
+    // como personagem feminina sem exagero.
+    ctx.fillStyle = '#1e1b18';
+    ctx.fillRect(5, 12, 2, 2); ctx.fillRect(11, 12, 2, 2);
+    ctx.fillRect(19, 12, 2, 2); ctx.fillRect(25, 12, 2, 2);
+    ctx.fillStyle = 'rgba(244,114,182,0.55)';
+    ctx.fillRect(3, 19, 5, 3);
+    ctx.fillRect(24, 19, 5, 3);
+    ctx.fillStyle = '#be4b5e';
+    ctx.fillRect(12, 23, 8, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(13, 23, 6, 1);
+  } else {
+    // Smile
+    ctx.fillStyle = '#7c3f2c';
+    ctx.fillRect(11, 22, 10, 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(12, 22, 8, 1.5);
+  }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -584,7 +693,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
     roughness: 0.72,
   });
   const faceMat = new THREE.MeshStandardMaterial({
-    map: createFaceTexture(skin.skinTone, skin.hairColor),
+    map: createFaceTexture(skin.skinTone, skin.hairColor, skin.genero === 'feminino'),
     roughness: 0.75,
   });
 
@@ -615,6 +724,13 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   };
   const { leg: leftLeg, shin: leftShin } = buildLeg(-0.14);
   const { leg: rightLeg, shin: rightShin } = buildLeg(0.14);
+  // Malhas das canelas para trocar calça por pele quando usa saia.
+  const shinMeshes: THREE.Mesh[] = [];
+  for (const shin of [leftShin, rightShin]) {
+    shin.children.forEach((c) => {
+      if ((c as THREE.Mesh).geometry === shinGeo) shinMeshes.push(c as THREE.Mesh);
+    });
+  }
 
   // Torso (y = 0.75 to 1.43)
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.68, 0.28), shirtMat);
@@ -673,6 +789,71 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   beardMesh.position.set(0, 0.08, 0.26);
   beardMesh.visible = skin.shirtStyle === 'papai_noel';
   head.add(beardMesh);
+
+  // Cabelo feminino: longo descendo pelas costas e lados, cacheado
+  // com volume, ou coque no topo. Fica preso na cabeça, então anda
+  // junto em todas as animações (andar, agachar, nadar, montar).
+  const cabeloGroup = new THREE.Group();
+  head.add(cabeloGroup);
+  const buildCabelo = (s: SkinConfig) => {
+    while (cabeloGroup.children.length > 0) {
+      const ch = cabeloGroup.children[0] as THREE.Mesh;
+      ch.geometry?.dispose();
+      cabeloGroup.remove(ch);
+    }
+    if (s.genero !== 'feminino') return;
+    const estilo = s.cabelo ?? 'longo';
+    const add = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), hairMat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      cabeloGroup.add(m);
+    };
+    if (estilo === 'longo') {
+      add(0.54, 0.78, 0.12, 0, 0.06, -0.27); // costas até os ombros
+      add(0.1, 0.62, 0.4, -0.27, 0.12, -0.04); // lateral esquerda
+      add(0.1, 0.62, 0.4, 0.27, 0.12, -0.04); // lateral direita
+      add(0.54, 0.14, 0.54, 0, 0.47, 0); // topo
+    } else if (estilo === 'cacheado') {
+      add(0.62, 0.34, 0.62, 0, 0.42, 0); // volume no topo
+      add(0.58, 0.5, 0.14, 0, 0.14, -0.27); // costas
+      add(0.14, 0.52, 0.48, -0.28, 0.16, -0.02);
+      add(0.14, 0.52, 0.48, 0.28, 0.16, -0.02);
+      add(0.2, 0.16, 0.2, -0.24, 0.56, 0.14); // cachinhos
+      add(0.2, 0.16, 0.2, 0.24, 0.56, -0.12);
+      add(0.2, 0.16, 0.2, 0.02, 0.58, 0.2);
+    } else if (estilo === 'coque') {
+      add(0.54, 0.16, 0.54, 0, 0.46, 0); // topo preso
+      add(0.52, 0.4, 0.1, 0, 0.22, -0.26); // nuca
+      add(0.08, 0.34, 0.36, -0.26, 0.24, -0.04);
+      add(0.08, 0.34, 0.36, 0.26, 0.24, -0.04);
+      const coque = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), hairMat);
+      coque.position.set(0, 0.62, -0.14);
+      coque.castShadow = true;
+      cabeloGroup.add(coque);
+    }
+  };
+  buildCabelo(skin);
+  // Torso um pouquinho mais estreito na personagem feminina.
+  torso.scale.x = skin.genero === 'feminino' ? 0.92 : 1;
+
+  // Saia de verdade (blusa+saia e vestido): cone de 4 lados na
+  // cintura, na cor da saia (pantsColor), com a canela de pele
+  // aparecendo embaixo. Presa no tronco, acompanha andar, agachar,
+  // nadar e montar. Roupa normal de jogo, sem exagero.
+  const saiaMat = new THREE.MeshStandardMaterial({ color: skin.pantsColor, roughness: 0.8, side: THREE.DoubleSide });
+  const saiaMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.46, 0.42, 4, 1, true), saiaMat);
+  saiaMesh.rotation.y = Math.PI / 4;
+  saiaMesh.position.set(0, 0.66, 0);
+  saiaMesh.castShadow = true;
+  const usaSaia = (s: SkinConfig) =>
+    s.genero === 'feminino' && (s.shirtStyle === 'blusa_saia' || s.shirtStyle === 'vestido_floral' || s.shirtStyle === 'mamae_noel');
+  const aplicarSaia = (s: SkinConfig) => {
+    saiaMesh.visible = usaSaia(s);
+    saiaMat.color.set(s.pantsColor);
+    for (const m of shinMeshes) m.material = usaSaia(s) ? skinMat : pantsMat;
+  };
+  aplicarSaia(skin);
 
   const hatGroup = new THREE.Group();
   hatGroup.position.y = 0.48;
@@ -761,7 +942,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   const upperInner = new THREE.Group();
   upperInner.position.y = -0.75;
   upper.add(upperInner);
-  upperInner.add(torso, leftArm, rightArm, head);
+  upperInner.add(torso, saiaMesh, leftArm, rightArm, head);
   bodyInner.add(leftLeg, rightLeg, upper);
 
   const helmetArmorGroup = new THREE.Group();
@@ -928,9 +1109,12 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       shirtMat.map = createShirtTexture(newSkin.shirtStyle);
       shirtMat.needsUpdate = true;
       faceMat.map?.dispose();
-      faceMat.map = createFaceTexture(newSkin.skinTone, newSkin.hairColor);
+      faceMat.map = createFaceTexture(newSkin.skinTone, newSkin.hairColor, newSkin.genero === 'feminino');
       faceMat.needsUpdate = true;
       beardMesh.visible = newSkin.shirtStyle === 'papai_noel';
+      buildCabelo(newSkin);
+      torso.scale.x = newSkin.genero === 'feminino' ? 0.92 : 1;
+      aplicarSaia(newSkin);
       buildHat(newSkin.hatStyle);
       if (nameSprite) {
         group.remove(nameSprite);

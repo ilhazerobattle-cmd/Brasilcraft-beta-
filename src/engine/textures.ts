@@ -92,6 +92,14 @@ export const TILE_INDEX = {
   // Mesa de Construção: tampo com grade desenhada + lateral com ferramentas.
   MESA_TOP: 77,
   MESA_SIDE: 78,
+  // Baú fechado bonitinho: lateral sem fechadura e tampa fechada por
+  // cima (antes a fechadura aparecia em TODOS os lados e o topo era o
+  // baú aberto com tesouro — ficava muito estranho, pedido do Gilberto).
+  CHEST_SIDE: 79,
+  CHEST_TOP: 80,
+  // Fornalha: lateral de pedra sem boca (antes a boca de fogo aparecia
+  // em todos os lados). A boca fica só na frente.
+  MESA_FRONT: 81,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -168,7 +176,9 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
     case BLOCK_IDS.TEIA:
       return TILE_INDEX.TEIA;
     case BLOCK_IDS.MESA_CONSTRUCAO:
-      return faceDir === 'top' ? TILE_INDEX.MESA_TOP : TILE_INDEX.MESA_SIDE;
+      if (faceDir === 'top') return TILE_INDEX.MESA_TOP;
+      if (faceDir === 'bottom') return TILE_INDEX.WOOD_PLANKS;
+      return TILE_INDEX.MESA_FRONT;
     case BLOCK_IDS.AMETISTA_ORE:
       return TILE_INDEX.AMETISTA_ORE;
     case BLOCK_IDS.TURMALINA_ORE:
@@ -180,7 +190,11 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
     case BLOCK_IDS.SNOW_PEAK:
       return TILE_INDEX.SNOW_PEAK;
     case BLOCK_IDS.FURNACE:
-      return faceDir === 'top' || faceDir === 'bottom' ? TILE_INDEX.FURNACE_TOP : TILE_INDEX.FURNACE_FRONT;
+      // 'side' aqui é a FRENTE (mão/inventário); no mundo o chunkMesher
+      // põe a boca só na face da frente e pedra nas laterais/costas.
+      if (faceDir === 'top') return TILE_INDEX.FURNACE_TOP;
+      if (faceDir === 'bottom') return TILE_INDEX.FURNACE_SIDE;
+      return TILE_INDEX.FURNACE_FRONT;
     case BLOCK_IDS.BED:
       if (faceDir === 'top') return TILE_INDEX.BED_TOP_PE;
       if (faceDir === 'bottom') return TILE_INDEX.WOOD_PLANKS;
@@ -190,8 +204,12 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       if (faceDir === 'bottom') return TILE_INDEX.WOOD_PLANKS;
       return TILE_INDEX.BED_SIDE;
     case BLOCK_IDS.CHEST:
-      // Tampa aberta: de cima dá para ver dentro do baú.
-      return faceDir === 'top' ? TILE_INDEX.CHEST_TOP_ABERTO : TILE_INDEX.CHEST;
+      // Baú fechado: tampa de madeira por cima, fechadura só na frente
+      // ('side' aqui é a frente, para a mão/inventário). O topo aberto
+      // com tesouro continua no carrinho-baú da mina.
+      if (faceDir === 'top') return TILE_INDEX.CHEST_TOP;
+      if (faceDir === 'bottom') return TILE_INDEX.CHEST_SIDE;
+      return TILE_INDEX.CHEST;
     case BLOCK_IDS.GRILL:
       return TILE_INDEX.GRILL;
     case BLOCK_IDS.CROP_MILHO:
@@ -665,27 +683,66 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return 'rgba(0,0,0,0)';
   });
 
-  // Mesa de Construção: tampo de tábuas com a grade 3x3 desenhada.
+  // Mesa de Construção / bancada de trabalho, textura nova e bonita:
+  // tampo de tábuas claras com a grade 3x3 bem desenhada e moldura
+  // escura, frente com serrinha e martelo pendurados, lateral com
+  // tábuas e pernas. Reconhecível de todos os lados, igual Minecraft.
+  const tabuaMesa = (x: number, y: number, seed: number) => {
+    const r = noiseByte(x, Math.floor(y / 2), seed);
+    if (r > 0.85) return '#e0aa63';
+    if (r < 0.16) return '#a8743a';
+    return '#c08b4a';
+  };
   drawTile(ctx, TILE_INDEX.MESA_TOP, (x, y) => {
-    const borda = x === 0 || x === 15 || y === 0 || y === 15;
-    if (borda) return '#5c381b';
-    if (x === 5 || x === 10 || y === 5 || y === 10) return '#7c4a21';
+    // Moldura escura da bancada.
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#4a2c12';
+    if (x === 1 || x === 14 || y === 1 || y === 14) return '#6b4423';
+    // Grade 3x3 da receita, sulco escuro com luzinha embaixo.
+    if (x === 5 || x === 10 || y === 5 || y === 10) return '#5c381b';
+    if (x === 6 || x === 11 || y === 6 || y === 11) return '#8a5a2b';
+    // Quadradinhos da grade um pouco mais claros que a tábua.
     const r = noiseByte(x, y, 77);
-    if (r > 0.85) return '#d9a45b';
-    if (r < 0.18) return '#9a652f';
-    return '#b07a3f';
+    if (r > 0.86) return '#eec27f';
+    if (r < 0.16) return '#b07a3f';
+    return '#d19a55';
   });
-  // Lateral: tábuas, pernas e uma serrinha/martelo pendurados.
+  // Frente da bancada: tampo grosso, serrinha à esquerda, martelo à
+  // direita, gavetinha no meio e pernas fortes.
+  drawTile(ctx, TILE_INDEX.MESA_FRONT, (x, y) => {
+    if (y <= 1) return y === 0 ? '#8a5a2b' : '#c98d4b'; // tampo
+    if (y === 2) return '#4a2c12'; // sombra embaixo do tampo
+    // Pernas
+    if ((x <= 1 || x >= 14) && y >= 11) return x === 0 || x === 15 ? '#4a2c12' : '#6b4423';
+    if (y === 14 && x >= 2 && x <= 13) return '#5c381b'; // travessa
+    // Serrinha pendurada (lâmina cinza dentada + cabo)
+    if (x >= 3 && x <= 5 && y >= 4 && y <= 9) {
+      if (y === 9) return (x % 2 === 0) ? '#cbd5e1' : '#64748b';
+      if (x === 5 && y <= 6) return '#7c4a21';
+      return noiseByte(x, y, 79) > 0.5 ? '#cbd5e1' : '#94a3b8';
+    }
+    // Martelo pendurado (cabeça de ferro + cabo de madeira)
+    if (y >= 4 && y <= 5 && x >= 10 && x <= 13) return y === 4 ? '#cbd5e1' : '#64748b';
+    if (x === 11 && y >= 6 && y <= 10) return '#8a5a2b';
+    // Gavetinha no centro com puxador dourado
+    if (x >= 7 && x <= 9 && y >= 5 && y <= 8) {
+      if (x === 8 && y === 6) return '#facc15';
+      if (x === 7 || x === 9 || y === 5 || y === 8) return '#5c381b';
+      return '#a8743a';
+    }
+    if (y === 3) return '#7c4a21';
+    return tabuaMesa(x, y, 78);
+  });
+  // Lateral da bancada: tábuas verticais, prateleira e pernas.
   drawTile(ctx, TILE_INDEX.MESA_SIDE, (x, y) => {
-    if (y <= 2) return y === 2 ? '#5c381b' : '#c98d4b';
-    if ((x <= 1 || x >= 14) && y >= 9) return '#6b4423';
-    if (y === 13) return '#7c4a21';
-    if ((x === 4 || x === 11) && y >= 5 && y <= 8) return '#94a3b8';
-    if (y === 4 && x >= 3 && x <= 12) return '#7c4a21';
-    const r = noiseByte(x, y, 78);
-    if (r > 0.88) return '#c98d4b';
-    if (r < 0.15) return '#8a5a2b';
-    return '#a06a34';
+    if (y <= 1) return y === 0 ? '#8a5a2b' : '#c98d4b';
+    if (y === 2) return '#4a2c12';
+    if ((x <= 1 || x >= 14) && y >= 11) return x === 0 || x === 15 ? '#4a2c12' : '#6b4423';
+    if (y === 10) return '#7c4a21'; // prateleira
+    if (y === 14 && x >= 2 && x <= 13) return '#5c381b';
+    // Potinhos/ferramentas na prateleira
+    if (y >= 7 && y <= 9 && (x === 4 || x === 11)) return x === 4 ? '#b45309' : '#64748b';
+    if (x % 4 === 0) return '#7c4a21'; // junta das tábuas
+    return tabuaMesa(x, y, 80);
   });
 
   drawTile(ctx, TILE_INDEX.SNOW_PEAK, (x, y) => {
@@ -695,40 +752,48 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return '#f1f5f9';
   });
 
-  // Stone Furnace front & top tiles
+  // Fornalha de pedra, textura nova: pedras grandes com junta escura,
+  // boca de fogo SÓ na frente (com brasa acesa e grade), lateral e
+  // costas de pedra lisa e topo com a chaminézinha no meio.
+  const pedraFornalha = (x: number, y: number, seed: number) => {
+    // Juntas entre as pedras grandes (fileiras desencontradas).
+    const juntaV = ((x + (Math.floor(y / 4) % 2) * 4) % 8) === 0;
+    if (y % 4 === 3 || juntaV) return '#3f454d';
+    const r = noiseByte(x, y, seed);
+    if (r > 0.82) return '#9aa3ad';
+    if (r < 0.2) return '#5b626b';
+    return '#767e88';
+  };
   drawTile(ctx, TILE_INDEX.FURNACE_FRONT, (x, y) => {
-    // Upper smelting chamber opening
-    if (x >= 4 && x <= 11 && y >= 3 && y <= 6) {
-      return y === 4 && (x % 2 === 0) ? '#1e293b' : '#0f172a';
-    }
-    // Lower firebox with warm glowing embers
-    if (x >= 4 && x <= 11 && y >= 10 && y <= 13) {
-      if (y >= 11 && x >= 5 && x <= 10) {
-        return (x + y) % 2 === 0 ? '#f97316' : '#facc15';
+    // Boca da fornalha: arco de pedra escura, fundo preto e brasa
+    // acesa embaixo com grade de ferro na frente.
+    const naBoca = x >= 4 && x <= 11 && y >= 5 && y <= 12;
+    if (naBoca) {
+      const bordaBoca = x === 4 || x === 11 || y === 5 || y === 12;
+      if (bordaBoca) return '#2b2f36';
+      if (x === 6 || x === 9) return '#1c1f24'; // grade de ferro
+      if (y >= 10) {
+        // Brasa viva: amarelo no centro, laranja e vermelho nas bordas.
+        const centro = Math.abs(x - 7.5) + Math.abs(y - 11) * 1.4;
+        if (centro < 1.8) return '#fef08a';
+        if (centro < 3.2) return noiseByte(x, y, 28) > 0.45 ? '#facc15' : '#f97316';
+        return noiseByte(x, y, 29) > 0.5 ? '#ea580c' : '#b91c1c';
       }
-      return '#1e1b18';
+      if (y === 9 && x >= 6 && x <= 9) return '#7c2d12'; // calor subindo
+      return '#111318';
     }
-    // Cobblestone arch frame
-    if (y === 8 || y === 0 || y === 15 || x === 0 || x === 15) return '#475569';
-    const r = noiseByte(x, y, 28);
-    if (r > 0.78) return '#94a3b8';
-    if (r < 0.25) return '#52525b';
-    return '#64748b';
+    // Soleira de pedra embaixo da boca.
+    if (y === 13 && x >= 3 && x <= 12) return '#4b5158';
+    return pedraFornalha(x, y, 28);
   });
-
   drawTile(ctx, TILE_INDEX.FURNACE_TOP, (x, y) => {
-    if (x === 0 || x === 15 || y === 0 || y === 15) return '#475569';
-    const r = noiseByte(x, y, 29);
-    if (r > 0.75) return '#94a3b8';
-    if (r < 0.25) return '#52525b';
-    return '#6b7280';
+    // Chaminézinha escura no meio do topo, com fuligem em volta.
+    const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+    if (d <= 2) return d <= 1 ? '#17191d' : '#2b2f36';
+    if (d <= 3.5 && noiseByte(x, y, 31) > 0.45) return '#454b53';
+    return pedraFornalha(x, y, 29);
   });
-
-  drawTile(ctx, TILE_INDEX.FURNACE_SIDE, (x, y) => {
-    if (y === 0 || y === 8 || y === 15) return '#475569';
-    const r = noiseByte(x, y, 30);
-    return r > 0.65 ? '#7c8591' : '#64748b';
-  });
+  drawTile(ctx, TILE_INDEX.FURNACE_SIDE, (x, y) => pedraFornalha(x, y, 30));
 
   // Cama inteira (1x2, igual ao Minecraft): o topo do pé é coberta
   // vermelha com a madeira do pé na ponta; o topo da cabeceira tem o
@@ -788,27 +853,59 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return noiseByte(x, y, 99) > 0.55 ? '#8a5a2b' : '#6b4423';
   });
 
-  // Baú bonitinho, parecendo ABERTO: tampa de madeira levantada na
-  // parte de cima, uma fresta escura entre a tampa e o corpo, ferragens
-  // douradas nos cantos e fechadura dourada no centro.
+  // Baú de madeira FECHADO e bonitinho, igual ao Minecraft: tampa na
+  // parte de cima com a linha da tampa, tábuas horizontais, cintas de
+  // ferro escuro nas bordas e fechadura dourada SÓ na frente. A
+  // lateral não tem fechadura e o topo é a tampa fechada (antes a
+  // fechadura aparecia em todos os lados e o topo era baú aberto com
+  // tesouro — muito estranho, pedido do Gilberto). O topo aberto com
+  // tesouro continua no carrinho-baú da mina abandonada.
+  const madeiraBau = (x: number, y: number, seed: number) => {
+    if (y % 4 === 3) return '#6e451f'; // junta entre as tábuas
+    const r = noiseByte(x, Math.floor(y / 2), seed);
+    if (r > 0.86) return '#c98a4b';
+    if (r < 0.16) return '#8a5a2b';
+    return '#a8743a';
+  };
+  const molduraBau = (x: number, y: number) =>
+    x === 0 || x === 15 || y === 0 || y === 15 ? '#3d2712'
+    : x === 1 || x === 14 ? '#57534e' // cinta de ferro
+    : null;
   drawTile(ctx, TILE_INDEX.CHEST, (x, y) => {
-    // Ferragens douradas nos 4 cantos
-    if ((x <= 1 || x >= 14) && (y <= 1 || y >= 14)) return '#d97706';
-    // Tampa aberta (faixa de madeira mais clara no topo)
-    if (y <= 2) return noiseByte(x, y, 41) > 0.55 ? '#c98a4b' : '#a06a3b';
-    // Fresta escura da tampa aberta (o vão de dentro do baú)
-    if (y === 3) return x >= 2 && x <= 13 ? '#1c0f05' : '#5d3413';
-    if (y === 4) return x >= 3 && x <= 12 ? '#2a1808' : '#7c4a21';
-    // Fechadura dourada no centro, com o buraquinho da chave
-    if (x >= 7 && x <= 8 && y >= 7 && y <= 10) {
-      if (x === 7 && y === 8) return '#78350f';
-      return '#facc15';
+    const moldura = molduraBau(x, y);
+    if (moldura) return moldura;
+    // Linha da tampa fechada.
+    if (y === 4) return '#3d2712';
+    if (y === 5) return '#7c4a21';
+    // Fechadura dourada pendurada na tampa, com buraquinho da chave.
+    if (x >= 7 && x <= 8 && y >= 4 && y <= 8) {
+      if (y === 4) return '#92400e';
+      if ((x === 7 && y === 6) || (x === 7 && y === 7)) return '#451a03';
+      return (x === 7 && y === 5) ? '#fde047' : '#eab308';
     }
-    // Cintas verticais de ferro dos lados
+    // Rebites dourados nas cintas.
+    if ((x === 1 || x === 14) && (y === 2 || y === 13)) return '#d97706';
+    return madeiraBau(x, y, 41);
+  });
+  // Lateral/costas do baú: mesma madeira e cintas, SEM fechadura.
+  drawTile(ctx, TILE_INDEX.CHEST_SIDE, (x, y) => {
+    const moldura = molduraBau(x, y);
+    if (moldura) return moldura;
+    if (y === 4) return '#3d2712';
+    if (y === 5) return '#7c4a21';
+    if ((x === 1 || x === 14) && (y === 2 || y === 13)) return '#d97706';
+    return madeiraBau(x, y, 42);
+  });
+  // Topo do baú: tampa fechada de tábuas com cintas de ferro.
+  drawTile(ctx, TILE_INDEX.CHEST_TOP, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#3d2712';
     if (x === 1 || x === 14) return '#57534e';
-    // Listras horizontais mais escuras entre as tábuas
-    if (y % 4 === 0) return '#5d3413';
-    return noiseByte(x, y, 41) > 0.6 ? '#a06a3b' : '#8d5b32';
+    if (y % 4 === 3) return '#6e451f';
+    if ((x === 1 || x === 14) && (y === 2 || y === 13)) return '#d97706';
+    const r = noiseByte(x, Math.floor(y / 2), 43);
+    if (r > 0.86) return '#d29a55';
+    if (r < 0.16) return '#96622e';
+    return '#b57f42';
   });
 
   // Topo do baú aberto: borda de madeira e o interior escuro com

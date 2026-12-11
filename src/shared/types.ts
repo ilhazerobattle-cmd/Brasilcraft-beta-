@@ -2135,7 +2135,8 @@ export interface FurnaceState {
 }
 
 export type HatStyle = 'none' | 'bone' | 'palha' | 'cangaceiro' | 'piloto' | 'gorro_natal';
-export type ShirtStyle = 'selecao' | 'floral' | 'rubronegro' | 'explorador' | 'aviador' | 'branca' | 'papai_noel' | 'mamae_noel';
+export type ShirtStyle = 'selecao' | 'floral' | 'rubronegro' | 'explorador' | 'aviador' | 'branca' | 'papai_noel' | 'mamae_noel' | 'blusa_verde' | 'vestido_floral' | 'jaqueta_vaqueira' | 'blusa_saia' | 'blusa_rosa' | 'camiseta_azul' | 'camisa_xadrez' | 'moletom_verde';
+export type HairStyle = 'curto' | 'longo' | 'cacheado' | 'coque';
 
 export interface SkinConfig {
   skinTone: string;
@@ -2144,6 +2145,9 @@ export interface SkinConfig {
   shirtStyle: ShirtStyle;
   pantsColor: string;
   presetName: string;
+  /** Personagem feminina (rosto, cabelo e roupa próprios). */
+  genero?: 'masculino' | 'feminino';
+  cabelo?: HairStyle;
 }
 
 export const SKIN_PRESETS: SkinConfig[] = [
@@ -2195,6 +2199,82 @@ export const SKIN_PRESETS: SkinConfig[] = [
     shirtStyle: 'explorador',
     pantsColor: '#365314',
   },
+  // Skins femininas (pedido do Gilberto: só tinha masculino).
+  {
+    presetName: 'Aventureira da Vila',
+    skinTone: '#c68652',
+    hairColor: '#2a1a12',
+    hatStyle: 'none',
+    shirtStyle: 'blusa_verde',
+    pantsColor: '#1d4ed8',
+    genero: 'feminino',
+    cabelo: 'longo',
+  },
+  {
+    presetName: 'Praieira Carioca',
+    skinTone: '#8a5a3b',
+    hairColor: '#17100c',
+    hatStyle: 'none',
+    shirtStyle: 'vestido_floral',
+    pantsColor: '#e11d63',
+    genero: 'feminino',
+    cabelo: 'cacheado',
+  },
+  {
+    presetName: 'Vaqueira do Sertão',
+    skinTone: '#e0aa7e',
+    hairColor: '#4a2c17',
+    hatStyle: 'cangaceiro',
+    shirtStyle: 'jaqueta_vaqueira',
+    pantsColor: '#5c4028',
+    genero: 'feminino',
+    cabelo: 'coque',
+  },
+  {
+    presetName: 'Menina da Vila',
+    skinTone: '#d99e6c',
+    hairColor: '#3b281c',
+    hatStyle: 'none',
+    shirtStyle: 'blusa_saia',
+    pantsColor: '#2563eb',
+    genero: 'feminino',
+    cabelo: 'longo',
+  },
+  {
+    presetName: 'Flor do Campo',
+    skinTone: '#7d4d31',
+    hairColor: '#17100c',
+    hatStyle: 'palha',
+    shirtStyle: 'blusa_rosa',
+    pantsColor: '#334155',
+    genero: 'feminino',
+    cabelo: 'cacheado',
+  },
+  // Mais roupas masculinas.
+  {
+    presetName: 'Camiseta e Bermuda',
+    skinTone: '#c68652',
+    hairColor: '#1f1916',
+    hatStyle: 'bone',
+    shirtStyle: 'camiseta_azul',
+    pantsColor: '#d6c48f',
+  },
+  {
+    presetName: 'Camisa Xadrez',
+    skinTone: '#b07246',
+    hairColor: '#221712',
+    hatStyle: 'palha',
+    shirtStyle: 'camisa_xadrez',
+    pantsColor: '#1e3a5f',
+  },
+  {
+    presetName: 'Moletom da Cidade',
+    skinTone: '#e8b68c',
+    hairColor: '#111111',
+    hatStyle: 'none',
+    shirtStyle: 'moletom_verde',
+    pantsColor: '#1f2937',
+  },
 ];
 
 /**
@@ -2222,6 +2302,8 @@ export const SKINS_NATAL: SkinConfig[] = [
     hatStyle: 'gorro_natal',
     shirtStyle: 'mamae_noel',
     pantsColor: '#b91c1c',
+    genero: 'feminino',
+    cabelo: 'longo',
   },
 ];
 

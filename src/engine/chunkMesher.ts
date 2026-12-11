@@ -164,19 +164,24 @@ export function buildChunkMesh(
   const empurrarCaixa = (
     x0: number, y0: number, z0: number,
     x1: number, y1: number, z1: number,
-    tiles: { top: number; bottom: number; side: number; end?: number },
+    tiles: { top: number; bottom: number; side: number; end?: number; front?: number },
     opcoes?: { pularFaces?: Set<number>; uvTopo?: [number, number][]; endDirs?: Set<number> },
   ) => {
     for (let f = 0; f < 6; f++) {
       if (opcoes?.pularFaces?.has(f)) continue;
       const face = FACES[f];
+      // Face 4 é a frente (+z): baú com fechadura, fornalha com boca
+      // de fogo e mesa com ferramentas só nela — antes a frente se
+      // repetia nos 4 lados e ficava muito estranho.
       const tile = face.faceKind === 'top'
         ? tiles.top
         : face.faceKind === 'bottom'
           ? tiles.bottom
-          : opcoes?.endDirs?.has(f) && tiles.end !== undefined
-            ? tiles.end
-            : tiles.side;
+          : f === 4 && tiles.front !== undefined
+            ? tiles.front
+            : opcoes?.endDirs?.has(f) && tiles.end !== undefined
+              ? tiles.end
+              : tiles.side;
       const cantos = face.corners.map((c): [number, number, number] => [
         c[0] === 0 ? x0 : x1,
         c[1] === 0 ? y0 : y1,
@@ -267,7 +272,8 @@ export function buildChunkMesh(
           }
           if (blockId === BLOCK_IDS.CARRINHO_BAU) {
             empurrarCaixa(lx + 0.24, y + 0.3, lz + 0.24, lx + 0.76, y + 0.78, lz + 0.76, {
-              top: TILE_INDEX.CHEST_TOP_ABERTO, bottom: TILE_INDEX.CHEST, side: TILE_INDEX.CHEST,
+              top: TILE_INDEX.CHEST_TOP_ABERTO, bottom: TILE_INDEX.CHEST_SIDE,
+              side: TILE_INDEX.CHEST_SIDE, front: TILE_INDEX.CHEST,
             });
           }
           continue;
@@ -438,6 +444,41 @@ export function buildChunkMesh(
           }
           continue;
         }
+        if (blockId === BLOCK_IDS.CHEST) {
+          // Baú fechado um pouquinho menor que o bloco, igual ao
+          // Minecraft: tampa por cima, fechadura só na frente e
+          // lateral de madeira com cintas. Abrir continua igual
+          // (toque/E), a colisão continua o bloco inteiro.
+          empurrarCaixa(lx + 0.04, y, lz + 0.04, lx + 0.96, y + 0.9, lz + 0.96, {
+            top: TILE_INDEX.CHEST_TOP,
+            bottom: TILE_INDEX.CHEST_SIDE,
+            side: TILE_INDEX.CHEST_SIDE,
+            front: TILE_INDEX.CHEST,
+          }, { pularFaces: new Set([1]) });
+          continue;
+        }
+        if (blockId === BLOCK_IDS.FURNACE) {
+          // Fornalha de pedra: boca de fogo só na frente, pedra nas
+          // laterais/costas e chaminézinha no topo.
+          empurrarCaixa(lx, y, lz, lx + 1, y + 1, lz + 1, {
+            top: TILE_INDEX.FURNACE_TOP,
+            bottom: TILE_INDEX.FURNACE_SIDE,
+            side: TILE_INDEX.FURNACE_SIDE,
+            front: TILE_INDEX.FURNACE_FRONT,
+          }, { pularFaces: new Set([1]) });
+          continue;
+        }
+        if (blockId === BLOCK_IDS.MESA_CONSTRUCAO) {
+          // Bancada de trabalho: grade 3x3 no tampo, serrinha/martelo
+          // na frente, prateleira nas laterais, tábuas embaixo.
+          empurrarCaixa(lx, y, lz, lx + 1, y + 1, lz + 1, {
+            top: TILE_INDEX.MESA_TOP,
+            bottom: TILE_INDEX.WOOD_PLANKS,
+            side: TILE_INDEX.MESA_SIDE,
+            front: TILE_INDEX.MESA_FRONT,
+          }, { pularFaces: new Set([1]) });
+          continue;
+        }
         const isWater = blockId === BLOCK_IDS.WATER;
         const isLava = blockId === BLOCK_IDS.LAVA;
         const isGlass = blockId === BLOCK_IDS.GLASS;
@@ -479,10 +520,13 @@ export function buildChunkMesh(
             const alturaViz = vizMesmoFluido
               ? alturaFluido(getFluidLevel?.(nx, ny, nz, blockId) ?? 0)
               : 0;
-            if (face.dir[1] === 1) {
-              if (neighbor !== BLOCK_IDS.AIR) continue;
-            } else if (face.dir[1] === -1) {
-              if (neighbor !== BLOCK_IDS.AIR) continue;
+            if (face.dir[1] !== 0) {
+              // Superfície do fluido aparece para o ar E para bloco
+              // transparente (vidro/folha/teia/planta): antes só
+              // aparecia para o ar, então lava embaixo de bloco
+              // transparente ficava INVISÍVEL (pedido do Gilberto).
+              // Contra o mesmo fluido ou bloco sólido, não desenha.
+              if (vizMesmoFluido || IS_TRANSPARENT[neighbor] === 0) continue;
             } else if (vizMesmoFluido) {
               if (alturaViz >= alturaPropria - 0.01) continue;
             } else if (neighbor !== BLOCK_IDS.AIR && IS_TRANSPARENT[neighbor] === 0) {
@@ -629,6 +673,9 @@ export function buildChunkMesh(
     geo.computeBoundingSphere();
 
     lavaMesh = new THREE.Mesh(geo, materials.lavaMaterial);
+    // Lava nunca some da tela por corte de frustum: são poucos
+    // chunks com lava e ela tem que ficar sempre visível brilhando.
+    lavaMesh.frustumCulled = false;
     group.add(lavaMesh);
   }
 

@@ -474,13 +474,43 @@ function desenharItemProprio(
 
   // ---------- Blocos especiais na mão ----------
   if (itemId === B.CHEST) {
-    px(ctx, 2, 4, '#8a5a2b', 12, 10);
-    px(ctx, 2, 4, '#a97c50', 12, 3);
-    px(ctx, 2, 7, '#5d3413', 12, 1);
-    px(ctx, 2, 13, '#5d3413', 12, 1);
-    px(ctx, 7, 6, '#facc15', 2, 4); // fechadura dourada
-    px(ctx, 3, 5, '#5d3413', 1, 8);
-    px(ctx, 12, 5, '#5d3413', 1, 8);
+    // Baú fechado: tampa, tábuas, cintas de ferro e fechadura dourada.
+    px(ctx, 1, 3, '#3d2712', 14, 11);
+    px(ctx, 2, 4, '#b57f42', 12, 9);
+    px(ctx, 2, 4, '#d29a55', 12, 2); // tampa clara
+    px(ctx, 2, 7, '#3d2712', 12, 1); // linha da tampa
+    px(ctx, 2, 10, '#6e451f', 12, 1); // junta das tábuas
+    px(ctx, 2, 4, '#57534e', 1, 9); // cinta esquerda
+    px(ctx, 13, 4, '#57534e', 1, 9); // cinta direita
+    px(ctx, 7, 6, '#eab308', 2, 4); // fechadura dourada
+    px(ctx, 7, 7, '#451a03', 1, 2); // buraquinho da chave
+    return true;
+  }
+  if (itemId === B.MESA_CONSTRUCAO) {
+    // Bancada de trabalho: tampo com grade 3x3, serrinha e pernas.
+    px(ctx, 1, 2, '#4a2c12', 14, 3);
+    px(ctx, 2, 3, '#d19a55', 12, 1);
+    px(ctx, 5, 2, '#5c381b', 1, 3); px(ctx, 10, 2, '#5c381b', 1, 3);
+    px(ctx, 2, 5, '#a8743a', 12, 6);
+    px(ctx, 3, 6, '#cbd5e1', 3, 4); // serrinha
+    px(ctx, 3, 9, '#64748b', 3, 1);
+    px(ctx, 10, 6, '#cbd5e1', 3, 2); // cabeça do martelo
+    px(ctx, 11, 8, '#8a5a2b', 1, 3); // cabo
+    px(ctx, 2, 11, '#6b4423', 2, 4); // perna esquerda
+    px(ctx, 12, 11, '#6b4423', 2, 4); // perna direita
+    px(ctx, 4, 13, '#5c381b', 8, 1); // travessa
+    return true;
+  }
+  if (itemId === B.FURNACE) {
+    // Fornalha de pedra com boca de fogo acesa.
+    px(ctx, 1, 1, '#3f454d', 14, 14);
+    px(ctx, 2, 2, '#767e88', 12, 12);
+    px(ctx, 2, 5, '#3f454d', 12, 1); px(ctx, 2, 10, '#3f454d', 12, 1);
+    px(ctx, 5, 5, '#111318', 6, 7); // boca
+    px(ctx, 5, 9, '#ea580c', 6, 3); // brasa
+    px(ctx, 6, 10, '#facc15', 4, 2);
+    px(ctx, 7, 10, '#fef08a', 2, 1);
+    px(ctx, 6, 5, '#1c1f24', 1, 7); px(ctx, 9, 5, '#1c1f24', 1, 7); // grade
     return true;
   }
   if (itemId === B.BED) {
