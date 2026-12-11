@@ -51,6 +51,8 @@ import {
   Hammer,
   Home,
   MousePointerClick,
+  Package,
+  Puzzle,
   ShoppingBag,
   Undo2,
   Users,
@@ -58,6 +60,17 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import {
+  ADDON_SHOP_SLOTS,
+  criarAddon,
+  excluirAddon,
+  liberarAddon,
+  listarAddonsAtivos,
+  loadAddons,
+  recusarAddon,
+  setAddonAtivo,
+  type AddonInfo,
+} from '../engine/addons.ts';
 import {
   banirJogador,
   desbanirJogador,
@@ -105,6 +118,9 @@ export function PainelDono({
   const [banidos, setBanidos] = useState<JogadorBanido[]>([]);
   const [pendentes, setPendentes] = useState<PedidoLoja[]>([]);
   const [spawnsCama, setSpawnsCama] = useState<SpawnNaCama[]>([]);
+  const [addons, setAddons] = useState<AddonInfo[]>([]);
+  const [addonNome, setAddonNome] = useState('');
+  const [addonDesc, setAddonDesc] = useState('');
   const [motivo, setMotivo] = useState('');
   const [mensagem, setMensagem] = useState<string | null>(null);
 
@@ -112,6 +128,7 @@ export function PainelDono({
     setBanidos(listarBanidos());
     setPendentes(listarPedidosPendentes());
     setSpawnsCama(listarSpawnsNasCamas());
+    setAddons(loadAddons());
   };
 
   useEffect(() => {
@@ -172,6 +189,50 @@ export function PainelDono({
       res.ok
         ? `Pedido de "${buscarItemLoja(pedido.itemId)?.nome ?? pedido.itemId}" recusado.`
         : res.erro ?? 'Não foi possível recusar.',
+    );
+    atualizar();
+  };
+
+  // --- Addons (aba só do dono): criar, liberar, recusar e ligar no mundo ---
+  const handleCriarAddon = () => {
+    const addon = criarAddon(addonNome, addonDesc, jogadorNome);
+    if (!addon) {
+      setMensagem('Digite o nome do addon.');
+      return;
+    }
+    setMensagem(`Addon "${addon.nome}" criado e esperando liberação.`);
+    setAddonNome('');
+    setAddonDesc('');
+    atualizar();
+  };
+
+  const handleLiberarAddon = (addon: AddonInfo) => {
+    setMensagem(
+      liberarAddon(addon.id) ? `Addon "${addon.nome}" liberado.` : 'Não foi possível liberar.',
+    );
+    atualizar();
+  };
+
+  const handleRecusarAddon = (addon: AddonInfo) => {
+    setMensagem(
+      recusarAddon(addon.id) ? `Addon "${addon.nome}" recusado.` : 'Não foi possível recusar.',
+    );
+    atualizar();
+  };
+
+  const handleAtivarAddon = (addon: AddonInfo) => {
+    const ok = setAddonAtivo(addon.id, !addon.ativo);
+    setMensagem(
+      ok
+        ? `Addon "${addon.nome}" ${addon.ativo ? 'desligado' : 'ligado'} no mundo.`
+        : 'Só addon liberado pode ficar ativo no mundo.',
+    );
+    atualizar();
+  };
+
+  const handleExcluirAddon = (addon: AddonInfo) => {
+    setMensagem(
+      excluirAddon(addon.id) ? `Addon "${addon.nome}" excluído.` : 'Não foi possível excluir.',
     );
     atualizar();
   };
@@ -408,6 +469,125 @@ export function PainelDono({
               </div>
             )}
             {/* A loja só abre pelo botão LOJA da tela inicial (lobby) — não há mais botão de loja aqui dentro. */}
+          </div>
+
+          {/* Addons — aba só do dono: criar, liberar, recusar e ligar no mundo */}
+          <div>
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-white">
+              <Puzzle className="h-4 w-4 text-fuchsia-400" /> Addons — só o dono libera
+            </h3>
+            <p className="mb-2 text-xs text-slate-300">
+              Sistema de addons tipo Minecraft. Você cria o addon, libera ele
+              aqui e liga no mundo. A Loja reserva 3 espaços para addons
+              (Addon 1, 2 e 3 — em breve): os 3 addons que você escolher
+              ocupam esses espaços. Addons ativos agora:{' '}
+              <span className="font-bold text-white">{listarAddonsAtivos().length}</span>
+            </p>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {ADDON_SHOP_SLOTS.map((slot) => (
+                <span
+                  key={slot}
+                  className="rounded-md border border-fuchsia-400/40 bg-fuchsia-500/10 px-2 py-1 text-[11px] font-bold text-fuchsia-200"
+                >
+                  <Package className="mr-1 inline h-3 w-3" />
+                  {slot}
+                </span>
+              ))}
+            </div>
+            <div className="mb-3 flex flex-col gap-2 rounded-lg border border-white/10 bg-slate-950/70 p-3">
+              <input
+                type="text"
+                value={addonNome}
+                maxLength={40}
+                onChange={(e) => setAddonNome(e.target.value)}
+                placeholder="Nome do addon"
+                className="rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-fuchsia-500"
+              />
+              <input
+                type="text"
+                value={addonDesc}
+                maxLength={120}
+                onChange={(e) => setAddonDesc(e.target.value)}
+                placeholder="O que esse addon bota no mundo? (opcional)"
+                className="rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-fuchsia-500"
+              />
+              <button
+                onClick={handleCriarAddon}
+                className="flex items-center justify-center gap-1.5 rounded-lg bg-fuchsia-600 px-3 py-2 text-xs font-bold text-white hover:bg-fuchsia-500"
+              >
+                <Puzzle className="h-3.5 w-3.5" /> Criar addon
+              </button>
+            </div>
+            {addons.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-white/15 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
+                Nenhum addon criado ainda. Crie um acima para liberar depois.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {addons.map((addon) => (
+                  <div
+                    key={addon.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2"
+                  >
+                    <div className="text-sm">
+                      <span className="font-bold text-white">{addon.nome}</span>
+                      {addon.descricao && (
+                        <span className="text-slate-400"> — {addon.descricao}</span>
+                      )}
+                      <span
+                        className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                          addon.status === 'liberado'
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : addon.status === 'recusado'
+                              ? 'bg-red-500/20 text-red-300'
+                              : 'bg-amber-500/20 text-amber-300'
+                        }`}
+                      >
+                        {addon.status === 'liberado'
+                          ? addon.ativo
+                            ? 'Liberado · Ativo no mundo'
+                            : 'Liberado · Desligado'
+                          : addon.status === 'recusado'
+                            ? 'Recusado'
+                            : 'Esperando liberação'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {addon.status === 'pendente' && (
+                        <>
+                          <button
+                            onClick={() => handleLiberarAddon(addon)}
+                            className="flex items-center gap-1 rounded-lg border border-emerald-400 bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
+                          >
+                            <Check className="h-3.5 w-3.5" /> Liberar
+                          </button>
+                          <button
+                            onClick={() => handleRecusarAddon(addon)}
+                            className="flex items-center gap-1 rounded-lg border border-red-400/60 bg-red-600/80 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-600"
+                          >
+                            <XCircle className="h-3.5 w-3.5" /> Recusar
+                          </button>
+                        </>
+                      )}
+                      {addon.status === 'liberado' && (
+                        <button
+                          onClick={() => handleAtivarAddon(addon)}
+                          className="rounded-lg border border-fuchsia-400/60 bg-fuchsia-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-fuchsia-500"
+                        >
+                          {addon.ativo ? 'Desligar' : 'Ligar no mundo'}
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleExcluirAddon(addon)}
+                        className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/10"
+                      >
+                        Excluir
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

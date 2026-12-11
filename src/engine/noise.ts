@@ -359,7 +359,7 @@ export function getTerrainHeight(x: number, z: number): number {
   return Math.max(7, Math.min(WORLD_HEIGHT - 8, Math.round(lerp(BASE_GROUND_Y, targetH, blend))));
 }
 
-export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | null {
+export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | 'mangueira' | 'jatoba' | null {
   // No vulcão não nasce árvore: só pedra vulcânica, cinzas e lava.
   if (biome === 'vulcao') return null;
   const r = hash2D(rx * 17 + 3, rz * 31 + 9);
@@ -369,12 +369,18 @@ export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): 'ip
     return 'ipe_purple';
   }
   if (biome === 'praia') {
-    return r < 0.86 ? 'coqueiro' : 'ipe_yellow';
+    // Antes o coqueiro era 86% da praia — por isso tinha coqueiro demais
+    // repetindo. Agora é menos da metade, misturado com mangueira e ipê.
+    if (r < 0.45) return 'coqueiro';
+    if (r < 0.7) return 'mangueira';
+    return 'ipe_yellow';
   }
   if (biome === 'amazonia') {
-    if (r < 0.22) return 'ipe_yellow';
-    if (r < 0.36) return 'ipe_purple';
-    return 'pau_brasil';
+    if (r < 0.2) return 'ipe_yellow';
+    if (r < 0.32) return 'ipe_purple';
+    if (r < 0.55) return 'pau_brasil';
+    if (r < 0.78) return 'mangueira';
+    return 'jatoba';
   }
   if (biome === 'sertao') {
     return r < 0.65 ? 'ipe_purple' : 'ipe_yellow';
@@ -383,13 +389,18 @@ export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): 'ip
     return r < 0.8 ? 'araucaria' : 'ipe_yellow';
   }
   if (biome === 'mata-atlantica') {
-    return r < 0.6 ? 'pau_brasil' : 'ipe_purple';
+    if (r < 0.4) return 'pau_brasil';
+    if (r < 0.65) return 'mangueira';
+    if (r < 0.85) return 'ipe_purple';
+    return 'jatoba';
   }
   if (biome === 'cerrado') {
-    return r < 0.5 ? 'ipe_yellow' : 'ipe_purple';
+    if (r < 0.4) return 'ipe_yellow';
+    if (r < 0.7) return 'jatoba';
+    return 'ipe_purple';
   }
   if (biome === 'pantanal') {
-    return 'ipe_yellow';
+    return r < 0.7 ? 'ipe_yellow' : 'mangueira';
   }
   if (biome === 'caatinga') {
     return 'ipe_purple';
@@ -437,7 +448,7 @@ function stampTree(
   tx: number,
   baseY: number,
   tz: number,
-  kind: 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria',
+  kind: 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | 'mangueira' | 'jatoba',
 ) {
   if (kind === 'coqueiro') {
     const height = 6 + Math.floor(hash2D(tx, tz) * 3);
@@ -483,6 +494,44 @@ function stampTree(
       for (let dz = -2; dz <= 2; dz++) {
         if (Math.abs(dx) + Math.abs(dz) <= 3 && (dx !== 0 || dz !== 0)) {
           setLocal(blocks, cx, cz, tx + dx, topY - 2, tz + dz, BLOCK_IDS.LEAVES_GREEN, false);
+        }
+      }
+    }
+    return;
+  }
+
+  // Mangueira: tronco curto e copa redonda e cheia, com frutinhas.
+  if (kind === 'mangueira') {
+    const height = 4 + Math.floor(hash2D(tx, tz) * 2);
+    for (let i = 1; i <= height; i++) {
+      setLocal(blocks, cx, cz, tx, baseY + i, tz, BLOCK_IDS.LOG_PAU_BRASIL);
+    }
+    const topY = baseY + height;
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        for (let dy = 0; dy <= 2; dy++) {
+          const d = Math.abs(dx) + Math.abs(dz) + Math.abs(dy - 1);
+          if (d <= 3) {
+            setLocal(blocks, cx, cz, tx + dx, topY + dy, tz + dz, BLOCK_IDS.LEAVES_GREEN, false);
+          }
+        }
+      }
+    }
+    return;
+  }
+
+  // Jatobá: árvore alta do Cerrado, tronco comprido e copa pequena no topo.
+  if (kind === 'jatoba') {
+    const height = 8 + Math.floor(hash2D(tx, tz) * 3);
+    for (let i = 1; i <= height; i++) {
+      setLocal(blocks, cx, cz, tx, baseY + i, tz, BLOCK_IDS.LOG_PAU_BRASIL);
+    }
+    const topY = baseY + height;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        setLocal(blocks, cx, cz, tx + dx, topY + 1, tz + dz, BLOCK_IDS.LEAVES_GREEN, false);
+        if (Math.abs(dx) + Math.abs(dz) <= 1) {
+          setLocal(blocks, cx, cz, tx + dx, topY + 2, tz + dz, BLOCK_IDS.LEAVES_GREEN, false);
         }
       }
     }
@@ -676,6 +725,50 @@ function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
       }
     }
   }
+
+  // Segunda plantação, a leste da vila (x 28..52, z -20..-2), mesmo
+  // padrão da primeira: milho e mandioca, água a cada 4 fileiras, cerca
+  // e caminho de terra ligando a vila (x 20..27, z -12..-8).
+  if (startX + CHUNK_SIZE >= 20 && startX <= 27 && startZ + CHUNK_SIZE >= -12 && startZ <= -8) {
+    for (let wz = -12; wz <= -8; wz++) {
+      for (let wx = 20; wx <= 27; wx++) {
+        setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.DIRT);
+        setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.AIR);
+      }
+    }
+  }
+  if (!(startX + CHUNK_SIZE < 28 || startX > 52 || startZ + CHUNK_SIZE < -20 || startZ > -2)) {
+    for (let wz = -20; wz <= -2; wz++) {
+      const row = wz + 20;
+      const isWaterRow = row % 4 === 3;
+      const crop = row % 2 === 0 ? CROP_MILHO : CROP_MANDIOCA;
+      const isBorderRow = wz === -20 || wz === -2;
+      for (let wx = 28; wx <= 52; wx++) {
+        const isBorderCol = wx === 28 || wx === 52;
+        const h = getTerrainHeight(wx, wz);
+        if (h < H) {
+          for (let y = h + 1; y <= H; y++) setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.DIRT);
+        } else if (h > H) {
+          for (let y = H + 1; y <= h + 2; y++) setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.AIR);
+        }
+        if (isBorderRow || isBorderCol) {
+          setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.DIRT);
+          setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.WOOD_PLANKS);
+          setLocal(blocks, cx, cz, wx, H + 2, wz, BLOCK_IDS.AIR);
+          continue;
+        }
+        if (isWaterRow) {
+          setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.WATER);
+          setLocal(blocks, cx, cz, wx, H + 1, wz, BLOCK_IDS.AIR);
+          setLocal(blocks, cx, cz, wx, H + 2, wz, BLOCK_IDS.AIR);
+        } else {
+          setLocal(blocks, cx, cz, wx, H, wz, BLOCK_IDS.DIRT);
+          setLocal(blocks, cx, cz, wx, H + 1, wz, crop);
+          setLocal(blocks, cx, cz, wx, H + 2, wz, crop === CROP_MILHO ? crop : BLOCK_IDS.AIR);
+        }
+      }
+    }
+  }
 }
 
 export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
@@ -759,8 +852,10 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
             }
           }
 
-          // Depth-tiered Mineral Veins inside Stone
-          if (block === BLOCK_IDS.STONE && y >= 2 && y <= h - 3) {
+          // Depth-tiered Mineral Veins inside Stone — SÓ embaixo da terra,
+          // nas cavernas: nenhum minério aparece na superfície. Todos ficam
+          // com y <= 18 e pelo menos 6 blocos abaixo da superfície (y <= h-6).
+          if (block === BLOCK_IDS.STONE && y >= 2 && y <= h - 6) {
             const oreCluster = valueNoise3D(wx * 0.24 + 17.5, y * 0.24 - 9.2, wz * 0.24 + 33.1);
             const oreRoll = hash3D(wx * 7, y * 13, wz * 11);
             // Rare topaz veins: only in the deep cave band (y = 3..9)
@@ -774,9 +869,9 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
               block = BLOCK_IDS.EMERALD_ORE;
             } else if (y <= 17 && oreCluster > 0.71 && oreRoll > 0.52) {
               block = BLOCK_IDS.GOLD_ORE;
-            } else if (y <= 28 && oreCluster > 0.66 && oreRoll > 0.48) {
+            } else if (y <= 18 && oreCluster > 0.66 && oreRoll > 0.48) {
               block = BLOCK_IDS.IRON_ORE;
-            } else if (y <= 38 && oreCluster > 0.61 && oreRoll > 0.42) {
+            } else if (y <= 18 && oreCluster > 0.61 && oreRoll > 0.42) {
               block = BLOCK_IDS.COAL_ORE;
             }
             // Novos veios raros, cada um em uma faixa de profundidade própria
@@ -785,7 +880,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
                 block = BLOCK_IDS.AMETISTA_ORE;
               } else if (y >= 5 && y <= 16 && valueNoise3D(wx * 0.3 + 203.4, y * 0.3 - 61.7, wz * 0.3 + 88.8) > 0.87 && hash3D(wx * 41, y * 43, wz * 47) > 0.5) {
                 block = BLOCK_IDS.TURMALINA_ORE;
-              } else if (y >= 8 && y <= 22 && valueNoise3D(wx * 0.3 - 130.5, y * 0.3 + 40.1, wz * 0.3 + 217.3) > 0.88 && hash3D(wx * 53, y * 59, wz * 61) > 0.5) {
+              } else if (y >= 8 && y <= 18 && valueNoise3D(wx * 0.3 - 130.5, y * 0.3 + 40.1, wz * 0.3 + 217.3) > 0.88 && hash3D(wx * 53, y * 59, wz * 61) > 0.5) {
                 block = BLOCK_IDS.AGUA_MARINHA_ORE;
               } else if (y >= 2 && y <= 6 && valueNoise3D(wx * 0.3 + 311.7, y * 0.3 - 21.4, wz * 0.3 + 77.2) > 0.88 && hash3D(wx * 67, y * 71, wz * 73) > 0.5) {
                 // Opala do Piauí: só no fundo do Abismo
@@ -1129,13 +1224,13 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
 
       const biome = getBiomeAt(wx, wz);
       const density =
-        biome === 'amazonia' ? 0.56
-        : biome === 'mata-atlantica' ? 0.52
+        biome === 'amazonia' ? 0.62
+        : biome === 'mata-atlantica' ? 0.58
         : biome === 'serra' ? 0.44
         : biome === 'praia' ? 0.38
-        : biome === 'cerrado' ? 0.16
+        : biome === 'cerrado' ? 0.24
         : biome === 'pantanal' ? 0.12
-        : biome === 'caatinga' ? 0.06
+        : biome === 'caatinga' ? 0.1
         : biome === 'pampa' ? 0.02
         : 0.24;
       const r = hash2D(wx * 13 + 7, wz * 29 - 11);
@@ -1272,6 +1367,20 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Vulcão do Sertão', x: -170, z: 150, desc: 'Bioma vulcânico com lava, cratera e pedra vulcânica' },
   { name: 'Mina Abandonada', x: -50, z: 52, desc: 'Galeria subterrânea com minérios novos do Brasil' },
 ];
+
+/**
+ * Nome do lugar onde o jogador está: o lugar com nome mais perto, se
+ * estiver a até 26 blocos dele (vale também debaixo da terra, para o
+ * cemitério e a mina). Fora de qualquer lugar com nome, devolve null.
+ */
+export function getPlaceAt(x: number, z: number): string | null {
+  let best: { name: string; d: number } | null = null;
+  for (const loc of TELEPORT_LOCATIONS) {
+    const d = Math.hypot(x - loc.x, z - loc.z);
+    if (d <= 26 && (!best || d < best.d)) best = { name: loc.name, d };
+  }
+  return best ? best.name : null;
+}
 
 
 // ---------- Dimensões (Tesouro e Sombria) ----------

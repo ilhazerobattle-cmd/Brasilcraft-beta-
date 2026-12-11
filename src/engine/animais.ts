@@ -1,0 +1,122 @@
+// ============================================================================
+// Brasilcraft — Animais do mundo (src/engine/animais.ts)
+// ----------------------------------------------------------------------------
+// Animais da vida real espalhados pelo mapa, cada tipo no bioma certo.
+// O motor (worldEngine.ts) cria um modelo 3D para cada spawn da lista
+// (createAnimalModel, em models.ts) e faz eles andarem devagar perto de
+// casa, como as capivaras e os jacarés já faziam. Animais são mansos:
+// não atacam, só passeiam. Longe do jogador (>82 m) o modelo some da
+// tela para não pesar no celular (mesmo culling das capivaras).
+// ============================================================================
+
+export type AnimalKind =
+  | 'porco'
+  | 'macaco'
+  | 'galinha'
+  | 'cavalo'
+  | 'ovelha'
+  | 'vaca'
+  | 'burro'
+  | 'cachorro'
+  | 'gato'
+  | 'pato'
+  | 'cabra'
+  | 'onca';
+
+export const ANIMAL_NAMES: Record<AnimalKind, string> = {
+  porco: 'Porco',
+  macaco: 'Macaco',
+  galinha: 'Galinha',
+  cavalo: 'Cavalo',
+  ovelha: 'Ovelha',
+  vaca: 'Vaca',
+  burro: 'Burro',
+  cachorro: 'Cachorro',
+  gato: 'Gato',
+  pato: 'Pato',
+  cabra: 'Cabra',
+  onca: 'Onça-pintada',
+};
+
+export interface AnimalSpawn {
+  id: string;
+  kind: AnimalKind;
+  x: number;
+  z: number;
+}
+
+/** Velocidade de passeio (blocos/s) e raio de passeio de cada tipo. */
+export const ANIMAL_BEHAVIOR: Record<AnimalKind, { speed: number; radius: number }> = {
+  porco: { speed: 0.42, radius: 2.6 },
+  macaco: { speed: 0.55, radius: 3.4 },
+  galinha: { speed: 0.5, radius: 2.2 },
+  cavalo: { speed: 0.6, radius: 4.2 },
+  ovelha: { speed: 0.38, radius: 2.6 },
+  vaca: { speed: 0.34, radius: 3.0 },
+  burro: { speed: 0.44, radius: 3.2 },
+  cachorro: { speed: 0.62, radius: 3.6 },
+  gato: { speed: 0.58, radius: 2.4 },
+  pato: { speed: 0.4, radius: 2.4 },
+  cabra: { speed: 0.5, radius: 3.0 },
+  onca: { speed: 0.5, radius: 4.5 },
+};
+
+export const ANIMAL_SPAWNS: AnimalSpawn[] = [
+  // --- Perto da Vila Brasilis: pasto e quintal ---
+  { id: 'vac-1', kind: 'vaca', x: 8, z: 18 },
+  { id: 'vac-2', kind: 'vaca', x: 14, z: 16 },
+  { id: 'vac-3', kind: 'vaca', x: -14, z: 20 },
+  { id: 'por-1', kind: 'porco', x: -8, z: 16 },
+  { id: 'por-2', kind: 'porco', x: -12, z: 8 },
+  { id: 'por-3', kind: 'porco', x: 20, z: 10 },
+  { id: 'gal-1', kind: 'galinha', x: 4, z: 14 },
+  { id: 'gal-2', kind: 'galinha', x: -4, z: 10 },
+  { id: 'gal-3', kind: 'galinha', x: 10, z: 4 },
+  { id: 'gal-4', kind: 'galinha', x: -16, z: -6 },
+  { id: 'ove-1', kind: 'ovelha', x: 16, z: -8 },
+  { id: 'ove-2', kind: 'ovelha', x: -18, z: 14 },
+  { id: 'ove-3', kind: 'ovelha', x: 6, z: -14 },
+  { id: 'cav-1', kind: 'cavalo', x: -20, z: -10 },
+  { id: 'cav-2', kind: 'cavalo', x: 22, z: -6 },
+  { id: 'bur-1', kind: 'burro', x: -10, z: -16 },
+  { id: 'cao-1', kind: 'cachorro', x: 2, z: 8 },
+  { id: 'cao-2', kind: 'cachorro', x: -6, z: -4 },
+  { id: 'gat-1', kind: 'gato', x: 8, z: -2 },
+  { id: 'gat-2', kind: 'gato', x: -2, z: 16 },
+  // --- Amazônia: macaco e onça na mata ---
+  { id: 'mac-1', kind: 'macaco', x: -60, z: -70 },
+  { id: 'mac-2', kind: 'macaco', x: -78, z: -60 },
+  { id: 'mac-3', kind: 'macaco', x: -50, z: -88 },
+  { id: 'mac-4', kind: 'macaco', x: -90, z: -80 },
+  { id: 'onc-1', kind: 'onca', x: -70, z: -90 },
+  { id: 'onc-2', kind: 'onca', x: -45, z: -65 },
+  { id: 'gal-5', kind: 'galinha', x: -62, z: -78 },
+  // --- Pampa: cavalo, vaca e ovelha no campo aberto ---
+  { id: 'cav-3', kind: 'cavalo', x: 60, z: 60 },
+  { id: 'cav-4', kind: 'cavalo', x: 80, z: 80 },
+  { id: 'vac-4', kind: 'vaca', x: 70, z: 70 },
+  { id: 'ove-4', kind: 'ovelha', x: 55, z: 85 },
+  { id: 'ove-5', kind: 'ovelha', x: 90, z: 65 },
+  { id: 'cab-1', kind: 'cabra', x: 75, z: 55 },
+  // --- Pantanal: pato e porco na beira da água ---
+  { id: 'pat-1', kind: 'pato', x: 180, z: 165 },
+  { id: 'pat-2', kind: 'pato', x: 200, z: 170 },
+  { id: 'pat-3', kind: 'pato', x: 190, z: 190 },
+  { id: 'por-4', kind: 'porco', x: 175, z: 155 },
+  // --- Praia: galinha e pato na areia ---
+  { id: 'gal-6', kind: 'galinha', x: 60, z: 12 },
+  { id: 'pat-4', kind: 'pato', x: 70, z: -2 },
+  // --- Serra: cabra e ovelha nas montanhas ---
+  { id: 'cab-2', kind: 'cabra', x: 10, z: 120 },
+  { id: 'cab-3', kind: 'cabra', x: -8, z: 130 },
+  { id: 'ove-6', kind: 'ovelha', x: 4, z: 112 },
+  { id: 'bur-2', kind: 'burro', x: -14, z: 118 },
+  // --- Sertão / Chapada: burro e cabra no seco ---
+  { id: 'bur-3', kind: 'burro', x: -110, z: 20 },
+  { id: 'cab-4', kind: 'cabra', x: -100, z: 8 },
+  { id: 'por-5', kind: 'porco', x: -118, z: 26 },
+  // --- Cerrado: cavalo e vaca no chapadão ---
+  { id: 'cav-5', kind: 'cavalo', x: -40, z: 60 },
+  { id: 'vac-5', kind: 'vaca', x: -52, z: 70 },
+  { id: 'ove-7', kind: 'ovelha', x: -30, z: 78 },
+];

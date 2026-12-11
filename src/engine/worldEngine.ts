@@ -26,6 +26,7 @@ import {
 import { soundEngine } from './audio.ts';
 import { buildChunkMesh, type ChunkMeshGroup, disposeChunkMesh } from './chunkMesher.ts';
 import {
+  createAnimalModel,
   createBrazilFlagModel,
   createCapybaraModel,
   createJacareModel,
@@ -54,6 +55,7 @@ import {
   generateDimensionChunk,
   DIM_NAMES,
   DIM_SPAWN,
+  getPlaceAt,
   PORTAL_TARGETS,
   type DimensionId,
   getBiomeAt,
@@ -64,6 +66,7 @@ import {
   WORLD_HEIGHT,
 } from './noise.ts';
 import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, JACARE_SPAWNS, type NpcProfile } from './npcs.ts';
+import { ANIMAL_BEHAVIOR, ANIMAL_SPAWNS, type AnimalKind } from './animais.ts';
 import { createWorldMaterials, type WorldMaterials } from './textures.ts';
 import { ProximityVoiceManager } from './voiceChat.ts';
 import { getBindings, type ControlAction } from './controls.ts';
@@ -80,6 +83,8 @@ export interface HudSnapshot {
   z: number;
   yaw: number;
   biome: BiomeInfo;
+  /** Nome do lugar com nome onde o jogador está (null fora deles). */
+  placeName: string | null;
   cameraMode: CameraMode;
   inVehicle: VehicleState | null;
   nearbyVehicle: VehicleState | null;
@@ -410,6 +415,22 @@ export class BrasilWorldEngine {
     angle: number;
     dir: number;
   }[] = [];
+  // Animais do mundo (porco, macaco, galinha, cavalo, ovelha, vaca,
+  // burro, cachorro, gato, pato, cabra, onça) — mesmo passeio manso das
+  // capivaras, com culling de 82 m para não pesar no celular.
+  private animals: {
+    kind: AnimalKind;
+    rig: ReturnType<typeof createAnimalModel>;
+    x: number;
+    y: number;
+    z: number;
+    homeX: number;
+    homeY: number;
+    homeZ: number;
+    yaw: number;
+    angle: number;
+    dir: number;
+  }[] = [];
   private mobs: NightMobEntity[] = [];
   private mobSpawnTimer = 2.5;
   private shipwrecks: { info: ShipwreckInfo; rig: ShipwreckRig }[] = [];
@@ -536,7 +557,10 @@ export class BrasilWorldEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5));
+    // Desempenho: no celular, limitar a resolução de renderização a 1.25x
+    // (antes 1.5x) e sombras menores — o jogo fica mais leve sem perder
+    // quase nada de qualidade.
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.25));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(
@@ -547,6 +571,15 @@ export class BrasilWorldEngine {
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
+    // Saturação visual mais baixa: o jogo estava muito saturado no vídeo
+    // do Gilberto. O filtro dessatura um pouco as cores do mundo 3D.
+    this.renderer.domElement.style.filter = 'saturate(0.82)';
+    // Sem ponteiro no jogo: no emulador (teclado e mouse) o cursor ficava
+    // aparecendo no meio da tela. Com pointer lock ele já sumia; sem ele
+    // (emulador), o cursor do canvas também some agora. Os botões da
+    // interface continuam com o cursor normal, porque são elementos DOM
+    // por cima do canvas.
+    this.renderer.domElement.style.cursor = 'none';
     this.container.appendChild(this.renderer.domElement);
   }
 
@@ -570,8 +603,8 @@ export class BrasilWorldEngine {
     this.sunLight = new THREE.DirectionalLight(0xfff1d0, 1.55);
     this.sunLight.position.set(45, 70, 30);
     this.sunLight.castShadow = !this.isSoftwareGl;
-    this.sunLight.shadow.mapSize.width = 1024;
-    this.sunLight.shadow.mapSize.height = 1024;
+    this.sunLight.shadow.mapSize.width = 768;
+    this.sunLight.shadow.mapSize.height = 768;
     this.sunLight.shadow.camera.near = 5;
     this.sunLight.shadow.camera.far = 180;
     const d = 48;
@@ -759,6 +792,28 @@ export class BrasilWorldEngine {
         homeX: jac.x,
         homeY: gy,
         homeZ: jac.z,
+        yaw: 0,
+        angle: idx * 1.7,
+        dir: 1,
+      });
+    });
+
+    // Animais do mundo: porco, macaco, galinha, cavalo, ovelha, vaca,
+    // burro, cachorro, gato, pato, cabra e onça (ver animais.ts).
+    ANIMAL_SPAWNS.forEach((spawn, idx) => {
+      const rig = createAnimalModel(spawn.kind);
+      const gy = this.findSpawnGroundY(spawn.x, spawn.z);
+      rig.group.position.set(spawn.x, gy, spawn.z);
+      this.scene.add(rig.group);
+      this.animals.push({
+        kind: spawn.kind,
+        rig,
+        x: spawn.x,
+        y: gy,
+        z: spawn.z,
+        homeX: spawn.x,
+        homeY: gy,
+        homeZ: spawn.z,
         yaw: 0,
         angle: idx * 1.7,
         dir: 1,
@@ -1318,6 +1373,16 @@ export class BrasilWorldEngine {
       cap.y = gy;
       cap.homeY = gy;
       cap.rig.group.position.set(cap.x, cap.y, cap.z);
+    }
+
+    for (let i = 0; i < this.animals.length; i++) {
+      const an = this.animals[i];
+      const gy = this.findSpawnGroundY(an.homeX, an.homeZ);
+      an.x = an.homeX;
+      an.z = an.homeZ;
+      an.y = gy;
+      an.homeY = gy;
+      an.rig.group.position.set(an.x, an.y, an.z);
     }
 
     for (const sw of this.shipwrecks) {
@@ -3826,6 +3891,37 @@ export class BrasilWorldEngine {
       jac.rig.legs[1].rotation.x = -swing;
       jac.rig.legs[2].rotation.x = -swing;
     }
+
+    // Animais do mundo — passeio manso, igual às capivaras (com 82m culling)
+    for (let i = 0; i < this.animals.length; i++) {
+      const an = this.animals[i];
+      if (Math.hypot(this.pos.x - an.x, this.pos.z - an.z) > 82) {
+        an.rig.group.visible = false;
+        continue;
+      }
+      an.rig.group.visible = true;
+      const behavior = ANIMAL_BEHAVIOR[an.kind];
+      const nextAngle = an.angle + stepDt * behavior.speed * an.dir;
+      const nx = an.homeX + Math.cos(nextAngle) * behavior.radius;
+      const nz = an.homeZ + Math.sin(nextAngle * 0.85) * (behavior.radius * 0.85);
+      const stepY = this.tryEntityStepY(nx, nz, an.y, an.homeY, 0.32);
+      if (stepY !== null) {
+        an.angle = nextAngle;
+        an.yaw = Math.atan2(nx - an.x, nz - an.z);
+        an.x = nx;
+        an.z = nz;
+        an.y = stepY;
+      } else {
+        an.dir *= -1;
+      }
+      an.rig.group.position.set(an.x, an.y, an.z);
+      an.rig.group.rotation.y = an.yaw;
+      const swing = Math.sin(elapsed * 5.2 + i) * 0.32;
+      const legs = an.rig.legs;
+      for (let li = 0; li < legs.length; li++) {
+        legs[li].rotation.x = li % 2 === 0 ? swing : -swing;
+      }
+    }
   }
 
   private updateNightMobs(dt: number, elapsed: number, daylight: number) {
@@ -4973,6 +5069,7 @@ export class BrasilWorldEngine {
       z: Math.round(this.pos.z),
       yaw: this.yaw,
       biome,
+      placeName: getPlaceAt(Math.floor(this.pos.x), Math.floor(this.pos.z)),
       cameraMode: this.cameraMode,
       inVehicle,
       nearbyVehicle,

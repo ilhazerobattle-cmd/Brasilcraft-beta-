@@ -1476,6 +1476,175 @@ export function createJacareModel() {
   return { group, legs };
 }
 
+// ============================================================================
+// Animais do mundo (porco, macaco, galinha, cavalo, ovelha, vaca, burro,
+// cachorro, gato, pato, cabra e onça) — modelos de caixa no mesmo estilo
+// da capivara e do jacaré. Devolve { group, legs } para o motor animar
+// as pernas andando, igual faz com a capivara.
+// ============================================================================
+
+import type { AnimalKind } from './animais.ts';
+
+interface AnimalVisual {
+  body: [number, number, number];
+  bodyColor: string;
+  headColor: string;
+  legColor: string;
+  headPos: [number, number, number];
+  headSize: [number, number, number];
+  legSize: [number, number, number];
+  legCount: 2 | 4;
+  snout?: string;
+  ears?: 'curta' | 'comprida' | 'pontuda';
+  horns?: string;
+  mane?: string;
+  tail?: 'curta' | 'comprida' | 'pena';
+  wings?: boolean;
+  beak?: string;
+  wool?: string;
+}
+
+const ANIMAL_VISUAL: Record<AnimalKind, AnimalVisual> = {
+  porco: { body: [0.5, 0.42, 0.8], bodyColor: '#f4a8b8', headColor: '#f4a8b8', legColor: '#d97b90', headPos: [0, 0.52, 0.46], headSize: [0.36, 0.32, 0.34], legSize: [0.13, 0.22, 0.13], legCount: 4, snout: '#e0708a', ears: 'curta', tail: 'curta' },
+  macaco: { body: [0.42, 0.46, 0.5], bodyColor: '#7c4a21', headColor: '#8a5a2b', legColor: '#5d3416', headPos: [0, 0.72, 0.2], headSize: [0.36, 0.34, 0.34], legSize: [0.11, 0.3, 0.11], legCount: 4, snout: '#d9a066', ears: 'curta', tail: 'comprida' },
+  galinha: { body: [0.36, 0.4, 0.44], bodyColor: '#f8fafc', headColor: '#f8fafc', legColor: '#f59e0b', headPos: [0, 0.72, 0.14], headSize: [0.24, 0.24, 0.24], legSize: [0.06, 0.22, 0.06], legCount: 2, beak: '#f97316', wings: true, tail: 'pena' },
+  cavalo: { body: [0.5, 0.56, 1.15], bodyColor: '#6b4226', headColor: '#6b4226', legColor: '#4a2c17', headPos: [0, 0.95, 0.62], headSize: [0.3, 0.42, 0.5], legSize: [0.13, 0.42, 0.13], legCount: 4, mane: '#2d1a0c', ears: 'pontuda', tail: 'comprida' },
+  ovelha: { body: [0.58, 0.5, 0.85], bodyColor: '#f1f5f9', headColor: '#3f3f46', legColor: '#3f3f46', headPos: [0, 0.58, 0.5], headSize: [0.3, 0.3, 0.34], legSize: [0.12, 0.24, 0.12], legCount: 4, wool: '#f8fafc', ears: 'curta' },
+  vaca: { body: [0.56, 0.58, 1.0], bodyColor: '#f8fafc', headColor: '#f8fafc', legColor: '#e7e5e4', headPos: [0, 0.72, 0.56], headSize: [0.38, 0.36, 0.4], legSize: [0.14, 0.28, 0.14], legCount: 4, snout: '#f4a8b8', horns: '#d6d3d1', tail: 'comprida' },
+  burro: { body: [0.48, 0.52, 1.0], bodyColor: '#a8a29e', headColor: '#a8a29e', legColor: '#78716c', headPos: [0, 0.9, 0.55], headSize: [0.28, 0.4, 0.46], legSize: [0.12, 0.38, 0.12], legCount: 4, mane: '#44403c', ears: 'comprida', tail: 'comprida' },
+  cachorro: { body: [0.4, 0.38, 0.75], bodyColor: '#92400e', headColor: '#92400e', legColor: '#78350f', headPos: [0, 0.56, 0.42], headSize: [0.32, 0.3, 0.36], legSize: [0.11, 0.22, 0.11], legCount: 4, snout: '#451a03', ears: 'pontuda', tail: 'curta' },
+  gato: { body: [0.36, 0.32, 0.6], bodyColor: '#94a3b8', headColor: '#94a3b8', legColor: '#64748b', headPos: [0, 0.5, 0.32], headSize: [0.28, 0.26, 0.28], legSize: [0.09, 0.18, 0.09], legCount: 4, ears: 'pontuda', tail: 'comprida' },
+  pato: { body: [0.38, 0.36, 0.5], bodyColor: '#f8fafc', headColor: '#f8fafc', legColor: '#f59e0b', headPos: [0, 0.62, 0.2], headSize: [0.24, 0.22, 0.24], legSize: [0.06, 0.18, 0.06], legCount: 2, beak: '#f97316', wings: true, tail: 'pena' },
+  cabra: { body: [0.44, 0.44, 0.8], bodyColor: '#e7e5e4', headColor: '#e7e5e4', legColor: '#a8a29e', headPos: [0, 0.66, 0.44], headSize: [0.3, 0.32, 0.36], legSize: [0.11, 0.26, 0.11], legCount: 4, horns: '#78716c', ears: 'curta', tail: 'curta' },
+  onca: { body: [0.5, 0.5, 1.1], bodyColor: '#d97706', headColor: '#d97706', legColor: '#92400e', headPos: [0, 0.68, 0.58], headSize: [0.36, 0.34, 0.4], legSize: [0.13, 0.3, 0.13], legCount: 4, snout: '#78350f', ears: 'curta', tail: 'comprida' },
+};
+
+export function createAnimalModel(kind: AnimalKind) {
+  const v = ANIMAL_VISUAL[kind];
+  const group = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: v.bodyColor, roughness: 0.9 });
+  const headMat = new THREE.MeshStandardMaterial({ color: v.headColor, roughness: 0.9 });
+  const legMat = new THREE.MeshStandardMaterial({ color: v.legColor, roughness: 0.9 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#1c1917', roughness: 0.85 });
+
+  const bodyY = v.legSize[1] + v.body[1] / 2;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(...v.body), bodyMat);
+  body.position.set(0, bodyY, 0);
+  body.castShadow = true;
+  group.add(body);
+
+  if (v.wool) {
+    const woolMat = new THREE.MeshStandardMaterial({ color: v.wool, roughness: 1 });
+    const wool = new THREE.Mesh(new THREE.BoxGeometry(v.body[0] + 0.12, v.body[1] + 0.1, v.body[2] + 0.08), woolMat);
+    wool.position.set(0, bodyY + 0.04, 0);
+    wool.castShadow = true;
+    group.add(wool);
+  }
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(...v.headSize), headMat);
+  head.position.set(...v.headPos);
+  head.castShadow = true;
+  group.add(head);
+
+  if (v.snout) {
+    const snout = new THREE.Mesh(
+      new THREE.BoxGeometry(v.headSize[0] * 0.7, v.headSize[1] * 0.45, 0.16),
+      new THREE.MeshStandardMaterial({ color: v.snout, roughness: 0.9 }),
+    );
+    snout.position.set(v.headPos[0], v.headPos[1] - v.headSize[1] * 0.08, v.headPos[2] + v.headSize[2] / 2 + 0.06);
+    group.add(snout);
+  }
+  if (v.beak) {
+    const beak = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.08, 0.14),
+      new THREE.MeshStandardMaterial({ color: v.beak, roughness: 0.7 }),
+    );
+    beak.position.set(v.headPos[0], v.headPos[1] - 0.02, v.headPos[2] + v.headSize[2] / 2 + 0.05);
+    group.add(beak);
+  }
+  if (v.ears === 'comprida') {
+    for (const sx of [-0.1, 0.1]) {
+      const ear = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.07), headMat);
+      ear.position.set(v.headPos[0] + sx, v.headPos[1] + v.headSize[1] / 2 + 0.12, v.headPos[2]);
+      group.add(ear);
+    }
+  } else if (v.ears === 'pontuda') {
+    for (const sx of [-0.1, 0.1]) {
+      const ear = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.06), headMat);
+      ear.position.set(v.headPos[0] + sx, v.headPos[1] + v.headSize[1] / 2 + 0.05, v.headPos[2]);
+      group.add(ear);
+    }
+  } else if (v.ears === 'curta') {
+    for (const sx of [-0.1, 0.1]) {
+      const ear = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.06), headMat);
+      ear.position.set(v.headPos[0] + sx, v.headPos[1] + v.headSize[1] / 2 + 0.02, v.headPos[2]);
+      group.add(ear);
+    }
+  }
+  if (v.horns) {
+    const hornMat = new THREE.MeshStandardMaterial({ color: v.horns, roughness: 0.7 });
+    for (const sx of [-0.12, 0.12]) {
+      const horn = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.06), hornMat);
+      horn.position.set(v.headPos[0] + sx, v.headPos[1] + v.headSize[1] / 2 + 0.06, v.headPos[2]);
+      group.add(horn);
+    }
+  }
+  if (v.mane) {
+    const mane = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, v.body[1] * 0.8, v.body[2] * 0.7),
+      new THREE.MeshStandardMaterial({ color: v.mane, roughness: 1 }),
+    );
+    mane.position.set(0, bodyY + v.body[1] * 0.25, -v.body[2] * 0.1);
+    group.add(mane);
+  }
+  if (v.wings) {
+    for (const sx of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.3), bodyMat);
+      wing.position.set(sx * (v.body[0] / 2 + 0.03), bodyY, -0.02);
+      group.add(wing);
+    }
+  }
+  if (v.tail === 'comprida') {
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.5), legMat);
+    tail.position.set(0, bodyY + 0.05, -v.body[2] / 2 - 0.22);
+    group.add(tail);
+  } else if (v.tail === 'curta') {
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.14), legMat);
+    tail.position.set(0, bodyY + 0.08, -v.body[2] / 2 - 0.05);
+    group.add(tail);
+  } else if (v.tail === 'pena') {
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.18), bodyMat);
+    tail.position.set(0, bodyY + 0.12, -v.body[2] / 2 - 0.06);
+    group.add(tail);
+  }
+
+  for (const sx of [-0.14, 0.14]) {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.04), darkMat);
+    eye.position.set(v.headPos[0] + sx, v.headPos[1] + 0.05, v.headPos[2] + v.headSize[2] / 2 + 0.01);
+    group.add(eye);
+  }
+
+  const legs: THREE.Mesh[] = [];
+  const legGeo = new THREE.BoxGeometry(...v.legSize);
+  const legSpots: [number, number][] =
+    v.legCount === 2
+      ? [[-0.1, 0.05], [0.1, 0.05]]
+      : [
+          [-v.body[0] / 2 + 0.08, v.body[2] / 2 - 0.1],
+          [v.body[0] / 2 - 0.08, v.body[2] / 2 - 0.1],
+          [-v.body[0] / 2 + 0.08, -v.body[2] / 2 + 0.1],
+          [v.body[0] / 2 - 0.08, -v.body[2] / 2 + 0.1],
+        ];
+  for (const [lx, lz] of legSpots) {
+    const leg = new THREE.Mesh(legGeo, legMat);
+    leg.position.set(lx, v.legSize[1] / 2, lz);
+    leg.castShadow = true;
+    legs.push(leg);
+    group.add(leg);
+  }
+
+  return { group, legs };
+}
 
 export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss';
 
