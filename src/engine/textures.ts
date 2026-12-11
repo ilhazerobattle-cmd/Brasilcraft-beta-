@@ -89,6 +89,9 @@ export const TILE_INDEX = {
   TRILHO: 74,
   CARRINHO: 75,
   TEIA: 76,
+  // Mesa de Construção: tampo com grade desenhada + lateral com ferramentas.
+  MESA_TOP: 77,
+  MESA_SIDE: 78,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -164,6 +167,8 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.CARRINHO;
     case BLOCK_IDS.TEIA:
       return TILE_INDEX.TEIA;
+    case BLOCK_IDS.MESA_CONSTRUCAO:
+      return faceDir === 'top' ? TILE_INDEX.MESA_TOP : TILE_INDEX.MESA_SIDE;
     case BLOCK_IDS.AMETISTA_ORE:
       return TILE_INDEX.AMETISTA_ORE;
     case BLOCK_IDS.TURMALINA_ORE:
@@ -658,6 +663,29 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     const anel = [2.2, 4.2, 6.2, 8.2].some((rr) => Math.abs(r - rr - Math.sin(ang * 8) * 0.35) < 0.42);
     if (r < 1.1 || fioRadial || anel) return 'rgba(226,232,240,0.92)';
     return 'rgba(0,0,0,0)';
+  });
+
+  // Mesa de Construção: tampo de tábuas com a grade 3x3 desenhada.
+  drawTile(ctx, TILE_INDEX.MESA_TOP, (x, y) => {
+    const borda = x === 0 || x === 15 || y === 0 || y === 15;
+    if (borda) return '#5c381b';
+    if (x === 5 || x === 10 || y === 5 || y === 10) return '#7c4a21';
+    const r = noiseByte(x, y, 77);
+    if (r > 0.85) return '#d9a45b';
+    if (r < 0.18) return '#9a652f';
+    return '#b07a3f';
+  });
+  // Lateral: tábuas, pernas e uma serrinha/martelo pendurados.
+  drawTile(ctx, TILE_INDEX.MESA_SIDE, (x, y) => {
+    if (y <= 2) return y === 2 ? '#5c381b' : '#c98d4b';
+    if ((x <= 1 || x >= 14) && y >= 9) return '#6b4423';
+    if (y === 13) return '#7c4a21';
+    if ((x === 4 || x === 11) && y >= 5 && y <= 8) return '#94a3b8';
+    if (y === 4 && x >= 3 && x <= 12) return '#7c4a21';
+    const r = noiseByte(x, y, 78);
+    if (r > 0.88) return '#c98d4b';
+    if (r < 0.15) return '#8a5a2b';
+    return '#a06a34';
   });
 
   drawTile(ctx, TILE_INDEX.SNOW_PEAK, (x, y) => {

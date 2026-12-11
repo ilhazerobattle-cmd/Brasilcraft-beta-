@@ -50,6 +50,16 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 4,
   },
 
+  {
+    id: 'rec-mesa-construcao',
+    name: 'Mesa de Construção',
+    description: '4 madeiras (Madeira de Lei) fazem a mesa: coloque no mundo e abra para montar receitas na grade 3x3, com os mesmos itens do jogo.',
+    category: 'materiais',
+    ingredients: [{ blockId: BLOCK_IDS.WOOD_PLANKS, count: 4 }],
+    outputBlockId: BLOCK_IDS.MESA_CONSTRUCAO,
+    outputCount: 1,
+  },
+
   // --- Ferramentas & Armas (Madeira -> Pedra -> Ferro -> Ouro -> Diamante) ---
   {
     id: 'rec-picareta-madeira',

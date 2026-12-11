@@ -31,6 +31,7 @@ import {
   MessageSquare,
   Mic,
   MicOff,
+  Palette,
   Plane,
   Play,
   Plus,
@@ -376,6 +377,8 @@ export default function App() {
   creativeRef.current = creativeMode;
 
   const [menuOpen, setMenuOpen] = useState(false);
+  // Mesa de Construção aberta no mundo: grade 3x3 (sem mesa, 2x2).
+  const [mesaAberta, setMesaAberta] = useState(false);
   const [lojaAberta, setLojaAberta] = useState(false);
   // Recarga via Pix (moedas de ouro) — abre pelo botão do lobby.
   const [recargaAberta, setRecargaAberta] = useState(false);
@@ -528,6 +531,7 @@ export default function App() {
     nearbyChest: null,
     nearbyBauKey: null,
     nearbyFurnaceKey: null,
+    nearbyMesaKey: null,
     hurtFlashAt: 0,
     questStage: 0,
     questLabel: 'Brasil Quest: entre na Dimensão Sombria',
@@ -1003,6 +1007,12 @@ export default function App() {
         setMenuOpen(true);
         engine.menuOpen = true;
       },
+      onOpenMesa: () => {
+        setMesaAberta(true);
+        setMenuDefaultTab('crafting');
+        setMenuOpen(true);
+        engine.menuOpen = true;
+      },
       onBucketSwap: (fromId, toId, source) => {
         // Balde encheu/esvaziou: troca o item na mão e ajusta as contagens
         if (!creativeRef.current) {
@@ -1204,12 +1214,25 @@ export default function App() {
   const enterDefaultWorld = useCallback(() => enterWorld(savedWorlds[0]), [enterWorld, savedWorlds]);
 
   const openMenuTab = useCallback((tab: MenuTab) => {
+    setMesaAberta(false);
     setMenuDefaultTab(tab);
     setMenuOpen(true);
     if (engineRef.current) {
       engineRef.current.menuOpen = true;
       engineRef.current.exitPointerLock();
     }
+  }, []);
+
+  // Sair do mundo: volta ao lobby (botão nas Configurações limpas).
+  const sairDoMundo = useCallback(() => {
+    setMenuOpen(false);
+    setMesaAberta(false);
+    if (engineRef.current) {
+      engineRef.current.menuOpen = true;
+      engineRef.current.exitPointerLock();
+    }
+    setEntered(false);
+    setLobbyView('home');
   }, []);
 
   // --- Sistema do Dono (Painel do Dono) ---
@@ -2571,7 +2594,7 @@ export default function App() {
       <TouchGamepadHud
         visible={entered && !menuOpen && !chatOpen && !activeChest && !activeBau && showTouchHud}
         inVehicle={hud.inVehicle}
-        hasNearbyAction={Boolean(hud.nearbyVehicle || hud.nearbyChest || hud.nearbyBauKey || hud.nearbyFurnaceKey || hud.nearbyNpc)}
+        hasNearbyAction={Boolean(hud.nearbyVehicle || hud.nearbyChest || hud.nearbyBauKey || hud.nearbyFurnaceKey || hud.nearbyMesaKey || hud.nearbyNpc)}
         nearbyLabel={
           hud.nearbyVehicle
             ? 'Entrar (E)'
@@ -2760,7 +2783,22 @@ export default function App() {
             </button>
           )}
 
-          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && !hud.nearbyFurnaceKey && hud.nearbyNpc && (
+          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && !hud.nearbyFurnaceKey && hud.nearbyMesaKey && (
+            <button
+              onClick={() => {
+                setMesaAberta(true);
+                setMenuDefaultTab('crafting');
+                setMenuOpen(true);
+                if (engineRef.current) engineRef.current.menuOpen = true;
+              }}
+              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3.5 py-1.5 text-xs font-bold text-amber-200 shadow-lg hover:bg-amber-900"
+            >
+              <Hammer className="h-3.5 w-3.5 text-amber-400" />
+              <span>[E] Abrir Mesa de Construção — grade 3x3</span>
+            </button>
+          )}
+
+          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && !hud.nearbyFurnaceKey && !hud.nearbyMesaKey && hud.nearbyNpc && (
             <button
               onClick={() => engineRef.current?.talkToNearbyNpc()}
               className="pointer-events-auto flex items-center gap-2 rounded-lg border border-emerald-400/50 bg-slate-950/92 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 shadow-lg hover:bg-slate-900"
@@ -3032,8 +3070,11 @@ export default function App() {
             )}
           </div>
 
-          {/* Lado esquerdo: NICK e LOJA, como no print do Gilberto */}
-          <div className="absolute left-3 top-[28%] flex w-[150px] flex-col gap-2.5 sm:w-[170px]">
+          {/* Lado esquerdo: SKIN (pedido do Gilberto), NICK e LOJA */}
+          <div className="absolute left-3 top-[24%] flex w-[150px] flex-col gap-2.5 sm:w-[170px]">
+            <button onClick={() => setLobbyView('skin')} className={mcButton}>
+              <Palette className="mr-2 h-5 w-5" /> Skin
+            </button>
             <button onClick={() => setNickAberto(true)} className={mcButton}>
               <User className="mr-2 h-5 w-5" /> Nick
             </button>
@@ -3077,14 +3118,9 @@ export default function App() {
             >
               Jogar Agora
             </button>
-            <div className="grid grid-cols-2 gap-2.5 [&_button]:text-xs sm:[&_button]:text-base">
-              <button onClick={() => setLobbyView('skin')} className={mcButton}>
-                Skin
-              </button>
-              <button onClick={() => setLobbyView('settings')} className={mcButton}>
-                Configurações
-              </button>
-            </div>
+            <button onClick={() => setLobbyView('settings')} className={mcButton}>
+              Configurações
+            </button>
           </div>
 
           {/* Rodapé: mundo padrão e status */}
@@ -3094,7 +3130,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">config-no-jogo · 11/12</span>
+              Versão: <span className="text-[#55ffff]">inventario-mesa · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
@@ -3863,6 +3899,8 @@ export default function App() {
         onHudEditModeChange={setHudEditMode}
         onResetHudLayout={handleResetHudLayout}
         painelConfiguracoes={painelConfiguracoes}
+        mesaConstrucao={mesaAberta}
+        onSairDoMundo={sairDoMundo}
       />
 
       {/* Loja "EM BREVE" — só abre pelo botão LOJA da tela inicial (lobby) */}

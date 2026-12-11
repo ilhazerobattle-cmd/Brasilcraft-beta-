@@ -152,6 +152,8 @@ export interface HudSnapshot {
   /** Baú de madeira (casa ou colocado pelo jogador) perto/mirado. */
   nearbyBauKey: string | null;
   nearbyFurnaceKey: string | null;
+  /** Mesa de Construção perto/mirada (abrir a grade 3x3). */
+  nearbyMesaKey: string | null;
   hurtFlashAt: number;
   questStage: number;
   questLabel: string;
@@ -197,6 +199,8 @@ export interface WorldCallbacks {
     centroX: number; centroZ: number; y: number; chave: string;
   }) => void;
   onOpenFurnace?: (furnaceKey: string) => void;
+  /** O jogador abriu a Mesa de Construção: grade 3x3 de montar receita. */
+  onOpenMesa?: () => void;
   /** O jogador usou o livro Guia dos Portais na mão: abrir a leitura. */
   onOpenBook?: () => void;
   onConsumeItem?: (itemId: number) => boolean;
@@ -1595,6 +1599,9 @@ export class BrasilWorldEngine {
       if (furnaceKey) {
         this.exitPointerLock();
         this.callbacks.onOpenFurnace?.(furnaceKey);
+      } else if (this.findTargetedMesaKey()) {
+        this.exitPointerLock();
+        this.callbacks.onOpenMesa?.();
       } else if (this.hasShieldEquipped()) {
         this.rightMouseDown = true;
       } else if (this.hasFoodInHands()) {
@@ -1631,7 +1638,7 @@ export class BrasilWorldEngine {
           !this.hasShieldEquipped() &&
           !comidaNaPrincipalUp &&
           (this.temItemDeColocarNaMao() ||
-            (!this.hasFoodInHands() && !this.findTargetedFurnaceKey() && !this.findTargetedBauKey()))
+            (!this.hasFoodInHands() && !this.findTargetedFurnaceKey() && !this.findTargetedBauKey() && !this.findTargetedMesaKey()))
         ) {
           this.placeBlockAtTarget();
         }
@@ -2916,7 +2923,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '⚙️ Versão config-no-jogo: as configurações do lobby agora ficam dentro do jogo também — botão ⚙️ Configurações no topo da tela ou Menu → Configurações, sem sair da partida. Gráficos, Modo de Otimização, som e controles aplicando na hora!',
+        : '🪵 Versão inventario-mesa: inventário e Mesa de Construção novos e bem diferentes, com os mesmos itens do jogo — 4 madeiras fazem a mesa, coloque no mundo e abra para montar a receita na grade 3x3! Configurações limpas com ▶ Jogar e Sair do mundo, Skin à esquerda do lobby e Adicionar (amizade) à direita.',
     );
     this.pushHudSnapshot(true);
   }
@@ -3272,6 +3279,8 @@ export class BrasilWorldEngine {
       const furnaceKey = this.findTargetedFurnaceKey();
       if (furnaceKey) {
         this.callbacks.onOpenFurnace?.(furnaceKey);
+      } else if (this.findTargetedMesaKey()) {
+        this.callbacks.onOpenMesa?.();
       } else if (this.hasFoodInHands()) {
         this.eatHeldFood();
       } else {
@@ -5587,6 +5596,34 @@ export class BrasilWorldEngine {
     return null;
   }
 
+  /** Mesa de Construção na mira (bloco alvo), se houver. */
+  private findTargetedMesaKey(): string | null {
+    if (this.targetBlock) {
+      const { x, y, z } = this.targetBlock;
+      if (this.getBlockAt(x, y, z) === BLOCK_IDS.MESA_CONSTRUCAO) return `${x},${y},${z}`;
+    }
+    return null;
+  }
+
+  /** Mesa de Construção perto do jogador (botão [E] / tela). */
+  private findNearbyMesaKey(): string | null {
+    const targeted = this.findTargetedMesaKey();
+    if (targeted) return targeted;
+    const px = Math.floor(this.pos.x);
+    const py = Math.floor(this.pos.y);
+    const pz = Math.floor(this.pos.z);
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -1; dy <= 2; dy++) {
+        for (let dz = -2; dz <= 2; dz++) {
+          if (this.getBlockAt(px + dx, py + dy, pz + dz) === BLOCK_IDS.MESA_CONSTRUCAO) {
+            return `${px + dx},${py + dy},${pz + dz}`;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   /** Baú de madeira na mira (bloco alvo), se houver. */
   private findTargetedBauKey(): string | null {
     if (this.targetBlock) {
@@ -6237,6 +6274,11 @@ export class BrasilWorldEngine {
     if (furnaceKey) {
       this.exitPointerLock();
       this.callbacks.onOpenFurnace?.(furnaceKey);
+      return;
+    }
+    if (this.findNearbyMesaKey()) {
+      this.exitPointerLock();
+      this.callbacks.onOpenMesa?.();
       return;
     }
     this.talkToNearbyNpc();
@@ -9130,7 +9172,8 @@ export class BrasilWorldEngine {
     const nearbyChest = inVehicle || nearbyVehicle ? null : this.findNearbyChest();
     const nearbyBauKey = inVehicle || nearbyVehicle || nearbyChest ? null : this.findNearbyBauKey();
     const nearbyFurnaceKey = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey ? null : this.findNearbyFurnaceKey();
-    const nearbyNpc = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey || nearbyFurnaceKey ? null : this.findNearbyNpc();
+    const nearbyMesaKey = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey || nearbyFurnaceKey ? null : this.findNearbyMesaKey();
+    const nearbyNpc = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey || nearbyFurnaceKey || nearbyMesaKey ? null : this.findNearbyNpc();
 
     const allPlayers: PlayerState[] = [
       {
@@ -9202,6 +9245,7 @@ export class BrasilWorldEngine {
       nearbyChest,
       nearbyBauKey,
       nearbyFurnaceKey,
+      nearbyMesaKey,
       hurtFlashAt: this.hurtFlashAt,
       questStage: this.getQuestStage(),
       questLabel: this.getQuestLabel(),

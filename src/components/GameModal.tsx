@@ -126,6 +126,10 @@ interface GameModalProps {
   onResetHudLayout: () => void;
   // Painel de configurações do lobby, reusado dentro do jogo (mesma fonte).
   painelConfiguracoes?: ReactNode;
+  /** Mesa de Construção aberta no mundo: grade 3x3 (sem mesa, 2x2). */
+  mesaConstrucao?: boolean;
+  /** Sair do mundo e voltar ao lobby (Configurações limpas). */
+  onSairDoMundo?: () => void;
 }
 
 const VEHICLE_COLORS = ['#eab308', '#16a34a', '#0284c7', '#ea580c', '#dc2626', '#f8fafc', '#1e293b'];
@@ -196,6 +200,8 @@ export function GameModal({
   onHudEditModeChange,
   onResetHudLayout,
   painelConfiguracoes,
+  mesaConstrucao = false,
+  onSairDoMundo,
 }: GameModalProps) {
   const [tab, setTab] = useState<MenuTab>(initialTab);
   const [craftFilter, setCraftFilter] = useState<
@@ -207,21 +213,26 @@ export function GameModal({
   const [draftSkin, setDraftSkin] = useState<SkinConfig>(skin);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [craftMessage, setCraftMessage] = useState<string | null>(null);
+  // Grade de montar receita (Mesa de Construção 3x3 / inventário 2x2):
+  // cada quadradinho guarda um item com quantidade; tocar no item do
+  // inventário seleciona, tocar no quadradinho põe 1 dele ali.
+  const [grade, setGrade] = useState<({ id: number; count: number } | null)[]>(Array(9).fill(null));
+  const [itemSelecionado, setItemSelecionado] = useState<number>(0);
 
   useEffect(() => {
     if (open) {
-      setTab(initialTab);
+      setTab(mesaConstrucao ? 'crafting' : initialTab);
       setDraftName(playerName);
       setDraftSkin(skin);
     }
-  }, [open, initialTab, playerName, skin]);
+  }, [open, initialTab, playerName, skin, mesaConstrucao]);
 
   if (!open) return null;
 
   const tabs: { id: MenuTab; label: string; icon: typeof Shapes }[] = [
-    { id: 'crafting', label: 'Crafting', icon: Hammer },
+    { id: 'crafting', label: 'Mesa & Crafting', icon: Hammer },
     { id: 'fornalha', label: 'Fornalha', icon: Flame },
-    { id: 'blocos', label: 'Itens & Armadura', icon: Shapes },
+    { id: 'blocos', label: 'Inventário', icon: Shapes },
     { id: 'veiculos', label: 'Garagem', icon: Car },
     { id: 'personagem', label: 'Skin', icon: Palette },
     { id: 'mapa', label: 'Mundo & Clima', icon: Compass },
@@ -244,6 +255,71 @@ export function GameModal({
 
   const canCraft = (rec: CraftingRecipe) =>
     rec.ingredients.every((ing) => (inventory[ing.blockId] || 0) >= ing.count);
+
+  // --- Grade de montar receita ---
+  const tamanhoGrade = mesaConstrucao ? 3 : 2;
+  const celulasGrade = mesaConstrucao ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [0, 1, 3, 4];
+  const naGrade = (id: number) =>
+    grade.reduce((soma, c) => soma + (c && c.id === id ? c.count : 0), 0);
+  const disponivel = (id: number) =>
+    creativeMode ? 99 : Math.max(0, (inventory[id] || 0) - naGrade(id));
+  const receitaDaGrade = (() => {
+    const postos = new Map<number, number>();
+    for (const idx of celulasGrade) {
+      const c = grade[idx];
+      if (c) postos.set(c.id, (postos.get(c.id) || 0) + c.count);
+    }
+    if (postos.size === 0) return null;
+    return (
+      CRAFTING_RECIPES.find(
+        (rec) =>
+          rec.ingredients.length === postos.size &&
+          rec.ingredients.every((ing) => postos.get(ing.blockId) === ing.count),
+      ) || null
+    );
+  })();
+  const tocarCelula = (idx: number) => {
+    setGrade((prev) => {
+      const next = [...prev];
+      const cel = next[idx];
+      if (itemSelecionado && disponivel(itemSelecionado) > 0 && (!cel || cel.id === itemSelecionado)) {
+        next[idx] = { id: itemSelecionado, count: (cel?.count || 0) + 1 };
+      } else if (cel) {
+        next[idx] = cel.count > 1 ? { ...cel, count: cel.count - 1 } : null;
+      }
+      return next;
+    });
+  };
+  const montarNaGrade = (rec: CraftingRecipe) => {
+    if (!canCraft(rec) && !creativeMode) return;
+    const next: ({ id: number; count: number } | null)[] = Array(9).fill(null);
+    // Ingrediente único (ex.: 4 madeiras = mesa): espalha 1 por quadradinho.
+    if (rec.ingredients.length === 1 && rec.ingredients[0].count <= celulasGrade.length) {
+      for (let i = 0; i < rec.ingredients[0].count; i++) {
+        next[celulasGrade[i]] = { id: rec.ingredients[0].blockId, count: 1 };
+      }
+    } else {
+      rec.ingredients.slice(0, celulasGrade.length).forEach((ing, i) => {
+        next[celulasGrade[i]] = { id: ing.blockId, count: ing.count };
+      });
+    }
+    setGrade(next);
+    setCraftMessage(`Receita montada na grade: ${rec.name} — toca no resultado para fabricar!`);
+  };
+  const fabricarDaGrade = () => {
+    if (!receitaDaGrade) return;
+    const rec = receitaDaGrade;
+    onCraft(rec);
+    setGrade(Array(9).fill(null));
+    setCraftMessage(`Fabricado na grade: ${rec.name}!`);
+    if (rec.outputBlockId) {
+      const info = getItemInfo(rec.outputBlockId);
+      if (info?.armorSet) onEquipArmorSet(rec.outputBlockId, true);
+      else if (info?.kind === 'armor' && info.armorSlot) onEquipArmor(info.armorSlot, rec.outputBlockId);
+      else onAssignHotbarSlot(activeSlot, rec.outputBlockId);
+    }
+    if (rec.spawnVehicle) onClose();
+  };
 
   const totalDefense =
     (getItemInfo(armor.helmet)?.defense || 0) +
@@ -308,9 +384,13 @@ export function GameModal({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 p-3">
                 <div>
-                  <div className="text-sm font-semibold text-white">Bancada de Crafting, Equipamentos & Armaduras</div>
+                  <div className="text-sm font-semibold text-white">
+                    {mesaConstrucao ? '🪵 Mesa de Construção — grade 3x3' : '🎒 Inventário — grade 2x2'}
+                  </div>
                   <div className="text-xs text-slate-400">
-                    Pegue madeira, minere Carvão, Ferro, Ouro e Diamante nas cavernas para forjar armas, escudos e armaduras 3D!
+                    {mesaConstrucao
+                      ? 'Monta a receita nos quadradinhos com os mesmos itens do jogo e toca no resultado para fabricar.'
+                      : 'Grade pequena do inventário. Para a grade 3x3, faz a Mesa de Construção com 4 madeiras, coloca no mundo e abre ela.'}
                   </div>
                 </div>
                 {craftMessage && (
@@ -318,6 +398,117 @@ export function GameModal({
                     {craftMessage}
                   </div>
                 )}
+              </div>
+
+              {/* Grade de montar receita + inventário em quadradinhos */}
+              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-amber-400/30 bg-gradient-to-br from-amber-950/60 via-slate-950/85 to-emerald-950/50 p-3 sm:grid-cols-[auto_1fr] sm:p-4">
+                <div className="flex items-center justify-center gap-3">
+                  <div
+                    className="grid gap-1.5 rounded-xl border border-amber-200/25 bg-[#3a2413]/80 p-2 shadow-inner"
+                    style={{ gridTemplateColumns: `repeat(${tamanhoGrade}, minmax(0,1fr))` }}
+                  >
+                    {celulasGrade.map((idx) => {
+                      const cel = grade[idx];
+                      const info = cel ? getItemInfo(cel.id) : null;
+                      return (
+                        <button
+                          key={idx}
+                          onClick={() => tocarCelula(idx)}
+                          title={info ? `${info.name} x${cel!.count} — toca para pôr/tirar` : 'Quadradinho vazio — seleciona um item e toca aqui'}
+                          className={`relative flex h-12 w-12 items-center justify-center rounded-lg border-2 transition-colors sm:h-14 sm:w-14 ${
+                            cel
+                              ? 'border-amber-300/70 bg-amber-400/15'
+                              : 'border-white/15 bg-slate-900/80 hover:border-amber-300/50'
+                          }`}
+                        >
+                          {cel && <ItemIcon itemId={cel.id} sizeClass="h-8 w-8" />}
+                          {cel && cel.count > 1 && (
+                            <span className="font-mono-hud absolute bottom-0.5 right-1 text-[11px] font-black text-amber-200">
+                              {cel.count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-col items-center gap-1.5">
+                    <ArrowRight className="h-6 w-6 text-amber-300" />
+                    <button
+                      onClick={fabricarDaGrade}
+                      disabled={!receitaDaGrade}
+                      title={receitaDaGrade ? `Fabricar: ${receitaDaGrade.name}` : 'Monta uma receita na grade'}
+                      className={`relative flex h-16 w-16 items-center justify-center rounded-xl border-2 transition-all sm:h-[4.5rem] sm:w-[4.5rem] ${
+                        receitaDaGrade
+                          ? 'border-emerald-300 bg-emerald-500/25 shadow-[0_0_18px_rgba(52,211,153,0.45)] hover:scale-105'
+                          : 'cursor-not-allowed border-white/10 bg-slate-900/70 opacity-60'
+                      }`}
+                    >
+                      {receitaDaGrade?.outputBlockId ? (
+                        <ItemIcon itemId={receitaDaGrade.outputBlockId} sizeClass="h-10 w-10" />
+                      ) : (
+                        <Hammer className="h-7 w-7 text-slate-500" />
+                      )}
+                      {receitaDaGrade && (receitaDaGrade.outputCount || 1) > 1 && (
+                        <span className="font-mono-hud absolute bottom-0.5 right-1.5 text-xs font-black text-emerald-200">
+                          x{receitaDaGrade.outputCount}
+                        </span>
+                      )}
+                    </button>
+                    <span className="max-w-[7rem] text-center text-[10px] font-semibold leading-tight text-slate-300">
+                      {receitaDaGrade ? receitaDaGrade.name : 'resultado'}
+                    </span>
+                    <button
+                      onClick={() => setGrade(Array(9).fill(null))}
+                      className="rounded-md border border-white/15 px-2 py-0.5 text-[10px] font-semibold text-slate-300 hover:bg-white/10"
+                    >
+                      Limpar grade
+                    </button>
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-white">🎒 Teus itens — toca num item, depois nos quadradinhos</span>
+                    {itemSelecionado > 0 && (
+                      <span className="rounded bg-amber-500/25 px-2 py-0.5 text-[11px] font-bold text-amber-200">
+                        Na mão: {getItemInfo(itemSelecionado)?.name}
+                      </span>
+                    )}
+                  </div>
+                  {ownedIds.length === 0 && !creativeMode ? (
+                    <div className="rounded-lg border border-dashed border-white/15 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
+                      Inventário vazio. Quebra uma árvore: 1 tronco vira 4 madeiras, e 4 madeiras fazem a Mesa de Construção!
+                    </div>
+                  ) : (
+                    <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto pr-1">
+                      {(creativeMode ? allEquipableIds : ownedIds).map((id) => {
+                        const info = getItemInfo(id);
+                        if (!info) return null;
+                        const livre = disponivel(id);
+                        return (
+                          <button
+                            key={id}
+                            onClick={() => setItemSelecionado(itemSelecionado === id ? 0 : id)}
+                            title={`${info.name} — ${creativeMode ? '∞' : livre} livre(s)`}
+                            className={`relative flex h-11 w-11 items-center justify-center rounded-lg border-2 transition-colors ${
+                              itemSelecionado === id
+                                ? 'border-amber-300 bg-amber-400/25'
+                                : 'border-white/12 bg-slate-900/85 hover:border-white/35'
+                            } ${livre <= 0 ? 'opacity-40' : ''}`}
+                          >
+                            <ItemIcon itemId={id} sizeClass="h-7 w-7" />
+                            <span className="font-mono-hud absolute bottom-0 right-0.5 text-[9px] font-black text-emerald-300">
+                              {creativeMode ? '∞' : livre}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <p className="mt-1.5 text-[11px] text-slate-400">
+                    Exemplo: põe <b className="text-amber-200">4 madeiras</b> na grade e sai a <b className="text-amber-200">Mesa de Construção</b>.
+                    Tocar num quadradinho com outro item selecionado tira 1 dele. As receitas prontas continuam aqui embaixo — o botão <b>Montar</b> põe a receita na grade sozinho.
+                  </p>
+                </div>
               </div>
 
               {/* Filter Tabs */}
@@ -440,7 +631,19 @@ export function GameModal({
                         </div>
                       </div>
 
-                      <div className="mt-3 flex justify-end border-t border-white/10 pt-2.5">
+                      <div className="mt-3 flex justify-end gap-1.5 border-t border-white/10 pt-2.5">
+                        <button
+                          disabled={!craftable}
+                          onClick={() => montarNaGrade(rec)}
+                          title="Põe os ingredientes na grade de montar receita"
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                            craftable
+                              ? 'border-amber-400/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/30'
+                              : 'cursor-not-allowed border-white/5 bg-slate-800 text-slate-500'
+                          }`}
+                        >
+                          Montar na grade
+                        </button>
                         <button
                           disabled={!craftable}
                           onClick={() => {
@@ -686,6 +889,55 @@ export function GameModal({
 
           {tab === 'blocos' && (
             <div className="space-y-4">
+              {/* Inventário novo: personagem + grade de quadradinhos */}
+              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-emerald-400/25 bg-gradient-to-br from-emerald-950/50 via-slate-950/85 to-sky-950/50 p-3 sm:grid-cols-[180px_1fr] sm:p-4">
+                <div className="space-y-2">
+                  <SkinPreview skin={skin} name={playerName} armor={armor} compact />
+                  <div className="text-center text-[11px] font-semibold text-slate-300">
+                    {playerName} · Defesa +{totalDefense}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="mb-1.5 text-xs font-bold text-white">
+                    🎒 Inventário — toca num quadradinho para equipar na mão (slot #{activeSlot + 1})
+                  </div>
+                  <div className="flex max-h-56 flex-wrap gap-1.5 overflow-y-auto pr-1">
+                    {allEquipableIds.map((bid) => {
+                      const info = getItemInfo(bid);
+                      if (!info) return null;
+                      const qty = inventory[bid] || 0;
+                      const hasItem = creativeMode || qty > 0;
+                      const equipado = hotbar[activeSlot] === bid || offhandItem === bid;
+                      return (
+                        <button
+                          key={bid}
+                          disabled={!hasItem}
+                          title={`${info.name}${creativeMode ? ' — ∞' : ` — ${qty} un.`}`}
+                          onClick={() => {
+                            if (info.armorSet) onEquipArmorSet(bid, true);
+                            else if (info.kind === 'armor' && info.armorSlot) onEquipArmor(info.armorSlot, bid);
+                            else onAssignHotbarSlot(activeSlot, bid);
+                          }}
+                          className={`relative flex h-11 w-11 items-center justify-center rounded-lg border-2 transition-colors ${
+                            equipado
+                              ? 'border-emerald-300 bg-emerald-500/25'
+                              : 'border-white/12 bg-slate-900/85 hover:border-white/35'
+                          } ${!hasItem ? 'cursor-not-allowed opacity-35' : ''}`}
+                        >
+                          <ItemIcon itemId={bid} sizeClass="h-7 w-7" />
+                          <span className="font-mono-hud absolute bottom-0 right-0.5 text-[9px] font-black text-emerald-300">
+                            {creativeMode ? '∞' : qty > 0 ? qty : ''}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-slate-400">
+                    Armadura veste tocando no quadradinho. Os detalhes de cada item continuam na lista aqui embaixo.
+                  </p>
+                </div>
+              </div>
+
               {/* Equipped 3D Armor Slots */}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-400/25 bg-slate-950/85 p-3">
                 <div className="flex items-center gap-2">
@@ -1179,12 +1431,27 @@ export function GameModal({
 
           {tab === 'configuracoes' && (
             <div className="space-y-3">
-              <div>
-                <h3 className="font-display text-sm font-bold text-white">⚙️ Configurações</h3>
+              {/* Configurações limpas: Jogar / Sair do mundo bem visíveis */}
+              <div className="rounded-2xl border border-white/12 bg-slate-950/85 p-3 sm:p-4">
+                <h3 className="font-display text-base font-bold text-white">⚙️ Configurações</h3>
                 <p className="mt-1 text-xs text-slate-400">
                   As mesmas configurações do lobby, sem sair do jogo. Mudou aqui, aplica
                   na hora na partida e fica salvo — vale também no lobby.
                 </p>
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    onClick={onClose}
+                    className="rounded-xl bg-emerald-600 px-4 py-3 text-base font-black text-white shadow-lg transition-colors hover:bg-emerald-500"
+                  >
+                    ▶ Jogar
+                  </button>
+                  <button
+                    onClick={() => onSairDoMundo?.()}
+                    className="rounded-xl border border-rose-400/60 bg-rose-600/20 px-4 py-3 text-base font-black text-rose-200 transition-colors hover:bg-rose-600/40"
+                  >
+                    Sair do mundo
+                  </button>
+                </div>
               </div>
               {painelConfiguracoes}
             </div>

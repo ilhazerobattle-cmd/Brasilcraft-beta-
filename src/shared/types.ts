@@ -82,6 +82,9 @@ export const BLOCK_IDS = {
   CARRINHO_MINA: 69,
   CARRINHO_BAU: 70,
   TEIA: 71,
+  // Mesa de Construção (pedido do Gilberto): 4 madeiras fazem a mesa,
+  // colocável no mundo; abrir mostra a grade 3x3 de montar receita.
+  MESA_CONSTRUCAO: 72,
 } as const;
 
 export type BlockId = (typeof BLOCK_IDS)[keyof typeof BLOCK_IDS];
@@ -1479,6 +1482,7 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.TEIA]: { hardness: 0.15, preferredTool: 'any', minPickaxeTier: 0, dropItemId: ITEM_IDS.STRING },
   [BLOCK_IDS.BED_CABECEIRA]: { hardness: 1.0, preferredTool: 'axe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.BED },
   [BLOCK_IDS.CHEST]: { hardness: 1.2, preferredTool: 'axe', minPickaxeTier: 0 },
+  [BLOCK_IDS.MESA_CONSTRUCAO]: { hardness: 1.1, preferredTool: 'axe', minPickaxeTier: 0 },
   [BLOCK_IDS.GRILL]: { hardness: 1.5, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.CROP_MILHO]: { hardness: 0.5, preferredTool: 'any', minPickaxeTier: 0 },
   [BLOCK_IDS.CROP_MANDIOCA]: { hardness: 0.5, preferredTool: 'any', minPickaxeTier: 0 },
@@ -1863,6 +1867,15 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
     previewColor: '#dc2626',
     accentColor: '#7f1d1d',
   },
+  [BLOCK_IDS.MESA_CONSTRUCAO]: {
+    id: 72,
+    name: 'Mesa de Construção',
+    category: 'construcao',
+    transparent: false,
+    solid: true,
+    previewColor: '#b07a3f',
+    accentColor: '#5c381b',
+  },
   [BLOCK_IDS.CHEST]: {
     id: 36,
     name: 'Baú de Madeira',
@@ -2071,6 +2084,7 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.TERRA_ARADA,
   BLOCK_IDS.BED,
   BLOCK_IDS.CHEST,
+  BLOCK_IDS.MESA_CONSTRUCAO,
   BLOCK_IDS.GRILL,
 ];
 
