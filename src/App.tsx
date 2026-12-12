@@ -1761,18 +1761,24 @@ export default function App() {
   }, []);
 
   const handleCraft = useCallback(
-    (recipe: CraftingRecipe) => {
+    (recipe: CraftingRecipe, vezes = 1) => {
+      // Craft em massa: pilha de 64 troncos na grade faz 256 madeiras
+      // de uma vez (sobra ocupa outros quadradinhos de 64 na mochila).
       const curr = inventoryRef.current;
-      for (const ing of recipe.ingredients) {
-        if ((curr[ing.blockId] || 0) < ing.count) return;
+      if (!creativeRef.current) {
+        for (const ing of recipe.ingredients) {
+          if ((curr[ing.blockId] || 0) < ing.count * vezes) return;
+        }
       }
       setInventory((prev) => {
         const next = { ...prev };
-        for (const ing of recipe.ingredients) {
-          next[ing.blockId] = Math.max(0, (next[ing.blockId] || 0) - ing.count);
+        if (!creativeRef.current) {
+          for (const ing of recipe.ingredients) {
+            next[ing.blockId] = Math.max(0, (next[ing.blockId] || 0) - ing.count * vezes);
+          }
         }
         if (recipe.outputBlockId && recipe.outputCount) {
-          next[recipe.outputBlockId] = (next[recipe.outputBlockId] || 0) + recipe.outputCount;
+          next[recipe.outputBlockId] = (next[recipe.outputBlockId] || 0) + recipe.outputCount * vezes;
         }
         return next;
       });
@@ -1796,7 +1802,7 @@ export default function App() {
         engineRef.current?.activateBoost(60);
         showToast('Elixir ativado! Super velocidade e salto por 60s.');
       } else {
-        showToast(`Fabricado: ${recipe.name}`);
+        showToast(vezes > 1 ? `Fabricado: ${recipe.name} x${vezes}` : `Fabricado: ${recipe.name}`);
       }
     },
     [ensureInHotbar, handleEquipArmor, handleEquipArmorSet, showToast],
@@ -3325,7 +3331,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">guia-craft · 11/12</span>
+              Versão: <span className="text-[#55ffff]">setinha-controle · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}

@@ -30,7 +30,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-madeira',
     name: 'Madeira de Lei (x4)',
-    description: 'Tábuas serradas de Pau-Brasil para ferramentas, escudos e casas.',
+    description: '1 Tronco Pau-Brasil = 4 Madeiras de Lei, na grade 2x2. Pilha de 64 troncos na grade faz 256 madeiras de uma vez!',
     category: 'materiais',
     ingredients: [{ blockId: BLOCK_IDS.LOG_PAU_BRASIL, count: 1 }],
     outputBlockId: BLOCK_IDS.WOOD_PLANKS,
@@ -39,7 +39,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-madeira-coqueiro',
     name: 'Madeira de Coqueiro (x4)',
-    description: 'Tábuas feitas com tronco de coqueiro da praia.',
+    description: '1 Tronco de Coqueiro = 4 Madeiras de Lei, na grade 2x2. Pilha de 64 troncos na grade faz 256 madeiras de uma vez!',
     category: 'materiais',
     ingredients: [{ blockId: BLOCK_IDS.LOG_PALM, count: 1 }],
     outputBlockId: BLOCK_IDS.WOOD_PLANKS,

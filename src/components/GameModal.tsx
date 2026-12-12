@@ -89,7 +89,7 @@ interface GameModalProps {
   onEquipArmorSet: (setId: number, on: boolean) => void;
   creativeMode: boolean;
   onToggleCreative: () => void;
-  onCraft: (recipe: CraftingRecipe) => void;
+  onCraft: (recipe: CraftingRecipe, vezes?: number) => void;
   furnace: FurnaceState;
   onFurnaceAddInput: (itemId: number, count?: number) => void;
   onFurnaceAddFuel: (itemId: number, count?: number) => void;
@@ -475,14 +475,27 @@ export function GameModal({
         .join('/');
       return desenhos.includes(esperado);
     };
-    return (
-      CRAFTING_RECIPES.find(
-        (rec) =>
-          rec.ingredients.length === postos.size &&
-          rec.ingredients.every((ing) => postos.get(ing.blockId) === ing.count) &&
-          formaBate(rec),
-      ) || null
-    );
+    // Craft em massa: pilha na grade vale varias receitas de uma vez
+    // (64 troncos = 64 receitas = 256 madeiras), igual ao Minecraft.
+    // Receita com forma desenhada continua 1 por quadradinho.
+    for (const rec of CRAFTING_RECIPES) {
+      if (rec.ingredients.length !== postos.size) continue;
+      if (rec.formaGrade) {
+        if (rec.ingredients.every((ing) => postos.get(ing.blockId) === ing.count) && formaBate(rec)) {
+          return { rec, vezes: 1 };
+        }
+        continue;
+      }
+      const vezes = postos.get(rec.ingredients[0].blockId)! / rec.ingredients[0].count;
+      if (
+        Number.isInteger(vezes) &&
+        vezes >= 1 &&
+        rec.ingredients.every((ing) => postos.get(ing.blockId) === ing.count * vezes)
+      ) {
+        return { rec, vezes };
+      }
+    }
+    return null;
   })();
   const tocarCelula = (idx: number) => {
     setGrade((prev) => {
@@ -498,10 +511,14 @@ export function GameModal({
   };
   const fabricarDaGrade = () => {
     if (!receitaDaGrade) return;
-    const rec = receitaDaGrade;
-    onCraft(rec);
+    const { rec, vezes } = receitaDaGrade;
+    onCraft(rec, vezes);
     setGrade(Array(9).fill(null));
-    setCraftMessage(`Fabricado na grade: ${rec.name}!`);
+    setCraftMessage(
+      vezes > 1
+        ? `Fabricado na grade: ${rec.name} x${vezes} receitas de uma vez!`
+        : `Fabricado na grade: ${rec.name}!`,
+    );
     if (rec.outputBlockId) {
       const info = getItemInfo(rec.outputBlockId);
       if (info?.armorSet) onEquipArmorSet(rec.outputBlockId, true);
@@ -567,6 +584,13 @@ export function GameModal({
       const c = i % desenho.tamanho;
       nova[r * 3 + c] = { ...cel };
     });
+    // Receita de um ingrediente so (tronco -> madeira): monta a
+    // pilha inteira que ele tem, ate 64, para craftar tudo de uma vez.
+    if (rec.ingredients.length === 1 && !rec.formaGrade) {
+      const ing = rec.ingredients[0];
+      const pilha = creativeMode ? PILHA_MAXIMA : Math.min(PILHA_MAXIMA, inventory[ing.blockId] || 0);
+      if (pilha > ing.count) nova[0] = { id: ing.blockId, count: pilha };
+    }
     setGrade(nova);
     setCraftMessage(`Montado na grade: ${rec.name} — agora toca no resultado para fabricar!`);
   };
@@ -698,32 +722,51 @@ export function GameModal({
                     <button
                       onClick={fabricarDaGrade}
                       disabled={!receitaDaGrade}
-                      title={receitaDaGrade ? `Fabricar: ${receitaDaGrade.name}` : 'Monta uma receita na grade'}
+                      title={receitaDaGrade ? `Fabricar: ${receitaDaGrade.rec.name}${receitaDaGrade.vezes > 1 ? ` x${receitaDaGrade.vezes}` : ''}` : 'Monta uma receita na grade'}
                       className={`relative flex h-16 w-16 items-center justify-center rounded-xl border-2 transition-all sm:h-[4.5rem] sm:w-[4.5rem] ${
                         receitaDaGrade
                           ? 'border-emerald-300 bg-emerald-500/25 shadow-[0_0_18px_rgba(52,211,153,0.45)] hover:scale-105'
                           : 'cursor-not-allowed border-white/10 bg-slate-900/70 opacity-60'
                       }`}
                     >
-                      {receitaDaGrade?.outputBlockId ? (
-                        <ItemIcon itemId={receitaDaGrade.outputBlockId} sizeClass="h-10 w-10" />
+                      {receitaDaGrade?.rec.outputBlockId ? (
+                        <ItemIcon itemId={receitaDaGrade.rec.outputBlockId} sizeClass="h-10 w-10" />
                       ) : (
                         <Hammer className="h-7 w-7 text-slate-500" />
                       )}
-                      {receitaDaGrade && (receitaDaGrade.outputCount || 1) > 1 && (
+                      {receitaDaGrade && (receitaDaGrade.rec.outputCount || 1) * receitaDaGrade.vezes > 1 && (
                         <span className="font-mono-hud absolute bottom-0.5 right-1.5 text-xs font-black text-emerald-200">
-                          x{receitaDaGrade.outputCount}
+                          x{(receitaDaGrade.rec.outputCount || 1) * receitaDaGrade.vezes}
                         </span>
                       )}
                     </button>
                     <span className="max-w-[7rem] text-center text-[10px] font-semibold leading-tight text-slate-300">
-                      {receitaDaGrade ? receitaDaGrade.name : 'resultado'}
+                      {receitaDaGrade ? `${receitaDaGrade.rec.name}${receitaDaGrade.vezes > 1 ? ` (${receitaDaGrade.vezes}x)` : ''}` : 'resultado'}
                     </span>
                     <button
                       onClick={() => setGrade(Array(9).fill(null))}
                       className="rounded-md border border-white/15 px-2 py-0.5 text-[10px] font-semibold text-slate-300 hover:bg-white/10"
                     >
                       Limpar grade
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (!itemSelecionado) return;
+                        const qtd = Math.min(PILHA_MAXIMA, disponivel(itemSelecionado) + naGrade(itemSelecionado));
+                        if (qtd <= 0) return;
+                        setGrade((prev) => {
+                          const next = [...prev];
+                          const idx = celulasGrade.find((i) => !next[i] || next[i]!.id === itemSelecionado);
+                          if (idx === undefined) return prev;
+                          next[idx] = { id: itemSelecionado, count: qtd };
+                          return next;
+                        });
+                      }}
+                      disabled={!itemSelecionado}
+                      title="Põe a pilha inteira do item selecionado num quadradinho (ex: 64 troncos = 256 madeiras)"
+                      className="rounded-md border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-200 hover:bg-sky-500/30 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      📦 Pilha inteira
                     </button>
                   </div>
                 </div>

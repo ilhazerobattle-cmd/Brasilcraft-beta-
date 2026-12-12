@@ -735,6 +735,8 @@ export class BrasilWorldEngine {
   private setinhaEl: HTMLDivElement | null = null;
   private setinhaX = 0;
   private setinhaY = 0;
+  private setinhaAlvoEl: HTMLElement | null = null;
+  private setinhaUltimoMs = 0;
   public chatFocused = false;
   private isTouch = false;
   // Detecção automática igual ao Minecraft: o último aparelho usado de
@@ -881,9 +883,11 @@ export class BrasilWorldEngine {
    *  chat): a setinha do controle Bluetooth aparece para mexer nos
    *  quadradinhos; fechou tudo, a setinha some. */
   public setTelaAbertaControle(on: boolean) {
+    const abriuAgora = on && !this.telaAbertaControle;
     this.telaAbertaControle = on;
     if (!on && this.setinhaEl) this.setinhaEl.style.display = 'none';
-    if (on && this.setinhaX === 0 && this.setinhaY === 0) {
+    if (abriuAgora) {
+      // Toda tela abre com a setinha no meio, nunca presa no canto.
       this.setinhaX = window.innerWidth / 2;
       this.setinhaY = window.innerHeight / 2;
     }
@@ -8995,18 +8999,67 @@ export class BrasilWorldEngine {
           this.setinhaX = window.innerWidth / 2;
           this.setinhaY = window.innerHeight / 2;
         }
-        const vel = 620 * dt;
-        let mx = dz(gp.axes[0] || 0);
-        let my = dz(gp.axes[1] || 0);
+        // Tempo real entre frames (dt do jogo e limitado e a setinha
+        // andava devagar demais em aparelho fraco).
+        const agoraMs = performance.now();
+        const dtSetinha = this.setinhaUltimoMs
+          ? Math.min(0.1, Math.max(0.001, (agoraMs - this.setinhaUltimoMs) / 1000))
+          : dt;
+        this.setinhaUltimoMs = agoraMs;
+        const vel = 700 * dtSetinha;
+        // Os DOIS analogicos movem a setinha (esquerdo e o de visao,
+        // que era o que ele tentava usar) + D-pad.
+        const foraDoPadraoSetinha = gp.mapping !== 'standard' && gp.axes.length >= 6;
+        const eixoDirX = (foraDoPadraoSetinha ? gp.axes[3] : gp.axes[2]) || 0;
+        const eixoDirY = (foraDoPadraoSetinha ? gp.axes[4] : gp.axes[3]) || 0;
+        let mx = dz(gp.axes[0] || 0) + dz(eixoDirX);
+        let my = dz(gp.axes[1] || 0) + dz(eixoDirY);
         if (this.gpRaw[14]) mx -= 1;
         if (this.gpRaw[15]) mx += 1;
         if (this.gpRaw[12]) my -= 1;
         if (this.gpRaw[13]) my += 1;
+        mx = THREE.MathUtils.clamp(mx, -1, 1);
+        my = THREE.MathUtils.clamp(my, -1, 1);
         this.setinhaX = THREE.MathUtils.clamp(this.setinhaX + mx * vel, 4, window.innerWidth - 24);
         this.setinhaY = THREE.MathUtils.clamp(this.setinhaY + my * vel, 4, window.innerHeight - 24);
         this.setinhaEl.style.display = 'block';
         this.setinhaEl.style.left = `${this.setinhaX}px`;
         this.setinhaEl.style.top = `${this.setinhaY}px`;
+        // Perto da borda, a tela rola junto: e assim que a setinha
+        // desce ate a barra de itens embaixo (e volta), em vez de
+        // ficar presa no fim da parte visivel.
+        const rolarTela = (dx: number, dy: number) => {
+          const sob = document.elementFromPoint(this.setinhaX + 6, this.setinhaY + 6) as HTMLElement | null;
+          let no: HTMLElement | null = sob;
+          while (no) {
+            const estilo = getComputedStyle(no);
+            const rolaY = dy !== 0 && no.scrollHeight > no.clientHeight + 4 &&
+              (estilo.overflowY === 'auto' || estilo.overflowY === 'scroll');
+            const rolaX = dx !== 0 && no.scrollWidth > no.clientWidth + 4 &&
+              (estilo.overflowX === 'auto' || estilo.overflowX === 'scroll');
+            if (rolaY || rolaX) {
+              if (rolaY) no.scrollTop += dy;
+              if (rolaX) no.scrollLeft += dx;
+              return;
+            }
+            no = no.parentElement;
+          }
+        };
+        if (my > 0.2 && this.setinhaY > window.innerHeight - 110) rolarTela(0, 950 * dtSetinha);
+        if (my < -0.2 && this.setinhaY < 110) rolarTela(0, -950 * dtSetinha);
+        if (mx > 0.2 && this.setinhaX > window.innerWidth - 110) rolarTela(950 * dtSetinha, 0);
+        if (mx < -0.2 && this.setinhaX < 110) rolarTela(-950 * dtSetinha, 0);
+        // Destaca a opcao embaixo da setinha para ele ver onde esta.
+        const sobSetinha = document.elementFromPoint(this.setinhaX + 6, this.setinhaY + 6) as HTMLElement | null;
+        const alvoSetinha = sobSetinha?.closest('button, [role="button"], input, select, a') as HTMLElement | null;
+        if (alvoSetinha !== this.setinhaAlvoEl) {
+          if (this.setinhaAlvoEl) this.setinhaAlvoEl.style.outline = '';
+          this.setinhaAlvoEl = alvoSetinha;
+          if (this.setinhaAlvoEl) {
+            this.setinhaAlvoEl.style.outline = '3px solid #facc15';
+            this.setinhaAlvoEl.style.outlineOffset = '2px';
+          }
+        }
         const botaoA = gp.buttons[0]?.pressed && !this.prevGpButtons[0];
         const botaoB = gp.buttons[1]?.pressed && !this.prevGpButtons[1];
         if (botaoA) {
