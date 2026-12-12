@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121155,
-  "marca": "aldeao-livros · 12/12",
+  "versionCode": 2026121156,
+  "marca": "cursor-morte · 12/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "Aldeoes de troca (bibliotecario e ferreiro), todos os encantamentos do Minecraft em livro com niveis, mesa de encantamento funde livro na armadura e equipamento."
+  "novidades": "Cursor some depois de morrer e apertar Jogar, tecla E abre o inventario (configuravel no teclado), caverna gigante com descida ate o fundo, saloes e mar de lava, minerios espalhados, esqueleto/zumbi/aranha na caverna e mina abandonada."
 }

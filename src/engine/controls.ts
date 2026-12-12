@@ -10,6 +10,7 @@ export type ControlAction =
   | 'down'
   | 'boost'
   | 'interact'
+  | 'inventory'
   | 'place'
   | 'swap'
   | 'drop'
@@ -46,6 +47,10 @@ export const CONTROL_DEFS: ControlDef[] = [
   { id: 'down', label: 'Agachar / Descer', kb: true, pad: true, keysDefault: ['KeyC', 'ControlLeft'], padDefault: [1] },
   { id: 'boost', label: 'Correr / Turbo', kb: true, pad: true, keysDefault: ['ShiftLeft', 'ShiftRight'], padDefault: [10] },
   { id: 'interact', label: 'Entrar / Usar', kb: true, pad: true, keysDefault: ['KeyE'], padDefault: [2] },
+  // Inventario igual ao Minecraft: padrao E, a MESMA tecla de interagir.
+  // Perto de bau/fornalha/aldeao o E interage; sem alvo perto, abre o
+  // inventario. Da para trocar a tecla aqui no configurar teclado.
+  { id: 'inventory', label: 'Abrir inventário', kb: true, pad: false, keysDefault: ['KeyE'], padDefault: [] },
   { id: 'place', label: 'Colocar bloco / Comer', kb: true, pad: true, keysDefault: ['KeyQ'], padDefault: [6] },
   { id: 'mine', label: 'Quebrar bloco', kb: false, pad: true, keysDefault: [], padDefault: [7] },
   { id: 'swap', label: 'Trocar segunda mão (aperte o analógico direito)', kb: true, pad: true, keysDefault: ['KeyF'], padDefault: [11] },
@@ -183,10 +188,15 @@ export function setKeyBinding(action: ControlAction, code: string) {
   };
   for (const d of CONTROL_DEFS) {
     if (!d.kb || d.id === action) continue;
+    // Interagir e inventário PODEM dividir a mesma tecla (padrão E):
+    // perto de baú/aldeão interage, sem alvo abre o inventário.
+    if ((action === 'inventory' && d.id === 'interact') ||
+        (action === 'interact' && d.id === 'inventory')) continue;
     const list = next.keys![d.id] ?? current.keys[d.id];
     if (list.includes(code)) next.keys![d.id] = list.filter((c) => c !== code);
   }
-  const kept = (current.keys[action] || []).filter((c) => c !== code);
+  // Inventário é tecla única: trocar substitui (não fica E+U abrindo).
+  const kept = action === 'inventory' ? [] : (current.keys[action] || []).filter((c) => c !== code);
   next.keys![action] = [code, ...kept];
   commit(next);
 }

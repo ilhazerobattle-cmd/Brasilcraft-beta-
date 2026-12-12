@@ -317,7 +317,13 @@ public class MainActivity extends Activity {
         // e trocas de foco por segundo, engasgando o giro. No maximo
         // uma tentativa a cada 700 ms.
         long agora = android.os.SystemClock.uptimeMillis();
-        if (agora - ultimaTentativaCapturaMs < 700) return;
+        if (agora - ultimaTentativaCapturaMs < 700) {
+            // Mesmo com freio, o cursor invisível reaplica na hora:
+            // voltar de permissão/mapa/morte devolvia a setinha e o
+            // freio fazia ela ficar aparecendo no jogo.
+            aplicarCursorNativo();
+            return;
+        }
         ultimaTentativaCapturaMs = agora;
         diagTentativasCaptura++;
         try {
@@ -640,7 +646,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (desejoCaptura) tentarCapturarMouse();
+        if (desejoCaptura) {
+            aplicarCursorNativo();
+            tentarCapturarMouse();
+            // A janela pode ainda não ter foco neste instante (volta
+            // de permissão): tenta de novo já com foco, cursor some.
+            if (webView != null) webView.postDelayed(() -> {
+                if (desejoCaptura) { aplicarCursorNativo(); tentarCapturarMouse(); }
+            }, 400);
+        }
     }
 
     @Override
@@ -648,7 +662,8 @@ public class MainActivity extends Activity {
         super.onPause();
         liberarCapturaMouse();
         mouseCapturado = false;
-        cursorEscondido = false;
+        // NÃO zera cursorEscondido/desejoCaptura: voltar da permissão
+        // ou de outro app tem que continuar sem cursor dentro do jogo.
         aplicarCursorNativo();
     }
 
@@ -657,7 +672,13 @@ public class MainActivity extends Activity {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             hideSystemUI();
-            if (desejoCaptura) tentarCapturarMouse();
+            if (desejoCaptura) {
+                aplicarCursorNativo();
+                tentarCapturarMouse();
+                if (webView != null) webView.postDelayed(() -> {
+                    if (desejoCaptura) { aplicarCursorNativo(); tentarCapturarMouse(); }
+                }, 400);
+            }
         } else {
             liberarCapturaMouse();
         }

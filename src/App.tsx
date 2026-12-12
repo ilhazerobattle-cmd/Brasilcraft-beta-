@@ -1191,6 +1191,17 @@ export default function App() {
           return next;
         });
       },
+      // Tecla de inventário (padrão E, configurável): abre direto na
+      // aba Inventário; apertar de novo fecha e o mouse refixa sozinho.
+      onToggleInventory: () => {
+        setMenuDefaultTab('blocos');
+        setMenuOpen((prev) => {
+          const next = !prev;
+          engine.setMenuOpen(next);
+          if (next) engine.exitPointerLock();
+          return next;
+        });
+      },
       onFocusChat: () => {
         setChatOpen(true);
         engine.setChatFocused(true);
@@ -1519,18 +1530,23 @@ export default function App() {
   // sozinho na visao, sem precisar clicar na tela — igual Minecraft.
   useEffect(() => {
     if (!entered) return;
-    engineRef.current?.setTelaAbertaControle(
-      Boolean(menuOpen || chatOpen || activeChest || activeBau || livroPagina !== null),
+    // TODA tela conta (menu/mapa/configurações, chat, baú, livro,
+    // troca com aldeão, fusão, dormindo e a tela de morte): aberta,
+    // cursor aparece para clicar; fechou a última, refixa sozinho.
+    // A tela de morte faltava aqui — era o cursor ficando aparecendo
+    // depois de morrer e apertar Jogar de novo.
+    const algumaTelaAberta = Boolean(
+      menuOpen || chatOpen || activeChest || activeBau || livroPagina !== null ||
+      trocaAberta || fusaoAberta || dormindo || causaMorte,
     );
-    if (menuOpen || chatOpen || activeChest || activeBau || livroPagina !== null) {
-      // Tela aberta (menu/configuracoes, chat, bau, livro): cursor
-      // aparece para clicar nos botoes.
+    engineRef.current?.setTelaAbertaControle(algumaTelaAberta);
+    if (algumaTelaAberta) {
       engineRef.current?.exitPointerLock();
       return;
     }
     // Voltou ao jogo: cursor some e a visao gira de novo na hora.
-    engineRef.current?.fixarMouseAutomatico();
-  }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina]);
+    engineRef.current?.refixarMouseAoVoltar();
+  }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina, trocaAberta, fusaoAberta, dormindo, causaMorte]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -3112,6 +3128,8 @@ export default function App() {
               onClick={() => {
                 engineRef.current?.renascerAposMorte();
                 setCausaMorte(null);
+                // Cursor some e visão gira de novo sem clicar.
+                engineRef.current?.refixarMouseAoVoltar();
               }}
               className="h-14 rounded-xl border-2 border-emerald-300 bg-emerald-600 text-lg font-black text-white shadow-2xl active:scale-95"
             >

@@ -984,7 +984,7 @@ function solidoNaturalGerado(wx: number, y: number, wz: number): boolean {
   if (y <= 2 && h >= 15 && !isProtectedFromCaves(wx, wz) &&
       !(wx >= -56 && wx <= -40 && wz >= -56 && wz <= -40) &&
       !(wx >= -66 && wx <= -34 && wz >= 42 && wz <= 62) &&
-      fbm2D(wx * 0.014 + 321.7, wz * 0.014 - 87.3, 2) > 0.52) {
+      fbm2D(wx * 0.014 + 321.7, wz * 0.014 - 87.3, 2) > 0.47) {
     return y === 2 && fbm2D(wx * 0.09 - 45.2, wz * 0.09 + 123.9, 2) > 0.68;
   }
   // Só pedra/terra é escavada; areia e basalto ficam.
@@ -1004,18 +1004,18 @@ function solidoNaturalGerado(wx: number, y: number, wz: number): boolean {
     const isDeepBand = y >= 1 && y <= 18;
     const deepThreshold = isDeepBand ? 0.09 : 0.055;
     const carveSurface = !protectedZone && y >= h - 3 && Math.abs(wx) > 26 && Math.abs(wz) > 26;
-    const deepChamber = y >= 1 && y <= 6 && c1 < 0.13 && c2 < 0.24;
+    const deepChamber = y >= 1 && y <= 7 && c1 < 0.15 && c2 < 0.26;
     const shaft = y >= 1 && y <= 18 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.982;
     if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || shaft || (carveSurface && c1 < 0.045 && c2 < 0.08)) {
       return false;
     }
   }
   // Salão aberto sobre o mar de lava (y 3..4 de pedra/terra vira ar).
-  if ((y === 3 || y === 4) && h >= 15 && !protectedZone &&
+  if ((y === 3 || y === 4 || y === 5) && h >= 15 && !protectedZone &&
       !(wx >= -56 && wx <= -40 && wz >= -56 && wz <= -40) &&
       !(wx >= -66 && wx <= -34 && wz >= 42 && wz <= 62)) {
     const mar = fbm2D(wx * 0.014 + 321.7, wz * 0.014 - 87.3, 2);
-    if (mar > 0.56 && fbm2D(wx * 0.09 - 45.2, wz * 0.09 + 123.9, 2) <= 0.68) return false;
+    if (mar > 0.52 && fbm2D(wx * 0.09 - 45.2, wz * 0.09 + 123.9, 2) <= 0.68) return false;
   }
   return true;
 }
@@ -1043,7 +1043,7 @@ export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId)
   const celX = Math.floor((wx + deslocX) / VEIO_CELULA_XZ);
   const celZ = Math.floor((wz + deslocZ) / VEIO_CELULA_XZ);
   // Presença do veio nesta célula (nem toda célula tem veio).
-  const presenca = faixa === 0 ? 0.9 : faixa === 1 ? 0.86 : 0.8;
+  const presenca = faixa === 0 ? 0.98 : faixa === 1 ? 0.95 : 0.92;
   if (hash3D(celX * 3 + 101, faixa * 7 + 13, celZ * 3 + 57) > presenca) return BLOCK_IDS.STONE;
   // Centro do veio, sempre a 2..5 dentro da célula (longe da borda).
   const centroX = celX * VEIO_CELULA_XZ - deslocX + 2 + Math.floor(hash3D(celX * 5 + 7, faixa * 11 + 3, celZ * 5 + 29) * 4);
@@ -1059,38 +1059,38 @@ export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId)
   let raio: number;
   if (faixa === 2) {
     // Raso (y 12..16): carvão e ferro, um pouco de água-marinha.
-    if (sorteio < 0.55) { tipo = BLOCK_IDS.COAL_ORE; raio = 1.85; }
-    else if (sorteio < 0.93) { tipo = BLOCK_IDS.IRON_ORE; raio = 1.75; }
-    else { tipo = BLOCK_IDS.AGUA_MARINHA_ORE; raio = 1.3; }
+    if (sorteio < 0.55) { tipo = BLOCK_IDS.COAL_ORE; raio = 1.56; }
+    else if (sorteio < 0.93) { tipo = BLOCK_IDS.IRON_ORE; raio = 1.48; }
+    else { tipo = BLOCK_IDS.AGUA_MARINHA_ORE; raio = 1.22; }
   } else if (faixa === 1) {
     // Meio (y 7..11): ferro/carvão, ouro e esmeralda começam, gemas médias.
-    if (sorteio < 0.30) { tipo = BLOCK_IDS.COAL_ORE; raio = 1.85; }
-    else if (sorteio < 0.64) { tipo = BLOCK_IDS.IRON_ORE; raio = 1.75; }
-    else if (sorteio < 0.76) { tipo = BLOCK_IDS.GOLD_ORE; raio = 1.45; }
-    else if (sorteio < 0.81) { tipo = BLOCK_IDS.EMERALD_ORE; raio = 1.4; }
-    else if (sorteio < 0.87) { tipo = BLOCK_IDS.TURMALINA_ORE; raio = 1.3; }
-    else if (sorteio < 0.93) { tipo = BLOCK_IDS.AGUA_MARINHA_ORE; raio = 1.3; }
-    else if (sorteio < 0.97) { tipo = BLOCK_IDS.QUARTZO_ROSA_ORE; raio = 1.3; }
-    else { tipo = BLOCK_IDS.AMETISTA_ORE; raio = 1.3; }
+    if (sorteio < 0.30) { tipo = BLOCK_IDS.COAL_ORE; raio = 1.56; }
+    else if (sorteio < 0.64) { tipo = BLOCK_IDS.IRON_ORE; raio = 1.48; }
+    else if (sorteio < 0.76) { tipo = BLOCK_IDS.GOLD_ORE; raio = 1.34; }
+    else if (sorteio < 0.81) { tipo = BLOCK_IDS.EMERALD_ORE; raio = 1.3; }
+    else if (sorteio < 0.87) { tipo = BLOCK_IDS.TURMALINA_ORE; raio = 1.22; }
+    else if (sorteio < 0.93) { tipo = BLOCK_IDS.AGUA_MARINHA_ORE; raio = 1.22; }
+    else if (sorteio < 0.97) { tipo = BLOCK_IDS.QUARTZO_ROSA_ORE; raio = 1.22; }
+    else { tipo = BLOCK_IDS.AMETISTA_ORE; raio = 1.22; }
   } else {
     // Fundo (y 2..6): os raros moram aqui — diamante, topázio, opala,
     // citrino, quartzo rosa, ametista — com ouro/esmeralda e pouco ferro.
-    if (sorteio < 0.12) { tipo = BLOCK_IDS.COAL_ORE; raio = 1.85; }
-    else if (sorteio < 0.32) { tipo = BLOCK_IDS.IRON_ORE; raio = 1.75; }
-    else if (sorteio < 0.46) { tipo = BLOCK_IDS.GOLD_ORE; raio = 1.45; }
-    else if (sorteio < 0.52) { tipo = BLOCK_IDS.EMERALD_ORE; raio = 1.4; }
-    else if (sorteio < 0.62) { tipo = BLOCK_IDS.DIAMOND_ORE; raio = 1.35; }
-    else if (sorteio < 0.70) { tipo = BLOCK_IDS.TOPAZ_ORE; raio = 1.3; }
-    else if (sorteio < 0.75) { tipo = BLOCK_IDS.OPALA_ORE; raio = 1.3; }
-    else if (sorteio < 0.81) { tipo = BLOCK_IDS.CITRINO_ORE; raio = 1.3; }
-    else if (sorteio < 0.88) { tipo = BLOCK_IDS.QUARTZO_ROSA_ORE; raio = 1.3; }
-    else if (sorteio < 0.94) { tipo = BLOCK_IDS.AMETISTA_ORE; raio = 1.3; }
-    else { tipo = BLOCK_IDS.TURMALINA_ORE; raio = 1.3; }
+    if (sorteio < 0.12) { tipo = BLOCK_IDS.COAL_ORE; raio = 1.56; }
+    else if (sorteio < 0.32) { tipo = BLOCK_IDS.IRON_ORE; raio = 1.48; }
+    else if (sorteio < 0.46) { tipo = BLOCK_IDS.GOLD_ORE; raio = 1.34; }
+    else if (sorteio < 0.52) { tipo = BLOCK_IDS.EMERALD_ORE; raio = 1.3; }
+    else if (sorteio < 0.62) { tipo = BLOCK_IDS.DIAMOND_ORE; raio = 1.26; }
+    else if (sorteio < 0.70) { tipo = BLOCK_IDS.TOPAZ_ORE; raio = 1.22; }
+    else if (sorteio < 0.75) { tipo = BLOCK_IDS.OPALA_ORE; raio = 1.22; }
+    else if (sorteio < 0.81) { tipo = BLOCK_IDS.CITRINO_ORE; raio = 1.22; }
+    else if (sorteio < 0.88) { tipo = BLOCK_IDS.QUARTZO_ROSA_ORE; raio = 1.22; }
+    else if (sorteio < 0.94) { tipo = BLOCK_IDS.AMETISTA_ORE; raio = 1.22; }
+    else { tipo = BLOCK_IDS.TURMALINA_ORE; raio = 1.22; }
   }
   // Esmeralda só na Amazônia e na Serra; fora daí o veio vira ferro.
   if (tipo === BLOCK_IDS.EMERALD_ORE && biome !== 'amazonia' && biome !== 'serra') {
     tipo = BLOCK_IDS.IRON_ORE;
-    raio = 1.75;
+    raio = 1.48;
   }
   // Forma do veio: bolinha pequena e irregular, centro sempre presente.
   const dist2 = dx * dx + dy * dy * 1.6 + dz * dz;
@@ -1212,12 +1212,12 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             // ate os saloes do Abismo e o mar de lava no fundo. Os
             // minerios bons acompanham: so bem fundo (ver veios).
             const isDeepBand = y >= 1 && y <= 18;
-            const deepThreshold = y <= 6 ? 0.095 : y <= 12 ? 0.078 : isDeepBand ? 0.06 : 0.042;
+            const deepThreshold = y <= 6 ? 0.105 : y <= 12 ? 0.086 : isDeepBand ? 0.064 : 0.044;
             const carveSurface = !protectedZone && y >= h - 2 && Math.abs(wx) > 34 && Math.abs(wz) > 34
               && hash2D(wx * 5 + 31, wz * 5 + 17) > 0.55;
             // Abismo: salões enormes na faixa mais profunda (y 1..5),
             // abrindo espaço sobre o mar de lava das profundezas.
-            const deepChamber = y >= 1 && y <= 5 && c1 < 0.13 && c2 < 0.24;
+            const deepChamber = y >= 1 && y <= 7 && c1 < 0.15 && c2 < 0.26;
             // Pocos verticais RAROS e so ate a metade (y 9..18): nao
             // cai mais direto da superficie ate o fundo; da metade
             // para baixo tem que explorar a caverna descendo. O poco
@@ -1373,7 +1373,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       const h = getTerrainHeight(wx, wz);
       if (h < 15) continue; // fundo do mar/rio da superfície não vira lava
       const mar = fbm2D(wx * 0.014 + 321.7, wz * 0.014 - 87.3, 2);
-      if (mar <= 0.52) continue;
+      if (mar <= 0.47) continue;
       const idx1 = (1 * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
       const idx2 = (2 * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
       const ilha = fbm2D(wx * 0.09 - 45.2, wz * 0.09 + 123.9, 2);
@@ -1389,8 +1389,8 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         blocks[idx2] = BLOCK_IDS.LAVA;
         // Salão aberto sobre o mar onde ele é forte: teto alto para ver
         // a superfície da lava de longe ao descer.
-        if (mar > 0.56) {
-          for (const y of [3, 4]) {
+        if (mar > 0.52) {
+          for (const y of [3, 4, 5]) {
             const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
             if (blocks[idx] === BLOCK_IDS.STONE || blocks[idx] === BLOCK_IDS.DIRT) {
               blocks[idx] = BLOCK_IDS.AIR;
@@ -1447,6 +1447,11 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       }
     }
   }
+
+  yield; // fatia anti-congelamento
+  // 1b1c. Descida gigante: rampa em espiral da boca na superficie ate
+  // o Abismo (y 3) com salao no fundo, ligando na rede de cavernas.
+  stampDescidaGigante(blocks, cx, cz);
 
   yield; // fatia anti-congelamento
   // 1b2. Mina Abandonada: galeria fixa + túneis procedurais nas cavernas,
@@ -1821,6 +1826,101 @@ function xIslandGrass(wx: number, _wz: number, h: number): boolean {
 // Mina Abandonada fixa: galeria principal x -64..-36 (z 50..52, y 5..6),
 // 3 ramais em z 44..60 (x -58, -50 e -42) e boca de entrada em (-36, 52)
 // com poço até a superfície e água no fundo para amortecer a queda.
+
+// Descida gigante da caverna (pedido do Gilberto: caverna enorme, bem
+// funda e bem larga). A rede de cavernas por ruido ja se espalha pelo
+// mapa inteiro conforme os chunks geram (largura pratica sem fim, sem
+// escavar milhares de blocos de uma vez na memoria do celular); o que
+// faltava era DESCER de verdade: boca na superficie e uma rampa larga
+// em espiral descendo 1 bloco a cada 3 passos ate o Abismo em y 3,
+// com salao grande no fundo sobre o mar de lava. A rampa da para
+// voltar subindo a pe (degrau de 1), sem cair em poco. Uma descida a
+// cada celula de 56x56 blocos, fora de vila/cemiterio/mina/vulcao/
+// praia/pantanal e longe do spawn, para nao furar construcao nem
+// inundar de agua (caverna seca continua valendo).
+function stampDescidaGigante(blocks: Uint8Array, cx: number, cz: number) {
+  const startX = cx * CHUNK_SIZE;
+  const startZ = cz * CHUNK_SIZE;
+  const CEL = 56;
+  const getLocal = (wx: number, wy: number, wz: number): number => {
+    const lx = wx - startX;
+    const lz = wz - startZ;
+    if (lx < 0 || lx >= CHUNK_SIZE || lz < 0 || lz >= CHUNK_SIZE || wy < 0 || wy >= WORLD_HEIGHT) return -1;
+    return blocks[(wy * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
+  };
+  const areaIntocavel = (wx: number, wz: number) =>
+    isProtectedFromCaves(wx, wz) ||
+    (wx >= -58 && wx <= -38 && wz >= -58 && wz <= -38) || // cemiterio
+    (wx >= -68 && wx <= -32 && wz >= 40 && wz <= 64); // mina abandonada
+  for (let celX = Math.floor((startX - 52) / CEL); celX <= Math.floor((startX + CHUNK_SIZE + 52) / CEL); celX++) {
+    for (let celZ = Math.floor((startZ - 52) / CEL); celZ <= Math.floor((startZ + CHUNK_SIZE + 52) / CEL); celZ++) {
+      if (hash2D(celX * 7 + 101, celZ * 7 + 57) > 0.8) continue;
+      const ex = celX * CEL + 8 + Math.floor(hash2D(celX * 13 + 3, celZ * 13 + 71) * 40);
+      const ez = celZ * CEL + 8 + Math.floor(hash2D(celX * 17 + 43, celZ * 17 + 19) * 40);
+      if (areaIntocavel(ex, ez)) continue;
+      if (Math.hypot(ex, ez) < 46) continue; // vila e arredores
+      if (Math.hypot(ex + 70, ez + 70) < 20) continue; // spawn na Amazonia
+      const biome = getBiomeAt(ex, ez);
+      if (biome === 'praia' || biome === 'pantanal' || biome === 'vulcao' || biome === 'vila') continue;
+      const h = getTerrainHeight(ex, ez);
+      if (h < 17) continue;
+      let ang = hash2D(celX * 23 + 5, celZ * 23 + 37) * Math.PI * 2;
+      const giro = (hash2D(celX * 29 + 11, celZ * 29 + 53) > 0.5 ? 1 : -1) *
+        (0.09 + hash2D(celX * 31 + 7, celZ * 31 + 61) * 0.07);
+      let px = ex;
+      let pz = ez;
+      const passos = (h - 3) * 3;
+      for (let passo = 0; passo <= passos; passo++) {
+        const y = Math.max(3, h - Math.floor(passo / 3));
+        const bx = Math.round(px);
+        const bz = Math.round(pz);
+        // Nao abre a rampa para rio/mar nem fura area intocavel.
+        if (!areaIntocavel(bx, bz) && (passo < 3 || getTerrainHeight(bx, bz) >= y + 1)) {
+          for (let dx = -1; dx <= 1; dx++) {
+            for (let dz = -1; dz <= 1; dz++) {
+              for (let dy = 0; dy <= 2; dy++) {
+                setLocal(blocks, cx, cz, bx + dx, y + dy, bz + dz, BLOCK_IDS.AIR);
+              }
+              // Chao da rampa firme mesmo cruzando caverna/lava.
+              const chao = getLocal(bx + dx, y - 1, bz + dz);
+              if (chao === BLOCK_IDS.AIR || chao === BLOCK_IDS.WATER || chao === BLOCK_IDS.LAVA) {
+                setLocal(blocks, cx, cz, bx + dx, y - 1, bz + dz, y <= 6 ? BLOCK_IDS.STONE : BLOCK_IDS.DIRT);
+              }
+            }
+          }
+          if (passo === 0) {
+            // Boca limpa: nada de arvore/bloco tampando a entrada.
+            for (let dy = 3; dy <= 5; dy++) setLocal(blocks, cx, cz, bx, y + dy, bz, BLOCK_IDS.AIR);
+          }
+        }
+        ang += giro;
+        px += Math.cos(ang);
+        pz += Math.sin(ang);
+      }
+      // Salao do fundo: elipsoide aberta em y 3..7 no fim da rampa,
+      // com chao de pedra em y 2 (ilha/ponte sobre o mar de lava).
+      const fx = Math.round(px);
+      const fz = Math.round(pz);
+      if (!areaIntocavel(fx, fz)) {
+        for (let dx = -6; dx <= 6; dx++) {
+          for (let dz = -6; dz <= 6; dz++) {
+            const d2 = (dx * dx + dz * dz) / 36;
+            if (d2 > 1) continue;
+            const teto = d2 < 0.35 ? 7 : d2 < 0.7 ? 6 : 5;
+            for (let y = 3; y <= teto; y++) {
+              setLocal(blocks, cx, cz, fx + dx, y, fz + dz, BLOCK_IDS.AIR);
+            }
+            const chao = getLocal(fx + dx, 2, fz + dz);
+            if (chao === BLOCK_IDS.AIR || chao === BLOCK_IDS.WATER || chao === BLOCK_IDS.LAVA) {
+              setLocal(blocks, cx, cz, fx + dx, 2, fz + dz, BLOCK_IDS.STONE);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 export const MINA_ABANDONADA = { x0: -64, x1: -36, z0: 44, z1: 60, yChao: 4, yTet: 6 };
 
 function stampMinaAbandonada(blocks: Uint8Array, cx: number, cz: number) {

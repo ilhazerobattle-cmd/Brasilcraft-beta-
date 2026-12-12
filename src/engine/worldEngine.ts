@@ -178,6 +178,8 @@ export interface WorldCallbacks {
   onChatHistory: (msgs: ChatMessage[]) => void;
   onPlayerId: (id: string) => void;
   onToggleMenu: () => void;
+  /** Tecla de inventário (padrão E, configurável): abre/fecha o inventário. */
+  onToggleInventory?: () => void;
   onFecharTela?: () => void;
   onFocusChat: () => void;
   /** Coletou item do chao; devolve quantos couberam (pilha de 64). */
@@ -829,6 +831,8 @@ export class BrasilWorldEngine {
   private ultimaTentativaFixarMouse = 0;
   private saidaMouseProgramaticaAte = 0;
   private cursorEscondidoAplicado = false;
+  private ultimoReaplicarCursorEm = 0;
+  private cicloMobCaverna = 0;
   private ultimoSinalMouseEm = 0;
   private mouseDiagTxt = 'aguardando sinal do mouse…';
   // Sensibilidade do mouse (multiplicador do jogador, salvo): o
@@ -904,9 +908,14 @@ export class BrasilWorldEngine {
    *  lock no PC/emulador, mouse livre onde nao houver trava. Chamado
    *  ao entrar no mundo, ao fechar menu/chat/bau e no primeiro
    *  movimento/tecla — nunca pede clique para comecar a virar. */
-  public fixarMouseAutomatico() {
+  public fixarMouseAutomatico(force = false) {
     if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto) return;
-    if (!this.mouseDetectado && this.inputSource !== 'mouse' && this.inputSource !== 'teclado') return;
+    if (!force && !this.mouseDetectado && this.inputSource !== 'mouse' && this.inputSource !== 'teclado') return;
+    // Forçado (respawn/volta de tela): quem apertou Jogar de novo com
+    // mouse/teclado por perto não pode ficar com o cursor aparecendo
+    // só porque o último toque foi na tela. No APK a ponte existe e
+    // o desejo de captura fica ligado; toque continua funcionando.
+    if (force && this.ponteAndroid()) this.mouseDetectado = true;
     this.mouseFixoDesejado = true;
     // Visao ja gira no mouse livre (delta nativo/web) enquanto a
     // captura nao pega, e o cursor some NA HORA, forcando reaplicar
@@ -919,6 +928,25 @@ export class BrasilWorldEngine {
     this.pushHudSnapshot(true);
   }
 
+  /** Voltou ao jogo de qualquer tela (morte/Jogar de novo, mapa,
+   *  configurações, inventário, permissão do Android): cursor some
+   *  e a visão volta a girar sem clicar, igual ao Minecraft. Repete
+   *  a fixação algumas vezes porque o clique de voltar, a perda de
+   *  foco da permissão e o WebView reaplicando o ícone do cursor
+   *  acontecem DEPOIS do primeiro pedido e desfaziam ele — era o
+   *  cursor ficando aparecendo depois de morrer e apertar Jogar. */
+  public refixarMouseAoVoltar() {
+    this.fixarMouseAutomatico(true);
+    for (const atraso of [150, 500, 1100]) {
+      window.setTimeout(() => {
+        if (this.disposed) return;
+        if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto) return;
+        this.fixarMouseAutomatico(true);
+        this.atualizarCursorMouse(true);
+      }, atraso);
+    }
+  }
+
   /** App abre/fecha menu (Configuracoes, inventario, mesa, bau...):
    *  abrir solta o mouse para clicar; fechar refixa sozinho, cursor
    *  some e a visao volta a girar sem precisar clicar. */
@@ -928,7 +956,7 @@ export class BrasilWorldEngine {
     if (on) {
       this.exitPointerLock();
     } else if (mudou) {
-      this.fixarMouseAutomatico();
+      this.refixarMouseAoVoltar();
     }
     this.atualizarCursorMouse(true);
   }
@@ -954,7 +982,7 @@ export class BrasilWorldEngine {
     if (on) {
       this.exitPointerLock();
     } else if (mudou && !this.menuOpen) {
-      this.fixarMouseAutomatico();
+      this.refixarMouseAoVoltar();
     }
     this.atualizarCursorMouse(true);
   }
@@ -967,9 +995,16 @@ export class BrasilWorldEngine {
     // o desejo de fixar NUNCA pode ficar desligado (fechar tela por
     // qualquer caminho religa sozinho no proximo frame).
     if (!this.mouseFixoDesejado && this.enteredWorld && !this.menuOpen &&
-        !this.chatFocused && !this.morto && this.mouseDetectado &&
-        performance.now() - this.ultimoSinalMouseEm < 15000) {
+        !this.chatFocused && !this.morto && this.mouseDetectado) {
       this.fixarMouseAutomatico();
+    }
+    // Reaplica o cursor invisível de tempos em tempos jogando: o
+    // WebView/Android devolve o ícone ao voltar de permissão, mapa
+    // ou tela de morte, e sem reaplicar a setinha ficava na tela.
+    if (this.enteredWorld && !this.menuOpen && !this.chatFocused && !this.morto &&
+        this.mouseCaptured && performance.now() - this.ultimoReaplicarCursorEm > 600) {
+      this.ultimoReaplicarCursorEm = performance.now();
+      this.atualizarCursorMouse(true);
     }
     if (!this.mouseFixoDesejado || this.mousePreso) return;
     if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto) return;
@@ -1610,6 +1645,8 @@ export class BrasilWorldEngine {
     window.addEventListener('mousemove', this.onMouseMove);
     window.addEventListener('mousedown', this.onWindowMouseDownDetect);
     window.addEventListener('blur', this.onWindowBlur);
+    window.addEventListener('focus', this.onWindowFocusVoltou);
+    document.addEventListener('visibilitychange', this.onVisibilityVoltou);
     window.addEventListener('wheel', this.onMouseWheel, { passive: false });
     window.addEventListener('mouseup', this.onMouseUp);
     this.renderer.domElement.addEventListener('mousedown', this.onMouseDown);
@@ -1671,6 +1708,17 @@ export class BrasilWorldEngine {
     if (alvo && alvo !== this.renderer.domElement &&
         alvo.closest('button, input, select, textarea, a, [role="button"]')) return;
     this.requestPointerLock();
+  };
+
+  /** Janela recuperou o foco (permissão do Android, mapa, troca de
+   *  app): refixa o mouse e some o cursor de novo, sem clicar. */
+  private onWindowFocusVoltou = () => {
+    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto) return;
+    if (this.mouseDetectado || this.ponteAndroid()) this.refixarMouseAoVoltar();
+  };
+
+  private onVisibilityVoltou = () => {
+    if (document.visibilityState === 'visible') this.onWindowFocusVoltou();
   };
 
   private onWindowBlur = () => {
@@ -1765,10 +1813,18 @@ export class BrasilWorldEngine {
   private setInputSource(src: 'toque' | 'mouse' | 'teclado' | 'controle') {
     if (src !== 'toque') this.isTouch = false;
     if (src === 'toque' || src === 'controle') {
-      this.mouseFixoDesejado = false;
-      this.mouseFreeActive = false;
-      if (this.nativeMouseWanted || this.nativeMouseCaptured) this.exitPointerLock();
-      this.atualizarCursorMouse();
+      // Toque no HUD (joystick/botões) NÃO solta o mouse já detectado:
+      // era isso que fazia o cursor voltar a aparecer no jogo depois
+      // de apertar Jogar de novo e tocar na tela. Só solta quando o
+      // mouse nunca foi detectado ou há tela aberta.
+      const manterMouse = this.mouseDetectado && this.enteredWorld &&
+        !this.menuOpen && !this.chatFocused && !this.morto;
+      if (!manterMouse) {
+        this.mouseFixoDesejado = false;
+        this.mouseFreeActive = false;
+        if (this.nativeMouseWanted || this.nativeMouseCaptured) this.exitPointerLock();
+        this.atualizarCursorMouse();
+      }
     }
     if (this.inputSource === src) return;
     this.inputSource = src;
@@ -2176,6 +2232,19 @@ export class BrasilWorldEngine {
         this.callbacks.onFocusChat();
         return;
       }
+    }
+
+    // Inventário (padrão E, configurável no configurar teclado):
+    // com o menu aberto fecha; sem alvo de interação perto abre;
+    // perto de baú/fornalha/aldeão a mesma tecla interage primeiro.
+    if (this.codeIs(codigo, 'inventory') && !e.repeat && this.enteredWorld && !this.morto) {
+      e.preventDefault();
+      if (this.menuOpen || !this.codeIs(codigo, 'interact')) {
+        this.callbacks.onToggleInventory?.();
+      } else if (!this.toggleVehicleInteraction()) {
+        this.callbacks.onToggleInventory?.();
+      }
+      return;
     }
 
     if (this.menuOpen) return;
@@ -6587,7 +6656,7 @@ export class BrasilWorldEngine {
     return best;
   }
 
-  public talkToNearbyNpc() {
+  public talkToNearbyNpc(): boolean {
     let closest: (typeof this.npcs)[number] | null = null;
     let bestDist = 4.2;
     for (const npc of this.npcs) {
@@ -6597,12 +6666,13 @@ export class BrasilWorldEngine {
         closest = npc;
       }
     }
-    if (!closest) return;
+    if (!closest) return false;
     const lines = closest.profile.dialogues;
     const line = lines[closest.dialogueIdx % lines.length];
     closest.dialogueIdx++;
     closest.yaw = Math.atan2(this.pos.x - closest.x, this.pos.z - closest.z);
     this.callbacks.onNpcTalk(closest.profile.name, closest.profile.role, line);
+    return true;
   }
 
   public hasShieldEquipped(): boolean {
@@ -6759,7 +6829,7 @@ export class BrasilWorldEngine {
       if (this.dimension !== 'overworld') this.enterDimension('overworld', Math.floor(this.pos.x), Math.floor(this.pos.z));
       this.teleportTo(DIM_SPAWN.overworld.x, DIM_SPAWN.overworld.z);
     }
-    this.fixarMouseAutomatico();
+    this.refixarMouseAoVoltar();
     this.fallPeakY = this.pos.y;
     this.pushHudSnapshot(true);
   }
@@ -7700,10 +7770,13 @@ export class BrasilWorldEngine {
     return true;
   }
 
-  private toggleVehicleInteraction() {
+  /** Interagir (E): devolve true se fez alguma coisa (veículo, porta,
+   *  cama, farm, baú, fornalha, mesa, caixão, aldeão). Sem alvo, false
+   *  — aí a mesma tecla E abre o inventário, igual ao Minecraft. */
+  private toggleVehicleInteraction(): boolean {
     if (this.activeVehicleId) {
       this.exitCurrentVehicle();
-      return;
+      return true;
     }
     const near = this.findNearbyVehicle();
     if (near) {
@@ -7721,51 +7794,51 @@ export class BrasilWorldEngine {
       this.callbacks.onVehicleUsed(VEHICLE_CATALOG[near.type].category);
       this.sendWs({ type: 'vehicle:enter', vehicleId: near.id });
       this.pushHudSnapshot(true);
-      return;
+      return true;
     }
-    if (this.alternarPortaNaMira()) return;
-    if (this.camaColocadaNaMira()) return;
-    if (this.interagirFarm()) return;
+    if (this.alternarPortaNaMira()) return true;
+    if (this.camaColocadaNaMira()) return true;
+    if (this.interagirFarm()) return true;
     const chest = this.findNearbyChest();
     if (chest) {
       this.exitPointerLock();
       soundEngine.playChestOpen();
       this.callbacks.onOpenChest?.(chest);
-      return;
+      return true;
     }
     const bauKey = this.findNearbyBauKey();
     if (bauKey) {
       this.abrirBau(bauKey);
-      return;
+      return true;
     }
     const furnaceKey = this.findNearbyFurnaceKey();
     if (furnaceKey) {
       this.exitPointerLock();
       this.callbacks.onOpenFurnace?.(furnaceKey);
-      return;
+      return true;
     }
     if (this.findNearbyMesaKey()) {
       this.exitPointerLock();
       this.callbacks.onOpenMesa?.();
-      return;
+      return true;
     }
     if (this.findNearbyEncantamentoKey()) {
       this.exitPointerLock();
       this.callbacks.onOpenEncantamento?.();
-      return;
+      return true;
     }
     if (this.findNearbyFusaoKey()) {
       this.exitPointerLock();
       this.callbacks.onOpenFusao?.();
-      return;
+      return true;
     }
     const caixaoId = this.caixaoPerto();
     if (caixaoId) {
       this.exitPointerLock();
       this.callbacks.onAbrirCaixao?.(caixaoId);
-      return;
+      return true;
     }
-    this.talkToNearbyNpc();
+    return this.talkToNearbyNpc();
   }
 
   private exitCurrentVehicle() {
@@ -9354,8 +9427,11 @@ export class BrasilWorldEngine {
           // muralha (na superfície; caverna embaixo continua perigosa).
           if (!insideCave && dentroDaVilaProtegida(sx, sz)) continue;
           const roll = Math.random();
+          // Na caverna os três tipos giram em rodízio (esqueleto de
+          // arco, zumbi e aranha): nenhum fica de fora por azar do
+          // sorteio. Na superfície continua sorteado.
           const kind: NightMobKind = insideCave
-            ? (roll < 0.34 ? 'spider' : roll < 0.68 ? 'skeleton' : 'zombie')
+            ? (['skeleton', 'zombie', 'spider'] as NightMobKind[])[this.cicloMobCaverna++ % 3]
             : (roll < 0.45 ? 'zombie' : roll < 0.78 ? 'skeleton' : 'spider');
           const maxHp = kind === 'spider' ? 14 : kind === 'skeleton' ? 16 : 20;
           const rig = createNightMobModel(kind);
