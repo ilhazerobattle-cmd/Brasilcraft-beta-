@@ -35,22 +35,48 @@ public class MainActivity extends Activity {
     private double mouseDxAcumulado = 0;
     private double mouseDyAcumulado = 0;
     private final StringBuilder mouseEventos = new StringBuilder();
+    // Detector de mouse de verdade (4a rodada): o hover do mouse
+    // Bluetooth pode NUNCA virar mousemove/pointermove dentro do
+    // WebView, entao o JS nem sabia que havia mouse. Agora o nativo
+    // intercepta TODO evento de mouse (hover, movimento, botao,
+    // rodinha) antes do WebView, acumula o delta e o jogo le pela
+    // ponte. Contadores de diagnostico vao junto para a tela de
+    // Configuracoes mostrar onde quebrou, sem chute.
+    private volatile boolean desejoCaptura = false;
+    private float ultimoMouseX = -1;
+    private float ultimoMouseY = -1;
+    private volatile long diagEventosMouse = 0;
+    private volatile long diagHoverMouse = 0;
+    private volatile long diagBotoesMouse = 0;
+    private volatile long diagTentativasCaptura = 0;
+    private volatile int diagUltimoDx = 0;
+    private volatile int diagUltimoDy = 0;
+    private volatile String diagUltimaFonte = "nenhuma";
 
     public class MouseBridge {
         @JavascriptInterface
         public boolean setMouseCapture(boolean on) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
+            desejoCaptura = on;
             runOnUiThread(() -> {
                 if (webView == null) return;
                 if (on) {
-                    webView.requestFocus();
-                    webView.requestPointerCapture();
+                    tentarCapturarMouse();
                 } else {
                     webView.releasePointerCapture();
                 }
                 aplicarCursorNativo();
             });
             return true;
+        }
+
+        /** Diagnostico legivel para a tela de Configuracoes do jogo. */
+        @JavascriptInterface
+        public String getMouseDiag() {
+            return diagUltimaFonte + ":" + diagEventosMouse + ":" + diagHoverMouse
+                + ":" + diagBotoesMouse + ":" + diagTentativasCaptura
+                + ":" + diagUltimoDx + ":" + diagUltimoDy
+                + ":" + (mouseCapturado ? "1" : "0");
         }
 
         @JavascriptInterface
@@ -66,13 +92,128 @@ public class MainActivity extends Activity {
                 String r = (mouseCapturado ? "1" : "0") + ","
                     + Math.round(mouseDxAcumulado) + ","
                     + Math.round(mouseDyAcumulado) + ","
-                    + mouseEventos.toString();
+                    + mouseEventos.toString()
+                    + "#" + diagUltimaFonte + ":" + diagEventosMouse + ":" + diagHoverMouse
+                    + ":" + diagBotoesMouse + ":" + diagTentativasCaptura
+                    + ":" + diagUltimoDx + ":" + diagUltimoDy;
                 mouseDxAcumulado = 0;
                 mouseDyAcumulado = 0;
                 mouseEventos.setLength(0);
                 return r;
             }
         }
+    }
+
+    /** Pede a captura com foco garantido; chamado ao entrar no mundo,
+     *  a cada hover/botao do mouse e quando a janela volta o foco -
+     *  requestPointerCapture sem foco falha em silencio. */
+    private void tentarCapturarMouse() {
+        if (webView == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        if (mouseCapturado || !desejoCaptura) return;
+        diagTentativasCaptura++;
+        webView.setFocusable(true);
+        webView.setFocusableInTouchMode(true);
+        webView.requestFocus();
+        webView.requestPointerCapture();
+    }
+
+    private boolean ehMouse(MotionEvent e) {
+        int src = e.getSource();
+        return (src & android.view.InputDevice.SOURCE_MOUSE) == android.view.InputDevice.SOURCE_MOUSE
+            || (src & android.view.InputDevice.SOURCE_CLASS_POINTER) == android.view.InputDevice.SOURCE_CLASS_POINTER
+            && e.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE;
+    }
+
+    /** Registra delta/botao do mouse sem captura (hover livre): o jogo
+     *  gira a visao com esse delta mesmo se a captura nunca pegar. */
+    private void registrarMouseLivre(MotionEvent e) {
+        diagEventosMouse++;
+        diagUltimaFonte = "mouse";
+        int acao = e.getActionMasked();
+        float x = e.getX();
+        float y = e.getY();
+        if (acao == MotionEvent.ACTION_HOVER_MOVE || acao == MotionEvent.ACTION_MOVE) {
+            diagHoverMouse++;
+            if (ultimoMouseX >= 0) {
+                float dx = x - ultimoMouseX;
+                float dy = y - ultimoMouseY;
+                // Salto gigante = cursor recentralizou/teleportou: ignora.
+                if (Math.abs(dx) <= 400 && Math.abs(dy) <= 400 && (dx != 0 || dy != 0)) {
+                    synchronized (mouseEventos) {
+                        mouseDxAcumulado += dx;
+                        mouseDyAcumulado += dy;
+                    }
+                    diagUltimoDx = Math.round(dx);
+                    diagUltimoDy = Math.round(dy);
+                }
+            }
+            ultimoMouseX = x;
+            ultimoMouseY = y;
+        } else if (acao == MotionEvent.ACTION_SCROLL) {
+            float scroll = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
+            if (scroll != 0) {
+                synchronized (mouseEventos) {
+                    mouseEventos.append("w:").append(scroll > 0 ? "-1" : "1").append(';');
+                }
+            }
+            ultimoMouseX = x;
+            ultimoMouseY = y;
+        } else if (acao == MotionEvent.ACTION_BUTTON_PRESS || acao == MotionEvent.ACTION_BUTTON_RELEASE) {
+            int botao = botaoWeb(e.getActionButton());
+            if (botao >= 0) {
+                diagBotoesMouse++;
+                synchronized (mouseEventos) {
+                    mouseEventos.append(botao).append(':')
+                        .append(acao == MotionEvent.ACTION_BUTTON_PRESS ? '1' : '0').append(';');
+                }
+            }
+            ultimoMouseX = x;
+            ultimoMouseY = y;
+        }
+        // Qualquer sinal do mouse com desejo de captura: tenta fixar
+        // de novo na hora (hover e o gesto que faltava).
+        if (desejoCaptura && !mouseCapturado) tentarCapturarMouse();
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (ehMouse(e) && !mouseCapturado) {
+            registrarMouseLivre(e);
+            // Dentro do mundo (desejo de captura) o nativo e a fonte do
+            // mouse: consome para o WebView nao duplicar o giro. Nos
+            // menus o evento segue normal para clicar nos botoes.
+            if (desejoCaptura) return true;
+        }
+        return super.dispatchGenericMotionEvent(e);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (ehMouse(e) && !mouseCapturado) {
+            int acao = e.getActionMasked();
+            if (acao == MotionEvent.ACTION_DOWN || acao == MotionEvent.ACTION_UP
+                    || acao == MotionEvent.ACTION_MOVE) {
+                diagEventosMouse++;
+                diagUltimaFonte = "mouse";
+                if (acao == MotionEvent.ACTION_MOVE) {
+                    registrarMouseLivre(e);
+                } else {
+                    int botao = botaoWeb(e.getActionButton() != 0
+                        ? e.getActionButton() : e.getButtonState());
+                    if (botao < 0) botao = 0;
+                    diagBotoesMouse++;
+                    synchronized (mouseEventos) {
+                        mouseEventos.append(botao).append(':')
+                            .append(acao == MotionEvent.ACTION_DOWN ? '1' : '0').append(';');
+                    }
+                    ultimoMouseX = e.getX();
+                    ultimoMouseY = e.getY();
+                    if (desejoCaptura) tentarCapturarMouse();
+                }
+                if (desejoCaptura) return true;
+            }
+        }
+        return super.dispatchTouchEvent(e);
     }
 
     private void aplicarCursorNativo() {
@@ -134,10 +275,17 @@ public class MainActivity extends Activity {
                     float dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y);
                     mouseDxAcumulado += dx;
                     mouseDyAcumulado += dy;
+                    diagEventosMouse++;
+                    diagUltimaFonte = "mouse-capturado";
+                    if (dx != 0 || dy != 0) {
+                        diagUltimoDx = Math.round(dx);
+                        diagUltimoDy = Math.round(dy);
+                    }
                     int acao = event.getActionMasked();
                     if (acao == MotionEvent.ACTION_BUTTON_PRESS || acao == MotionEvent.ACTION_BUTTON_RELEASE) {
                         int botao = botaoWeb(event.getActionButton());
                         if (botao >= 0) {
+                            diagBotoesMouse++;
                             mouseEventos.append(botao).append(':')
                                 .append(acao == MotionEvent.ACTION_BUTTON_PRESS ? '1' : '0').append(';');
                         }
@@ -203,6 +351,7 @@ public class MainActivity extends Activity {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             hideSystemUI();
+            if (desejoCaptura) tentarCapturarMouse();
         } else if (webView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             webView.releasePointerCapture();
         }

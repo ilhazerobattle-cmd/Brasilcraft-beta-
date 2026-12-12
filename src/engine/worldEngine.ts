@@ -129,6 +129,10 @@ export interface HudSnapshot {
   gamepadName: string | null;
   /** Último aparelho usado de verdade: toque, mouse, teclado ou controle Bluetooth. */
   inputSource: 'toque' | 'mouse' | 'teclado' | 'controle';
+  /** Diagnóstico do detector de mouse (Configurações): fonte, captura, eventos. */
+  mouseDiag: string;
+  /** Barra de vida do mob/animal atingido por último (combate). */
+  alvoBar: { name: string; hp: number; maxHp: number } | null;
   voiceActive: boolean;
   voiceSpeaking: boolean;
   nearbySpeakers: { id: string; name: string; distance: number }[];
@@ -747,6 +751,9 @@ export class BrasilWorldEngine {
   private ultimaTentativaFixarMouse = 0;
   private saidaMouseProgramaticaAte = 0;
   private cursorEscondidoAplicado = false;
+  private mouseDiagTxt = 'aguardando sinal do mouse…';
+  private mouseDiagEventos = 0;
+  private alvoBar: { name: string; hp: number; maxHp: number; ate: number } | null = null;
   private frameMsEma = 16;
   private framesLentosSeguidos = 0;
   private ultimoAjusteRapidoEm = 0;
@@ -765,6 +772,7 @@ export class BrasilWorldEngine {
     setMouseCapture: (on: boolean) => boolean;
     setCursorHidden: (on: boolean) => void;
     consumeMouseDelta: () => string;
+    getMouseDiag?: () => string;
   } | null {
     const ponte = (window as unknown as { BrasilcraftAndroid?: unknown }).BrasilcraftAndroid;
     if (!ponte || typeof ponte !== 'object') return null;
@@ -774,6 +782,7 @@ export class BrasilWorldEngine {
       setMouseCapture: (on: boolean) => boolean;
       setCursorHidden: (on: boolean) => void;
       consumeMouseDelta: () => string;
+      getMouseDiag?: () => string;
     };
   }
 
@@ -849,7 +858,24 @@ export class BrasilWorldEngine {
     let bruto = '';
     try { bruto = ponte.consumeMouseDelta(); } catch { return; }
     if (!bruto) return;
-    const [capturadoTxt, dxTxt, dyTxt, eventosTxt = ''] = bruto.split(',');
+    const [capturadoTxt, dxTxt, dyTxt, restoTxt = ''] = bruto.split(',');
+    const [eventosTxt = '', diagTxt = ''] = restoTxt.split('#');
+    // Diagnóstico do detector: qualquer evento nativo = mouse existe.
+    if (diagTxt) {
+      const [fonte, ev, hov, bot, tent, udx, udy] = diagTxt.split(':');
+      const totalEv = Number(ev) || 0;
+      if (totalEv > this.mouseDiagEventos) {
+        this.mouseDiagEventos = totalEv;
+        this.mouseDiagTxt =
+          `fonte ${fonte || '?'} · captura ${capturadoTxt === '1' ? 'SIM' : 'não'} · ` +
+          `eventos ${ev} (hover ${hov}, botões ${bot}) · tentativas ${tent} · último Δ ${udx},${udy}`;
+        if (!this.mouseDetectado) {
+          this.mouseDetectado = true;
+          this.setInputSource('mouse');
+          this.fixarMouseAutomatico();
+        }
+      }
+    }
     const capturado = capturadoTxt === '1';
     if (capturado !== this.nativeMouseCaptured) {
       this.nativeMouseCaptured = capturado;
@@ -871,12 +897,20 @@ export class BrasilWorldEngine {
         this.pushHudSnapshot(true);
       }
     }
-    if (!capturado || this.menuOpen || this.chatFocused || !this.enteredWorld) return;
+    if (this.menuOpen || this.chatFocused || !this.enteredWorld || this.morto) return;
+    // Delta nativo vale MESMO sem captura (hover livre interceptado no
+    // Android): se a captura nunca pegar no aparelho, mover o mouse
+    // ainda gira a visão e esquerdo/direito ainda quebram/colocam.
     // Clamp alto: com lag o delta acumula entre frames e o clamp antigo
     // (220) comia o giro — a visao parecia travada/lenta.
     const dx = THREE.MathUtils.clamp(Number(dxTxt) || 0, -900, 900);
     const dy = THREE.MathUtils.clamp(Number(dyTxt) || 0, -900, 900);
-    if (dx || dy) {
+    if ((dx || dy) && (capturado || this.mouseFixoDesejado)) {
+      if (!capturado && !this.mouseFreeActive) {
+        this.mouseFreeActive = true;
+        this.atualizarCursorMouse();
+        this.pushHudSnapshot(true);
+      }
       const sens = 0.003;
       this.yaw -= dx * sens;
       this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sens, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
@@ -1578,7 +1612,12 @@ export class BrasilWorldEngine {
     if (performance.now() - this.lastTouchAt < 700) return;
     this.mouseDetectado = true;
     this.setInputSource('mouse');
-    if (this.nativeMouseCaptured) return; // quem gira e a captura nativa
+    // Com ponte Android, quem gira é o delta NATIVO (hover interceptado
+    // + captura) — girar também pelo evento web duplicava/jitterava.
+    if (this.ponteAndroid()) {
+      if (!this.mouseFixoDesejado && this.enteredWorld && !this.menuOpen) this.fixarMouseAutomatico();
+      return;
+    }
     const { dx, dy } = this.deltaMouse(e);
     if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto || this.pointerLocked) return;
     // Primeiro movimento ja fixa sozinho (captura nativa no APK /
@@ -1766,7 +1805,7 @@ export class BrasilWorldEngine {
     this.mouseDetectado = true;
     this.setInputSource('mouse');
     if (this.menuOpen || this.chatFocused) return;
-    if (this.nativeMouseCaptured) return; // delta vem da captura nativa
+    if (this.ponteAndroid()) return; // delta vem do nativo, sem duplicar
     const sens = 0.003;
     if (this.pointerLocked) {
       // Delta limitado: sem pulo de visão quando o navegador manda um
@@ -1846,7 +1885,9 @@ export class BrasilWorldEngine {
       const mainInfo = getItemInfo(this.heldBlock);
       const comidaNaPrincipal = mainInfo?.kind === 'food' || mainInfo?.kind === 'potion';
       if (this.temItemDeColocarNaMao() && !comidaNaPrincipal && !this.hasShieldEquipped()) {
-        if (this.mousePreso) this.placeBlockAtTarget();
+        // Coloca com mouse preso OU livre fixo (captura falhou no
+        // Android): era isso que impedia a pontezinha agachado dele.
+        if (this.mousePreso || this.mouseFreeActive || nativo) this.placeBlockAtTarget();
         return;
       }
       const bauKey = this.findTargetedBauKey();
@@ -4701,6 +4742,12 @@ export class BrasilWorldEngine {
     }
     hitMob.hp -= dmg;
     hitMob.hitFlashUntil = performance.now() + 200;
+    this.alvoBar = {
+      name: hitMob.kind === 'skeleton' ? 'Esqueleto' : hitMob.kind === 'spider' ? 'Aranha'
+        : hitMob.kind === 'zombie' ? 'Zumbi' : 'Mob',
+      hp: hitMob.hp, maxHp: hitMob.maxHp ?? hitMob.hp, ate: performance.now() + 4000,
+    };
+    this.pushHudSnapshot(true);
     const kx = hitMob.x - this.pos.x;
     const kz = hitMob.z - this.pos.z;
     const klen = Math.max(0.1, Math.hypot(kx, kz));
@@ -4756,6 +4803,21 @@ export class BrasilWorldEngine {
     soundEngine.playHitMob();
     an.hp -= dmg;
     an.hitFlashUntil = performance.now() + 220;
+    // Empurrãozinho igual ao Minecraft + barra de vida do alvo.
+    {
+      const kx = an.x - this.pos.x;
+      const kz = an.z - this.pos.z;
+      const kl = Math.max(0.1, Math.hypot(kx, kz));
+      an.x += (kx / kl) * 0.45;
+      an.z += (kz / kl) * 0.45;
+      an.rig.group.position.x = an.x;
+      an.rig.group.position.z = an.z;
+    }
+    this.alvoBar = {
+      name: an.kind.charAt(0).toUpperCase() + an.kind.slice(1),
+      hp: an.hp, maxHp: Math.max(an.hp, 10), ate: performance.now() + 4000,
+    };
+    this.pushHudSnapshot(true);
     // O animal foge do jogador por alguns segundos (pet/montaria
     // domado não foge do dono).
     an.fleeTimer = an.domado ? 0 : 2.6;
@@ -9577,6 +9639,12 @@ export class BrasilWorldEngine {
       gamepadConnected: this.gamepadConnected,
       gamepadName: this.gamepadName,
       inputSource: this.inputSource,
+      mouseDiag: this.ponteAndroid()
+        ? this.mouseDiagTxt
+        : `fonte ${this.inputSource} · captura ${this.pointerLocked ? 'SIM (pointer lock)' : 'não'} · mouse ${this.mouseDetectado ? 'detectado' : 'não detectado'}`,
+      alvoBar: this.alvoBar && performance.now() < this.alvoBar.ate && this.alvoBar.hp > 0
+        ? { name: this.alvoBar.name, hp: Math.max(0, Math.ceil(this.alvoBar.hp)), maxHp: this.alvoBar.maxHp }
+        : null,
       voiceActive: this.voice.active,
       voiceSpeaking: this.voice.speaking,
       nearbySpeakers: this.voice.nearbySpeakers,

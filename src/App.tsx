@@ -510,6 +510,8 @@ export default function App() {
     gamepadConnected: false,
     gamepadName: null,
     inputSource: 'toque',
+    mouseDiag: 'aguardando sinal do mouse…',
+    alvoBar: null,
     voiceActive: false,
     voiceSpeaking: false,
     nearbySpeakers: [],
@@ -2166,6 +2168,10 @@ export default function App() {
           Touch: {touchHudMode === 'auto' ? 'Auto' : touchHudMode === 'on' ? 'On' : 'Off'}
         </button>
       </div>
+      <div className="mt-2 rounded-lg border border-sky-400/30 bg-sky-950/60 px-2 py-1.5 text-[11px] leading-snug text-sky-100">
+        🖱️ <b>Diagnóstico do mouse:</b> {hud.mouseDiag}
+        <div className="text-sky-300/80">Se o mouse não girar a visão, manda um print desta caixinha.</div>
+      </div>
     </div>
   </div>
   );
@@ -2328,6 +2334,23 @@ export default function App() {
                   width: `${Math.max(0, Math.min(100, (hud.bossBar.hp / hud.bossBar.maxHp) * 100))}%`,
                   background: hud.bossBar.color,
                 }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Barra de vida do mob/animal atingido (combate igual Minecraft) */}
+      {entered && hud.alvoBar && !hud.bossBar && (
+        <div className="pointer-events-none fixed inset-x-0 top-16 z-20 flex justify-center px-4 sm:top-20">
+          <div className="w-full max-w-xs rounded-md border-2 border-black/70 bg-slate-950/85 px-3 py-1.5 shadow-lg">
+            <div className="text-center text-[11px] font-black tracking-wide text-white [text-shadow:1px_1px_0_#000]">
+              ⚔️ {hud.alvoBar.name} · {hud.alvoBar.hp}/{hud.alvoBar.maxHp}
+            </div>
+            <div className="mt-1 h-2.5 overflow-hidden rounded-sm border border-black bg-slate-800">
+              <div
+                className="h-full bg-red-500 transition-[width] duration-200"
+                style={{ width: `${Math.max(0, Math.min(100, (hud.alvoBar.hp / hud.alvoBar.maxHp) * 100))}%` }}
               />
             </div>
           </div>
@@ -3139,7 +3162,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">mouse-fixo-minecraft · 11/12</span>
+              Versão: <span className="text-[#55ffff]">detector-mouse · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
