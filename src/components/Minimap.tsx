@@ -164,10 +164,19 @@ export function Minimap({
     ctx.restore();
   }, [playerX, playerZ, playerYaw, players, vehicles, localPlayerId, collectedTrophies, tamanho, alcance]);
 
+  // Tocar abre o mapa grande; ARRASTAR nao abre (e o toque fica so
+  // no minimapa mesmo, sem roubar a area de girar a visao).
+  const toqueInicio = useRef<{ x: number; y: number } | null>(null);
   return (
     <div
-      className="rounded-lg border border-white/15 bg-slate-950/90 p-1.5 shadow-lg"
-      onClick={onClick}
+      className="rounded-lg border border-white/15 bg-slate-950/90 p-1 shadow-lg"
+      onPointerDown={(e) => { toqueInicio.current = { x: e.clientX, y: e.clientY }; }}
+      onClick={(e) => {
+        const ini = toqueInicio.current;
+        toqueInicio.current = null;
+        if (ini && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 8) return;
+        onClick?.();
+      }}
       role={onClick ? 'button' : undefined}
       aria-label={onClick ? 'Minimapa — tocar para abrir o mapa grande' : undefined}
       title={onClick ? 'Tocar para abrir o mapa grande' : undefined}
@@ -180,12 +189,14 @@ export function Minimap({
         className="block rounded border border-white/10"
         style={{ width: tamanho, height: tamanho, maxWidth: '42vw', maxHeight: '42vw' }}
       />
+      {tamanho >= 100 && (
       <div className="mt-1 flex items-center justify-between px-0.5 text-[10px] font-medium text-slate-300">
         <span>Troféus: {collectedTrophies.length}/5</span>
         <span className="font-mono-hud text-emerald-400">
           {vehicles.length} veíc.
         </span>
       </div>
+      )}
     </div>
   );
 }

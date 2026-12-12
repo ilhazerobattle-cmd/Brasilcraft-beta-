@@ -2954,7 +2954,10 @@ export default function App() {
           </div>
 
           {/* Top-Right: Action Controls & Radar Minimap */}
-          <div className="pointer-events-auto flex flex-col items-end gap-1.5">
+          {/* pointer-events-none: o vazio ao lado dos botoes/minimapa
+              NAO rouba o toque de arrastar a visao no celular; so os
+              botoes e o minimapa em si recebem toque. */}
+          <div className="pointer-events-none flex flex-col items-end gap-1.5 [&_button]:pointer-events-auto">
             <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
               <button
                 onClick={() => openMenuTab('crafting')}
@@ -3057,8 +3060,9 @@ export default function App() {
                 )}
               </button>
             </div>
-            {/* Minimapa medio, tambem no celular: tocar abre o mapa grande */}
-            <div data-minimapa="1">
+            {/* Minimapa pequeno no celular (pedido do Gilberto: nao
+                atrapalhar movimentar a visao); tocar abre o mapa grande */}
+            <div data-minimapa="1" className="pointer-events-auto">
               <Minimap
                 playerX={hud.x}
                 playerZ={hud.z}
@@ -3067,7 +3071,7 @@ export default function App() {
                 vehicles={hud.vehicles}
                 localPlayerId={localPlayerId}
                 collectedTrophies={hud.collectedTrophies}
-                tamanho={showTouchHud ? 104 : 128}
+                tamanho={showTouchHud ? 72 : 128}
                 onClick={() => setMapaAberto(true)}
               />
             </div>
