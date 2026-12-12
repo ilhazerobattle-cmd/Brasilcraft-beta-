@@ -101,12 +101,10 @@ export const BLOCK_IDS = {
   PORTA_ABERTA_CIMA: 78,
   // Mesa de Fusao (bigorna): funde livro encantado no equipamento.
   MESA_FUSAO: 79,
-  // Telhados inclinados REMOVIDOS do jogo (pedido do Gilberto:
-  // "tira esse telhado tá muito feio"). Os IDs 80-95 ficam
-  // reservados para sempre: mundo salvo antigo pode ter esses
-  // blocos colocados, e renumerar quebraria o save. Ao carregar,
-  // cada telhado vira o bloco cheio equivalente (telhadoEquivalente)
-  // para a casa não ficar com buraco. Não reutilizar estes IDs.
+  // Sistema de teto de casa (pedido do Gilberto): telhado inclinado
+  // em 4 materiais x 4 direcoes. O item na mao e o primeiro de cada
+  // material; ao colocar, o motor troca para a variante virada para
+  // onde o jogador esta olhando. Quebrar devolve o item do material.
   TELHADO_BARRO_N: 80,
   TELHADO_BARRO_S: 81,
   TELHADO_BARRO_L: 82,
@@ -164,15 +162,15 @@ export const BLOCK_IDS = {
   CABECA_PISTAO_GRUDENTO_S: 308,
   CABECA_PISTAO_GRUDENTO_L: 309,
   CABECA_PISTAO_GRUDENTO_O: 310,
+  // Telhado novo estilo Hytale: 4 materiais x 6 pecas x 3 inclinacoes
+  // x 4 direcoes = 288 variantes, IDs 320..607 (chunk guarda 16 bits).
+  TELHADO_HYTALE_BASE: 320,
 } as const;
 
-/** Direcao do telhado: 0 norte (-z), 1 sul (+z), 2 leste (+x), 3 oeste (-x).
- *  A parte alta da cunha fica na direcao; a agua escorre para o lado baixo. */
+/** Direcao do telhado ANTIGO: 0 norte (-z), 1 sul (+z), 2 leste (+x), 3 oeste (-x).
+ *  Os IDs 80..95 sao so para converter mundo/inventario antigos: o
+ *  telhado inclinado velho saiu do jogo a pedido do Gilberto. */
 export const TELHADO_BASES = [
-  BLOCK_IDS.TELHADO_BARRO_N,
-  BLOCK_IDS.TELHADO_MADEIRA_N,
-  BLOCK_IDS.TELHADO_PEDRA_N,
-  BLOCK_IDS.TELHADO_PALHA_N,
 ] as const;
 export function ehTelhado(id: number): boolean {
   return id >= BLOCK_IDS.TELHADO_BARRO_N && id <= BLOCK_IDS.TELHADO_PALHA_O;
@@ -186,13 +184,8 @@ export function telhadoNaDirecao(baseOuVariante: number, direcao: number): numbe
 export function direcaoTelhado(id: number): number {
   return ehTelhado(id) ? (id - BLOCK_IDS.TELHADO_BARRO_N) % 4 : 0;
 }
-
-/** Bloco cheio que substitui cada telhado inclinado removido.
- *  Barro vira telha colonial, madeira vira tábuas, pedra vira
- *  tijolos de pedra e palha vira tábuas claras (não existe bloco
- *  de palha cheio; a tábua clara é o tom mais parecido). Qualquer
- *  outro id volta igual. Usado na carga do mundo/inventário/baús
- *  para telhado antigo virar bloco normal sem buraco nem crash. */
+/** Bloco cheio do mesmo material para telhado antigo ja colocado:
+ *  a casa nao fica com buraco quando o mundo antigo abre. */
 export function telhadoEquivalente(id: number): number {
   if (!ehTelhado(id)) return id;
   const material = Math.floor((id - BLOCK_IDS.TELHADO_BARRO_N) / 4);
@@ -202,6 +195,76 @@ export function telhadoEquivalente(id: number): number {
     BLOCK_IDS.TIJOLO_PEDRA,
     BLOCK_IDS.TABUA_CLARA,
   ][material];
+}
+export const converterTelhadoAntigo = telhadoEquivalente;
+
+// =====================================================================
+// Telhado novo estilo Hytale (pedido do Gilberto): pecas grossas
+// dedicadas, nada fininho. Um item por material; a peca colocada
+// guarda material + forma + inclinacao + direcao no ID do bloco.
+// Pecas: 0 reta, 1 canto externo, 2 canto interno (vale),
+//        3 cumeeira, 4 topo plano, 5 acabamento de beiral.
+// Inclinacoes: 0 suave, 1 45 graus, 2 ingreme (combinam em camadas).
+// Direcao: reta/beiral = lado alto (0 N, 1 S, 2 L, 3 O);
+//          cantos = canto alto (0 NO, 1 NE, 2 SE, 3 SO);
+//          cumeeira = eixo (0 norte-sul, 1 leste-oeste); plano = 0.
+// =====================================================================
+export const TELHADO_MATERIAIS = ['Barro', 'Madeira', 'Pedra', 'Palha'] as const;
+export const TELHADO_PECAS = [
+  'Reta', 'Canto externo', 'Canto interno', 'Cumeeira', 'Topo plano', 'Beiral',
+] as const;
+export const TELHADO_INCLINACOES = ['Suave', '45°', 'Íngreme'] as const;
+export const TELHADO_PECA = {
+  RETA: 0, CANTO_EXTERNO: 1, CANTO_INTERNO: 2,
+  CUMEEIRA: 3, TOPO_PLANO: 4, BEIRAL: 5,
+} as const;
+export const TELHADO_HYTALE_TOTAL = 4 * 6 * 3 * 4;
+
+export interface InfoTelhadoNovo {
+  material: number;
+  peca: number;
+  inclinacao: number;
+  direcao: number;
+}
+export function ehTelhadoNovo(id: number): boolean {
+  return id >= BLOCK_IDS.TELHADO_HYTALE_BASE &&
+    id < BLOCK_IDS.TELHADO_HYTALE_BASE + TELHADO_HYTALE_TOTAL;
+}
+export function infoTelhadoNovo(id: number): InfoTelhadoNovo | null {
+  if (!ehTelhadoNovo(id)) return null;
+  const n = id - BLOCK_IDS.TELHADO_HYTALE_BASE;
+  return {
+    direcao: n % 4,
+    inclinacao: Math.floor(n / 4) % 3,
+    peca: Math.floor(n / 12) % 6,
+    material: Math.floor(n / 72),
+  };
+}
+export function telhadoNovoId(
+  material: number, peca: number, inclinacao: number, direcao: number,
+): number {
+  const m = ((material % 4) + 4) % 4;
+  const p = ((peca % 6) + 6) % 6;
+  const i = ((inclinacao % 3) + 3) % 3;
+  const d = ((direcao % 4) + 4) % 4;
+  return BLOCK_IDS.TELHADO_HYTALE_BASE + ((m * 6 + p) * 3 + i) * 4 + d;
+}
+/** Gira uma peca do telhado novo junto com a planta do livro. */
+export function girarTelhadoNovo(id: number, rotacao: number): number {
+  const info = infoTelhadoNovo(id);
+  if (!info) return id;
+  const r = ((rotacao % 4) + 4) % 4;
+  if (r === 0 || info.peca === TELHADO_PECA.TOPO_PLANO) return id;
+  let direcao = info.direcao;
+  if (info.peca === TELHADO_PECA.CANTO_EXTERNO || info.peca === TELHADO_PECA.CANTO_INTERNO) {
+    direcao = (info.direcao + r) % 4; // NO -> NE -> SE -> SO
+  } else if (info.peca === TELHADO_PECA.CUMEEIRA) {
+    direcao = (info.direcao + r) % 2; // eixo N-S <-> L-O
+  } else {
+    const ordem = [0, 2, 1, 3]; // N -> L -> S -> O
+    direcao = ordem[(ordem.indexOf(info.direcao) + r) % 4];
+  }
+  return telhadoNovoId(info.material, info.peca, info.inclinacao, direcao);
 }
 
 export function ehPlacaPressao(id: number): boolean {
@@ -473,7 +536,47 @@ export const ITEM_IDS = {
   // Cristal do minerio de energia proprio do Brasilcraft: verde-azulado
   // brilhante, nada de po vermelho igual ao redstone.
   CRISTAL_BRASA_VIVA: 311,
+  // Telhado novo estilo Hytale: um item por material (a peca certa
+  // e detectada ao colocar) + ferramenta que monta o telhado inteiro.
+  TELHADO_BARRO_ITEM: 314,
+  TELHADO_MADEIRA_ITEM: 315,
+  TELHADO_PEDRA_ITEM: 316,
+  TELHADO_PALHA_ITEM: 317,
+  MONTADOR_TELHADO: 318,
 } as const;
+
+export const ITENS_TELHADO = [
+  ITEM_IDS.TELHADO_BARRO_ITEM,
+  ITEM_IDS.TELHADO_MADEIRA_ITEM,
+  ITEM_IDS.TELHADO_PEDRA_ITEM,
+  ITEM_IDS.TELHADO_PALHA_ITEM,
+] as const;
+export function itemTelhadoPorMaterial(material: number): number {
+  return ITENS_TELHADO[((material % 4) + 4) % 4];
+}
+export function materialPorItemTelhado(id: number): number {
+  return (ITENS_TELHADO as readonly number[]).indexOf(id);
+}
+export function ehItemTelhado(id: number): boolean {
+  return materialPorItemTelhado(id) >= 0;
+}
+/** Item de telhado antigo no inventario/bau vira o item novo do
+ *  mesmo material, sem perder a quantidade. */
+export function normalizarItemTelhadoAntigo(id: number): number {
+  // Igual a remocao (sem-telhado): item antigo vira bloco cheio
+  // equivalente, nao o item do telhado novo.
+  return telhadoEquivalente(id);
+}
+export function normalizarItensTelhadoAntigo(
+  itens: Record<number, number>,
+): Record<number, number> {
+  const saida: Record<number, number> = {};
+  for (const [idTexto, qtd] of Object.entries(itens)) {
+    const id = normalizarItemTelhadoAntigo(Number(idTexto));
+    if (qtd > 0) saida[id] = (saida[id] || 0) + qtd;
+  }
+  return saida;
+}
 
 export type ItemKind =
   | 'block'
@@ -1769,6 +1872,27 @@ for (const [id, name, kind, tier, previewColor, accentColor, hungerRestore] of I
   };
 }
 
+// Telhado novo estilo Hytale: item unico por material + Montador.
+{
+  const telhados: [number, string, string, string][] = [
+    [ITEM_IDS.TELHADO_BARRO_ITEM, 'Telhado de Barro', '#c2410c', '#7c2d12'],
+    [ITEM_IDS.TELHADO_MADEIRA_ITEM, 'Telhado de Madeira', '#92400e', '#451a03'],
+    [ITEM_IDS.TELHADO_PEDRA_ITEM, 'Telhado de Pedra', '#64748b', '#1e293b'],
+    [ITEM_IDS.TELHADO_PALHA_ITEM, 'Telhado de Palha', '#eab308', '#854d0e'],
+  ];
+  for (const [id, name, previewColor, accentColor] of telhados) {
+    ITEM_DEFS[id] = {
+      id, name, kind: 'block', tier: 0, miningSpeed: 1,
+      placeable: true, previewColor, accentColor,
+    };
+  }
+  ITEM_DEFS[ITEM_IDS.MONTADOR_TELHADO] = {
+    id: ITEM_IDS.MONTADOR_TELHADO, name: 'Montador de Telhado',
+    kind: 'material', tier: 0, miningSpeed: 1, placeable: true,
+    previewColor: '#f59e0b', accentColor: '#78350f',
+  };
+}
+
 for (const crop of CROPS) {
   ITEM_DEFS[crop.seedId] = {
     id: crop.seedId,
@@ -1901,10 +2025,18 @@ for (let id = BLOCK_IDS.TELHADO_BARRO_N; id <= BLOCK_IDS.TELHADO_PALHA_O; id++) 
     hardness: material === 3 ? 0.55 : material === 1 ? 0.85 : 1.25,
     preferredTool: material === 1 || material === 3 ? 'axe' : 'pickaxe',
     minPickaxeTier: 0,
-    // Telhado removido: se algum escapar da conversão e for
-    // quebrado, devolve o bloco cheio equivalente, nunca o item
-    // de telhado.
+    // Telhado antigo que sobrar em algum lugar devolve o item NOVO.
     dropItemId: telhadoEquivalente(id),
+  };
+}
+for (let id = BLOCK_IDS.TELHADO_HYTALE_BASE;
+     id < BLOCK_IDS.TELHADO_HYTALE_BASE + TELHADO_HYTALE_TOTAL; id++) {
+  const info = infoTelhadoNovo(id)!;
+  BLOCK_MINING[id] = {
+    hardness: info.material === 3 ? 0.55 : info.material === 1 ? 0.85 : 1.25,
+    preferredTool: info.material === 1 || info.material === 3 ? 'axe' : 'pickaxe',
+    minPickaxeTier: 0,
+    dropItemId: itemTelhadoPorMaterial(info.material),
   };
 }
 for (let id = BLOCK_IDS.PISTAO_N; id <= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_O; id++) {
@@ -2558,21 +2690,35 @@ for (let id = BLOCK_IDS.PISTAO_N; id <= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_O; id++
 }
 {
   const telhados: [string, string, string][] = [
-    ['Telhado de Barro', '#b45309', '#7c2d12'],
-    ['Telhado de Madeira', '#8a5a2b', '#5c381b'],
-    ['Telhado de Pedra', '#64748b', '#334155'],
-    ['Telhado de Palha', '#eab308', '#a16207'],
+    ['Telhado de Barro', '#c2410c', '#7c2d12'],
+    ['Telhado de Madeira', '#92400e', '#451a03'],
+    ['Telhado de Pedra', '#64748b', '#1e293b'],
+    ['Telhado de Palha', '#eab308', '#854d0e'],
   ];
+  // IDs antigos: so para o mundo velho nao quebrar (viram bloco cheio
+  // na carga; se algum escapar, desenha cubo cheio, nunca a cunha feia).
   telhados.forEach(([name, previewColor, accentColor], material) => {
     for (let direcao = 0; direcao < 4; direcao++) {
       const id = BLOCK_IDS.TELHADO_BARRO_N + material * 4 + direcao;
       BLOCK_DEFS[id] = {
         id: id as BlockId, name, category: 'construcao',
-        // Cunhas vizinhas precisam desenhar as laterais de fechamento.
-        transparent: true, solid: true, previewColor, accentColor,
+        transparent: false, solid: true, previewColor, accentColor,
       };
     }
   });
+  // Pecas novas estilo Hytale: solidas (colisao e chuva nao atravessa)
+  // e transparentes para a malha desenhar as laterais de fechamento.
+  for (let id = BLOCK_IDS.TELHADO_HYTALE_BASE;
+       id < BLOCK_IDS.TELHADO_HYTALE_BASE + TELHADO_HYTALE_TOTAL; id++) {
+    const info = infoTelhadoNovo(id)!;
+    const [name, previewColor, accentColor] = telhados[info.material];
+    BLOCK_DEFS[id] = {
+      id: id as BlockId,
+      name: `${name} · ${TELHADO_PECAS[info.peca]} ${TELHADO_INCLINACOES[info.inclinacao]}`,
+      category: 'construcao',
+      transparent: true, solid: true, previewColor, accentColor,
+    };
+  }
 }
 for (const crop of CROPS) {
   BLOCK_DEFS[crop.cropBlock] = {
@@ -2633,6 +2779,10 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.MESA_CONSTRUCAO,
   BLOCK_IDS.MESA_ENCANTAMENTO,
   BLOCK_IDS.GRILL,
+  BLOCK_IDS.TELHADO_BARRO_N,
+  BLOCK_IDS.TELHADO_MADEIRA_N,
+  BLOCK_IDS.TELHADO_PEDRA_N,
+  BLOCK_IDS.TELHADO_PALHA_N,
   BLOCK_IDS.TIJOLO_PEDRA,
   BLOCK_IDS.TABUA_ESCURA,
   BLOCK_IDS.TABUA_CLARA,

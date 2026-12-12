@@ -769,14 +769,38 @@ function desenharItemProprio(
     contorno(ctx, '#3a2110');
     return true;
   }
-  if (itemId >= B.TELHADO_BARRO_N && itemId <= B.TELHADO_PALHA_O) {
-    // Telha inclinada na mao: cunha com fileiras do material.
-    for (let y = 3; y <= 13; y++) {
-      const largura = Math.floor((y - 2) * 1.15);
-      px(ctx, 2, y, y % 3 === 0 ? lo : main, Math.min(12, largura), 1);
+  if (itemId === I.TELHADO_BARRO_ITEM || itemId === I.TELHADO_MADEIRA_ITEM ||
+      itemId === I.TELHADO_PEDRA_ITEM || itemId === I.TELHADO_PALHA_ITEM) {
+    // Telhado novo estilo Hytale: duas aguas grossas com cumeeira
+    // redonda e faixa de beiral embaixo, fileiras de telha marcadas.
+    for (let y = 3; y <= 11; y++) {
+      const margem = Math.max(0, 7 - (y - 2));
+      const cor = y % 3 === 0 ? lo : main;
+      px(ctx, margem, y, cor, 16 - margem * 2, 1);
+      px(ctx, margem, y, hi, 2, 1);
+      px(ctx, 14 - margem, y, lo, 2, 1);
     }
-    px(ctx, 2, 13, lo, 12, 2);
-    px(ctx, 12, 3, hi, 2, 3);
+    px(ctx, 6, 1, hi, 4, 3); // cumeeira grossa
+    px(ctx, 7, 1, '#ffffff', 1, 2);
+    px(ctx, 0, 12, accent, 16, 3); // faixa do beiral
+    px(ctx, 0, 12, hi, 16, 1);
+    for (const ox of [2, 6, 10, 14]) px(ctx, ox, 13, lo, 1, 2);
+    contorno(ctx, shadeColor(accent, 0.55));
+    return true;
+  }
+  if (itemId === I.MONTADOR_TELHADO) {
+    // Montador: telhadinho dourado com martelo por cima.
+    for (let y = 8; y <= 12; y++) {
+      const margem = Math.max(0, 6 - (y - 7));
+      px(ctx, margem, y, y % 2 ? '#b45309' : '#d97706', 16 - margem * 2, 1);
+    }
+    px(ctx, 6, 6, '#f59e0b', 4, 3);
+    px(ctx, 0, 13, '#78350f', 16, 2);
+    linhaGorda(ctx, 4, 12, 10, 4, '#8a5a2b', 3); // cabo do martelo
+    px(ctx, 8, 1, '#64748b', 7, 4); // cabeca do martelo
+    px(ctx, 8, 1, '#cbd5e1', 7, 1);
+    px(ctx, 13, 2, '#334155', 2, 3);
+    contorno(ctx, '#451a03');
     return true;
   }
   if (itemId === I.CRISTAL_BRASA_VIVA) {

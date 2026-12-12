@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { BLOCK_DEFS, BLOCK_IDS, direcaoTelhado, ehCabecaPistao, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhado, infoPistao, placaPressaoBase } from '../shared/types.ts';
+import { BLOCK_DEFS, BLOCK_IDS, TELHADO_PECA, ehCabecaPistao, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhadoNovo, infoPistao, infoTelhadoNovo, placaPressaoBase } from '../shared/types.ts';
 import { CHUNK_SIZE, WORLD_HEIGHT } from './noise.ts';
-import { getBlockFaceTile, getTileUVRect, TILE_INDEX, type WorldMaterials } from './textures.ts';
+import { getBlockFaceTile, getTileUVRect, TELHADO_TILES, TILE_INDEX, type WorldMaterials } from './textures.ts';
 
 interface FaceDef {
   dir: [number, number, number];
@@ -815,38 +815,194 @@ function* buildChunkMeshSteps(
           }
           continue;
         }
-        if (ehTelhado(blockId)) {
-          // Sistema de teto de casa: cunha inclinada de verdade.
-          // A parte alta fica na direcao do bloco e a agua escorre
-          // para o lado baixo. Fecha atras e nas laterais (triangulo)
-          // para nao ver buraco entre uma telha e outra.
-          const tile = getBlockFaceTile(blockId, 'top');
-          const dir = direcaoTelhado(blockId);
-          const x0 = lx; const x1 = lx + 1;
-          const y0 = y; const y1 = y + 1;
-          const z0 = lz; const z1 = lz + 1;
-          // Fundo da cunha.
-          empurrarQuad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], tile, 0.62, [0, -1, 0]);
-          if (dir === 0) { // alta para o norte (-z)
-            empurrarQuad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z0], [x0, y1, z0]], tile, 1, [0, 0.707, 0.707]);
-            empurrarQuad([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], tile, 0.76, [0, 0, -1]);
-            empurrarQuad([[x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z0]], tile, 0.82, [-1, 0, 0]);
-            empurrarQuad([[x1, y0, z0], [x1, y0, z1], [x1, y1, z0], [x1, y1, z0]], tile, 0.86, [1, 0, 0]);
-          } else if (dir === 1) { // alta para o sul (+z)
-            empurrarQuad([[x1, y0, z0], [x0, y0, z0], [x0, y1, z1], [x1, y1, z1]], tile, 1, [0, 0.707, -0.707]);
-            empurrarQuad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], tile, 0.9, [0, 0, 1]);
-            empurrarQuad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z1]], tile, 0.82, [-1, 0, 0]);
-            empurrarQuad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z1], [x1, y1, z1]], tile, 0.86, [1, 0, 0]);
-          } else if (dir === 2) { // alta para o leste (+x)
-            empurrarQuad([[x0, y0, z0], [x0, y0, z1], [x1, y1, z1], [x1, y1, z0]], tile, 1, [-0.707, 0.707, 0]);
-            empurrarQuad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], tile, 0.84, [1, 0, 0]);
-            empurrarQuad([[x1, y0, z0], [x0, y0, z0], [x1, y1, z0], [x1, y1, z0]], tile, 0.76, [0, 0, -1]);
-            empurrarQuad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x1, y1, z1]], tile, 0.9, [0, 0, 1]);
-          } else { // alta para o oeste (-x)
-            empurrarQuad([[x1, y0, z1], [x1, y0, z0], [x0, y1, z0], [x0, y1, z1]], tile, 1, [0.707, 0.707, 0]);
-            empurrarQuad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], tile, 0.78, [-1, 0, 0]);
-            empurrarQuad([[x0, y0, z0], [x1, y0, z0], [x0, y1, z0], [x0, y1, z0]], tile, 0.76, [0, 0, -1]);
-            empurrarQuad([[x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x0, y1, z1]], tile, 0.9, [0, 0, 1]);
+        if (ehTelhadoNovo(blockId)) {
+          // Telhado novo estilo Hytale: peca grossa de verdade, com
+          // superficie inclinada em fileiras, forro por baixo e
+          // laterais fechadas. Nada fininho: a espessura e de quase
+          // meio bloco e o beiral tem faixa pendurada fazendo sombra.
+          const info = infoTelhadoNovo(blockId)!;
+          const tileTopo = TELHADO_TILES.superficie[info.material];
+          const tileBorda = TELHADO_TILES.borda[info.material];
+          const tileCumeeira = TELHADO_TILES.cumeeira[info.material];
+          const espessura = [0.5, 0.48, 0.52, 0.6][info.material];
+          const perfis: Record<number, [number, number][]> = {
+            [TELHADO_PECA.RETA]: [[0.28, 0.78], [0.12, 1.12], [-0.02, 1.38]],
+            [TELHADO_PECA.CANTO_EXTERNO]: [[0.28, 0.78], [0.12, 1.12], [-0.02, 1.38]],
+            [TELHADO_PECA.CANTO_INTERNO]: [[0.28, 0.78], [0.12, 1.12], [-0.02, 1.38]],
+            [TELHADO_PECA.BEIRAL]: [[0.02, 0.52], [0.08, 0.78], [0.16, 1.08]],
+            [TELHADO_PECA.CUMEEIRA]: [[0.30, 0.82], [0.18, 1.18], [0.08, 1.48]],
+            [TELHADO_PECA.TOPO_PLANO]: [[0.72, 0.72], [0.78, 0.78], [0.84, 0.84]],
+          };
+          const [baixo, alto] = perfis[info.peca][info.inclinacao];
+          // t = 0 no lado baixo (beiral), 1 no lado alto/cumeeira.
+          const tEm = (x: number, z: number): number => {
+            if (info.peca === TELHADO_PECA.CANTO_EXTERNO ||
+                info.peca === TELHADO_PECA.CANTO_INTERNO) {
+              const altoX = info.direcao === 1 || info.direcao === 2;
+              const altoZ = info.direcao === 2 || info.direcao === 3;
+              const a = altoX ? x : 1 - x;
+              const b = altoZ ? z : 1 - z;
+              // Canto externo (quatro aguas): as duas aguas se
+              // encontram na diagonal e a superficie e a MENOR das
+              // duas subidas (senao vira barbatana). Vale e o
+              // contrario: a MAIOR, descendo para a calha diagonal.
+              return info.peca === TELHADO_PECA.CANTO_EXTERNO
+                ? Math.min(a, b) : Math.max(a, b);
+            }
+            if (info.peca === TELHADO_PECA.CUMEEIRA) {
+              const c = info.direcao % 2 === 0 ? x : z;
+              return Math.min(1, (1 - Math.abs(2 * c - 1)) * 1.18);
+            }
+            if (info.peca === TELHADO_PECA.TOPO_PLANO) return 1;
+            return info.direcao === 0 ? 1 - z
+              : info.direcao === 1 ? z
+              : info.direcao === 2 ? x : 1 - x;
+          };
+          const alturaEm = (x: number, z: number): number => {
+            const t = tEm(x, z);
+            let h = baixo + (alto - baixo) * t;
+            // Fileiras de telha em relevo (degrauzinho a cada fileira).
+            if (info.peca !== TELHADO_PECA.TOPO_PLANO && t < 0.999) {
+              const fileiras = info.peca === TELHADO_PECA.CUMEEIRA ? 2 : 3;
+              h += 0.045 * (1 - ((t * fileiras) % 1));
+            }
+            if (info.peca === TELHADO_PECA.CANTO_EXTERNO) {
+              // Rolo grosso na quina diagonal.
+              const altoX = info.direcao === 1 || info.direcao === 2;
+              const altoZ = info.direcao === 2 || info.direcao === 3;
+              const a = altoX ? x : 1 - x;
+              const b = altoZ ? z : 1 - z;
+              const perto = Math.max(0, 1 - Math.abs(a - b) / 0.2);
+              h += 0.06 * perto * t;
+            }
+            if (info.peca === TELHADO_PECA.CANTO_INTERNO) {
+              // Calha do vale um pouco mais funda na diagonal.
+              const altoX = info.direcao === 1 || info.direcao === 2;
+              const altoZ = info.direcao === 2 || info.direcao === 3;
+              const a = altoX ? x : 1 - x;
+              const b = altoZ ? z : 1 - z;
+              const perto = Math.max(0, 1 - Math.abs(a - b) / 0.18);
+              h -= 0.05 * perto;
+            }
+            if (info.peca === TELHADO_PECA.TOPO_PLANO) {
+              // Borda levantada em volta do topo plano.
+              const distBorda = Math.min(x, 1 - x, z, 1 - z);
+              if (distBorda < 0.18) h += 0.13 * (1 - distBorda / 0.18);
+            }
+            return h;
+          };
+          const uvTopo = (x: number, z: number, tile: number): [number, number] => {
+            const [u0, v0, u1, v1] = getTileUVRect(tile);
+            let fu = x;
+            let fv = 1 - z;
+            if (info.peca === TELHADO_PECA.RETA || info.peca === TELHADO_PECA.BEIRAL) {
+              fu = info.direcao === 0 || info.direcao === 1 ? x : z;
+              fv = tEm(x, z);
+            } else if (info.peca === TELHADO_PECA.CUMEEIRA) {
+              fu = info.direcao % 2 === 0 ? x : z;
+              fv = info.direcao % 2 === 0 ? z : x;
+            }
+            return [u0 + (u1 - u0) * fu, v0 + (v1 - v0) * fv];
+          };
+          const ponto = (x: number, z: number, dy = 0): [number, number, number] =>
+            [lx + x, y + alturaEm(x, z) + dy, lz + z];
+          const divX = info.peca === TELHADO_PECA.CANTO_EXTERNO ||
+            info.peca === TELHADO_PECA.CANTO_INTERNO || info.peca === TELHADO_PECA.TOPO_PLANO
+            ? 4 : info.direcao === 2 || info.direcao === 3 ||
+              (info.peca === TELHADO_PECA.CUMEEIRA && info.direcao % 2 === 0) ? 6 : 2;
+          const divZ = info.peca === TELHADO_PECA.CANTO_EXTERNO ||
+            info.peca === TELHADO_PECA.CANTO_INTERNO || info.peca === TELHADO_PECA.TOPO_PLANO
+            ? 4 : info.direcao === 0 || info.direcao === 1 ||
+              (info.peca === TELHADO_PECA.CUMEEIRA && info.direcao % 2 === 1) ? 6 : 2;
+          // Superficie de cima.
+          for (let iz = 0; iz < divZ; iz++) {
+            for (let ix = 0; ix < divX; ix++) {
+              const x0 = ix / divX;
+              const x1 = (ix + 1) / divX;
+              const z0 = iz / divZ;
+              const z1 = (iz + 1) / divZ;
+              const centroT = tEm((x0 + x1) / 2, (z0 + z1) / 2);
+              const tile = info.peca === TELHADO_PECA.CUMEEIRA && centroT > 0.72
+                ? tileCumeeira : tileTopo;
+              // Sombra conforme a inclinacao da face.
+              const dhx = alturaEm(x1, (z0 + z1) / 2) - alturaEm(x0, (z0 + z1) / 2);
+              const dhz = alturaEm((x0 + x1) / 2, z1) - alturaEm((x0 + x1) / 2, z0);
+              const normal: [number, number, number] = [-dhx * divX, 1, -dhz * divZ];
+              const nl = Math.hypot(normal[0], normal[1], normal[2]) || 1;
+              normal[0] /= nl; normal[1] /= nl; normal[2] /= nl;
+              const shade = 0.72 + 0.28 * Math.max(0, normal[1]);
+              empurrarQuad(
+                [ponto(x0, z1), ponto(x1, z1), ponto(x1, z0), ponto(x0, z0)],
+                tile, shade, normal,
+                [uvTopo(x0, z1, tile), uvTopo(x1, z1, tile),
+                 uvTopo(x1, z0, tile), uvTopo(x0, z0, tile)],
+              );
+            }
+          }
+          // Forro por baixo (o que se ve do beiral, em sombra).
+          empurrarQuad(
+            [ponto(0, 0, -espessura), ponto(1, 0, -espessura),
+             ponto(1, 1, -espessura), ponto(0, 1, -espessura)],
+            tileBorda, 0.55, [0, -1, 0], undefined, true,
+          );
+          // Laterais fechadas entre a superficie e o forro.
+          const lateral = (
+            a: [number, number], b: [number, number],
+            normal: [number, number, number], shade: number,
+          ) => {
+            const [u0, v0, u1, v1] = getTileUVRect(tileBorda);
+            empurrarQuad(
+              [ponto(a[0], a[1], -espessura), ponto(b[0], b[1], -espessura),
+               ponto(b[0], b[1]), ponto(a[0], a[1])],
+              tileBorda, shade, normal,
+              [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], true,
+            );
+          };
+          const seg = 4;
+          for (let i = 0; i < seg; i++) {
+            const a = i / seg;
+            const b = (i + 1) / seg;
+            lateral([a, 0], [b, 0], [0, 0, -1], 0.72);
+            lateral([b, 1], [a, 1], [0, 0, 1], 0.88);
+            lateral([0, b], [0, a], [-1, 0, 0], 0.76);
+            lateral([1, a], [1, b], [1, 0, 0], 0.82);
+          }
+          // Faixa do beiral: tabua grossa pendurada na borda baixa,
+          // avancando um pouquinho alem do bloco (sombra na parede).
+          if (info.peca === TELHADO_PECA.BEIRAL) {
+            const avanco = 0.1;
+            const queda = espessura + 0.16;
+            const [u0, v0, u1, v1] = getTileUVRect(tileBorda);
+            const uvFaixa: [number, number][] = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+            const faixa = (
+              cantos: [number, number, number][],
+              normal: [number, number, number],
+            ) => empurrarQuad(cantos, tileBorda, 0.8, normal, uvFaixa, true);
+            const hBaixo = alturaEm(
+              info.direcao === 2 ? 0 : info.direcao === 3 ? 1 : 0.5,
+              info.direcao === 0 ? 1 : info.direcao === 1 ? 0 : 0.5,
+            );
+            if (info.direcao === 0) { // beiral para o sul
+              faixa([[lx, y + hBaixo - queda, lz + 1 + avanco],
+                     [lx + 1, y + hBaixo - queda, lz + 1 + avanco],
+                     [lx + 1, y + hBaixo + 0.04, lz + 1 + avanco],
+                     [lx, y + hBaixo + 0.04, lz + 1 + avanco]], [0, 0, 1]);
+            } else if (info.direcao === 1) { // beiral para o norte
+              faixa([[lx + 1, y + hBaixo - queda, lz - avanco],
+                     [lx, y + hBaixo - queda, lz - avanco],
+                     [lx, y + hBaixo + 0.04, lz - avanco],
+                     [lx + 1, y + hBaixo + 0.04, lz - avanco]], [0, 0, -1]);
+            } else if (info.direcao === 2) { // beiral para o oeste
+              faixa([[lx - avanco, y + hBaixo - queda, lz + 1],
+                     [lx - avanco, y + hBaixo - queda, lz],
+                     [lx - avanco, y + hBaixo + 0.04, lz],
+                     [lx - avanco, y + hBaixo + 0.04, lz + 1]], [-1, 0, 0]);
+            } else { // beiral para o leste
+              faixa([[lx + 1 + avanco, y + hBaixo - queda, lz],
+                     [lx + 1 + avanco, y + hBaixo - queda, lz + 1],
+                     [lx + 1 + avanco, y + hBaixo + 0.04, lz + 1],
+                     [lx + 1 + avanco, y + hBaixo + 0.04, lz]], [1, 0, 0]);
+            }
           }
           continue;
         }

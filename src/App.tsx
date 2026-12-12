@@ -601,7 +601,7 @@ export default function App() {
   const [livroPagina, setLivroPagina] = useState<number | null>(null);
   // Livro de Construção/Farms: prévia fantasma esperando confirmar.
   const [previaEstrutura, setPreviaEstrutura] = useState<
-    { info: PreviaEstruturaInfo; estrutura: EstruturaPlanta } | null
+    { info: PreviaEstruturaInfo; estrutura?: EstruturaPlanta } | null
   >(null);
   // Tela de dormindo (cama a noite): escurece, dorme e acorda de manha.
   const [dormindo, setDormindo] = useState(false);
@@ -732,6 +732,7 @@ export default function App() {
     questStage: 0,
     questLabel: 'Brasil Quest: entre na Dimensão Sombria',
     bossBar: null,
+    telhado: null,
     placeName: null,
   });
 
@@ -1333,6 +1334,9 @@ export default function App() {
       onPlayerStatusMsg: (msg) => {
         showToast(msg);
       },
+      onPreviaTelhado: (info) => {
+        setPreviaEstrutura({ info });
+      },
       onPlayerDeath: (causa) => {
         // Caixãozinho da morte: os itens ficam onde a pessoa caiu,
         // para voltar e pegar. Criativo não perde nada.
@@ -1497,7 +1501,6 @@ export default function App() {
     });
     engine.setMenuOpen(true);
     engineRef.current = engine;
-
     return () => {
       engine.dispose();
       engineRef.current = null;
@@ -1628,9 +1631,8 @@ export default function App() {
         if (bruto) {
           const dados = JSON.parse(bruto);
           if (dados && typeof dados === 'object') {
-            // Telhado inclinado removido do jogo: item de telhado
-            // salvo no inventário/barra/mão vira o bloco cheio
-            // equivalente, sem perder quantidade.
+            // Telhado inclinado removido: item antigo salvo vira o
+            // bloco cheio equivalente, sem perder quantidade.
             if (dados.inventory && typeof dados.inventory === 'object') {
               const convertido: Record<number, number> = {};
               for (const [idBruto, qtdBruta] of Object.entries(dados.inventory as Record<string, number>)) {
@@ -2237,9 +2239,11 @@ export default function App() {
 
   const handleConfirmarPrevia = useCallback(() => {
     if (!previaEstrutura) return;
-    const { estrutura } = previaEstrutura;
+    const { estrutura, info } = previaEstrutura;
+    const materiais = estrutura?.materiais ?? info.materiais ?? [];
+    const nomePrevia = estrutura?.nome ?? info.nome;
     if (!creativeRef.current) {
-      const faltando = estrutura.materiais.filter(
+      const faltando = materiais.filter(
         (m) => (inventoryRef.current[m.itemId] || 0) < m.quantidade,
       );
       if (faltando.length > 0) {
@@ -2247,13 +2251,13 @@ export default function App() {
           .slice(0, 3)
           .map((m) => `${getItemInfo(m.itemId)?.name || 'item'} ${inventoryRef.current[m.itemId] || 0}/${m.quantidade}`)
           .join(', ');
-        showToast(`Ainda falta material para ${estrutura.nome}: ${lista}. Junta tudo e confirma de novo.`);
+        showToast(`Ainda falta material para ${nomePrevia}: ${lista}. Junta tudo e confirma de novo.`);
         return;
       }
       // Cobra tudo de uma vez (tudo-ou-nada). Balde de água volta vazio.
       setInventory((prev) => {
         const next = { ...prev };
-        for (const m of estrutura.materiais) {
+        for (const m of materiais) {
           next[m.itemId] = Math.max(0, (next[m.itemId] || 0) - m.quantidade);
           if (m.itemId === ITEM_IDS.WATER_BUCKET) {
             next[ITEM_IDS.BUCKET] = (next[ITEM_IDS.BUCKET] || 0) + m.quantidade;
@@ -4007,6 +4011,51 @@ export default function App() {
               <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
               <span>📗 Abrir o Livro de Farms</span>
             </button>
+          )}
+
+          {hud.telhado && !hud.inVehicle && (
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-amber-400/60 bg-slate-950/95 px-2 py-1.5 shadow-2xl">
+              <span className="text-[11px] font-extrabold text-amber-200">
+                🏠 {hud.telhado.modo === 'montador'
+                  ? `Montador · ${hud.telhado.materialNome} · ${hud.telhado.estiloNome}`
+                  : `Telhado de ${hud.telhado.materialNome} · ${hud.telhado.pecaNome}`}
+              </span>
+              <button
+                onClick={() => engineRef.current?.ciclarTelhado('girar')}
+                className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-amber-500"
+              >
+                ↻ Girar (R)
+              </button>
+              <button
+                onClick={() => engineRef.current?.ciclarTelhado('inclinacao')}
+                className="rounded-lg bg-sky-700 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-sky-600"
+              >
+                📐 {hud.telhado.inclinacaoNome} (Y)
+              </button>
+              {hud.telhado.modo === 'montador' ? (
+                <>
+                  <button
+                    onClick={() => engineRef.current?.ciclarTelhado('estilo')}
+                    className="rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-emerald-600"
+                  >
+                    🏠 {hud.telhado.estiloNome} (U)
+                  </button>
+                  <button
+                    onClick={() => engineRef.current?.ciclarTelhado('material')}
+                    className="rounded-lg bg-rose-700 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-rose-600"
+                  >
+                    🎨 {hud.telhado.materialNome}
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={() => engineRef.current?.ciclarTelhado('peca')}
+                  className="rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-emerald-600"
+                >
+                  🧩 {hud.telhado.pecaNome} (U)
+                </button>
+              )}
+            </div>
           )}
 
           {previaEstrutura && (

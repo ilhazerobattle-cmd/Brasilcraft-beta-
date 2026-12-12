@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK_IDS, ehCabecaPistao, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhado, infoPistao, placaPressaoBase, telhadoBase } from '../shared/types.ts';
+import { BLOCK_IDS, ehCabecaPistao, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhado, ehTelhadoNovo, infoPistao, infoTelhadoNovo, placaPressaoBase, telhadoBase } from '../shared/types.ts';
 
 // 16x16 grid of 16x16 pixel tiles = 256x256 texture atlas
 const TILE_PX = 16;
@@ -148,6 +148,35 @@ export const TILE_INDEX = {
   FUSAO_SIDE: 117,
   ALTAR_TESOURO: 118,
   CHALK_SIDE: 119,
+  // Telhado novo estilo Hytale: superficie, borda/forro e cumeeira
+  // de cada material (barro, madeira, pedra, palha).
+  TELHADO_NOVO_BARRO: 120,
+  TELHADO_NOVO_MADEIRA: 121,
+  TELHADO_NOVO_PEDRA: 122,
+  TELHADO_NOVO_PALHA: 123,
+  TELHADO_BORDA_BARRO: 124,
+  TELHADO_BORDA_MADEIRA: 125,
+  TELHADO_BORDA_PEDRA: 126,
+  TELHADO_BORDA_PALHA: 127,
+  TELHADO_CUMEEIRA_BARRO: 128,
+  TELHADO_CUMEEIRA_MADEIRA: 129,
+  TELHADO_CUMEEIRA_PEDRA: 130,
+  TELHADO_CUMEEIRA_PALHA: 131,
+} as const;
+
+export const TELHADO_TILES = {
+  superficie: [
+    TILE_INDEX.TELHADO_NOVO_BARRO, TILE_INDEX.TELHADO_NOVO_MADEIRA,
+    TILE_INDEX.TELHADO_NOVO_PEDRA, TILE_INDEX.TELHADO_NOVO_PALHA,
+  ],
+  borda: [
+    TILE_INDEX.TELHADO_BORDA_BARRO, TILE_INDEX.TELHADO_BORDA_MADEIRA,
+    TILE_INDEX.TELHADO_BORDA_PEDRA, TILE_INDEX.TELHADO_BORDA_PALHA,
+  ],
+  cumeeira: [
+    TILE_INDEX.TELHADO_CUMEEIRA_BARRO, TILE_INDEX.TELHADO_CUMEEIRA_MADEIRA,
+    TILE_INDEX.TELHADO_CUMEEIRA_PEDRA, TILE_INDEX.TELHADO_CUMEEIRA_PALHA,
+  ],
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -167,6 +196,12 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return grudento ? TILE_INDEX.PISTAO_GRUDENTO_FRENTE : TILE_INDEX.PISTAO_FRENTE;
     }
     return TILE_INDEX.PISTAO_LADO;
+  }
+  if (ehTelhadoNovo(blockId)) {
+    const info = infoTelhadoNovo(blockId)!;
+    return faceDir === 'bottom'
+      ? TELHADO_TILES.borda[info.material]
+      : TELHADO_TILES.superficie[info.material];
   }
   if (ehTelhado(blockId)) {
     switch (telhadoBase(blockId)) {
@@ -1661,6 +1696,74 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (r < 0.2) return '#eab308';
     return '#facc15';
   });
+  // --- Telhado novo estilo Hytale: fileiras grossas com relevo ---
+  // Superficie com telhas/shingles grandes, brilho em cima de cada
+  // fileira e sombra grossa embaixo (nada fininho).
+  const paletasTelhado: [string, string, string, string][] = [
+    ['#ea8a3c', '#c2410c', '#9a3412', '#5f2108'], // barro
+    ['#c08a4e', '#8a5a2b', '#6e451f', '#3a2110'], // madeira
+    ['#a8b6c4', '#64748b', '#475569', '#232f3d'], // pedra
+    ['#f3d27a', '#dfae4a', '#b57f26', '#6e4a12'], // palha (cor de palha de verdade, nao ouro)
+  ];
+  const desenharSuperficieTelhado = (tile: number, material: number) => {
+    const [clara, base, escura, junta] = paletasTelhado[material];
+    drawTile(ctx, tile, (x, y) => {
+      if (material === 3) {
+        // Palha: feixes verticais grossos amarrados em duas faixas.
+        if (y === 3 || y === 11) return junta;
+        if (y === 4 || y === 12) return escura;
+        const feixe = Math.floor(x / 2);
+        if (x % 2 === 1 && noiseByte(feixe, Math.floor(y / 3), 210) > 0.35) return escura;
+        const r = noiseByte(feixe, Math.floor(y / 2), 211);
+        if (r > 0.78) return clara;
+        if (r < 0.16) return escura;
+        return base;
+      }
+      const fileira = Math.floor(y / 4);
+      const larguraTelha = material === 2 ? 8 : 4;
+      const desloc = fileira % 2 === 0 ? 0 : larguraTelha / 2;
+      if (y % 4 === 3) return junta; // sombra grossa da fileira
+      if ((x + desloc) % larguraTelha === larguraTelha - 1) return escura;
+      if (y % 4 === 0) return clara; // brilho do topo da telha
+      if (material === 1 && x % 4 === 1) return escura; // veio da madeira
+      const r = noiseByte(Math.floor(x / 2), y, 200 + material * 7 + fileira);
+      if (r > 0.86) return clara;
+      if (r < 0.12) return escura;
+      return base;
+    });
+  };
+  const desenharBordaTelhado = (tile: number, material: number) => {
+    const [clara, base, escura, junta] = paletasTelhado[material];
+    drawTile(ctx, tile, (x, y) => {
+      // Borda/forro: faixa grossa com pontas das telhas aparecendo.
+      if (y <= 1) return clara;
+      if (y >= 13) return junta;
+      if (y === 12) return escura;
+      if (x % 4 === 3) return junta;
+      if (material === 3 && x % 2 === 0) return escura;
+      const r = noiseByte(x, Math.floor(y / 3), 220 + material);
+      if (r > 0.84) return clara;
+      if (r < 0.18) return escura;
+      return base;
+    });
+  };
+  const desenharCumeeiraTelhado = (tile: number, material: number) => {
+    const [clara, base, escura, junta] = paletasTelhado[material];
+    drawTile(ctx, tile, (x, y) => {
+      // Rolo da cumeeira: meio claro, lados em sombra, juntas a cada
+      // 4 pixels ao longo do rolo.
+      if (y % 4 === 3) return junta;
+      if (x >= 6 && x <= 9) return y % 4 === 0 ? clara : base;
+      if (x === 5 || x === 10) return escura;
+      if (x < 5) return noiseByte(x, y, 230 + material) > 0.5 ? base : escura;
+      return escura;
+    });
+  };
+  for (let material = 0; material < 4; material++) {
+    desenharSuperficieTelhado(TELHADO_TILES.superficie[material], material);
+    desenharBordaTelhado(TELHADO_TILES.borda[material], material);
+    desenharCumeeiraTelhado(TELHADO_TILES.cumeeira[material], material);
+  }
   // Tijolos de pedra: blocos grandes desencontrados com argamassa
   // escura, brilho no topo e sombra na base de cada tijolo.
   drawTile(ctx, TILE_INDEX.TIJOLO_PEDRA, (x, y) => {

@@ -23,7 +23,15 @@ import {
   type ShipwreckInfo,
   type SkinConfig,
   ehTelhado,
+  ehItemTelhado,
+  ehTelhadoNovo,
+  infoTelhadoNovo,
+  itemTelhadoPorMaterial,
+  materialPorItemTelhado,
   telhadoEquivalente,
+  TELHADO_INCLINACOES,
+  TELHADO_MATERIAIS,
+  TELHADO_PECAS,
   cabecaPistao,
   ehCabecaPistao,
   ehComponenteEnergia,
@@ -116,6 +124,12 @@ import {
   type BlocoPlanta,
   type EstruturaPlanta,
 } from '../shared/construcoes.ts';
+import {
+  ESTILOS_TELHADO,
+  gerarTelhadoRetangulo,
+  inferirPecaTelhado,
+  vizinhosTelhado,
+} from '../shared/telhadoHytale.ts';
 
 export interface PreviaEstruturaInfo {
   estruturaId: string;
@@ -127,6 +141,20 @@ export interface PreviaEstruturaInfo {
   largura: number;
   profundidade: number;
   altura: number;
+  /** Materiais cobrados ao confirmar (Montador de Telhado). */
+  materiais?: { itemId: number; quantidade: number }[];
+  /** Telhado nao ganha fundacao de pedra embaixo do beiral. */
+  semFundacao?: boolean;
+}
+
+export interface TelhadoHudInfo {
+  modo: 'item' | 'montador';
+  material: number;
+  materialNome: string;
+  inclinacaoNome: string;
+  pecaNome: string;
+  estiloNome: string;
+  giro: number;
 }
 
 export type TimePreset = 'auto' | 'amanhecer' | 'manha' | 'meio-dia' | 'tarde' | 'noite' | 'meia-noite';
@@ -201,6 +229,8 @@ export interface HudSnapshot {
   questLabel: string;
   /** Barra de vida do boss perto do jogador (null sem boss por perto). */
   bossBar: { name: string; hp: number; maxHp: number; color: string } | null;
+  /** Telhado novo na mao: botoes de girar/inclinacao/peca no HUD. */
+  telhado: TelhadoHudInfo | null;
 }
 
 export interface WorldCallbacks {
@@ -260,6 +290,8 @@ export interface WorldCallbacks {
   /** O jogador usou o livro Guia dos Portais na mão: abrir a leitura. */
   onOpenBook?: () => void;
   onConsumeItem?: (itemId: number) => boolean;
+  /** Montador de Telhado mostrou a previa fantasma do telhado. */
+  onPreviaTelhado?: (info: PreviaEstruturaInfo) => void;
   /** Balde encheu/esvaziou: troca 1 unidade de fromId por toId na mão (main/offhand). */
   onBucketSwap?: (fromId: number, toId: number, source: 'main' | 'offhand') => boolean;
 }
@@ -778,6 +810,13 @@ export class BrasilWorldEngine {
   // construcao em etapas (fatias por frame, sem congelar o celular).
   private previaGrupo: THREE.Group | null = null;
   private previaAtual: (PreviaEstruturaInfo & { blocos: BlocoPlanta[] }) | null = null;
+  // Telhado novo estilo Hytale: estado dos botoes/teclas (R gira,
+  // Y inclinacao, U forca peca/estilo). Padrao 45 graus automatico.
+  private telhadoInclinacao = 1;
+  private telhadoGiro = 0;
+  private telhadoPecaForcada = -1;
+  private telhadoMaterialMontador = 0;
+  private telhadoEstiloIdx = 2; // Camadas Hytale
   private construcaoFila: {
     nome: string;
     emoji: string;
@@ -2329,6 +2368,12 @@ export class BrasilWorldEngine {
       this.toggleCameraMode();
     } else if (this.codeIs(codigo, 'interact')) {
       this.toggleVehicleInteraction();
+    } else if (this.codeIs(codigo, 'roofSlope') && this.telhadoAtivo()) {
+      if (!e.repeat) this.ciclarTelhado('inclinacao');
+    } else if (this.codeIs(codigo, 'roofPiece') && this.telhadoAtivo()) {
+      if (!e.repeat) this.ciclarTelhado('peca');
+    } else if (this.codeIs(codigo, 'roofRotate') && this.telhadoAtivo()) {
+      if (!e.repeat) this.ciclarTelhado('girar');
     } else if (this.codeIs(codigo, 'unstuck')) {
       this.unstuck();
     } else if (this.codeIs(codigo, 'swap') && !this.activeVehicleId) {
@@ -3326,8 +3371,8 @@ export class BrasilWorldEngine {
         Object.entries(parsed).map(([k, itens]) => {
           const convertidos: Record<number, number> = {};
           for (const [idBruto, qtdBruta] of Object.entries(itens || {})) {
-            // Telhado inclinado removido: item guardado no baú vira
-            // o bloco cheio equivalente, somando com o que já tiver.
+            // Telhado inclinado removido: item guardado no bau vira
+            // o bloco cheio equivalente, somando com o que ja tiver.
             const id = telhadoEquivalente(Number(idBruto));
             const qtd = Math.floor(Number(qtdBruta));
             if (id > 0 && qtd > 0) convertidos[id] = (convertidos[id] || 0) + qtd;
@@ -3335,7 +3380,6 @@ export class BrasilWorldEngine {
           return [k, convertidos] as [string, Record<number, number>];
         }),
       );
-      // Se algum item de telhado foi convertido, grava ja convertido.
       if (Object.values(parsed).some((itens) =>
         Object.keys(itens || {}).some((id) => ehTelhado(Number(id))))) {
         this.salvarBaus();
@@ -3684,8 +3728,6 @@ export class BrasilWorldEngine {
             if (ehTelhado(v)) converteuTelhado = true;
             this.registrarEdicao(k, v);
           }
-          // Persiste a conversao dos telhados antigos no save, para
-          // o arquivo nao guardar id de telhado para sempre.
           if (converteuTelhado) this.agendarSalvarEdicoes();
           // Caverna seca absoluta: água salva no mundo em célula
           // proibida vira ar já na carga (getBlockAt lê a edição antes
@@ -3735,7 +3777,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🖱️ Versão mouse-fixo-minecraft: entrou no mundo, o mouse já fixa sozinho sem precisar clicar — só mover vira a visão para cima, baixo, esquerda e direita, esquerdo quebra e direito coloca bloco com a visão fixa, igual ao Minecraft. Esc abre o menu e voltar refixa sozinho.',
+        : '🏠 Versão telhado-hytale: telhado novo grosso estilo Hytale (barro, madeira, pedra e palha), canto automático ao colocar, R gira, Y troca a inclinação e o Montador de Telhado monta o telhado inteiro da casa num clique com prévia fantasma.',
     );
     this.pushHudSnapshot(true);
   }
@@ -4498,9 +4540,8 @@ export class BrasilWorldEngine {
 
   /** Registra edicao de bloco mantendo o indice por chunk. */
   private registrarEdicao(key: string, blockId: number) {
-    // Telhado inclinado removido do jogo: telhado antigo salvo no
-    // mundo vira o bloco cheio equivalente ja na carga, sem buraco
-    // na casa e sem crash (vale para save, online e construcao).
+    // Telhado inclinado removido: telhado antigo salvo vira bloco
+    // cheio equivalente ja na carga, sem buraco na casa.
     blockId = telhadoEquivalente(blockId);
     this.blockEdits.set(key, blockId);
     if (ehComponenteEnergia(blockId)) {
@@ -4741,8 +4782,6 @@ export class BrasilWorldEngine {
    * chunk a cada bloco). Usado para mover casas e restaurar a vila.
    */
   public aplicarBlocosEmLote = (blocos: { x: number; y: number; z: number; bloco: number }[]): void => {
-    // Telhado inclinado removido: casa movida/restaurada com
-    // telhado antigo entra com o bloco cheio equivalente.
     blocos = blocos.map((b) => ({ ...b, bloco: telhadoEquivalente(b.bloco) }));
     // Mover casa / arrumar o mundo apaga o baú num lugar e desenha em
     // outro: o conteúdo guardado acompanha o baú para o lugar novo.
@@ -4812,6 +4851,312 @@ export class BrasilWorldEngine {
     }
   };
 
+  // -------------------------------------------------------------------
+  // Telhado novo estilo Hytale: item unico por material com canto
+  // automatico + Montador inteligente (telhado inteiro num clique).
+  // -------------------------------------------------------------------
+
+  /** Material do item de telhado na mao (principal ou esquerda). */
+  private materialTelhadoNaMao(): { material: number; source: 'main' | 'offhand' } | null {
+    const main = materialPorItemTelhado(this.heldBlock);
+    if (main >= 0) return { material: main, source: 'main' };
+    const off = materialPorItemTelhado(this.offhandItem);
+    if (off >= 0) return { material: off, source: 'offhand' };
+    return null;
+  }
+
+  private montadorNaMao(): boolean {
+    return this.heldBlock === ITEM_IDS.MONTADOR_TELHADO ||
+      this.offhandItem === ITEM_IDS.MONTADOR_TELHADO;
+  }
+
+  public telhadoAtivo(): boolean {
+    return this.materialTelhadoNaMao() !== null || this.montadorNaMao();
+  }
+
+  private telhadoHudInfo(): TelhadoHudInfo | null {
+    const item = this.materialTelhadoNaMao();
+    if (!item && !this.montadorNaMao()) return null;
+    const material = item?.material ?? this.telhadoMaterialMontador;
+    return {
+      modo: item && this.heldBlock !== ITEM_IDS.MONTADOR_TELHADO ? 'item' : 'montador',
+      material,
+      materialNome: TELHADO_MATERIAIS[material],
+      inclinacaoNome: TELHADO_INCLINACOES[this.telhadoInclinacao],
+      pecaNome: this.telhadoPecaForcada < 0
+        ? 'Automática' : TELHADO_PECAS[this.telhadoPecaForcada],
+      estiloNome: ESTILOS_TELHADO[this.telhadoEstiloIdx].nome,
+      giro: this.telhadoGiro,
+    };
+  }
+
+  /** Botoes/teclas do telhado: girar (R), inclinacao (Y), peca (U). */
+  public ciclarTelhado = (
+    acao: 'girar' | 'inclinacao' | 'peca' | 'material' | 'estilo',
+  ): void => {
+    if (!this.telhadoAtivo()) return;
+    const montador = this.montadorNaMao() &&
+      this.heldBlock === ITEM_IDS.MONTADOR_TELHADO;
+    if (acao === 'girar') {
+      this.telhadoGiro = (this.telhadoGiro + 1) % 4;
+      this.callbacks.onPlayerStatusMsg?.(
+        montador
+          ? '🏠 Montador girado: a cumeeira troca de lado nas duas águas.'
+          : `🏠 Peça girada (${this.telhadoGiro * 90}°). R gira de novo.`,
+      );
+    } else if (acao === 'inclinacao') {
+      this.telhadoInclinacao = (this.telhadoInclinacao + 1) % 3;
+      this.callbacks.onPlayerStatusMsg?.(
+        `📐 Inclinação do telhado: ${TELHADO_INCLINACOES[this.telhadoInclinacao]}. ` +
+        'Suave no beiral + 45° no meio + íngreme em cima = camadas estilo Hytale.',
+      );
+    } else if (acao === 'material') {
+      this.telhadoMaterialMontador = (this.telhadoMaterialMontador + 1) % 4;
+      this.callbacks.onPlayerStatusMsg?.(
+        `🎨 Material do Montador: ${TELHADO_MATERIAIS[this.telhadoMaterialMontador]}.`,
+      );
+    } else if (acao === 'estilo' || montador) {
+      this.telhadoEstiloIdx = (this.telhadoEstiloIdx + 1) % ESTILOS_TELHADO.length;
+      this.callbacks.onPlayerStatusMsg?.(
+        `🏠 Estilo do Montador: ${ESTILOS_TELHADO[this.telhadoEstiloIdx].nome}. ` +
+        'Mira no topo da parede e clica para ver a prévia.',
+      );
+    } else {
+      this.telhadoPecaForcada = this.telhadoPecaForcada >= 5
+        ? -1 : this.telhadoPecaForcada + 1;
+      this.callbacks.onPlayerStatusMsg?.(
+        this.telhadoPecaForcada < 0
+          ? '🧩 Peça automática: o canto é detectado pelos vizinhos ao colocar.'
+          : `🧩 Peça forçada: ${TELHADO_PECAS[this.telhadoPecaForcada]}.`,
+      );
+    }
+    this.pushHudSnapshot(true);
+  };
+
+  private direcaoOlharTelhado(): number {
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    return Math.abs(fx) >= Math.abs(fz) ? (fx > 0 ? 2 : 3) : (fz > 0 ? 1 : 0);
+  }
+
+  /**
+   * Montador de Telhado: mira no topo da parede (ou num telhado ja
+   * colocado para refazer), detecta o retangulo da casa e mostra a
+   * previa fantasma do telhado inteiro com beiral. Confirmar cobra
+   * os itens de telhado do material e constroi em etapas.
+   */
+  private usarMontadorTelhado(): boolean {
+    if (!this.targetBlock) {
+      this.callbacks.onPlayerStatusMsg?.(
+        '🏠 Montador de Telhado: mira no TOPO da parede da casa e clica — ele monta o telhado inteiro com beiral.',
+      );
+      return true;
+    }
+    if (this.construcaoFila) return true;
+    const alvo = this.targetBlock;
+    const alvoId = this.getBlockAt(alvo.x, alvo.y, alvo.z);
+    let minX = alvo.x;
+    let maxX = alvo.x;
+    let minZ = alvo.z;
+    let maxZ = alvo.z;
+    let baseY = alvo.y + 1;
+    let paredeY = alvo.y;
+
+    if (ehTelhadoNovo(alvoId)) {
+      // Refazer telhado: pega a pegada do telhado atual.
+      const vistos = new Set<string>([`${alvo.x},${alvo.z}`]);
+      const fila: [number, number][] = [[alvo.x, alvo.z]];
+      let menorY = alvo.y;
+      while (fila.length > 0) {
+        const [cx, cz] = fila.pop()!;
+        minX = Math.min(minX, cx); maxX = Math.max(maxX, cx);
+        minZ = Math.min(minZ, cz); maxZ = Math.max(maxZ, cz);
+        for (let y = alvo.y - 3; y <= alvo.y + 5; y++) {
+          if (ehTelhadoNovo(this.getBlockAt(cx, y, cz))) {
+            menorY = Math.min(menorY, y);
+          }
+        }
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) {
+          const nx = cx + dx;
+          const nz = cz + dz;
+          const chave = `${nx},${nz}`;
+          if (vistos.has(chave)) continue;
+          if (Math.abs(nx - alvo.x) > 20 || Math.abs(nz - alvo.z) > 20) continue;
+          let tem = false;
+          for (let y = alvo.y - 3; y <= alvo.y + 5 && !tem; y++) {
+            tem = ehTelhadoNovo(this.getBlockAt(nx, y, nz));
+          }
+          if (tem) { vistos.add(chave); fila.push([nx, nz]); }
+        }
+      }
+      // A pegada inclui o beiral: a parede fica 1 bloco para dentro.
+      minX += 1; maxX -= 1; minZ += 1; maxZ -= 1;
+      baseY = menorY;
+      paredeY = menorY - 1;
+    } else {
+      if (!BLOCK_DEFS[alvoId]?.solid) {
+        this.callbacks.onPlayerStatusMsg?.(
+          '🏠 Montador de Telhado: mira no TOPO da parede da casa (bloco sólido) e clica.',
+        );
+        return true;
+      }
+      // Espalha pelo topo das paredes na mesma altura.
+      const qualifica = (x: number, z: number): boolean => {
+        const id = this.getBlockAt(x, paredeY, z);
+        if (!BLOCK_DEFS[id]?.solid || ehTelhadoNovo(id)) return false;
+        const acima = this.getBlockAt(x, paredeY + 1, z);
+        return acima === BLOCK_IDS.AIR || ehTelhadoNovo(acima);
+      };
+      if (!qualifica(alvo.x, alvo.z)) {
+        this.callbacks.onPlayerStatusMsg?.(
+          '🏠 Montador de Telhado: mira no TOPO da parede, com espaço livre em cima.',
+        );
+        return true;
+      }
+      const vistos = new Set<string>([`${alvo.x},${alvo.z}`]);
+      const fila: [number, number][] = [[alvo.x, alvo.z]];
+      while (fila.length > 0) {
+        const [cx, cz] = fila.pop()!;
+        minX = Math.min(minX, cx); maxX = Math.max(maxX, cx);
+        minZ = Math.min(minZ, cz); maxZ = Math.max(maxZ, cz);
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) {
+          const nx = cx + dx;
+          const nz = cz + dz;
+          const chave = `${nx},${nz}`;
+          if (vistos.has(chave)) continue;
+          if (Math.abs(nx - alvo.x) > 20 || Math.abs(nz - alvo.z) > 20) continue;
+          if (qualifica(nx, nz)) { vistos.add(chave); fila.push([nx, nz]); }
+        }
+      }
+      // Confere se o retangulo parece casa (contorno de parede).
+      let contorno = 0;
+      let comParede = 0;
+      for (let x = minX; x <= maxX; x++) {
+        for (const z of [minZ, maxZ]) {
+          contorno++;
+          if (qualifica(x, z)) comParede++;
+        }
+      }
+      for (let z = minZ + 1; z <= maxZ - 1; z++) {
+        for (const x of [minX, maxX]) {
+          contorno++;
+          if (qualifica(x, z)) comParede++;
+        }
+      }
+      if (maxX - minX < 2 || maxZ - minZ < 2 || comParede < contorno * 0.5) {
+        this.callbacks.onPlayerStatusMsg?.(
+          '🏠 Não achei uma casa aí: o Montador precisa do topo das 4 paredes fechadas (pelo menos 3x3).',
+        );
+        return true;
+      }
+    }
+    if (maxX - minX > 30 || maxZ - minZ > 30 || baseY < 2 || baseY > WORLD_HEIGHT - 12) {
+      this.callbacks.onPlayerStatusMsg?.('🏠 Casa grande demais para o Montador (máximo 31x31).');
+      return true;
+    }
+
+    const material = this.materialTelhadoNaMao()?.material ??
+      this.telhadoMaterialMontador;
+    const estilo = ESTILOS_TELHADO[this.telhadoEstiloIdx].id;
+    const largura = maxX - minX + 1;
+    const profundidade = maxZ - minZ + 1;
+    let eixo = profundidade >= largura ? 0 : 1;
+    if (this.telhadoGiro % 2 === 1) eixo = 1 - eixo;
+    const gerados = gerarTelhadoRetangulo({
+      minX, maxX, minZ, maxZ, baseY, material, estilo,
+      inclinacao: this.telhadoInclinacao, eixoCumeeira: eixo,
+    });
+    const blocos: BlocoPlanta[] = gerados.map((b) => ({ ...b }));
+
+    // Duas aguas: fecha os oioes com o material da parede.
+    if (estilo === 'duas') {
+      const contaParede = new Map<number, number>();
+      for (let x = minX; x <= maxX; x++) {
+        for (const z of [minZ, maxZ]) {
+          const id = this.getBlockAt(x, paredeY, z);
+          if (BLOCK_DEFS[id]?.solid && id !== BLOCK_IDS.GLASS &&
+              id !== BLOCK_IDS.PORTA && id !== BLOCK_IDS.PORTA_CIMA) {
+            contaParede.set(id, (contaParede.get(id) || 0) + 1);
+          }
+        }
+      }
+      for (let z = minZ; z <= maxZ; z++) {
+        for (const x of [minX, maxX]) {
+          const id = this.getBlockAt(x, paredeY, z);
+          if (BLOCK_DEFS[id]?.solid && id !== BLOCK_IDS.GLASS &&
+              id !== BLOCK_IDS.PORTA && id !== BLOCK_IDS.PORTA_CIMA) {
+            contaParede.set(id, (contaParede.get(id) || 0) + 1);
+          }
+        }
+      }
+      const paredeId = [...contaParede.entries()]
+        .sort((a, b) => b[1] - a[1])[0]?.[0] ?? BLOCK_IDS.WOOD_PLANKS;
+      const yTelhado = new Map<string, number>();
+      for (const b of gerados) {
+        const chave = `${b.x},${b.z}`;
+        yTelhado.set(chave, Math.min(yTelhado.get(chave) ?? 999, b.y));
+      }
+      const pontas: [number, number][] = [];
+      if (eixo === 0) {
+        for (let x = minX; x <= maxX; x++) pontas.push([x, minZ], [x, maxZ]);
+      } else {
+        for (let z = minZ; z <= maxZ; z++) pontas.push([minX, z], [maxX, z]);
+      }
+      for (const [x, z] of pontas) {
+        const yTopo = yTelhado.get(`${x},${z}`) ?? baseY;
+        for (let y = baseY; y < yTopo; y++) {
+          if (this.getBlockAt(x, y, z) === BLOCK_IDS.AIR) {
+            blocos.push({ x, y, z, bloco: paredeId });
+          }
+        }
+      }
+    }
+
+    // So entra o que da para colocar: ar ou telhado (refazer).
+    // Chamine/bloco no caminho fica e o telhado contorna.
+    const finais: BlocoPlanta[] = [];
+    const materiais = new Map<number, number>();
+    for (const b of blocos) {
+      const atual = this.getBlockAt(b.x, b.y, b.z);
+      if (atual === b.bloco) continue;
+      if (atual !== BLOCK_IDS.AIR && !ehTelhadoNovo(atual) && !ehTelhado(atual)) continue;
+      finais.push(b);
+      const item = ehTelhadoNovo(b.bloco)
+        ? itemTelhadoPorMaterial(infoTelhadoNovo(b.bloco)!.material)
+        : b.bloco;
+      materiais.set(item, (materiais.get(item) || 0) + 1);
+    }
+    if (finais.length === 0) {
+      this.callbacks.onPlayerStatusMsg?.(
+        '🏠 Esse telhado já está pronto assim! Troca o material, estilo ou inclinação nos botões para refazer.',
+      );
+      return true;
+    }
+    const listaMateriais = [...materiais.entries()]
+      .map(([itemId, quantidade]) => ({ itemId, quantidade }))
+      .sort((a, b) => b.quantidade - a.quantidade);
+    const nome = `Telhado de ${TELHADO_MATERIAIS[material]} · ${ESTILOS_TELHADO[this.telhadoEstiloIdx].nome}`;
+    const info = this.mostrarPreviaBlocos(finais, {
+      estruturaId: 'telhado-inteligente',
+      nome,
+      emoji: '🏠',
+      x: Math.round((minX + maxX) / 2),
+      y: baseY,
+      z: Math.round((minZ + maxZ) / 2),
+      materiais: listaMateriais,
+      semFundacao: true,
+    });
+    if (!info) return true;
+    this.callbacks.onPreviaTelhado?.(info);
+    const custo = listaMateriais
+      .map((m) => `${m.quantidade}x ${getItemInfo(m.itemId)?.name || 'item'}`)
+      .join(', ');
+    this.callbacks.onPlayerStatusMsg?.(
+      `🏠 Prévia do ${nome} com beiral! Custa ${custo}. Confirma para montar ou cancela.`,
+    );
+    return true;
+  }
+
   /**
    * Livro de Construção/Farms: mostra a prévia fantasma da estrutura
    * na frente do jogador, virada para ele (porta para o jogador).
@@ -4848,9 +5193,26 @@ export class BrasilWorldEngine {
     const origemY = Math.max(2, Math.min(WORLD_HEIGHT - estrutura.altura - 3, Math.round(amostras[2])));
     const blocos = transformarPlanta(estrutura, origemX, origemY, origemZ, rotacao);
 
-    // Fantasma: caixinhas translúcidas na cor de cada bloco + moldura.
-    const grupo = new THREE.Group();
+    return this.mostrarPreviaBlocos(blocos, {
+      estruturaId: estrutura.id,
+      nome: estrutura.nome,
+      emoji: estrutura.emoji,
+      x: Math.round(centroX),
+      y: origemY,
+      z: Math.round(centroZ),
+    });
+  };
+
+  /** Fantasma generico: caixinhas translucidas + moldura amarela.
+   *  Serve para o Livro de Construcao e para o Montador de Telhado. */
+  private mostrarPreviaBlocos = (
+    blocos: BlocoPlanta[],
+    base: Omit<PreviaEstruturaInfo, 'largura' | 'profundidade' | 'altura'>,
+  ): PreviaEstruturaInfo | null => {
+    this.cancelarPreviaEstrutura();
     const solidos = blocos.filter((b) => b.bloco !== BLOCK_IDS.AIR);
+    if (solidos.length === 0) return null;
+    const grupo = new THREE.Group();
     const geo = new THREE.BoxGeometry(0.92, 0.92, 0.92);
     const mat = new THREE.MeshBasicMaterial({
       transparent: true, opacity: 0.3, depthWrite: false,
@@ -4883,12 +5245,7 @@ export class BrasilWorldEngine {
     this.scene.add(grupo);
     this.previaGrupo = grupo;
     this.previaAtual = {
-      estruturaId: estrutura.id,
-      nome: estrutura.nome,
-      emoji: estrutura.emoji,
-      x: Math.round(centroX),
-      y: origemY,
-      z: Math.round(centroZ),
+      ...base,
       largura: maxX - minX,
       profundidade: maxZ - minZ,
       altura: maxY - minY,
@@ -4922,11 +5279,13 @@ export class BrasilWorldEngine {
    */
   public confirmarPreviaEstrutura = (aoTerminar?: () => void): boolean => {
     if (!this.previaAtual || this.construcaoFila) return false;
-    const { nome, emoji, blocos } = this.previaAtual;
+    const { nome, emoji, blocos, semFundacao } = this.previaAtual;
     this.cancelarPreviaEstrutura();
     // Fundação: fecha buraco embaixo do piso/cerca até 4 blocos para
-    // a construção não flutuar em terreno inclinado.
+    // a construção não flutuar em terreno inclinado. Telhado nao:
+    // beiral pendurado nao pode ganhar pilar de pedra.
     const extras: BlocoPlanta[] = [];
+    if (!semFundacao) {
     const colunas = new Set<string>();
     const yMinimo = Math.min(...blocos.map((c) => c.y));
     for (const b of blocos) {
@@ -4942,6 +5301,7 @@ export class BrasilWorldEngine {
           extras.push({ x: b.x, y, z: b.z, bloco: BLOCK_IDS.PEDRA_QUEBRADA });
         } else break;
       }
+    }
     }
     const ordenados = [...extras, ...blocos].sort(
       (a, b) => a.y - b.y || a.z - b.z || a.x - b.x,
@@ -6985,6 +7345,14 @@ export class BrasilWorldEngine {
     if (!this.temItemDeColocarNaMao() && this.camaColocadaNaMira()) return;
     this.handSwing = 1.0;
     if (!this.targetBlock) return;
+    // Montador de Telhado na mao: clique monta a previa do telhado
+    // inteiro da casa mirada (nao coloca bloco solto).
+    if (this.heldBlock === ITEM_IDS.MONTADOR_TELHADO ||
+        (this.offhandItem === ITEM_IDS.MONTADOR_TELHADO &&
+         !getItemInfo(this.heldBlock)?.placeable)) {
+      this.usarMontadorTelhado();
+      return;
+    }
     // Semente na mão: planta na terra arada (ou na terra/grama da
     // plantação). Enxada na mão: ara a terra/grama mirando nela.
     const heldInfo = getItemInfo(this.heldBlock);
@@ -7084,6 +7452,47 @@ export class BrasilWorldEngine {
       source = 'offhand';
     }
     if (!placeId) return;
+
+    // Telhado novo estilo Hytale: item unico por material, peca
+    // detectada pelos vizinhos (canto externo/interno, cumeeira,
+    // topo plano, beiral ou reta), giro com R e inclinacao com Y.
+    if (ehItemTelhado(placeId) || ehTelhado(placeId)) {
+      const tx = this.targetBlock.x + this.targetBlock.nx;
+      const ty = this.targetBlock.y + this.targetBlock.ny;
+      const tz = this.targetBlock.z + this.targetBlock.nz;
+      if (ty < 1 || ty >= WORLD_HEIGHT - 1) return;
+      const existente = this.getBlockAt(tx, ty, tz);
+      if (existente !== BLOCK_IDS.AIR && existente !== BLOCK_IDS.WATER &&
+          existente !== BLOCK_IDS.LAVA && existente !== BLOCK_IDS.BROTO) return;
+      const pbx = Math.floor(this.pos.x);
+      const pbz = Math.floor(this.pos.z);
+      const pby = Math.floor(this.pos.y);
+      if (tx === pbx && tz === pbz && (ty === pby || ty === pby + 1)) return;
+      if (!this.callbacks.onBlockPlaced(placeId, source)) return;
+      let blocoColocado: number;
+      if (ehTelhado(placeId)) {
+        // Item antigo que sobrou: vira bloco cheio equivalente.
+        blocoColocado = telhadoEquivalente(placeId);
+      } else {
+        blocoColocado = inferirPecaTelhado({
+          material: materialPorItemTelhado(placeId),
+          inclinacao: this.telhadoInclinacao,
+          direcaoOlhar: this.direcaoOlharTelhado(),
+          giro: this.telhadoGiro,
+          pecaForcada: this.telhadoPecaForcada,
+          vizinhos: vizinhosTelhado(
+            (x, y, z) => this.getBlockAt(x, y, z), tx, ty, tz,
+          ),
+          emCimaDeParede: Boolean(
+            BLOCK_DEFS[this.getBlockAt(tx, ty - 1, tz)]?.solid,
+          ),
+        });
+      }
+      this.setBlockLocal(tx, ty, tz, blocoColocado);
+      soundEngine.playPlace();
+      this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: blocoColocado });
+      return;
+    }
 
     // Cama: coloca a cama INTEIRA (1x2) — pé onde mirou e cabeceira
     // (travesseiro) na direção para onde o jogador está olhando.
@@ -7298,6 +7707,9 @@ export class BrasilWorldEngine {
 
     if (!this.callbacks.onBlockPlaced(placeId, source)) return;
 
+    // Sistema de teto de casa: a telha inclinada vira para onde o
+    // jogador esta olhando (parte alta na frente, agua escorrendo
+    // para tras). Quebrar qualquer variante devolve o item do material.
     let blocoColocado = placeId;
     if (ehPistao(placeId)) {
       // Pistao empurra para onde o jogador esta olhando.
@@ -10978,8 +11390,12 @@ export class BrasilWorldEngine {
       let ly = dz(gp.axes[1] || 0);
       if (this.gpRaw[14]) lx -= 1;
       if (this.gpRaw[15]) lx += 1;
-      if (this.gpRaw[12]) ly -= 1;
-      if (this.gpRaw[13]) ly += 1;
+      // Com telhado na mao, D-pad cima/baixo troca inclinacao/peca
+      // em vez de andar.
+      if (!this.telhadoAtivo()) {
+        if (this.gpRaw[12]) ly -= 1;
+        if (this.gpRaw[13]) ly += 1;
+      }
       this.gpMoveX = THREE.MathUtils.clamp(lx, -1, 1);
       this.gpMoveY = THREE.MathUtils.clamp(ly, -1, 1);
 
@@ -11029,7 +11445,10 @@ export class BrasilWorldEngine {
       if (this.padJust('camera')) this.toggleCameraMode();
       if (this.padJust('hotbarPrev')) this.callbacks.onCycleHotbar?.(-1);
       if (this.padJust('hotbarNext')) this.callbacks.onCycleHotbar?.(1);
-      if (this.padJust('unstuck')) this.unstuck();
+      if (this.telhadoAtivo() && this.padJust('roofRotate')) this.ciclarTelhado('girar');
+      else if (this.padJust('unstuck')) this.unstuck();
+      if (this.telhadoAtivo() && this.padJust('roofSlope')) this.ciclarTelhado('inclinacao');
+      if (this.telhadoAtivo() && this.padJust('roofPiece')) this.ciclarTelhado('peca');
       // Controle Bluetooth: apertar o analogico direito (R3) troca a segunda mao.
       if (this.padJust('swap') && !this.activeVehicleId) this.callbacks.onSwapOffhand();
 
@@ -12393,6 +12812,7 @@ export class BrasilWorldEngine {
       questStage: this.getQuestStage(),
       questLabel: this.getQuestLabel(),
       bossBar: this.getBossBar(),
+      telhado: this.telhadoHudInfo(),
     });
   }
 

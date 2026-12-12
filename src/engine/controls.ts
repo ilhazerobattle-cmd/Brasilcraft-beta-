@@ -21,7 +21,10 @@ export type ControlAction =
   | 'chat'
   | 'mine'
   | 'hotbarPrev'
-  | 'hotbarNext';
+  | 'hotbarNext'
+  | 'roofRotate'
+  | 'roofSlope'
+  | 'roofPiece';
 
 export interface ControlDef {
   id: ControlAction;
@@ -62,6 +65,11 @@ export const CONTROL_DEFS: ControlDef[] = [
   { id: 'hotbarNext', label: 'Próximo slot da barra', kb: false, pad: true, keysDefault: [], padDefault: [5] },
   { id: 'menu', label: 'Abrir menu', kb: true, pad: true, keysDefault: ['Tab', 'KeyI'], padDefault: [9] },
   { id: 'chat', label: 'Abrir chat', kb: true, pad: false, keysDefault: ['KeyT', 'Enter'], padDefault: [] },
+  // Telhado novo estilo Hytale (com o item/Montador na mao o R gira a
+  // peca em vez de destravar; sem telhado na mao o R destrava normal).
+  { id: 'roofRotate', label: 'Telhado: girar peça', kb: true, pad: true, keysDefault: ['KeyR'], padDefault: [8] },
+  { id: 'roofSlope', label: 'Telhado: trocar inclinação', kb: true, pad: true, keysDefault: ['KeyY'], padDefault: [12] },
+  { id: 'roofPiece', label: 'Telhado: forçar peça/estilo', kb: true, pad: true, keysDefault: ['KeyU'], padDefault: [13] },
 ];
 
 export interface ControlBindings {
