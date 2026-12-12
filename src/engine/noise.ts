@@ -122,6 +122,7 @@ export function setWorldSeed(seed: string) {
   // Deterministic macro offsets so each random seed generates fresh mountains, caves & ores
   seedOffsetX = ((seedHash & 0xffff) / 65535 - 0.5) * 420;
   seedOffsetZ = (((seedHash >>> 16) & 0xffff) / 65535 - 0.5) * 420;
+  limparCacheTerreno();
 }
 
 export function getWorldSeed(): string {
@@ -133,6 +134,15 @@ export function generateRandomSeed(): string {
   const p = prefixes[Math.floor(Math.random() * prefixes.length)];
   const num = Math.floor(1000 + Math.random() * 8999);
   return `${p}-${num}`;
+}
+
+function limparCacheTerreno() {
+  // Os caches sao declarados mais abaixo; na primeira chamada
+  // (inicializacao) ainda nao existem.
+  try {
+    cacheAltura.clear();
+    cacheBioma.clear();
+  } catch { /* inicializacao */ }
 }
 
 setWorldSeed('BRASIL2026');
@@ -218,7 +228,24 @@ export function fbm3D(x: number, y: number, z: number): number {
   return valueNoise3D(x, y, z) * 0.68 + valueNoise3D(x * 2.05, y * 2.05, z * 2.05) * 0.32;
 }
 
+// Cache por coluna (anti-lag): altura/bioma sao noise caro chamado
+// toda hora (geracao, mob, animal, caverna, HUD). Mesmo resultado,
+// so nao recalcula. Limpa quando a seed muda.
+const cacheAltura = new Map<number, number>();
+const cacheBioma = new Map<number, BiomeId>();
+const chaveColuna = (x: number, z: number) => (x + 4096) * 8192 + (z + 4096);
+
 export function getBiomeAt(x: number, z: number): BiomeId {
+  const ck = chaveColuna(x, z);
+  const emCache = cacheBioma.get(ck);
+  if (emCache !== undefined) return emCache;
+  const resultado = getBiomeAtSemCache(x, z);
+  if (cacheBioma.size > 60000) cacheBioma.clear();
+  cacheBioma.set(ck, resultado);
+  return resultado;
+}
+
+function getBiomeAtSemCache(x: number, z: number): BiomeId {
   // Vila central + pista de pouso
   if (x >= -22 && x <= 54 && z >= -36 && z <= 22) {
     if (x > 34 && z > -14) return 'praia';
@@ -250,6 +277,16 @@ export function getBiomeAt(x: number, z: number): BiomeId {
 }
 
 export function getTerrainHeight(x: number, z: number): number {
+  const ck = chaveColuna(x, z);
+  const emCache = cacheAltura.get(ck);
+  if (emCache !== undefined) return emCache;
+  const resultado = getTerrainHeightSemCache(x, z);
+  if (cacheAltura.size > 60000) cacheAltura.clear();
+  cacheAltura.set(ck, resultado);
+  return resultado;
+}
+
+function getTerrainHeightSemCache(x: number, z: number): number {
   // Flat Vila Plaza & Campinho (y = 18)
   if (x >= -22 && x <= 20 && z >= -20 && z <= 20) {
     return BASE_GROUND_Y;
@@ -1063,12 +1100,52 @@ export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId)
 }
 
 export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
+  const gen = generateChunkVoxelsSteps(cx, cz);
+  let passo = gen.next();
+  while (!passo.done) passo = gen.next();
+  return passo.value;
+}
+
+/**
+ * Gerador de chunk em fatias (anti-congelamento): mesmo resultado de
+ * generateChunkVoxels, mas pausando entre colunas/secoes para caber
+ * no orcamento de cada frame. Gerar um chunk inteiro de uma vez
+ * levava dezenas de ms e congelava a tela andando pelo mundo.
+ */
+export interface ChunkGenBuilder {
+  step: (maxMs: number) => boolean;
+  result: Uint8Array | null;
+}
+
+export function createChunkGenBuilder(cx: number, cz: number, dim: DimensionId): ChunkGenBuilder {
+  const gen = generateDimensionChunkSteps(cx, cz, dim);
+  const builder: ChunkGenBuilder = {
+    result: null,
+    step: (maxMs: number) => {
+      if (builder.result) return true;
+      const inicio = performance.now();
+      for (;;) {
+        const passo = gen.next();
+        if (passo.done) {
+          builder.result = passo.value;
+          return true;
+        }
+        if (performance.now() - inicio >= maxMs) return false;
+      }
+    },
+  };
+  return builder;
+}
+
+function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint8Array, void> {
   const blocks = new Uint8Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
 
+  yield; // fatia anti-congelamento
   // 1. Base terrain, tall mountains, deep 3D caves & underground minerals
   for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    yield; // fatia anti-congelamento
     const wx = startX + lx;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = startZ + lz;
@@ -1169,10 +1246,12 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
   }
 
 
+  yield; // fatia anti-congelamento
   // 1b. Cavernas: paredes de pedra viram terra, SEM água (pedido do
   // Gilberto: caverna seca), lava só no fundo profundo.
   // (O cemitério subterrâneo é uma sala construída e não muda: continua de pedra.)
   for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    yield; // fatia anti-congelamento
     const wx = startX + lx;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = startZ + lz;
@@ -1212,6 +1291,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
     }
   }
 
+  yield; // fatia anti-congelamento
   // 1b1. Blocos bugados da caverna (pedido do Gilberto, 2026-12-11):
   // a escavação por ruído deixava bloco natural solto/pendurado no ar
   // (só 1 vizinho sólido ou nenhum), buraco isolado de 1 bloco no meio
@@ -1274,6 +1354,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
     }
   }
 
+  yield; // fatia anti-congelamento
   // 1b1b. Mar de lava nas profundezas (pedido do Gilberto, 2026-12-11):
   // no fundo da caverna, um mar largo de lava (superfície em y 2, lava
   // também em y 1 sobre a rocha-mãe de y 0), com ilhas de pedra/basalt
@@ -1282,6 +1363,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
   // (vila, cemitério, mina, vulcão). Sem água: a regra da caverna seca
   // continua valendo e o rio/mar da superfície não muda.
   for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    yield; // fatia anti-congelamento
     const wx = startX + lx;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = startZ + lz;
@@ -1366,11 +1448,13 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
     }
   }
 
+  yield; // fatia anti-congelamento
   // 1b2. Mina Abandonada: galeria fixa + túneis procedurais nas cavernas,
   // com madeira de escoramento, tochas, trilho de tábuas e minérios
   // (os que já existem + os 3 novos do Brasil) nas paredes.
   stampMinaAbandonada(blocks, cx, cz);
 
+  yield; // fatia anti-congelamento
   // 1c. Vulcão: cratera com lago de lava e rios de lava descendo a encosta.
   if (
     startX + CHUNK_SIZE >= VOLCANO_CENTER.x - VOLCANO_RADIUS - 2 &&
@@ -1404,6 +1488,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
     }
   }
 
+  yield; // fatia anti-congelamento
   // 2. Vila Brasilis, Campinho, Roads, and Airstrip (y = BASE_GROUND_Y = 18)
   if (startX + CHUNK_SIZE >= -24 && startX <= 56 && startZ + CHUNK_SIZE >= -38 && startZ <= 24) {
     for (let lx = 0; lx < CHUNK_SIZE; lx++) {
@@ -1485,6 +1570,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
   // Proteção da vila por último: a parede leste é a borda da 2ª plantação.
   stampMuralhaVila(blocks, cx, cz);
 
+  yield; // fatia anti-congelamento
   // 2b. Expanded Highways, Pier Copacabana, Amazonia Bridge, Sertão Outpost, Serra Mirante & Farol Island
   if (startX + CHUNK_SIZE >= -126 && startX <= -18 && startZ + CHUNK_SIZE >= 5 && startZ <= 25) {
     for (let lx = 0; lx < CHUNK_SIZE; lx++) {
@@ -1630,8 +1716,10 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
     stampHouse(blocks, cx, cz, -8, 126, 6, 5, BLOCK_IDS.WOOD_PLANKS, 35);
   }
 
+  yield; // fatia anti-congelamento
   // 3. Procedural Trees across chunks (skip snowy peaks above y = 39)
   for (let wx = startX - 4; wx < startX + CHUNK_SIZE + 4; wx++) {
+    yield; // fatia anti-congelamento
     for (let wz = startZ - 4; wz < startZ + CHUNK_SIZE + 4; wz++) {
       if (Math.abs(wx) % 5 !== 2 || Math.abs(wz) % 5 !== 2) continue;
       if (wx >= -21 && wx <= 55 && wz >= -37 && wz <= 21) continue;
@@ -1667,6 +1755,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
     }
   }
 
+  yield; // fatia anti-congelamento
   // 4. Caverna seca ABSOLUTA (pedido do Gilberto, 2026-12-11, depois
   // do vídeo nadando na caverna em X -114, Z -75): nenhuma água nasce
   // embaixo do terreno, em qualquer altura — a regra antiga parava em
@@ -1676,6 +1765,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
   // da superfície é tampada com terra para a física não escorrer para
   // dentro. Lava do fundo continua.
   for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    yield; // fatia anti-congelamento
     const wx = startX + lx;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = startZ + lz;
@@ -1914,7 +2004,14 @@ export const PORTAL_TARGETS: Record<number, DimensionId> = {
 };
 
 export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId): Uint8Array {
-  if (dim === 'overworld') return generateChunkVoxels(cx, cz);
+  const gen = generateDimensionChunkSteps(cx, cz, dim);
+  let passo = gen.next();
+  while (!passo.done) passo = gen.next();
+  return passo.value;
+}
+
+function* generateDimensionChunkSteps(cx: number, cz: number, dim: DimensionId): Generator<void, Uint8Array, void> {
+  if (dim === 'overworld') return yield* generateChunkVoxelsSteps(cx, cz);
   const blocks = new Uint8Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
@@ -1924,6 +2021,7 @@ export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId)
   };
 
   for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    yield; // fatia anti-congelamento
     const wx = startX + lx;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = startZ + lz;

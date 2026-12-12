@@ -88,12 +88,65 @@ export function buildChunkMesh(
   chunkBlocks: Uint8Array,
   getBlockAtWorld: (wx: number, wy: number, wz: number) => number,
   materials: WorldMaterials,
+  getFluidLevel?: (wx: number, wy: number, wz: number, blockId: number) => number,
+): ChunkMeshGroup {
+  const builder = createChunkMeshBuilder(cx, cz, chunkBlocks, getBlockAtWorld, materials, getFluidLevel);
+  while (!builder.step(Number.POSITIVE_INFINITY)) { /* monta inteiro */ }
+  return builder.result!;
+}
+
+/**
+ * Montador de chunk em fatias (anti-congelamento): o trabalho é o
+ * MESMO de buildChunkMesh, mas dividido por camadas de altura para
+ * caber no orçamento de cada frame. Montar um chunk inteiro de uma
+ * vez levava dezenas de ms e congelava a tela andando pelo mundo.
+ * step(maxMs) monta camadas até estourar o orçamento e devolve true
+ * quando terminou (result pronto). Visual idêntico.
+ */
+export interface ChunkMeshBuilder {
+  step: (maxMs: number) => boolean;
+  result: ChunkMeshGroup | null;
+}
+
+export function createChunkMeshBuilder(
+  cx: number,
+  cz: number,
+  chunkBlocks: Uint8Array,
+  getBlockAtWorld: (wx: number, wy: number, wz: number) => number,
+  materials: WorldMaterials,
   // Nível do fluido escorrendo (física igual ao Minecraft): 0 = fonte,
   // 1..7 = escorrendo (superfície baixa conforme se afasta da fonte),
   // 8 = caindo em cascata (altura cheia). Sem isto toda água era cubo
   // cheio, inclusive a escorrida — parede de água parada.
   getFluidLevel?: (wx: number, wy: number, wz: number, blockId: number) => number,
-): ChunkMeshGroup {
+): ChunkMeshBuilder {
+  const gen = buildChunkMeshSteps(cx, cz, chunkBlocks, getBlockAtWorld, materials, getFluidLevel);
+  const builder: ChunkMeshBuilder = {
+    result: null,
+    step: (maxMs: number) => {
+      if (builder.result) return true;
+      const inicio = performance.now();
+      for (;;) {
+        const passo = gen.next();
+        if (passo.done) {
+          builder.result = passo.value;
+          return true;
+        }
+        if (performance.now() - inicio >= maxMs) return false;
+      }
+    },
+  };
+  return builder;
+}
+
+function* buildChunkMeshSteps(
+  cx: number,
+  cz: number,
+  chunkBlocks: Uint8Array,
+  getBlockAtWorld: (wx: number, wy: number, wz: number) => number,
+  materials: WorldMaterials,
+  getFluidLevel?: (wx: number, wy: number, wz: number, blockId: number) => number,
+): Generator<void, ChunkMeshGroup, void> {
   const opPos: number[] = [];
   const opNorm: number[] = [];
   const opUv: number[] = [];
@@ -213,6 +266,9 @@ export function buildChunkMesh(
   }
 
   for (let y = 0; y <= maxY; y++) {
+    // Fatia anti-congelamento: pausa entre camadas para o motor
+    // montar o chunk em vários frames dentro do orçamento.
+    if (y > 0) yield;
     const yOff = y * sliceStride;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = startZ + lz;

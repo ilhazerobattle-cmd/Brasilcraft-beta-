@@ -27,7 +27,7 @@ import {
   type WeatherKind,
 } from '../shared/types.ts';
 import { soundEngine } from './audio.ts';
-import { buildChunkMesh, type ChunkMeshGroup, disposeChunkMesh } from './chunkMesher.ts';
+import { buildChunkMesh, createChunkMeshBuilder, type ChunkMeshBuilder, type ChunkMeshGroup, disposeChunkMesh } from './chunkMesher.ts';
 import {
   createAnimalModel,
   createAquaticModel,
@@ -55,6 +55,8 @@ import {
   BIOME_CATALOG,
   type BiomeInfo,
   CHUNK_SIZE,
+  createChunkGenBuilder,
+  type ChunkGenBuilder,
   generateChunkVoxels,
   generateDimensionChunk,
   DIM_NAMES,
@@ -326,6 +328,16 @@ interface FlechaEntity {
   bloqueada?: boolean;
 }
 
+interface ChunkFilaItem {
+  cx: number;
+  cz: number;
+  /** 0..8 = dados do centro e vizinhos; 9 = montar malha. */
+  etapa: number;
+  builder: ChunkMeshBuilder | null;
+  genBuilder: ChunkGenBuilder | null;
+  dadosProntos: Uint8Array | null;
+}
+
 // Dano por segundo enquanto o mob queima ao sol
 const MOB_BURN_DPS = 2.2;
 
@@ -413,8 +425,20 @@ export class BrasilWorldEngine {
   private ultimoFrameMs = 0;
   private chunkData = new Map<string, Uint8Array>();
   private chunkMeshes = new Map<string, ChunkMeshGroup>();
-  private chunkQueue: { cx: number; cz: number }[] = [];
+  // Fila de chunks em fatias (anti-congelamento): gerar dados e
+  // montar a malha sao etapas separadas, cada frame gasta so o
+  // orcamento dele. Antes 1-2 chunks inteiros por frame levavam
+  // dezenas de ms e a tela congelava andando pelo mundo.
+  private chunkQueue: ChunkFilaItem[] = [];
+  // Remesh de chunk ja visivel (fluido, vizinho de bloco editado):
+  // tambem em fatias, e a malha velha fica na tela ate a nova ficar
+  // pronta (nada some nem pisca).
+  private remeshQueue = new Map<string, ChunkFilaItem>();
   private blockEdits = new Map<string, number>();
+  // Indice das edicoes por chunk: gerar um chunk novo varria TODAS
+  // as edicoes salvas (com split de string em cada uma) — com mundo
+  // muito editado isso sozinho congelava o frame.
+  private editsPorChunk = new Map<string, Map<string, number>>();
   private dimension: DimensionId = 'overworld';
   private blockEditsByDim = new Map<DimensionId, Map<string, number>>();
   // --- Física de fluidos igual ao Minecraft (água escorrendo) ---
@@ -434,6 +458,10 @@ export class BrasilWorldEngine {
   private fluidChunksSujos = new Set<string>();
   private fluidSaveTimer: number | null = null;
   private fluidScanTimer = 0.5;
+  // Varredura de agua suspensa em fatias: coluna atual da leva
+  // (antes eram ~10 mil celulas lidas num frame so a cada 1,4 s).
+  private fluidScanColuna = -1;
+  private fluidScanCentro: { x: number; y: number; z: number; raio: number } | null = null;
   private portalCooldown = 0;
   private portalParticleTimer = 0;
   private overworldReturn: { x: number; z: number } | null = null;
@@ -2587,7 +2615,7 @@ export class BrasilWorldEngine {
     this.salvarFluidos();
     if (this.getBlockAt(x, y, z) !== blockId) {
       if (this.plantacoes.delete(key)) this.salvarPlantacoes();
-      this.blockEdits.set(key, blockId);
+      this.registrarEdicao(key, blockId);
       const cx = Math.floor(x / CHUNK_SIZE);
       const cz = Math.floor(z / CHUNK_SIZE);
       const data = this.chunkData.get(this.chunkKey(cx, cz));
@@ -2603,6 +2631,41 @@ export class BrasilWorldEngine {
     return true;
   }
 
+  /**
+   * Serializa um mapa para localStorage em fatias entre macrotasks:
+   * mundo muito editado tem dezenas de milhares de edicoes e o
+   * JSON.stringify inteiro de uma vez congelava a tela ao salvar.
+   * So grava no fim, com a foto tirada no inicio.
+   */
+  private salvarMapaEmFatias(
+    chave: string,
+    entradas: [string, string][],
+    aoFalhar?: () => void,
+  ) {
+    const partes: string[] = ['{'];
+    let i = 0;
+    const passo = () => {
+      const inicio = performance.now();
+      while (i < entradas.length) {
+        const [k, v] = entradas[i];
+        partes.push(`${i > 0 ? ',' : ''}${JSON.stringify(k)}:${v}`);
+        i++;
+        if (i % 2000 === 0 && performance.now() - inicio > 3) break;
+      }
+      if (i < entradas.length) {
+        window.setTimeout(passo, 0);
+        return;
+      }
+      partes.push('}');
+      try {
+        localStorage.setItem(chave, partes.join(''));
+      } catch {
+        aoFalhar?.();
+      }
+    };
+    passo();
+  }
+
   private agendarSalvarEdicoes() {
     if (this.playMode !== 'offline') return;
     if (this.offlineSaveTimer) clearTimeout(this.offlineSaveTimer);
@@ -2610,12 +2673,11 @@ export class BrasilWorldEngine {
       // Salva TODAS as edições: antes cortava nas primeiras 8.000 e
       // bloco colocado depois disso (baú, fornalha, mesa...) não
       // salvava e sumia ao reabrir o mundo (bug do Gilberto).
+      // Serializacao em fatias: salvar nao congela a tela.
       const chave = `brasilcraft_edits_${this.worldId}`;
-      try {
-        const obj: Record<string, number> = {};
-        for (const [k, v] of this.blockEdits.entries()) obj[k] = v;
-        localStorage.setItem(chave, JSON.stringify(obj));
-      } catch {
+      const entradas: [string, string][] = [];
+      for (const [k, v] of this.blockEdits.entries()) entradas.push([k, String(v)]);
+      this.salvarMapaEmFatias(chave, entradas, () => {
         // Sem espaço: guarda os blocos especiais e as edições mais
         // recentes, que são as que ele acabou de colocar.
         try {
@@ -2625,15 +2687,14 @@ export class BrasilWorldEngine {
             BLOCK_IDS.BED, BLOCK_IDS.BED_CABECEIRA, BLOCK_IDS.PORTA,
             BLOCK_IDS.PORTA_CIMA,
           ]);
-          const entradas = [...this.blockEdits.entries()];
           const obj: Record<string, number> = {};
-          for (const [k, v] of entradas) if (especiais.has(v)) obj[k] = v;
-          for (const [k, v] of entradas.slice(-20000)) obj[k] = v;
+          for (const [k, v] of this.blockEdits.entries()) if (especiais.has(v)) obj[k] = v;
+          for (const [k, v] of [...this.blockEdits.entries()].slice(-20000)) obj[k] = v;
           localStorage.setItem(chave, JSON.stringify(obj));
         } catch {
           // Storage cheio de verdade: segue o jogo sem salvar.
         }
-      }
+      });
     }, 600);
   }
 
@@ -2643,19 +2704,12 @@ export class BrasilWorldEngine {
     const dim = this.dimension;
     const celulas = this.fluidCells;
     this.fluidSaveTimer = window.setTimeout(() => {
-      try {
-        const obj: Record<string, [number, number, number]> = {};
-        let count = 0;
-        for (const [k, v] of celulas.entries()) {
-          obj[k] = [v.id, v.nivel, v.caindo ? 1 : 0];
-          if (++count > 8000) break;
-        }
-        localStorage.setItem(
-          `brasilcraft_fluidos_${this.worldId}_${dim}`, JSON.stringify(obj),
-        );
-      } catch {
-        // Storage full fallback
+      const entradas: [string, string][] = [];
+      for (const [k, v] of celulas.entries()) {
+        entradas.push([k, `[${v.id},${v.nivel},${v.caindo ? 1 : 0}]`]);
+        if (entradas.length > 8000) break;
       }
+      this.salvarMapaEmFatias(`brasilcraft_fluidos_${this.worldId}_${dim}`, entradas);
     }, 600);
   }
 
@@ -2858,18 +2912,35 @@ export class BrasilWorldEngine {
     // Varredura curtinha ao redor do jogador: acorda água suspensa de
     // buraco cavado antes desta física (o vídeo do Gilberto) sem varrer
     // o mundo. Só água — lava do vulcão não acorda sozinha.
-    this.fluidScanTimer -= dt;
-    if (this.fluidScanTimer <= 0 && !this.menuOpen) {
-      this.fluidScanTimer = this.modoOtimizacao ? 2 : 1.4;
-      const raio = this.modoOtimizacao ? 7 : 9;
-      const px = Math.floor(this.pos.x);
-      const py = Math.floor(this.pos.y);
-      const pz = Math.floor(this.pos.z);
-      for (let y = py - 14; y <= py + 14; y++) {
-        if (y < 1 || y >= WORLD_HEIGHT - 1) continue;
-        for (let x = px - raio; x <= px + raio; x++) {
-          for (let z = pz - raio; z <= pz + raio; z++) {
-            if (this.getBlockAt(x, y, z) !== BLOCK_IDS.WATER) continue;
+    // Em fatias por coluna (anti-congelamento): antes eram ~10 mil
+    // células lidas num frame só a cada 1,4 s, e a leitura ainda podia
+    // GERAR chunk novo no meio do frame.
+    if (!this.menuOpen) {
+      if (this.fluidScanColuna < 0) {
+        this.fluidScanTimer -= dt;
+        if (this.fluidScanTimer <= 0) {
+          this.fluidScanTimer = this.modoOtimizacao ? 2 : 1.4;
+          this.fluidScanCentro = {
+            x: Math.floor(this.pos.x),
+            y: Math.floor(this.pos.y),
+            z: Math.floor(this.pos.z),
+            raio: this.modoOtimizacao ? 7 : 9,
+          };
+          this.fluidScanColuna = 0;
+        }
+      }
+      if (this.fluidScanColuna >= 0 && this.fluidScanCentro) {
+        const { x: px, y: py, z: pz, raio } = this.fluidScanCentro;
+        const lado = raio * 2 + 1;
+        const totalColunas = lado * lado;
+        const inicioScan = performance.now();
+        while (this.fluidScanColuna < totalColunas) {
+          const col = this.fluidScanColuna++;
+          const x = px - raio + (col % lado);
+          const z = pz - raio + Math.floor(col / lado);
+          for (let y = py - 14; y <= py + 14; y++) {
+            if (y < 1 || y >= WORLD_HEIGHT - 1) continue;
+            if (this.getBlockAtSemGerar(x, y, z) !== BLOCK_IDS.WATER) continue;
             // Caverna seca absoluta: água em célula proibida acorda
             // para secar mesmo cercada de água/parede (caverna inundada
             // do vídeo nunca acordava e ficava lá para sempre).
@@ -2877,37 +2948,47 @@ export class BrasilWorldEngine {
               this.agendarFluido(x, y, z, BLOCK_IDS.WATER);
               continue;
             }
-            const abaixo = this.getBlockAt(x, y - 1, z);
+            const abaixo = this.getBlockAtSemGerar(x, y - 1, z);
             if (this.fluidoPodeOcupar(abaixo) || this.fluidCells.has(`${x},${y},${z}`)) {
               this.agendarFluido(x, y, z, BLOCK_IDS.WATER);
               continue;
             }
             for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-              if (this.fluidoPodeOcupar(this.getBlockAt(x + dx, y, z + dz))) {
+              if (this.fluidoPodeOcupar(this.getBlockAtSemGerar(x + dx, y, z + dz))) {
                 this.agendarFluido(x, y, z, BLOCK_IDS.WATER);
                 break;
               }
             }
           }
+          if (performance.now() - inicioScan > 1.5) break;
+        }
+        if (this.fluidScanColuna >= totalColunas) {
+          this.fluidScanColuna = -1;
+          this.fluidScanCentro = null;
         }
       }
     }
 
-    if (this.fluidQueue.size === 0) return;
-    const agora = performance.now();
-    let processadas = 0;
-    for (const [key, cel] of [...this.fluidQueue.entries()]) {
-      if (processadas >= 96) break;
-      if (cel.at > agora) continue;
-      this.fluidQueue.delete(key);
-      this.atualizarCelulaFluido(cel.x, cel.y, cel.z);
-      processadas++;
+    if (this.fluidQueue.size > 0) {
+      // Orcamento de tempo (nao so contagem): celula cara nao pode
+      // estourar o frame, e sem copiar o mapa inteiro a cada frame.
+      const agora = performance.now();
+      let processadas = 0;
+      for (const [key, cel] of this.fluidQueue) {
+        if (processadas >= 96) break;
+        if (processadas > 0 && performance.now() - agora > 2) break;
+        if (cel.at > agora) continue;
+        this.fluidQueue.delete(key);
+        this.atualizarCelulaFluido(cel.x, cel.y, cel.z);
+        processadas++;
+      }
     }
-    // Reconstrói cada chunk afetado uma só vez por leva.
+    // Chunk afetado pelo fluido remonta em fatias na fila de remesh
+    // (antes todos os chunks sujos remontavam inteiros no mesmo frame).
     if (this.fluidChunksSujos.size > 0) {
       for (const key of this.fluidChunksSujos) {
         const [cx, cz] = key.split(',').map(Number);
-        if (this.chunkMeshes.has(key)) this.rebuildChunkMesh(cx, cz);
+        this.agendarRemesh(cx, cz);
       }
       this.fluidChunksSujos.clear();
     }
@@ -2943,11 +3024,11 @@ export class BrasilWorldEngine {
     if (this.frameMsEma > 26 && dtReal * 1000 > 24) this.framesLentosSeguidos++;
     else this.framesLentosSeguidos = 0;
     const agoraMs = performance.now();
-    if (this.framesLentosSeguidos >= 6 && agoraMs - this.ultimoAjusteRapidoEm > 700) {
+    if (this.framesLentosSeguidos >= 4 && agoraMs - this.ultimoAjusteRapidoEm > 450) {
       this.ultimoAjusteRapidoEm = agoraMs;
       this.framesLentosSeguidos = 0;
-      if (this.escalaDinamica > 0.55) {
-        this.escalaDinamica = Math.max(0.55, this.escalaDinamica - 0.1);
+      if (this.escalaDinamica > 0.5) {
+        this.escalaDinamica = Math.max(0.5, this.escalaDinamica - 0.12);
         this.aplicarQualidade();
       } else if (this.autoNivel < 2) {
         this.autoNivel++;
@@ -3391,7 +3472,9 @@ export class BrasilWorldEngine {
     this.chunkMeshes.clear();
     this.chunkData.clear();
     this.chunkQueue = [];
+    this.remeshQueue.clear();
     this.blockEdits.clear();
+    this.editsPorChunk.clear();
     // Estado velho de outra sessão/dimensão não pode voltar: sem isto,
     // edições/fluidos guardados por dimensão sobreviviam à troca de mundo.
     this.blockEditsByDim.clear();
@@ -3424,7 +3507,7 @@ export class BrasilWorldEngine {
         if (raw) {
           const parsed = JSON.parse(raw) as Record<string, number>;
           for (const [k, v] of Object.entries(parsed)) {
-            this.blockEdits.set(k, v);
+            this.registrarEdicao(k, v);
           }
           // Caverna seca absoluta: água salva no mundo em célula
           // proibida vira ar já na carga (getBlockAt lê a edição antes
@@ -3435,7 +3518,7 @@ export class BrasilWorldEngine {
             if (v !== BLOCK_IDS.WATER) continue;
             const [ex, ey, ez] = k.split(',').map(Number);
             if (this.ehCelulaDeCaverna(ex, ey, ez)) {
-              this.blockEdits.set(k, BLOCK_IDS.AIR);
+              this.registrarEdicao(k, BLOCK_IDS.AIR);
               this.fluidCells.delete(k);
               this.aguasCavernaRemovidas++;
               limpouEdicao = true;
@@ -3987,6 +4070,7 @@ export class BrasilWorldEngine {
     this.blockEditsByDim.set(this.dimension, this.blockEdits);
     this.blockEdits = this.blockEditsByDim.get(target) ?? new Map<string, number>();
     this.blockEditsByDim.set(target, this.blockEdits);
+    this.reindexarEdicoes();
     this.fluidCellsByDim.set(this.dimension, this.fluidCells);
     this.dimension = target;
     this.fluidQueue.clear();
@@ -4003,6 +4087,7 @@ export class BrasilWorldEngine {
     this.chunkMeshes.clear();
     this.chunkData.clear();
     this.chunkQueue = [];
+    this.remeshQueue.clear();
     for (const m of this.mobs) this.scene.remove(m.rig.group);
     this.mobs = [];
     for (const f of this.flechas) this.scene.remove(f.mesh);
@@ -4233,16 +4318,54 @@ export class BrasilWorldEngine {
     return `${cx},${cz}`;
   }
 
+  /** Registra edicao de bloco mantendo o indice por chunk. */
+  private registrarEdicao(key: string, blockId: number) {
+    this.blockEdits.set(key, blockId);
+    const [ex, , ez] = key.split(',').map(Number);
+    const ck = this.chunkKey(Math.floor(ex / CHUNK_SIZE), Math.floor(ez / CHUNK_SIZE));
+    let doChunk = this.editsPorChunk.get(ck);
+    if (!doChunk) {
+      doChunk = new Map();
+      this.editsPorChunk.set(ck, doChunk);
+    }
+    doChunk.set(key, blockId);
+  }
+
+  /** Reconstroi o indice a partir do mapa atual (carga/troca de dimensao). */
+  private reindexarEdicoes() {
+    this.editsPorChunk.clear();
+    for (const [k, v] of this.blockEdits.entries()) {
+      const [ex, , ez] = k.split(',').map(Number);
+      const ck = this.chunkKey(Math.floor(ex / CHUNK_SIZE), Math.floor(ez / CHUNK_SIZE));
+      let doChunk = this.editsPorChunk.get(ck);
+      if (!doChunk) {
+        doChunk = new Map();
+        this.editsPorChunk.set(ck, doChunk);
+      }
+      doChunk.set(k, v);
+    }
+  }
+
   private ensureChunkData(cx: number, cz: number): Uint8Array {
     const key = this.chunkKey(cx, cz);
     let data = this.chunkData.get(key);
     if (!data) {
       data = generateDimensionChunk(cx, cz, this.dimension);
+      this.finalizarChunkData(cx, cz, data);
+    }
+    return data;
+  }
+
+  /** Aplica edicoes salvas + limpeza da caverna seca e guarda no cache. */
+  private finalizarChunkData(cx: number, cz: number, data: Uint8Array) {
+    const key = this.chunkKey(cx, cz);
+    {
       const startX = cx * CHUNK_SIZE;
       const startZ = cz * CHUNK_SIZE;
-      for (const [ekey, bid] of this.blockEdits.entries()) {
-        const [ex, ey, ez] = ekey.split(',').map(Number);
-        if (ex >= startX && ex < startX + CHUNK_SIZE && ez >= startZ && ez < startZ + CHUNK_SIZE) {
+      const edicoesDoChunk = this.editsPorChunk.get(key);
+      if (edicoesDoChunk) {
+        for (const [ekey, bid] of edicoesDoChunk.entries()) {
+          const [ex, ey, ez] = ekey.split(',').map(Number);
           const lx = ex - startX;
           const lz = ez - startZ;
           if (ey >= 0 && ey < WORLD_HEIGHT) {
@@ -4284,7 +4407,7 @@ export class BrasilWorldEngine {
               this.aguasCavernaRemovidas++;
               const ekey = `${wx},${y},${wz}`;
               if (this.blockEdits.get(ekey) === BLOCK_IDS.WATER) {
-                this.blockEdits.set(ekey, BLOCK_IDS.AIR);
+                this.registrarEdicao(ekey, BLOCK_IDS.AIR);
                 limpou = true;
               }
               if (this.fluidCells.delete(ekey)) limpou = true;
@@ -4304,7 +4427,6 @@ export class BrasilWorldEngine {
         }
       }
     }
-    return data;
   }
 
   public getBlockAt = (wx: number, wy: number, wz: number): number => {
@@ -4321,6 +4443,24 @@ export class BrasilWorldEngine {
     const cx = Math.floor(bx / CHUNK_SIZE);
     const cz = Math.floor(bz / CHUNK_SIZE);
     const data = this.ensureChunkData(cx, cz);
+    const lx = ((bx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+    const lz = ((bz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+    return data[(by * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
+  };
+
+  /** Le bloco sem gerar chunk novo (varredura nao pode congelar). */
+  private getBlockAtSemGerar = (wx: number, wy: number, wz: number): number => {
+    const bx = Math.floor(wx);
+    const by = Math.floor(wy);
+    const bz = Math.floor(wz);
+    if (by < 0) return BLOCK_IDS.STONE;
+    if (by >= WORLD_HEIGHT) return BLOCK_IDS.AIR;
+    const edited = this.blockEdits.get(`${bx},${by},${bz}`);
+    if (edited !== undefined) return edited;
+    const cx = Math.floor(bx / CHUNK_SIZE);
+    const cz = Math.floor(bz / CHUNK_SIZE);
+    const data = this.chunkData.get(this.chunkKey(cx, cz));
+    if (!data) return BLOCK_IDS.AIR;
     const lx = ((bx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
     const lz = ((bz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
     return data[(by * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
@@ -4358,7 +4498,7 @@ export class BrasilWorldEngine {
     if (blockId !== BLOCK_IDS.WATER && blockId !== BLOCK_IDS.LAVA) {
       if (this.fluidCells.delete(`${bx},${by},${bz}`)) this.salvarFluidos();
     }
-    this.blockEdits.set(`${bx},${by},${bz}`, blockId);
+    this.registrarEdicao(`${bx},${by},${bz}`, blockId);
     this.agendarSalvarEdicoes();
 
     const cx = Math.floor(bx / CHUNK_SIZE);
@@ -4374,10 +4514,12 @@ export class BrasilWorldEngine {
     this.rebuildChunkMesh(cx, cz);
     const lx = ((bx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
     const lz = ((bz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-    if (lx === 0) this.rebuildChunkMesh(cx - 1, cz);
-    if (lx === CHUNK_SIZE - 1) this.rebuildChunkMesh(cx + 1, cz);
-    if (lz === 0) this.rebuildChunkMesh(cx, cz - 1);
-    if (lz === CHUNK_SIZE - 1) this.rebuildChunkMesh(cx, cz + 1);
+    // Vizinho reconstrói em fatias: 3 chunks inteiros no mesmo
+    // clique era um congelamento classico ao quebrar na borda.
+    if (lx === 0) this.agendarRemesh(cx - 1, cz);
+    if (lx === CHUNK_SIZE - 1) this.agendarRemesh(cx + 1, cz);
+    if (lz === 0) this.agendarRemesh(cx, cz - 1);
+    if (lz === CHUNK_SIZE - 1) this.agendarRemesh(cx, cz + 1);
     // Física de fluidos: quebrou/colocou bloco, a água/lava ao redor
     // acorda — é assim que cavar embaixo ou do lado da água faz ela
     // escorrer para o buraco, igual ao Minecraft.
@@ -4442,7 +4584,7 @@ export class BrasilWorldEngine {
       if (b.bloco !== BLOCK_IDS.WATER && b.bloco !== BLOCK_IDS.LAVA) {
         this.fluidCells.delete(`${bx},${by},${bz}`);
       }
-      this.blockEdits.set(`${bx},${by},${bz}`, b.bloco);
+      this.registrarEdicao(`${bx},${by},${bz}`, b.bloco);
       const cx = Math.floor(bx / CHUNK_SIZE);
       const cz = Math.floor(bz / CHUNK_SIZE);
       const data = this.chunkData.get(this.chunkKey(cx, cz));
@@ -4462,7 +4604,8 @@ export class BrasilWorldEngine {
     this.agendarSalvarEdicoes();
     for (const key of chunks) {
       const [cx, cz] = key.split(',').map(Number);
-      this.rebuildChunkMesh(cx, cz);
+      if (this.chunkMeshes.has(key)) this.agendarRemesh(cx, cz);
+      else this.rebuildChunkMesh(cx, cz);
     }
     // Casa movida / mundo arrumado pode tampar ou liberar água: acorda.
     for (const b of blocos) {
@@ -4523,7 +4666,7 @@ export class BrasilWorldEngine {
       this.chunkMeshes.delete(key);
     }
     const data = this.ensureChunkData(cx, cz);
-    const built = buildChunkMesh(cx, cz, data, this.getBlockAt, this.materials, this.nivelFluidoParaMalha);
+    const built = buildChunkMesh(cx, cz, data, this.getBlockAtSemGerar, this.materials, this.nivelFluidoParaMalha);
     this.scene.add(built.group);
     this.chunkMeshes.set(key, built);
   }
@@ -4536,6 +4679,10 @@ export class BrasilWorldEngine {
     this.lastCenterCz = cz;
 
     const needed = new Set<string>();
+    // Preserva o trabalho em andamento dos chunks que continuam
+    // necessarios: antes a fila era zerada a cada troca de chunk e
+    // o chunk meio montado recomecava do zero (mais congelamento).
+    const filaAnterior = new Map(this.chunkQueue.map((i) => [this.chunkKey(i.cx, i.cz), i]));
     this.chunkQueue = [];
     for (let dx = -this.chunkRadius; dx <= this.chunkRadius; dx++) {
       for (let dz = -this.chunkRadius; dz <= this.chunkRadius; dz++) {
@@ -4544,12 +4691,18 @@ export class BrasilWorldEngine {
         const key = this.chunkKey(tcx, tcz);
         needed.add(key);
         if (!this.chunkMeshes.has(key)) {
-          const isImmediate = Math.abs(dx) <= 1 && Math.abs(dz) <= 1;
-          if (forceSync && isImmediate) {
+          if (forceSync && dx === 0 && dz === 0) {
+            // Entrar/teleportar: so o chunk do centro monta na hora
+            // (chao debaixo do pe). Os vizinhos entram na fila fatiada
+            // em vez de 9 chunks inteiros congelando a tela.
             this.ensureChunkData(tcx, tcz);
             this.rebuildChunkMesh(tcx, tcz);
           } else {
-            this.chunkQueue.push({ cx: tcx, cz: tcz });
+            if (forceSync && Math.abs(dx) <= 1 && Math.abs(dz) <= 1) {
+              // Dados dos vizinhos prontos para colisao, malha na fila.
+              this.ensureChunkData(tcx, tcz);
+            }
+            this.chunkQueue.push(filaAnterior.get(key) ?? { cx: tcx, cz: tcz, etapa: 0, builder: null, genBuilder: null, dadosProntos: null });
           }
         }
       }
@@ -4578,18 +4731,96 @@ export class BrasilWorldEngine {
     }
   }
 
-  private processChunkQueue(maxMs = 5) {
-    const start = performance.now();
-    let built = 0;
-    while (this.chunkQueue.length > 0 && built < (this.modoOtimizacao || this.autoNivel >= 1 ? 1 : 2)) {
-      if (built > 0 && performance.now() - start > maxMs) break;
-      const next = this.chunkQueue.shift()!;
-      const key = this.chunkKey(next.cx, next.cz);
-      if (!this.chunkMeshes.has(key)) {
-        this.ensureChunkData(next.cx, next.cz);
-        this.rebuildChunkMesh(next.cx, next.cz);
-        built++;
+  /** Agenda remesh fatiado de um chunk ja visivel (fluido, vizinho). */
+  private agendarRemesh(cx: number, cz: number) {
+    const key = this.chunkKey(cx, cz);
+    if (!this.chunkMeshes.has(key)) return;
+    if (!this.remeshQueue.has(key)) {
+      this.remeshQueue.set(key, { cx, cz, etapa: 9, builder: null, genBuilder: null, dadosProntos: null });
+    }
+  }
+
+  /**
+   * Avanca um item da fila dentro do orcamento: etapas 0..4 geram
+   * os dados do centro/vizinhos (uma por vez, para a leitura de
+   * borda da malha nao gerar chunk vizinho no meio da montagem) e
+   * a etapa 5 monta a malha camada por camada. Devolve true quando
+   * o item terminou e a malha entrou na cena.
+   */
+  private avancarItemFila(item: ChunkFilaItem, orcamentoMs: number, ehRemesh: boolean): boolean {
+    const vizinhos: [number, number][] = [
+      [item.cx, item.cz], [item.cx - 1, item.cz], [item.cx + 1, item.cz],
+      [item.cx, item.cz - 1], [item.cx, item.cz + 1],
+      [item.cx - 1, item.cz - 1], [item.cx + 1, item.cz - 1],
+      [item.cx - 1, item.cz + 1], [item.cx + 1, item.cz + 1],
+    ];
+    if (item.etapa < vizinhos.length) {
+      const [vx, vz] = vizinhos[item.etapa];
+      if (item.dadosProntos) {
+        this.finalizarChunkData(vx, vz, item.dadosProntos);
+        item.dadosProntos = null;
+        item.etapa++;
+        return false;
       }
+      if (this.chunkData.has(this.chunkKey(vx, vz))) {
+        item.etapa++;
+        return false;
+      }
+      // Geracao tambem em fatias: gerar o chunk inteiro de uma vez
+      // era a outra metade do congelamento andando pelo mundo.
+      if (!item.genBuilder) item.genBuilder = createChunkGenBuilder(vx, vz, this.dimension);
+      if (!item.genBuilder.step(Math.max(0.5, orcamentoMs))) return false;
+      if (item.genBuilder.result) {
+        // Finalizar (edicoes + limpeza) na proxima chamada, separado
+        // da geracao, para nenhum dos dois estourar o frame.
+        const pronto = item.genBuilder.result;
+        item.genBuilder = null;
+        item.dadosProntos = pronto;
+        return false;
+      }
+      return false;
+    }
+    if (!item.builder) {
+      const data = this.ensureChunkData(item.cx, item.cz);
+      item.builder = createChunkMeshBuilder(
+        item.cx, item.cz, data, this.getBlockAtSemGerar, this.materials, this.nivelFluidoParaMalha,
+      );
+    }
+    if (!item.builder.step(Math.max(0.5, orcamentoMs))) return false;
+    const key = this.chunkKey(item.cx, item.cz);
+    const built = item.builder.result!;
+    const existing = this.chunkMeshes.get(key);
+    if (existing) {
+      this.scene.remove(existing.group);
+      disposeChunkMesh(existing);
+    }
+    this.scene.add(built.group);
+    this.chunkMeshes.set(key, built);
+    void ehRemesh;
+    return true;
+  }
+
+  private processChunkQueue(maxMs = 4) {
+    const start = performance.now();
+    // Remesh do que ja esta na tela primeiro (fluido/bloco editado
+    // aparece logo), depois chunk novo. Tudo dentro do orcamento:
+    // nenhum frame monta chunk inteiro de uma vez.
+    while (performance.now() - start < maxMs) {
+      const restante = maxMs - (performance.now() - start);
+      const remesh = this.remeshQueue.values().next().value as ChunkFilaItem | undefined;
+      if (remesh) {
+        if (this.avancarItemFila(remesh, restante, true)) {
+          this.remeshQueue.delete(this.chunkKey(remesh.cx, remesh.cz));
+        }
+        continue;
+      }
+      const next = this.chunkQueue[0];
+      if (!next) break;
+      if (this.chunkMeshes.has(this.chunkKey(next.cx, next.cz))) {
+        this.chunkQueue.shift();
+        continue;
+      }
+      if (this.avancarItemFila(next, restante, false)) this.chunkQueue.shift();
     }
   }
 
@@ -7953,8 +8184,9 @@ export class BrasilWorldEngine {
       // Chunk novo e o maior pico de frame; com qualidade aliviada,
       // constroi em frames alternados para a camera nao engasgar
       // virando em 1a pessoa (o mundo completa um tiquinho depois).
-      if (!this.modoOtimizacao && this.autoNivel === 0) this.processChunkQueue(3.5);
-      else if (this.frameContador % 2 === 0) this.processChunkQueue(1.8);
+      // Orcamento pequeno TODO frame: o trabalho de chunk e fatiado,
+      // entao nao precisa pular frame nem montar chunk inteiro.
+      this.processChunkQueue(this.modoOtimizacao || this.autoNivel >= 1 ? 3.5 : 5);
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
       this.updateWorldProps(dt, elapsed);
@@ -8031,7 +8263,7 @@ export class BrasilWorldEngine {
 
       // HUD (React) atualizado com menos frequência: re-renderizar a tela
       // inteira 10x por segundo pesava no celular.
-      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel >= 1 ? 700 : 450)) {
+      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel >= 1 ? 900 : 600)) {
         this.lastHudSend = now;
         this.pushHudSnapshot(false);
       }
@@ -9093,10 +9325,25 @@ export class BrasilWorldEngine {
       if (onFire) {
         m.burnTimer += dt;
         m.hitFlashUntil = nowMs + 120;
+        // Na lava o dano e continuo e forte ate morrer queimado
+        // (zumbi, esqueleto, aranha e outros hostis; bosses imunes).
         m.hp -= (naLavaMob ? MOB_BURN_DPS * 2.5 : MOB_BURN_DPS) * dt;
         if (m.hp <= 0) {
           this.scene.remove(m.rig.group);
           this.mobs.splice(i, 1);
+          // Morreu queimado: dropa igual ao Minecraft (carne ja sai
+          // assada de quem queimou na lava).
+          const dropId =
+            m.kind === 'skeleton' ? ITEM_IDS.BONE
+            : m.kind === 'spider' ? ITEM_IDS.STRING
+            : Math.random() < 0.45 ? ITEM_IDS.IRON_INGOT : ITEM_IDS.COAL;
+          this.spawnDroppedItem(dropId, 1, m.x, m.y + 0.8, m.z, 0, 3.2, 0, true);
+          if ((m.kind === 'zombie' || m.kind === 'spider') && Math.random() < 0.65) {
+            this.spawnDroppedItem(
+              naLavaMob ? ITEM_IDS.COOKED_MEAT : ITEM_IDS.RAW_MEAT,
+              1, m.x + 0.2, m.y + 0.8, m.z, 0.8, 3.4, 0.4, true,
+            );
+          }
           continue;
         }
       } else {
