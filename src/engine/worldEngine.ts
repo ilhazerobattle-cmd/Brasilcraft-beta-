@@ -3470,10 +3470,14 @@ export class BrasilWorldEngine {
   }
 
   public unstuck() {
-    const sy = this.getSurfaceY(this.pos.x, this.pos.z);
-    this.pos.y = Math.max(sy + 0.15, this.pos.y + 1.5);
+    // Destravar é LOCAL: procura espaço livre do lado, na mesma
+    // altura. Antes usava getSurfaceY (topo da coluna) e quem
+    // apertava R/botão na caverna era teleportado para a superfície.
+    const livre = this.posicaoLivrePerto(this.pos.x, this.pos.y, this.pos.z, 2);
+    if (livre) this.pos.set(livre.x, livre.y + 0.05, livre.z);
     this.vel.set(0, 0, 0);
     this.onGround = false;
+    this.fallPeakY = this.pos.y;
     this.pushHudSnapshot(true);
   }
 
@@ -4587,6 +4591,34 @@ export class BrasilWorldEngine {
       }
     }
     return BASE_GROUND_Y + 1;
+  }
+
+  /**
+   * Posição livre PERTO de onde a pessoa está (raio pequeno, mesma
+   * altura mais ou menos) — resgate local para destravamento.
+   * NUNCA usa o topo da coluna (getSurfaceY): era isso que jogava a
+   * pessoa da caverna para a superfície sem explicação. Se não achar
+   * espaço livre perto, devolve null e a pessoa fica onde está.
+   */
+  private posicaoLivrePerto(x: number, y: number, z: number, raio = 2): { x: number; y: number; z: number } | null {
+    const candidatos: { x: number; y: number; z: number; custo: number }[] = [];
+    for (let dx = -raio; dx <= raio; dx++) {
+      for (let dz = -raio; dz <= raio; dz++) {
+        for (const dy of [0, 0.5, 1, 1.5, -0.5, -1]) {
+          const cx = Math.floor(x) + dx + 0.5;
+          const cz = Math.floor(z) + dz + 0.5;
+          const cy = y + dy;
+          if (cy < 1) continue;
+          if (!this.collidesPlayer(cx, cy, cz)) {
+            candidatos.push({ x: cx, y: cy, z: cz, custo: Math.hypot(dx, dz) + Math.abs(dy) * 1.5 });
+          }
+        }
+      }
+    }
+    if (!candidatos.length) return null;
+    candidatos.sort((a, b) => a.custo - b.custo);
+    const c = candidatos[0];
+    return { x: c.x, y: c.y, z: c.z };
   }
 
   /**
@@ -7068,7 +7100,13 @@ export class BrasilWorldEngine {
     const lado = queda ? 1.6 : 1.1;
     this.pos.x = an.x + Math.cos(this.yaw) * lado;
     this.pos.z = an.z - Math.sin(this.yaw) * lado;
-    this.pos.y = Math.max(this.getSurfaceY(this.pos.x, this.pos.z) + 0.1, an.y + 0.4);
+    // Descer do animal é local (altura do animal), nunca topo da
+    // coluna — desmontar na caverna teleportava para a superfície.
+    this.pos.y = an.y + 0.4;
+    if (this.collidesPlayer(this.pos.x, this.pos.y, this.pos.z)) {
+      const livre = this.posicaoLivrePerto(an.x, an.y + 0.4, an.z, 2);
+      if (livre) this.pos.set(livre.x, livre.y, livre.z);
+    }
     this.vel.y = queda ? 4.5 : 1.5;
     this.fallPeakY = this.pos.y;
     an.homeX = an.x; an.homeZ = an.z; an.homeY = an.y;
@@ -7420,9 +7458,11 @@ export class BrasilWorldEngine {
     ];
     let exitX = vx + col.halfW + 1.25;
     let exitZ = vz + 0.8;
-    let exitY = Math.max(this.getSurfaceY(exitX, exitZ), vy);
+    // Sair do veículo é local: chão logo abaixo da altura do
+    // veículo, nunca o topo da coluna (caverna -> superfície).
+    let exitY = vy;
     for (const [cx, cz] of candidates) {
-      const cy = Math.max(this.getSurfaceY(cx, cz), vy - 0.5);
+      const cy = Math.max(this.getFloorBelow(cx, vy + 2, cz), vy - 0.5);
       if (!this.collidesPlayer(cx, cy + 0.2, cz)) {
         exitX = cx;
         exitZ = cz;
@@ -9688,6 +9728,61 @@ export class BrasilWorldEngine {
     }
   }
 
+  /**
+   * Câmera de terceira pessoa FIXA no personagem, igual Minecraft:
+   * distância curta atrás (ou na frente, na 2ª pessoa), altura
+   * acompanhando o olho sem subir sozinha. O piso da câmera é o
+   * chão LOCAL logo abaixo dela — antes era getWalkableGroundY com
+   * reserva de superfície, e a câmera pulava para o topo da coluna
+   * ("muito alta pra terra sem explicação"). Parede/teto atrás
+   * encurta a distância em vez de atravessar ou subir.
+   */
+  private posicionarCameraTerceiraPessoa(eyeX: number, eyeY: number, eyeZ: number, dt: number) {
+    const dist = 4.0;
+    // Pitch da câmera limitado: olhar todo para o chão/céu não
+    // joga a câmera 4,5 blocos para cima/baixo do personagem.
+    const pitchCam = THREE.MathUtils.clamp(this.pitch, -0.85, 0.85);
+    const cp = Math.cos(pitchCam);
+    const side = this.cameraMode === 'second' ? -1 : 1;
+    const desiredX = eyeX + side * Math.sin(this.yaw) * cp * dist;
+    const desiredZ = eyeZ + side * Math.cos(this.yaw) * cp * dist;
+    const desiredY = eyeY - Math.sin(pitchCam) * dist + 0.35;
+    let camX = desiredX;
+    let camY = desiredY;
+    let camZ = desiredZ;
+    for (let i = 1; i <= 32; i++) {
+      const f = i / 32;
+      const px = eyeX + (desiredX - eyeX) * f;
+      const py = eyeY + (desiredY - eyeY) * f;
+      const pz = eyeZ + (desiredZ - eyeZ) * f;
+      if (this.isSolidAt(Math.floor(px), Math.floor(py), Math.floor(pz))) {
+        const fb = Math.max(0, (i - 2) / 32);
+        camX = eyeX + (desiredX - eyeX) * fb;
+        camY = eyeY + (desiredY - eyeY) * fb;
+        camZ = eyeZ + (desiredZ - eyeZ) * fb;
+        break;
+      }
+      camX = px;
+      camY = py;
+      camZ = pz;
+    }
+    // Piso local: só levanta se o chão logo abaixo da câmera (na
+    // altura do personagem) estiver acima dela — nunca superfície.
+    const chaoLocal = this.getFloorBelow(camX, eyeY + 0.5, camZ);
+    if (chaoLocal <= eyeY + 0.5 && camY < chaoLocal + 0.3) camY = chaoLocal + 0.3;
+    // Teto da altura: no máximo ~2,6 acima do olho.
+    camY = Math.min(camY, eyeY + 2.6);
+    const alvo = _v1.set(camX, camY, camZ);
+    // Longe demais (teleporte, queda, troca de modo): encaixa na
+    // hora em vez de voar perseguindo o personagem.
+    if (this.camera.position.distanceTo(alvo) > dist * 1.9) {
+      this.camera.position.copy(alvo);
+    } else {
+      this.camera.position.lerp(alvo, 1 - Math.exp(-18 * dt));
+    }
+    this.camera.lookAt(eyeX, eyeY - 0.22, eyeZ);
+  }
+
   private updateFootPlayer(dt: number, elapsed: number) {
     const activeInput = !this.menuOpen && !this.chatFocused && !this.morto;
     let moveF = 0;
@@ -9723,17 +9818,21 @@ export class BrasilWorldEngine {
     // espaço livre na mesma coluna; se não achar, fica onde está.
     if (this.collidesPlayer(this.pos.x, this.pos.y, this.pos.z)) {
       const safeTop = this.findCollisionTopY(this.pos.x, this.pos.y, this.pos.z);
-      if (safeTop !== null && safeTop - this.pos.y <= 2.2) {
+      if (safeTop !== null && safeTop - this.pos.y <= 1.05 && !this.collidesPlayer(this.pos.x, safeTop + 0.005, this.pos.z)) {
         this.pos.y = safeTop + 0.005;
         this.vel.y = Math.max(0, this.vel.y);
         this.onGround = true;
       } else {
-        for (let dy = 0.25; dy <= 4; dy += 0.25) {
-          if (!this.collidesPlayer(this.pos.x, this.pos.y + dy, this.pos.z)) {
-            this.pos.y += dy;
-            this.vel.y = Math.max(0, this.vel.y);
-            break;
-          }
+        // Sem subir em catraca: a versão antiga subia até 4 blocos
+        // por quadro enquanto o corpo encostava na parede — na
+        // caverna isso escalava a parede/teto até a superfície
+        // (teleporte pra cima relatado). Agora só empurra para o
+        // espaço livre do lado, na mesma altura; se não houver,
+        // fica onde está e a colisão normal segura.
+        const livre = this.posicaoLivrePerto(this.pos.x, this.pos.y, this.pos.z, 1);
+        if (livre) {
+          this.pos.set(livre.x, livre.y, livre.z);
+          this.vel.y = Math.max(0, this.vel.y);
         }
       }
     }
@@ -9803,13 +9902,7 @@ export class BrasilWorldEngine {
         this.localCharRig.animate(elapsed, false, false, false, false, false, {
           speed: 2.2, airborne: false, turn: 0,
         });
-        const dist0 = 4.5;
-        this.camera.position.set(
-          this.pos.x + Math.sin(this.yaw) * Math.cos(this.pitch) * dist0,
-          eyeY0 - Math.sin(this.pitch) * dist0 + 0.55,
-          this.pos.z + Math.cos(this.yaw) * Math.cos(this.pitch) * dist0,
-        );
-        this.camera.lookAt(this.pos.x, eyeY0 - 0.22, this.pos.z);
+        this.posicionarCameraTerceiraPessoa(this.pos.x, eyeY0, this.pos.z, dt);
         this.fpHand.group.visible = false;
       }
       return;
@@ -9924,7 +10017,7 @@ export class BrasilWorldEngine {
     if (!this.collidesPlayer(nextX, this.pos.y, this.pos.z)) {
       this.pos.x = nextX;
       if (passoX === 0 && this.vel.x !== 0) this.vel.x = 0;
-    } else if ((this.onGround || inWater || inLava) && !this.collidesPlayer(nextX, this.pos.y + 1.05, this.pos.z)) {
+    } else if ((this.onGround || inWater || inLava) && !this.collidesPlayer(nextX, this.pos.y + 1.05, this.pos.z) && (this.findCollisionTopY(nextX, this.pos.y, this.pos.z) ?? 0) <= this.pos.y + 1.05) {
       this.pos.x = nextX;
       // Subida suave em degrau/móvel baixo (cama, fornalha, baú): antes era um
       // teleporte instantâneo de +1.02 num só quadro, e o personagem subia e
@@ -9942,7 +10035,7 @@ export class BrasilWorldEngine {
     if (!this.collidesPlayer(this.pos.x, this.pos.y, nextZ)) {
       this.pos.z = nextZ;
       if (passoZ === 0 && this.vel.z !== 0) this.vel.z = 0;
-    } else if ((this.onGround || inWater || inLava) && !this.collidesPlayer(this.pos.x, this.pos.y + 1.05, nextZ)) {
+    } else if ((this.onGround || inWater || inLava) && !this.collidesPlayer(this.pos.x, this.pos.y + 1.05, nextZ) && (this.findCollisionTopY(this.pos.x, this.pos.y, nextZ) ?? 0) <= this.pos.y + 1.05) {
       this.pos.z = nextZ;
       // Subida suave (mesmo motivo do eixo X): sem teleporte de +1.02.
       this.vel.y = Math.max(this.vel.y, 5.5);
@@ -10037,45 +10130,7 @@ export class BrasilWorldEngine {
       this.fpHand.group.visible = true;
       this.localCharRig.group.visible = false;
     } else {
-      const dist = 4.5;
-      const cp = Math.cos(this.pitch);
-      // 3ª pessoa: câmera atrás do personagem. 2ª pessoa: câmera na frente, vendo o rosto.
-      const side = this.cameraMode === 'second' ? -1 : 1;
-      // Posição desejada na altura dos olhos — NÃO usa getSurfaceY aqui:
-      // ele devolve o topo da coluna inteira, então quando a câmera ficava
-      // sobre o telhado de uma casa o alvo pulava ~7 blocos para cima e a
-      // câmera perseguia esse alvo a cada quadro: era o "tremor" do
-      // personagem ao entrar numa casa. A altura agora segue o olho.
-      const desiredX = eyeX + side * Math.sin(this.yaw) * cp * dist;
-      const desiredZ = eyeZ + side * Math.cos(this.yaw) * cp * dist;
-      const desiredY = eyeY - Math.sin(this.pitch) * dist + 0.55;
-      // Marcha do olho até a câmera desejada: para antes de entrar numa
-      // parede ou no teto, então dentro de casa a câmera encurta a
-      // distância em vez de atravessar o telhado.
-      let camX = desiredX;
-      let camY = desiredY;
-      let camZ = desiredZ;
-      for (let i = 1; i <= 24; i++) {
-        const f = i / 24;
-        const px = eyeX + (desiredX - eyeX) * f;
-        const py = eyeY + (desiredY - eyeY) * f;
-        const pz = eyeZ + (desiredZ - eyeZ) * f;
-        if (this.isSolidAt(Math.floor(px), Math.floor(py), Math.floor(pz))) {
-          const fb = Math.max(0, (i - 2) / 24);
-          camX = eyeX + (desiredX - eyeX) * fb;
-          camY = eyeY + (desiredY - eyeY) * fb;
-          camZ = eyeZ + (desiredZ - eyeZ) * fb;
-          break;
-        }
-        camX = px;
-        camY = py;
-        camZ = pz;
-      }
-      // Não deixa a câmera afundar no chão quando o jogador olha para cima.
-      const floorY = this.getWalkableGroundY(camX, camZ, eyeY) + 0.35;
-      if (camY < floorY) camY = floorY;
-      this.camera.position.lerp(_v1.set(camX, camY, camZ), 1 - Math.exp(-15 * dt));
-      this.camera.lookAt(eyeX, eyeY - 0.22, eyeZ);
+      this.posicionarCameraTerceiraPessoa(eyeX, eyeY, eyeZ, dt);
       this.fpHand.group.visible = false;
       this.localCharRig.group.visible = true;
       this.localCharRig.group.position.copy(this.pos);
