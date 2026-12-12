@@ -689,36 +689,36 @@ function desenharItemProprio(
     return true;
   }
   if (itemId === I.CRISTAL_BRASA_VIVA) {
-    // Po de Brasa Viva igual ao po do Minecraft: montinho de po
-    // desenhado pixel a pixel (mapa 16x16), pico no meio, sombra
-    // embaixo e graozinhos soltos, nas cores da Brasa Viva
-    // (verde-azulado com brasa amarela). Sem bolha lisa, sem ponta.
+    // Po de Brasa Viva no formato da imagem que o Gilberto mandou
+    // (montinho piramidal do po do Minecraft): pico estreito no
+    // topo descendo em degraus ate a base larga, luz no lado
+    // esquerdo/centro, sombra escura no lado direito e embaixo.
+    // Mesma silhueta da referencia, nas cores da Brasa Viva
+    // (verde-azulado com brasas amarelas) para nao virar redstone.
     const mapa = [
       '................',
       '................',
       '................',
+      '.......hl.......',
+      '......hlms......',
+      '.....hmlmms.....',
+      '....hmlhymss....',
+      '...hlmsllmssd...',
+      '..hsmlyhmmssdd..',
+      '..lmsmmmysmsdd..',
+      '..lmlymmmsdsdd..',
+      '...lmmmlmsmsd...',
+      '....ssdsdddd....',
+      '......dddd......',
       '................',
-      '......hh........',
-      '.....hlmh...y...',
-      '....hlmmmlh.....',
-      '...hlmsmmml.....',
-      '..hlmmsmmmml.y..',
-      '..lmmsmmymml....',
-      '.lmmsmmmmsml....',
-      '.mmsmmmmmmsml...',
-      'lmmsmmsmmmmmld..',
-      'mmmmmmmmmmmmmmd.',
-      '.ddddddddddddd..',
-      '..y...d.....y...',
+      '................',
     ];
     const cores: Record<string, string> = {
-      d: '#042f2e', s: '#0f766e', m: '#14b8a6', l: '#2dd4bf', h: '#99f6e4', y: '#facc15',
+      d: '#03211f', s: '#065f57', m: '#0d9488', l: '#2dd4bf', h: '#a7f3ea', y: '#facc15',
     };
     mapa.forEach((linha, oy) => {
       [...linha].forEach((c, ox) => { if (cores[c]) px(ctx, ox, oy, cores[c]); });
     });
-    // Graozinhos de brasa acesos no meio do monte
-    px(ctx, 6, 8, '#fde047'); px(ctx, 9, 10, '#fde047'); px(ctx, 5, 11, '#facc15');
     return true;
   }
   if (itemId === B.PLACA_PRESSAO_MADEIRA || itemId === B.PLACA_PRESSAO_PEDRA) {
