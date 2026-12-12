@@ -2982,22 +2982,314 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
     };
   }
 
+  // Boitatá e Rei Boitatá: a cobra-de-fogo da lenda brasileira —
+  // serpente gigante de corpo preto comprido serpenteando, olhos de
+  // fogo como dois faróis, língua bifurcada e chamas amarelas,
+  // laranja e azuladas pelo corpo. Nada de humanoide/zumbi: sem
+  // braços, sem pernas, sem tronco em pé. O Rei é a mesma serpente
+  // (a escala maior vem do motor) com coroa dourada e fogo
+  // vermelho/dourado mais forte. Modelo próprio, inspirado na lenda.
+  if (kind === 'boss' || kind === 'finalboss') {
+    const rei = kind === 'finalboss';
+    const corpoMat = new THREE.MeshStandardMaterial({
+      color: rei ? '#2b140e' : '#261b10',
+      roughness: 0.62,
+      emissive: rei ? '#450a0a' : '#1c0a00',
+      emissiveIntensity: 0.85,
+    });
+    const barrigaMat = new THREE.MeshStandardMaterial({
+      color: rei ? '#991b1b' : '#57534e',
+      roughness: 0.8,
+      emissive: rei ? '#991b1b' : '#292524',
+      emissiveIntensity: 0.55,
+    });
+    const brasaMat = new THREE.MeshStandardMaterial({
+      color: rei ? '#f59e0b' : '#fb923c',
+      emissive: rei ? '#dc2626' : '#ea580c',
+      emissiveIntensity: 1.6,
+      roughness: 0.4,
+    });
+    const brasaAzulMat = new THREE.MeshStandardMaterial({
+      color: '#7dd3fc',
+      emissive: '#0284c7',
+      emissiveIntensity: 1.5,
+      roughness: 0.4,
+    });
+    flashMaterials.push(corpoMat, barrigaMat);
+
+    // Corpo comprido em segmentos que vão afinando até a cauda.
+    // A cabeça fica perto do centro (o motor mira/ataca pelo centro)
+    // e o corpo ondula para trás, em -Z.
+    interface Segmento { mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; i: number }
+    const segmentos: Segmento[] = [];
+    const N_SEG = 13;
+    for (let i = 0; i < N_SEG; i++) {
+      const t = i / (N_SEG - 1);
+      const raio = 0.3 * (1 - t * 0.72);
+      const seg = new THREE.Mesh(
+        new THREE.CylinderGeometry(raio * 0.92, raio, 0.3, 8),
+        corpoMat,
+      );
+      seg.rotation.x = Math.PI / 2;
+      const baseZ = 0.1 - i * 0.235;
+      const baseY = raio * 0.88;
+      seg.position.set(0, baseY, baseZ);
+      seg.castShadow = true;
+      group.add(seg);
+      segmentos.push({ mesh: seg, baseX: 0, baseY, baseZ, i });
+      // Escama de brasa no topo, alternando fogo laranja e azulado
+      // (o fogo-fátuo da lenda), mais forte no Rei.
+      if (i % 2 === 0 && i < N_SEG - 1) {
+        const brasa = new THREE.Mesh(
+          new THREE.BoxGeometry(raio * 1.05, 0.06, 0.19),
+          rei || i % 4 === 0 ? brasaMat : brasaAzulMat,
+        );
+        brasa.position.set(0, baseY + raio * 0.92, baseZ);
+        group.add(brasa);
+        segmentos.push({ mesh: brasa, baseX: 0, baseY: brasa.position.y, baseZ, i });
+      }
+      // Barriga mais clara embaixo dos segmentos grossos.
+      if (i < 6) {
+        const barriga = new THREE.Mesh(
+          new THREE.BoxGeometry(raio * 1.15, 0.05, 0.24),
+          barrigaMat,
+        );
+        barriga.position.set(0, Math.max(0.035, baseY - raio * 0.82), baseZ);
+        group.add(barriga);
+        segmentos.push({ mesh: barriga, baseX: 0, baseY: barriga.position.y, baseZ, i });
+      }
+    }
+
+    // Pescoço erguido em curva, igual cobra pronta para dar o bote.
+    const pescoco = new THREE.Group();
+    group.add(pescoco);
+    const curvaPescoco: Array<[number, number, number, number]> = [
+      // [y, z, raio, inclinação]
+      [0.34, 0.24, 0.27, -0.5],
+      [0.58, 0.34, 0.25, -0.32],
+      [0.82, 0.42, 0.23, -0.16],
+      [1.04, 0.48, 0.21, -0.05],
+    ];
+    for (const [y, z, raio, inclinacao] of curvaPescoco) {
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(raio * 0.94, raio, 0.34, 8), corpoMat);
+      seg.position.set(0, y, z);
+      seg.rotation.x = inclinacao;
+      seg.castShadow = true;
+      pescoco.add(seg);
+      const brasa = new THREE.Mesh(new THREE.BoxGeometry(raio * 0.8, 0.16, 0.045), brasaMat);
+      brasa.position.set(0, y + 0.05, z - raio * 0.95);
+      pescoco.add(brasa);
+      // Placa de brasa na frente do pescoço, visível de frente.
+      const placa = new THREE.Mesh(new THREE.BoxGeometry(raio * 0.95, 0.13, 0.04), brasaMat);
+      placa.position.set(0, y - 0.04, z + raio * 0.92);
+      pescoco.add(placa);
+    }
+
+    // Cabeça de serpente: focinho, mandíbula aberta, presas, olhos
+    // de fogo como dois faróis e língua bifurcada.
+    const cabeca = new THREE.Group();
+    cabeca.position.set(0, 1.24, 0.55);
+    group.add(cabeca);
+    const cranio = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.58), corpoMat);
+    cranio.castShadow = true;
+    cabeca.add(cranio);
+    const focinho = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.36), corpoMat);
+    focinho.position.set(0, -0.05, 0.42);
+    focinho.castShadow = true;
+    cabeca.add(focinho);
+    const mandibula = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 0.44), barrigaMat);
+    mandibula.position.set(0, -0.2, 0.3);
+    mandibula.rotation.x = 0.22;
+    cabeca.add(mandibula);
+    const bocaMat = new THREE.MeshStandardMaterial({
+      color: '#7f1d1d', emissive: '#dc2626', emissiveIntensity: 0.9, roughness: 0.5,
+    });
+    const boca = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.4), bocaMat);
+    boca.position.set(0, -0.145, 0.34);
+    cabeca.add(boca);
+    const presaMat = new THREE.MeshStandardMaterial({ color: '#fefce8', roughness: 0.35 });
+    for (const sx of [-1, 1]) {
+      const presa = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.17, 6), presaMat);
+      presa.position.set(sx * 0.11, -0.19, 0.52);
+      presa.rotation.x = Math.PI;
+      cabeca.add(presa);
+      const presaBaixo = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.1, 6), presaMat);
+      presaBaixo.position.set(sx * 0.09, -0.13, 0.48);
+      cabeca.add(presaBaixo);
+    }
+    // Olhos de fogo: núcleo amarelo brilhando + halo de chama.
+    const olhoMat = new THREE.MeshStandardMaterial({
+      color: '#fef08a', emissive: '#facc15', emissiveIntensity: 2.6, roughness: 0.2,
+    });
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: rei ? '#f97316' : '#fb923c', transparent: true, opacity: 0.34, depthWrite: false,
+    });
+    for (const sx of [-1, 1]) {
+      const olho = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), olhoMat);
+      olho.position.set(sx * 0.16, 0.07, 0.3);
+      cabeca.add(olho);
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), haloMat);
+      halo.position.copy(olho.position);
+      cabeca.add(halo);
+      // Sobrancelha de escama sobre o olho, ar de guardião bravo.
+      caixaBonita(cabeca, [0.18, 0.05, 0.12], rei ? '#450a0a' : '#292524',
+        [sx * 0.16, 0.19, 0.26], [0, 0, sx * -0.3]);
+    }
+    // Língua bifurcada vermelha, saindo e entrando no animate.
+    const lingua = new THREE.Group();
+    lingua.position.set(0, -0.12, 0.58);
+    const linguaMat = new THREE.MeshStandardMaterial({
+      color: '#dc2626', emissive: '#991b1b', emissiveIntensity: 0.7, roughness: 0.45,
+    });
+    const linguaBase = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.02, 0.24), linguaMat);
+    linguaBase.position.z = 0.12;
+    lingua.add(linguaBase);
+    for (const sx of [-1, 1]) {
+      const ponta = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.018, 0.16), linguaMat);
+      ponta.position.set(sx * 0.045, 0, 0.3);
+      ponta.rotation.y = sx * 0.38;
+      lingua.add(ponta);
+    }
+    cabeca.add(lingua);
+
+    if (rei) {
+      // Coroa dourada do Rei Boitatá, com gema vermelha na frente.
+      const ouroMat = new THREE.MeshStandardMaterial({
+        color: '#facc15', roughness: 0.22, metalness: 0.85,
+        emissive: '#92400e', emissiveIntensity: 0.35,
+      });
+      const faixa = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.29, 0.13, 8), ouroMat);
+      faixa.position.set(0, 0.24, -0.02);
+      cabeca.add(faixa);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const espinho = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.22, 4), ouroMat);
+        espinho.position.set(Math.sin(a) * 0.24, 0.4, Math.cos(a) * 0.24 - 0.02);
+        cabeca.add(espinho);
+      }
+      caixaBonita(cabeca, [0.1, 0.1, 0.05], '#dc2626', [0, 0.24, 0.27]);
+    }
+
+    // Chamas pelo corpo: cones de fogo amarelo/laranja e azulado
+    // tremulando no topo dos segmentos, no pescoço e na cauda.
+    const chamaLaranja = new THREE.MeshBasicMaterial({ color: '#f97316', transparent: true, opacity: 0.82, depthWrite: false });
+    const chamaAmarela = new THREE.MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: 0.9, depthWrite: false });
+    const chamaAzul = new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.75, depthWrite: false });
+    const chamas: Array<{ mesh: THREE.Mesh; baseY: number; i: number; fase: number }> = [];
+    const porChama = (x: number, y: number, z: number, tamanho: number, i: number, fase: number) => {
+      const mat = rei
+        ? (fase % 2 === 0 ? chamaLaranja : chamaAmarela)
+        : (fase % 3 === 2 ? chamaAzul : fase % 2 === 0 ? chamaLaranja : chamaAmarela);
+      const chama = new THREE.Mesh(new THREE.ConeGeometry(0.14 * tamanho, 0.56 * tamanho, 6), mat);
+      chama.position.set(x, y, z);
+      group.add(chama);
+      chamas.push({ mesh: chama, baseY: y, i, fase });
+    };
+    for (let i = 0; i < N_SEG; i += 2) {
+      const t = i / (N_SEG - 1);
+      const raio = 0.3 * (1 - t * 0.72);
+      porChama(0, raio * 1.75 + 0.12, 0.1 - i * 0.235, (rei ? 1.25 : 1) * (1 - t * 0.45), i, i);
+    }
+    porChama(0, 1.02, 0.18, rei ? 1.3 : 1.05, -1, 1);
+    porChama(0, 1.32, 0.3, rei ? 1.15 : 0.9, -1, 2);
+    porChama(-0.26, 0.92, 0.24, rei ? 1.1 : 0.9, -1, 4);
+    porChama(0.26, 0.92, 0.24, rei ? 1.1 : 0.9, -1, 5);
+    porChama(0, 1.58, 0.38, rei ? 1.2 : 0.95, -1, 6);
+    // Ponta da cauda pegando fogo, marca da cobra-de-fogo.
+    porChama(0, 0.34, 0.1 - (N_SEG - 1) * 0.235 - 0.12, rei ? 1.5 : 1.2, N_SEG - 1, 3);
+
+    // Partículas de fogo subindo ao redor do corpo (baratas: 16).
+    const particulas: Array<{ mesh: THREE.Mesh; fase: number; raio: number; z: number }> = [];
+    for (let i = 0; i < 16; i++) {
+      const p = new THREE.Mesh(
+        new THREE.BoxGeometry(0.045, 0.045, 0.045),
+        i % 4 === 3 && !rei ? chamaAzul : i % 2 === 0 ? chamaAmarela : chamaLaranja,
+      );
+      group.add(p);
+      particulas.push({ mesh: p, fase: i * 0.618, raio: 0.34 + (i % 5) * 0.07, z: 0.3 - (i % 9) * 0.34 });
+    }
+
+    return {
+      group,
+      kind,
+      // Ele já é fogo: setBurning não muda nada (boss imune a lava).
+      setBurning: () => {},
+      animate: (elapsed, walking, hitFlash) => {
+        for (const m of flashMaterials) {
+          if (hitFlash) {
+            m.emissive.setHex(0xef4444);
+            m.emissiveIntensity = 0.85;
+          } else if (m === corpoMat) {
+            m.emissive.set(rei ? '#450a0a' : '#1c0a00');
+            m.emissiveIntensity = 0.85;
+          } else {
+            m.emissive.set(rei ? '#991b1b' : '#292524');
+            m.emissiveIntensity = 0.55;
+          }
+        }
+        // Serpenteando: onda andando pelo corpo, mais rápida e
+        // larga perseguindo; parado, ondula devagar respirando.
+        const velocidade = walking ? 7.5 : 2.4;
+        const amplitude = walking ? 0.17 : 0.07;
+        for (const s of segmentos) {
+          const onda = Math.sin(elapsed * velocidade - s.i * 0.62);
+          const forca = 0.25 + (s.i / (N_SEG - 1)) * 0.95;
+          s.mesh.position.x = s.baseX + onda * amplitude * forca;
+          s.mesh.rotation.y = Math.cos(elapsed * velocidade - s.i * 0.62) * amplitude * 1.5 * forca;
+        }
+        for (const c of chamas) {
+          if (c.i >= 0) {
+            const onda = Math.sin(elapsed * velocidade - c.i * 0.62);
+            const forca = 0.25 + (c.i / (N_SEG - 1)) * 0.95;
+            c.mesh.position.x = onda * amplitude * forca;
+          }
+          const tremor = 0.78 + Math.abs(Math.sin(elapsed * 11 + c.fase * 1.9)) * 0.55;
+          c.mesh.scale.set(1, tremor, 1);
+          c.mesh.rotation.z = Math.sin(elapsed * 6 + c.fase * 2.3) * 0.18;
+        }
+        // Cabeça balançando de um lado para o outro, mirando o alvo;
+        // perseguindo, abaixa um pouco pronta para o bote.
+        cabeca.position.x = Math.sin(elapsed * (walking ? 3.6 : 1.7)) * (walking ? 0.09 : 0.05);
+        cabeca.position.y = 1.24 + Math.sin(elapsed * (walking ? 7.5 : 2.4)) * 0.035 - (walking ? 0.07 : 0);
+        cabeca.rotation.y = Math.sin(elapsed * (walking ? 3.6 : 1.7)) * 0.16;
+        cabeca.rotation.x = walking ? 0.14 + Math.sin(elapsed * 7.5) * 0.05 : Math.sin(elapsed * 1.9) * 0.04;
+        pescoco.rotation.z = Math.sin(elapsed * (walking ? 3.6 : 1.7)) * 0.045;
+        // Língua bifurcada sai e entra rapidinho, igual cobra.
+        const cicloLingua = (elapsed * 0.55) % 1;
+        const saiLingua = cicloLingua < 0.16 ? Math.sin((cicloLingua / 0.16) * Math.PI) : 0;
+        lingua.scale.z = 0.15 + saiLingua * 0.95;
+        lingua.visible = saiLingua > 0.03;
+        // Fagulhas subindo e sumindo ao redor do corpo.
+        for (const p of particulas) {
+          const subida = (elapsed * 0.55 + p.fase) % 1;
+          const angulo = p.fase * 6.28 + elapsed * 1.4;
+          p.mesh.position.set(
+            Math.cos(angulo) * p.raio,
+            0.25 + subida * 1.25,
+            p.z + Math.sin(angulo) * 0.14,
+          );
+          const escala = 1 - subida * 0.65;
+          p.mesh.scale.setScalar(escala);
+        }
+      },
+    };
+  }
+
   const isSkeleton = kind === 'skeleton';
-  const isFinalBoss = kind === 'finalboss';
   // Guardião Dourado: cavaleiro de ouro da Dimensão do Tesouro.
+  // (Boitatá/Rei Boitatá são serpentes e saem no ramo acima.)
   const isGoldBoss = kind === 'goldboss';
-  // Rei Boitatá: dourado e vermelho, com coroa — o boss final do Brasil Quest
-  const skinCol = isGoldBoss ? '#fbbf24' : isFinalBoss ? '#d97706' : isSkeleton ? '#f3ecd9' : '#3f7d3a';
-  const shirtCol = isGoldBoss ? '#f59e0b' : isFinalBoss ? '#7f1d1d' : isSkeleton ? '#23202b' : '#1e3a5f'; // esqueleto: fundo escuro p/ costelas destacarem
-  const pantsCol = isGoldBoss ? '#b45309' : isFinalBoss ? '#450a0a' : isSkeleton ? '#e7dec8' : '#312e81';
+  const skinCol = isGoldBoss ? '#fbbf24' : isSkeleton ? '#f3ecd9' : '#3f7d3a';
+  const shirtCol = isGoldBoss ? '#f59e0b' : isSkeleton ? '#23202b' : '#1e3a5f'; // esqueleto: fundo escuro p/ costelas destacarem
+  const pantsCol = isGoldBoss ? '#b45309' : isSkeleton ? '#e7dec8' : '#312e81';
 
   const skinMat = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.78 });
   const torsoMat = new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.8 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: pantsCol, roughness: 0.85 });
   const eyeMat = new THREE.MeshStandardMaterial({
-    color: isGoldBoss ? '#22c55e' : isFinalBoss ? '#fde047' : isSkeleton ? '#0f172a' : '#ef4444',
-    emissive: isGoldBoss ? '#16a34a' : isFinalBoss ? '#f59e0b' : isSkeleton ? '#000000' : '#991b1b',
-    emissiveIntensity: isGoldBoss || isFinalBoss ? 1 : isSkeleton ? 0 : 0.6,
+    color: isGoldBoss ? '#22c55e' : isSkeleton ? '#0f172a' : '#ef4444',
+    emissive: isGoldBoss ? '#16a34a' : isSkeleton ? '#000000' : '#991b1b',
+    emissiveIntensity: isGoldBoss ? 1 : isSkeleton ? 0 : 0.6,
   });
   flashMaterials.push(skinMat, torsoMat, pantsMat);
 
@@ -3137,15 +3429,6 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
     caixaBonita(leftArm, [0.16, 0.16, 0.04], '#22c55e', [-0.18, -0.42, 0.21]);
   }
 
-  if (isFinalBoss) {
-    const crownMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.25, metalness: 0.8 });
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.5), crownMat);
-    crown.position.set(0, 0.52, 0);
-    head.add(crown);
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 4), crownMat);
-    spike.position.set(0, 0.66, 0);
-    head.add(spike);
-  }
 
   // Detalhes para o mob ficar bem feito (sem perder o ar de perigo).
   if (isSkeleton) {
@@ -3192,12 +3475,6 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
     // Ombreiras douradas bem grandes, marca de cavaleiro lendário.
     caixaBonita(group, [0.34, 0.2, 0.36], '#facc15', [-0.4, 1.42, 0]);
     caixaBonita(group, [0.34, 0.2, 0.36], '#facc15', [0.4, 1.42, 0]);
-  } else if (isFinalBoss) {
-    // Capa vermelha, cinto dourado e gema na coroa.
-    caixaBonita(group, [0.56, 0.95, 0.06], '#991b1b', [0, 0.95, -0.2], [0.12, 0, 0]);
-    caixaBonita(group, [0.54, 0.12, 0.3], '#facc15', [0, 0.78, 0]);
-    caixaBonita(group, [0.12, 0.12, 0.05], '#dc2626', [0, 0.78, 0.16]);
-    caixaBonita(head, [0.1, 0.1, 0.05], '#dc2626', [0, 0.52, 0.26]);
   } else {
     // Zumbi: cabelo bagunçado, boca escura, camisa rasgada e sapatinho.
     caixaBonita(head, [0.5, 0.14, 0.5], '#1a2e05', [0, 0.5, -0.02]);
