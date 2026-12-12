@@ -60,6 +60,13 @@ import { PainelAmizade } from './components/PainelAmizade.tsx';
 import { RecargaPix } from './components/RecargaPix.tsx';
 import { darOuro, interpretarDarouro, resgatarPresentesOuro } from './engine/recarga.ts';
 import {
+  AJUDA_COMANDOS,
+  TP_PRAZO_MS,
+  codificarSinalTp,
+  decodificarSinalTp,
+  interpretarComandoTp,
+} from './engine/teleporte.ts';
+import {
   buscarCasa,
   consertarMundo,
   definirDeslocamentoCama,
@@ -763,6 +770,73 @@ export default function App() {
     }, 3200);
   }, []);
 
+  // Comandos de teleporte (/tp, /tpa, /tpaccept, /tpdeny): o pedido
+  // viaja pelo chat do servidor com prefixo especial e o jogo
+  // intercepta sem mostrar. Prazo de 60 s para aceitar/recusar.
+  const [pedidoTp, setPedidoTp] = useState<{ deNome: string; expiraEm: number } | null>(null);
+  const pedidoTpRef = useRef<{ deNome: string; expiraEm: number } | null>(null);
+  pedidoTpRef.current = pedidoTp;
+  const aguardandoTpRef = useRef<{ alvoNome: string; expiraEm: number } | null>(null);
+  const nomeLocalRef = useRef(playerName);
+  nomeLocalRef.current = playerName;
+  const hudRef = useRef(hud);
+  hudRef.current = hud;
+  const localPlayerIdRef = useRef(localPlayerId);
+  localPlayerIdRef.current = localPlayerId;
+
+  const mensagemSistemaChat = useCallback((texto: string) => {
+    setChatMessages((prev) => [
+      ...prev.slice(-45),
+      {
+        id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        senderId: 'system',
+        senderName: 'Servidor',
+        text: texto,
+        timestamp: Date.now(),
+        system: true,
+      },
+    ]);
+  }, []);
+
+  // Pedido recebido expira sozinho com aviso.
+  useEffect(() => {
+    if (!pedidoTp) return undefined;
+    const resta = pedidoTp.expiraEm - Date.now();
+    const t = window.setTimeout(() => {
+      setPedidoTp((atual) => {
+        if (atual && atual.deNome === pedidoTp.deNome) {
+          mensagemSistemaChat(`⏰ O pedido de teleporte de ${atual.deNome} expirou.`);
+          return null;
+        }
+        return atual;
+      });
+    }, Math.max(0, resta));
+    return () => window.clearTimeout(t);
+  }, [pedidoTp, mensagemSistemaChat]);
+
+  const responderPedidoTp = useCallback((aceitar: boolean) => {
+    const pedido = pedidoTpRef.current;
+    if (!pedido) {
+      showToast('Nenhum pedido de teleporte esperando. Usa /tpa <usuário> para pedir.');
+      return;
+    }
+    setPedidoTp(null);
+    if (aceitar) {
+      const h = hudRef.current;
+      engineRef.current?.sendChat(
+        codificarSinalTp({ tipo: 'aceitar', paraNome: pedido.deNome, x: h.x, y: h.y, z: h.z }),
+      );
+      mensagemSistemaChat(`✅ Você aceitou: ${pedido.deNome} teleportou até você.`);
+      showToast(`${pedido.deNome} teleportou até você!`);
+    } else {
+      engineRef.current?.sendChat(codificarSinalTp({ tipo: 'recusar', paraNome: pedido.deNome }));
+      mensagemSistemaChat(`❌ Você recusou o teleporte de ${pedido.deNome}.`);
+    }
+  }, [mensagemSistemaChat, showToast]);
+  const responderPedidoTpRef = useRef(responderPedidoTp);
+  responderPedidoTpRef.current = responderPedidoTp;
+
+
 
   const requestLandscapeFullscreen = useCallback(() => {
     try {
@@ -965,8 +1039,33 @@ export default function App() {
         setHotbar((prev) => prev.map((id) => (ids.includes(id) && (inventoryRef.current[id] || 0) <= 1 ? 0 : id)));
         setOffhandItem((prev) => (ids.includes(prev) && (inventoryRef.current[prev] || 0) <= 1 ? 0 : prev));
       },
-      onChatMessage: (msg) => setChatMessages((prev) => [...prev.slice(-45), msg]),
-      onChatHistory: (msgs) => setChatMessages(msgs),
+      onChatMessage: (msg) => {
+        // Sinal de teleporte: intercepta e não mostra no chat.
+        const sinal = decodificarSinalTp(msg.text);
+        if (sinal) {
+          if (msg.senderId === localPlayerIdRef.current) return;
+          const meuNome = nomeLocalRef.current.toLowerCase();
+          if (sinal.tipo === 'pedido' && sinal.alvoNome.toLowerCase() === meuNome) {
+            setPedidoTp({ deNome: sinal.deNome, expiraEm: Date.now() + TP_PRAZO_MS });
+            mensagemSistemaChat(
+              `🌀 ${sinal.deNome} quer teleportar até você! Digita /tpaccept para aceitar ou /tpdeny para recusar (60 s).`,
+            );
+            showToast(`${sinal.deNome} quer teleportar até você! /tpaccept ou /tpdeny`);
+          } else if (sinal.tipo === 'aceitar' && sinal.paraNome.toLowerCase() === meuNome) {
+            aguardandoTpRef.current = null;
+            engine.teleportToPos(sinal.x, sinal.y, sinal.z);
+            mensagemSistemaChat('🌀 Pedido aceito! Você teleportou.');
+            showToast('🌀 Você teleportou!');
+          } else if (sinal.tipo === 'recusar' && sinal.paraNome.toLowerCase() === meuNome) {
+            aguardandoTpRef.current = null;
+            mensagemSistemaChat('❌ Seu pedido de teleporte foi recusado.');
+            showToast('❌ Pedido de teleporte recusado.');
+          }
+          return;
+        }
+        setChatMessages((prev) => [...prev.slice(-45), msg]);
+      },
+      onChatHistory: (msgs) => setChatMessages(msgs.filter((m) => !decodificarSinalTp(m.text))),
       onPlayerId: (id) => setLocalPlayerId(id),
       onFecharTela: () => {
         // Botao B do controle: no modo mover, cancela ele primeiro.
@@ -1972,6 +2071,59 @@ export default function App() {
     e.preventDefault();
     const txt = chatDraft.trim();
     if (txt) {
+      // Comandos de teleporte (/tp, /tpa, /tpaccept, /tpdeny, /ajuda).
+      const comandoTp = interpretarComandoTp(txt);
+      if (comandoTp) {
+        if (comandoTp.tipo === 'erro') {
+          showToast(comandoTp.erro);
+          mensagemSistemaChat(comandoTp.erro);
+        } else if (comandoTp.tipo === 'ajuda') {
+          AJUDA_COMANDOS.forEach((linha) => mensagemSistemaChat(linha));
+        } else if (comandoTp.tipo === 'aceitar') {
+          responderPedidoTp(true);
+        } else if (comandoTp.tipo === 'recusar') {
+          responderPedidoTp(false);
+        } else {
+          const outros = hud.players.filter((pl) => pl.id !== localPlayerId);
+          const alvo = outros.find(
+            (pl) => pl.name.toLowerCase() === comandoTp.alvo.toLowerCase(),
+          );
+          if (!hud.connected || hud.worldMode !== 'online' || outros.length === 0) {
+            const aviso =
+              '🌀 Teleporte só funciona no modo online com outro jogador no mundo. Entra em Jogar Online com alguém para usar /tpa.';
+            showToast(aviso);
+            mensagemSistemaChat(aviso);
+          } else if (comandoTp.alvo.toLowerCase() === playerName.toLowerCase()) {
+            showToast('Você já está aí! 😄 Pede para outro jogador: /tpa <usuário>');
+          } else if (!alvo) {
+            const aviso = `🌀 Jogador "${comandoTp.alvo}" não está online. Online agora: ${outros.map((pl) => pl.name).join(', ')}`;
+            showToast(aviso);
+            mensagemSistemaChat(aviso);
+          } else if (comandoTp.tipo === 'tp' && euSouDono) {
+            engineRef.current?.teleportToPos(alvo.x, alvo.y, alvo.z);
+            mensagemSistemaChat(`🌀 Você teleportou até ${alvo.name}.`);
+            showToast(`🌀 Teleportou até ${alvo.name}!`);
+          } else {
+            // /tpa, ou /tp de jogador comum: manda o pedido.
+            engineRef.current?.sendChat(
+              codificarSinalTp({ tipo: 'pedido', alvoNome: alvo.name, deNome: playerName }),
+            );
+            aguardandoTpRef.current = { alvoNome: alvo.name, expiraEm: Date.now() + TP_PRAZO_MS };
+            window.setTimeout(() => {
+              if (aguardandoTpRef.current?.alvoNome === alvo.name) {
+                aguardandoTpRef.current = null;
+                mensagemSistemaChat(`⏰ ${alvo.name} não respondeu ao pedido de teleporte (expirou).`);
+              }
+            }, TP_PRAZO_MS);
+            const aviso =
+              comandoTp.tipo === 'tp'
+                ? `🌀 /tp direto é só do dono — mandei pedido para ${alvo.name}. Ele aceita com /tpaccept.`
+                : `🌀 Pedido de teleporte enviado para ${alvo.name}. Ele aceita com /tpaccept (60 s).`;
+            showToast(aviso);
+            mensagemSistemaChat(aviso);
+          }
+        }
+      } else {
       // Comando /darouro — só o dono dá moedas de ouro para um jogador
       // (ex: /darouro Maria 100). Não vai para o chat como mensagem.
       const comando = interpretarDarouro(txt);
@@ -1992,6 +2144,7 @@ export default function App() {
         }
       } else {
         engineRef.current?.sendChat(txt);
+      }
       }
     }
     setChatDraft('');
@@ -2441,6 +2594,30 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Pedido de teleporte recebido (/tpa) */}
+      {entered && pedidoTp && (
+        <div className="fixed left-1/2 top-3 z-[150] w-[min(92vw,430px)] -translate-x-1/2 rounded-2xl border-2 border-violet-300 bg-slate-950/95 p-3 text-center shadow-2xl">
+          <div className="text-base font-black text-white">🌀 {pedidoTp.deNome} quer teleportar até você!</div>
+          <div className="mt-0.5 text-[12px] font-semibold text-violet-200">
+            Aceita com /tpaccept ou aqui embaixo (vale por 60 s)
+          </div>
+          <div className="mt-2 flex gap-2">
+            <button
+              onClick={() => responderPedidoTp(true)}
+              className="flex-1 rounded-lg border border-emerald-300 bg-emerald-600 px-3 py-2 text-sm font-extrabold text-white active:scale-95"
+            >
+              ✅ Aceitar tp
+            </button>
+            <button
+              onClick={() => responderPedidoTp(false)}
+              className="flex-1 rounded-lg border border-red-300 bg-red-700 px-3 py-2 text-sm font-extrabold text-white active:scale-95"
+            >
+              ❌ Recusar
+            </button>
+          </div>
+        </div>
+      )}
       {/* Dedicated WebGL Mount Container */}
       <div ref={mountRef} className="fixed inset-0 z-0" />
 
@@ -2842,7 +3019,7 @@ export default function App() {
                   setChatOpen(false);
                   if (engineRef.current) engineRef.current.setChatFocused(false);
                 }}
-                placeholder="Digite no chat..."
+                placeholder="Chat ou comando: /tpa <usuário> · /ajuda"
                 className="flex-1 rounded-lg border border-emerald-500/60 bg-slate-950/95 px-2.5 py-1.5 text-xs text-white outline-none"
               />
               <button

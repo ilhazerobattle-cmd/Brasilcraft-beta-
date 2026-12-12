@@ -3476,6 +3476,18 @@ export class BrasilWorldEngine {
     }
   }
 
+  /** Teleporte para uma posição exata (comando /tp e /tpa aceito). */
+  public teleportToPos(x: number, y: number, z: number) {
+    if (this.activeVehicleId) {
+      this.exitCurrentVehicle();
+    }
+    this.updateChunksAround(x, z, true);
+    this.pos.set(x, y + 0.5, z);
+    this.vel.set(0, 0, 0);
+    this.fallPeakY = this.pos.y;
+    this.pushHudSnapshot(true);
+  }
+
   public teleportTo(x: number, z: number) {
     if (this.activeVehicleId) {
       this.exitCurrentVehicle();
