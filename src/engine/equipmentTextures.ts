@@ -689,26 +689,36 @@ function desenharItemProprio(
     return true;
   }
   if (itemId === I.CRISTAL_BRASA_VIVA) {
-    // Po de Brasa Viva: MONTINHO de po igual ao po do Minecraft
-    // (pedido do Gilberto: o cacho de cristais parecia coroa).
-    // Monte baixo e arredondado verde-azulado com graozinhos e
-    // pontinhos de brasa amarela, sem nenhuma ponta.
-    bolinha(ctx, 7.5, 12.5, 6.8, 3.2, '#083f3a'); // sombra da base
-    bolinha(ctx, 7.5, 11.8, 6.2, 3.6, '#0f766e'); // corpo do monte
-    bolinha(ctx, 7.5, 10.6, 4.8, 3.2, '#14b8a6');
-    bolinha(ctx, 7.5, 9.2, 3.2, 2.4, '#2dd4bf'); // topo arredondado
-    bolinha(ctx, 6.4, 8.6, 1.8, 1.2, '#5eead4'); // luz no topo
-    // Graozinhos de po espalhados no monte e em volta
-    for (const [ox, oy, cor] of [
-      [3, 12, '#5eead4'], [5, 10, '#99f6e4'], [8, 9, '#ccfbf1'], [11, 11, '#5eead4'],
-      [12, 13, '#2dd4bf'], [2, 14, '#14b8a6'], [13, 14, '#0f766e'], [6, 13, '#5eead4'],
-      [9, 12, '#99f6e4'], [4, 14, '#2dd4bf'], [10, 14, '#5eead4'],
-    ] as [number, number, string][]) px(ctx, ox, oy, cor);
-    // Pontinhos de brasa amarela no meio do po
-    for (const [ox, oy] of [[6, 11], [9, 10], [7, 13], [11, 12], [5, 12]] as [number, number][]) {
-      px(ctx, ox, oy, '#facc15');
-    }
-    px(ctx, 8, 8, '#fef08a');
+    // Po de Brasa Viva igual ao po do Minecraft: montinho de po
+    // desenhado pixel a pixel (mapa 16x16), pico no meio, sombra
+    // embaixo e graozinhos soltos, nas cores da Brasa Viva
+    // (verde-azulado com brasa amarela). Sem bolha lisa, sem ponta.
+    const mapa = [
+      '................',
+      '................',
+      '................',
+      '................',
+      '......hh........',
+      '.....hlmh...y...',
+      '....hlmmmlh.....',
+      '...hlmsmmml.....',
+      '..hlmmsmmmml.y..',
+      '..lmmsmmymml....',
+      '.lmmsmmmmsml....',
+      '.mmsmmmmmmsml...',
+      'lmmsmmsmmmmmld..',
+      'mmmmmmmmmmmmmmd.',
+      '.ddddddddddddd..',
+      '..y...d.....y...',
+    ];
+    const cores: Record<string, string> = {
+      d: '#042f2e', s: '#0f766e', m: '#14b8a6', l: '#2dd4bf', h: '#99f6e4', y: '#facc15',
+    };
+    mapa.forEach((linha, oy) => {
+      [...linha].forEach((c, ox) => { if (cores[c]) px(ctx, ox, oy, cores[c]); });
+    });
+    // Graozinhos de brasa acesos no meio do monte
+    px(ctx, 6, 8, '#fde047'); px(ctx, 9, 10, '#fde047'); px(ctx, 5, 11, '#facc15');
     return true;
   }
   if (itemId === B.PLACA_PRESSAO_MADEIRA || itemId === B.PLACA_PRESSAO_PEDRA) {

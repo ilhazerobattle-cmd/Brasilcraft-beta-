@@ -621,50 +621,6 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), iconMat);
     plate.position.y = 0.18;
     g.add(plate);
-  } else if (itemId === ITEM_IDS.CRISTAL_BRASA_VIVA) {
-    // Po de Brasa Viva na mao e dropado: MONTINHO de po igual ao po
-    // do Minecraft (pedido do Gilberto: o cacho de cristais pontudos
-    // parecia coroa). Monte baixo e arredondado verde-azulado com
-    // graozinhos e pontinhos de brasa amarela, sem nenhuma ponta.
-    const poMat = new THREE.MeshStandardMaterial({
-      color: '#14b8a6', emissive: '#0d9488', emissiveIntensity: 0.35,
-      roughness: 0.9, flatShading: true,
-    });
-    const poClaroMat = new THREE.MeshStandardMaterial({
-      color: '#2dd4bf', emissive: '#14b8a6', emissiveIntensity: 0.35,
-      roughness: 0.9, flatShading: true,
-    });
-    const brasaMat = new THREE.MeshStandardMaterial({
-      color: '#facc15', emissive: '#f59e0b', emissiveIntensity: 0.8,
-      roughness: 0.6, flatShading: true,
-    });
-    const monte = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 7), poMat);
-    base.scale.set(1, 0.42, 1);
-    base.position.y = 0.045;
-    const meio = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 7), poClaroMat);
-    meio.scale.set(1, 0.5, 1);
-    meio.position.y = 0.1;
-    const topo = new THREE.Mesh(new THREE.SphereGeometry(0.075, 9, 6), poClaroMat);
-    topo.scale.set(1, 0.55, 1);
-    topo.position.y = 0.155;
-    monte.add(base, meio, topo);
-    // Graozinhos de po e de brasa espalhados pelo monte
-    const graos: [number, number, number, boolean][] = [
-      [-0.13, 0.07, 0.05, false], [0.12, 0.07, -0.06, false], [0.05, 0.13, 0.09, true],
-      [-0.06, 0.14, -0.08, false], [0.15, 0.05, 0.08, true], [-0.16, 0.04, -0.04, false],
-      [0.02, 0.19, 0.02, true], [-0.09, 0.1, 0.12, false], [0.1, 0.11, 0.11, false],
-    ];
-    for (const [gx, gy, gz, brasa] of graos) {
-      const grao = new THREE.Mesh(
-        new THREE.SphereGeometry(brasa ? 0.016 : 0.02, 6, 5),
-        brasa ? brasaMat : poClaroMat,
-      );
-      grao.position.set(gx, gy, gz);
-      monte.add(grao);
-    }
-    monte.scale.setScalar(0.5);
-    g.add(monte);
   } else if (info.kind === 'food' || info.kind === 'potion' || info.kind === 'material') {
     // Comida, poção e material na mão com a TEXTURA PRÓPRIA de cada um
     // (desenho pixel a pixel em equipmentTextures.ts), igual ao item do
