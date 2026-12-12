@@ -302,6 +302,8 @@ interface NightMobEntity {
   aimBlend?: number;
   strafeDir?: number;
   strafeTimer?: number;
+  // Pulo ao subir degrau (zumbi/esqueleto): progresso 0..1 do arco.
+  puloT?: number;
 }
 
 interface FlechaEntity {
@@ -8639,22 +8641,104 @@ export class BrasilWorldEngine {
         nz = m.z;
         walking = false;
       }
+      const yAntes = m.y;
+      const xAntes = m.x;
+      const zAntes = m.z;
       const stepY = this.tryEntityStepY(nx, nz, m.y, m.y, 0.34);
+      let moveu = false;
       if (stepY !== null) {
         m.x = nx;
         m.z = nz;
         m.y = stepY;
+        moveu = true;
       } else {
         const sx = this.tryEntityStepY(nx, m.z, m.y, m.y, 0.34);
         if (sx !== null) {
           m.x = nx;
           m.y = sx;
+          moveu = true;
         } else {
           const sz = this.tryEntityStepY(m.x, nz, m.y, m.y, 0.34);
           if (sz !== null) {
             m.z = nz;
             m.y = sz;
+            moveu = true;
           }
+        }
+      }
+      // Deslizar para o lado sem sair do lugar nao conta como mover:
+      // encostado no degrau/parede ele esta preso e precisa pular/escalar.
+      moveu = Math.hypot(m.x - xAntes, m.z - zAntes) > 0.001;
+      // Aranha escala parede e zumbi/esqueleto pulam o degrau, igual
+      // ao Minecraft (pedido do Gilberto: nao ficar preso na terra).
+      const compMov = Math.hypot(moveX, moveZ);
+      if (walking && compMov > 0.0001 && (m.kind === 'spider' || m.kind === 'zombie' || m.kind === 'skeleton')) {
+        const dirX = moveX / compMov;
+        const dirZ = moveZ / compMov;
+        const frenteX = m.x + dirX * 0.62;
+        const frenteZ = m.z + dirZ * 0.62;
+        const paredeNaFrente =
+          this.isSolidAt(Math.floor(frenteX), Math.floor(m.y + 0.2), Math.floor(frenteZ)) ||
+          this.isSolidAt(Math.floor(frenteX), Math.floor(m.y + 1.2), Math.floor(frenteZ));
+        const tetoLivre = !this.isSolidAt(Math.floor(m.x), Math.floor(m.y + 2.2), Math.floor(m.z));
+        if (m.kind === 'spider') {
+          // Bloqueada pela parede (ou jogador acima dela): sobe
+          // escalando, encostada na parede, ate alcancar o topo.
+          if (paredeNaFrente && tetoLivre && (!moveu || this.pos.y > m.y + 0.6)) {
+            const tetoEscalada = Math.max(yAntes, this.pos.y + 0.4);
+            // Base e o y de antes: o passo normal puxa de volta para
+            // o chao a cada frame e a escalada nunca avancava.
+            m.y = Math.min(tetoEscalada, Math.max(m.y, yAntes) + 2.4 * stepDt);
+            walking = true;
+          } else if (!moveu) {
+            // Chegou no topo da parede: passa para cima dela em vez
+            // de ficar pendurada na beirada.
+            const chaoFrente = this.getWalkableGroundY(frenteX, frenteZ, m.y + 1.2);
+            const espacoCabeca =
+              !this.isSolidAt(Math.floor(frenteX), Math.floor(chaoFrente + 1), Math.floor(frenteZ));
+            if (espacoCabeca && chaoFrente >= m.y - 1.05 && chaoFrente <= m.y + 1.65) {
+              m.x = nx;
+              m.z = nz;
+              m.y = chaoFrente;
+              moveu = true;
+            }
+          }
+        } else if (!moveu || m.y > yAntes + 0.55) {
+          // Degrau de 1 bloco no caminho: pula para cima dele em vez
+          // de ficar preso encostado na terra.
+          const chaoFrente = this.getWalkableGroundY(frenteX, frenteZ, m.y + 1.2);
+          const espacoCabeca =
+            !this.isSolidAt(Math.floor(frenteX), Math.floor(chaoFrente + 1), Math.floor(frenteZ));
+          const apoioNaFrente = this.isSolidAt(
+            Math.floor(frenteX),
+            Math.floor(m.y - 0.5),
+            Math.floor(frenteZ),
+          );
+          if (
+            !moveu &&
+            espacoCabeca &&
+            chaoFrente >= m.y - 1.05 &&
+            chaoFrente <= m.y + 1.65 &&
+            (paredeNaFrente || apoioNaFrente)
+          ) {
+            // Pula o degrau e continua andando por cima dele (o
+            // teste de cantos prendia o mob na beirada do bloco).
+            m.x = nx;
+            m.z = nz;
+            m.y = chaoFrente;
+            moveu = true;
+          }
+          if (moveu && m.y > yAntes + 0.55 && m.puloT === undefined) m.puloT = 0;
+        }
+      }
+      // Arco do pulo (so visual: a logica usa o y do chao).
+      let puloOffset = 0;
+      if (m.puloT !== undefined) {
+        m.puloT += stepDt / 0.38;
+        if (m.puloT >= 1) {
+          m.puloT = undefined;
+        } else {
+          puloOffset = Math.sin(Math.PI * m.puloT) * 0.5;
         }
       }
 
@@ -8697,7 +8781,7 @@ export class BrasilWorldEngine {
         }
       }
 
-      m.rig.group.position.set(m.x, m.y, m.z);
+      m.rig.group.position.set(m.x, m.y + puloOffset, m.z);
       m.rig.group.rotation.y = m.yaw;
       m.rig.animate(elapsed, walking, nowMs < m.hitFlashUntil, m.kind === 'skeleton' ? (m.aimBlend ?? 0) : 0);
     }

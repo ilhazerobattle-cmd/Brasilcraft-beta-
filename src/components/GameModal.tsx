@@ -236,6 +236,11 @@ export function GameModal({
     | null
   >(null);
   const [trocaMensagem, setTrocaMensagem] = useState<string | null>(null);
+  // Guia de craft (livro de receitas): mostra o desenho na grade para
+  // ele aprender e montar ele mesmo - nao fabrica direto pela lista.
+  const [buscaGuia, setBuscaGuia] = useState('');
+  const [categoriaGuia, setCategoriaGuia] = useState<string>('todas');
+  const [receitaGuiaId, setReceitaGuiaId] = useState<string>('rec-mesa-construcao');
 
   useEffect(() => {
     if (open) {
@@ -506,6 +511,78 @@ export function GameModal({
     if (rec.spawnVehicle) onClose();
   };
 
+  // --- Guia de craft: desenho da receita na grade ---
+  const desenhoDaReceita = (rec: CraftingRecipe) => {
+    if (rec.formaGrade) {
+      const linhas = rec.formaGrade;
+      const cols = Math.max(...linhas.map((l) => l.length));
+      const tamanho = Math.max(linhas.length, cols) > 2 ? 3 : 2;
+      const celulas: ({ id: number; count: number } | null)[] = Array(tamanho * tamanho).fill(null);
+      linhas.forEach((linha, r) => {
+        [...linha].forEach((ch, c) => {
+          if (ch !== '.') celulas[r * tamanho + c] = { id: rec.ingredients[Number(ch) - 1].blockId, count: 1 };
+        });
+      });
+      return { tamanho, celulas };
+    }
+    const total = rec.ingredients.reduce((soma, ing) => soma + ing.count, 0);
+    if (total <= 9) {
+      // Desenho expandido, 1 item por quadradinho (4 madeiras = 2x2).
+      const tamanho = total <= 4 ? 2 : 3;
+      const celulas: ({ id: number; count: number } | null)[] = Array(tamanho * tamanho).fill(null);
+      let i = 0;
+      for (const ing of rec.ingredients) {
+        for (let k = 0; k < ing.count; k++) celulas[i++] = { id: ing.blockId, count: 1 };
+      }
+      return { tamanho, celulas };
+    }
+    if (rec.ingredients.length <= 9) {
+      // Receita grande: um quadradinho por ingrediente, com a quantidade.
+      const tamanho = rec.ingredients.length <= 4 ? 2 : 3;
+      const celulas: ({ id: number; count: number } | null)[] = Array(tamanho * tamanho).fill(null);
+      rec.ingredients.forEach((ing, i) => {
+        celulas[i] = { id: ing.blockId, count: ing.count };
+      });
+      return { tamanho, celulas };
+    }
+    return null; // receita gigante (veiculo): so a lista de ingredientes
+  };
+  const temIngredientes = (rec: CraftingRecipe) =>
+    creativeMode || rec.ingredients.every((ing) => (inventory[ing.blockId] || 0) >= ing.count);
+  const montarNaGrade = (rec: CraftingRecipe) => {
+    const desenho = desenhoDaReceita(rec);
+    if (!desenho) return;
+    if (desenho.tamanho > tamanhoGrade) {
+      setCraftMessage(`"${rec.name}" precisa da grade 3x3: coloca a Mesa de Construção no mundo e abre ela.`);
+      return;
+    }
+    if (!temIngredientes(rec)) {
+      setCraftMessage(`Falta ingrediente para "${rec.name}" — olha a lista do guia.`);
+      return;
+    }
+    const nova: ({ id: number; count: number } | null)[] = Array(9).fill(null);
+    desenho.celulas.forEach((cel, i) => {
+      if (!cel) return;
+      const r = Math.floor(i / desenho.tamanho);
+      const c = i % desenho.tamanho;
+      nova[r * 3 + c] = { ...cel };
+    });
+    setGrade(nova);
+    setCraftMessage(`Montado na grade: ${rec.name} — agora toca no resultado para fabricar!`);
+  };
+  const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const receitasGuia = CRAFTING_RECIPES.filter((rec) => {
+    if (categoriaGuia !== 'todas' && rec.category !== categoriaGuia) return false;
+    const busca = semAcento(buscaGuia.trim());
+    if (!busca) return true;
+    const texto = semAcento(
+      `${rec.name} ${rec.description} ${rec.ingredients.map((ing) => nomeItem(ing.blockId)).join(' ')}`,
+    );
+    return texto.includes(busca);
+  });
+  const receitaGuia = CRAFTING_RECIPES.find((rec) => rec.id === receitaGuiaId) || receitasGuia[0] || null;
+  const desenhoGuia = receitaGuia ? desenhoDaReceita(receitaGuia) : null;
+
   const totalDefense =
     (getItemInfo(armor.helmet)?.defense || 0) +
     (getItemInfo(armor.chestplate)?.defense || 0) +
@@ -691,9 +768,177 @@ export function GameModal({
                   )}
                   <p className="mt-1.5 text-[11px] text-slate-400">
                     Exemplo: põe <b className="text-amber-200">4 madeiras</b> na grade e sai a <b className="text-amber-200">Mesa de Construção</b>.
-                    Tocar num quadradinho com outro item selecionado tira 1 dele. É só na grade, igual ao Minecraft — sem lista de receitas prontas. Receita com formato (picareta, machado, peitoral, calça) monta no desenho certo, 1 item por quadradinho.
+                    Tocar num quadradinho com outro item selecionado tira 1 dele. É só na grade, igual ao Minecraft. Não sabe uma receita? Olha o 📖 Guia de Craft aqui embaixo: ele mostra o desenho na grade. Receita com formato (picareta, machado, peitoral, calça) monta no desenho certo, 1 item por quadradinho.
                   </p>
                 </div>
+              </div>
+
+              {/* Guia de craft: livro de receitas com o desenho na grade */}
+              <div className="rounded-2xl border border-sky-400/30 bg-gradient-to-br from-sky-950/60 via-slate-950/85 to-amber-950/40 p-3 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-bold text-white">📖 Guia de Craft — como fazer cada item</div>
+                    <div className="text-xs text-slate-400">
+                      Toca num item para ver o desenho na grade. O guia só ensina: quem monta e fabrica na grade é você.
+                    </div>
+                  </div>
+                  <input
+                    value={buscaGuia}
+                    onChange={(e) => setBuscaGuia(e.target.value)}
+                    placeholder="🔎 Buscar item... (porta, picareta, cama)"
+                    className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white placeholder:text-slate-500 sm:w-72"
+                  />
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {[
+                    ['todas', 'Todas'],
+                    ['materiais', '🪵 Materiais'],
+                    ['equipamentos', '⛏️ Equipamentos'],
+                    ['armaduras', '🛡️ Armaduras'],
+                    ['especiais', '✨ Especiais'],
+                    ['veiculos', '🚗 Veículos'],
+                  ].map(([id, label]) => (
+                    <button
+                      key={id}
+                      onClick={() => setCategoriaGuia(id)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                        categoriaGuia === id ? 'bg-sky-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  <span className="ml-auto self-center text-[11px] text-slate-400">{receitasGuia.length} receita(s)</span>
+                </div>
+
+                {receitaGuia && (
+                  <div className="mt-3 grid grid-cols-1 gap-3 rounded-xl border border-white/10 bg-slate-950/70 p-3 sm:grid-cols-[auto_1fr]">
+                    <div className="flex items-center justify-center gap-3">
+                      {desenhoGuia ? (
+                        <div
+                          className="grid gap-1.5 rounded-xl border border-sky-200/25 bg-[#132238]/80 p-2 shadow-inner"
+                          style={{ gridTemplateColumns: `repeat(${desenhoGuia.tamanho}, minmax(0,1fr))` }}
+                        >
+                          {desenhoGuia.celulas.map((cel, i) => (
+                            <div
+                              key={i}
+                              title={cel ? nomeItem(cel.id) : 'vazio'}
+                              className={`relative flex h-11 w-11 items-center justify-center rounded-lg border-2 sm:h-12 sm:w-12 ${
+                                cel ? 'border-sky-300/70 bg-sky-400/15' : 'border-white/10 bg-slate-900/80'
+                              }`}
+                            >
+                              {cel && <ItemIcon itemId={cel.id} sizeClass="h-7 w-7" />}
+                              {cel && cel.count > 1 && (
+                                <span className="font-mono-hud absolute bottom-0.5 right-1 text-[11px] font-black text-sky-200">
+                                  {cel.count}
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="max-w-[10rem] text-center text-[11px] text-slate-400">
+                          Receita grande de veículo: junta todos os ingredientes da lista.
+                        </div>
+                      )}
+                      <div className="flex flex-col items-center gap-1.5">
+                        <ArrowRight className="h-6 w-6 text-sky-300" />
+                        <div className="relative flex h-14 w-14 items-center justify-center rounded-xl border-2 border-emerald-300/70 bg-emerald-500/20">
+                          {receitaGuia.outputBlockId ? (
+                            <ItemIcon itemId={receitaGuia.outputBlockId} sizeClass="h-9 w-9" />
+                          ) : (
+                            <Car className="h-8 w-8 text-emerald-300" />
+                          )}
+                          {(receitaGuia.outputCount || 1) > 1 && (
+                            <span className="font-mono-hud absolute bottom-0.5 right-1.5 text-xs font-black text-emerald-200">
+                              x{receitaGuia.outputCount}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] font-semibold text-slate-300">
+                          grade {desenhoGuia ? `${desenhoGuia.tamanho}x${desenhoGuia.tamanho}` : '—'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-white">{receitaGuia.name}</div>
+                      <p className="mt-0.5 text-xs text-slate-400">{receitaGuia.description}</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {receitaGuia.ingredients.map((ing) => {
+                          const tem = creativeMode ? ing.count : inventory[ing.blockId] || 0;
+                          const ok = tem >= ing.count;
+                          return (
+                            <span
+                              key={ing.blockId}
+                              className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
+                                ok
+                                  ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                                  : 'border-red-400/40 bg-red-500/10 text-red-200'
+                              }`}
+                            >
+                              <ItemIcon itemId={ing.blockId} sizeClass="h-5 w-5" />
+                              {nomeItem(ing.blockId)}: {creativeMode ? '∞' : tem}/{ing.count} {ok ? '✓' : '✗'}
+                            </span>
+                          );
+                        })}
+                      </div>
+                      {desenhoGuia && desenhoGuia.tamanho > tamanhoGrade ? (
+                        <p className="mt-2 text-[11px] font-semibold text-amber-300">
+                          ⚠️ Precisa da grade 3x3: faz a Mesa de Construção (4 madeiras), coloca no mundo e abre ela.
+                        </p>
+                      ) : desenhoGuia ? (
+                        <button
+                          onClick={() => montarNaGrade(receitaGuia)}
+                          disabled={!temIngredientes(receitaGuia)}
+                          className={`mt-2.5 rounded-lg px-4 py-2 text-xs font-black transition-all ${
+                            temIngredientes(receitaGuia)
+                              ? 'bg-sky-600 text-white shadow-[0_0_14px_rgba(56,189,248,0.45)] hover:bg-sky-500'
+                              : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                          }`}
+                        >
+                          🧩 Montar na grade (eu fabrico depois)
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-3 grid max-h-72 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+                  {receitasGuia.map((rec) => {
+                    const pode = temIngredientes(rec);
+                    const ativa = receitaGuia?.id === rec.id;
+                    return (
+                      <button
+                        key={rec.id}
+                        onClick={() => setReceitaGuiaId(rec.id)}
+                        title={rec.description}
+                        className={`flex items-center gap-2 rounded-lg border-2 px-2 py-1.5 text-left transition-colors ${
+                          ativa
+                            ? 'border-sky-300 bg-sky-500/25'
+                            : 'border-white/10 bg-slate-900/85 hover:border-white/35'
+                        }`}
+                      >
+                        {rec.outputBlockId ? (
+                          <ItemIcon itemId={rec.outputBlockId} sizeClass="h-7 w-7 shrink-0" />
+                        ) : (
+                          <Car className="h-7 w-7 shrink-0 text-slate-300" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-slate-100">{rec.name}</span>
+                        <span title={pode ? 'Você tem os ingredientes' : 'Falta ingrediente'} className="shrink-0 text-[10px]">
+                          {pode ? '🟢' : '⚪'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {receitasGuia.length === 0 && (
+                    <div className="col-span-full rounded-lg border border-dashed border-white/15 px-3 py-3 text-center text-xs text-slate-400">
+                      Nenhum item com esse nome. Tenta "porta", "picareta", "cama", "arco"...
+                    </div>
+                  )}
+                </div>
+                <p className="mt-2 text-[11px] text-slate-400">
+                  🟢 = você já tem os ingredientes. Funciona com toque, mouse e a setinha do controle Bluetooth.
+                </p>
               </div>
 
             </div>
