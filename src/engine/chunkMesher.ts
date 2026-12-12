@@ -20,7 +20,7 @@ const FACES: FaceDef[] = [
   {
     dir: [0, -1, 0],
     faceKind: 'bottom',
-    shade: 0.55,
+    shade: 0.62,
     corners: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]],
   },
   {
@@ -44,7 +44,7 @@ const FACES: FaceDef[] = [
   {
     dir: [0, 0, -1],
     faceKind: 'side',
-    shade: 0.72,
+    shade: 0.76,
     corners: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]],
   },
 ];
@@ -621,15 +621,39 @@ export function buildChunkMesh(
           // e os rios do vulcão ficam laranja vivo mesmo dentro da caverna.
           const boost = blockId === BLOCK_IDS.LANTERN ? 1.25 : blockId === BLOCK_IDS.LAVA ? 1.5 : face.shade;
 
+          // Luz suave (AO por vertice) igual ao Minecraft: o canto
+          // encostado em outro bloco escurece de leve, dando
+          // profundidade sem custo por frame (so na montagem do chunk).
+          const eixo = face.dir[0] !== 0 ? 0 : face.dir[1] !== 0 ? 1 : 2;
+          const tang = eixo === 0 ? [1, 2] : eixo === 1 ? [0, 2] : [0, 1];
+          const opacoEm = (dx: number, dy: number, dz: number) =>
+            IS_TRANSPARENT[blocoVizinho(nx + dx, ny + dy, nz + dz)] === 0 ? 1 : 0;
+          const niveisAO = [0.6, 0.75, 0.88, 1];
+          const aos: number[] = [];
           for (let cIdx = 0; cIdx < 4; cIdx++) {
             const c = face.corners[cIdx];
+            const s1 = c[tang[0]] === 1 ? 1 : -1;
+            const s2 = c[tang[1]] === 1 ? 1 : -1;
+            const d1 = [0, 0, 0]; d1[tang[0]] = s1;
+            const d2 = [0, 0, 0]; d2[tang[1]] = s2;
+            const lado1 = opacoEm(d1[0], d1[1], d1[2]);
+            const lado2 = opacoEm(d2[0], d2[1], d2[2]);
+            const canto = opacoEm(d1[0] + d2[0], d1[1] + d2[1], d1[2] + d2[2]);
+            const nivel = lado1 && lado2 ? 0 : 3 - (lado1 + lado2 + canto);
+            aos.push(niveisAO[nivel]);
             opPos.push(lx + c[0], y + c[1], lz + c[2]);
             opNorm.push(face.dir[0], face.dir[1], face.dir[2]);
-            opCol.push(boost, boost, boost);
+            const brilho = boost * niveisAO[nivel];
+            opCol.push(brilho, brilho, brilho);
           }
 
           opUv.push(u0, v0, u1, v0, u1, v1, u0, v1);
-          opIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          // Diagonal virada para a luz suave nao borrar o canto.
+          if (aos[0] + aos[2] >= aos[1] + aos[3]) {
+            opIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          } else {
+            opIdx.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+          }
         }
       }
     }

@@ -1171,7 +1171,7 @@ export class BrasilWorldEngine {
   private initScene() {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x9fd0f2);
-    this.scene.fog = new THREE.FogExp2(0xaad6f5, 0.0042);
+    this.scene.fog = new THREE.FogExp2(0xaad6f5, 0.0031);
 
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -1193,7 +1193,7 @@ export class BrasilWorldEngine {
     this.sunLight.shadow.mapSize.height = 768;
     this.sunLight.shadow.camera.near = 5;
     this.sunLight.shadow.camera.far = 140;
-    const d = 40;
+    const d = 34;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -2283,7 +2283,7 @@ export class BrasilWorldEngine {
         ? 0.85
         : nivel === 1
           ? 0.95
-          : (cfg.graficos === 'alto' ? 1.25 : 1.1) * cfg.escalaResolucao) * this.escalaDinamica;
+          : (cfg.graficos === 'alto' ? 1.35 : cfg.graficos === 'baixo' ? 1.0 : 1.2) * cfg.escalaResolucao) * this.escalaDinamica;
     const dpr = this.isSoftwareGl
       ? Math.max(0.55, this.escalaDinamica)
       : Math.min(window.devicePixelRatio, tetoDpr);
@@ -2297,7 +2297,7 @@ export class BrasilWorldEngine {
     this.renderer.domElement.style.filter = 'none';
     if (this.sunLight) {
       this.sunLight.castShadow = !this.isSoftwareGl && cfg.sombras && nivel < 2;
-      const tam = nivel === 1 || cfg.graficos === 'baixo' ? 512 : cfg.graficos === 'alto' ? 1024 : 768;
+      const tam = nivel === 1 || cfg.graficos === 'baixo' ? 512 : cfg.graficos === 'alto' ? 1536 : 1024;
       if (this.sunLight.shadow.mapSize.width !== tam) {
         this.sunLight.shadow.mapSize.set(tam, tam);
         this.sunLight.shadow.map?.dispose();
@@ -7586,7 +7586,7 @@ export class BrasilWorldEngine {
     }
 
     let weatherDim = 1.0;
-    let targetFog = 0.0042;
+    let targetFog = 0.0031;
 
     if (this.weather === 'chuva') {
       _skyCol.lerp(_rainCol, 0.58);
@@ -7642,8 +7642,8 @@ export class BrasilWorldEngine {
     // Dia claro igual ao Minecraft: sol e luz do ceu fortes de dia;
     // a noite cai para um luar enxergavel (nunca preto total) e a
     // caverna continua escura pelo caveDim, com a lava aparecendo.
-    this.sunLight.intensity = (0.28 + daylight * 1.72) * weatherDim * caveDim + flashBoost;
-    this.hemiLight.intensity = (0.42 + daylight * 0.82) * weatherDim * Math.max(0.3, caveDim) + flashBoost * 0.4;
+    this.sunLight.intensity = (0.3 + daylight * 1.82) * weatherDim * caveDim + flashBoost;
+    this.hemiLight.intensity = (0.44 + daylight * 0.88) * weatherDim * Math.max(0.3, caveDim) + flashBoost * 0.4;
     this.sunLight.position.set(this.pos.x + sunX * 55, Math.max(14, sunY * 75), this.pos.z + 25);
 
     // Update 3D Rain streaks anchored around camera
