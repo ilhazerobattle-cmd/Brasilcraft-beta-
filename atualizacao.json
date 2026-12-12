@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121169,
-  "marca": "design-bonitinho · 12/12",
+  "versionCode": 2026121170,
+  "marca": "sem-telhado · 12/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "Design bonitinho em tudo: pedras novas combinando com a pedra dos minerios (pedra lisa, pedra quebrada, tijolo de pedra, basalto colunar, quartzo, calcada, asfalto), fornalha com pedras maiores, churrasqueira de tijolos com boca de fogo e grelha com espetinhos, Mesa de Fusao virando bigorna de ferro de verdade, portais com redemoinho grosso e molduras esculpidas com runas brilhando, e texturas dos itens encorpadas: bloco no inventario com a textura de verdade dele, ferramentas e armaduras cheias e reconheciveis. Nada fininho!"
+  "novidades": "Telhados inclinados removidos do jogo, como o Gilberto pediu: sairam do inventario, das receitas e do Livro de Construcao (as casas do livro agora tem teto de bloco cheio em camadas). Casa antiga com telhado inclinado nao quebra nem fica com buraco: ao abrir o mundo, cada telhado vira o bloco cheio equivalente (barro vira telha colonial, madeira vira tabuas, pedra vira tijolos de pedra, palha vira tabuas claras), inclusive item guardado no inventario e nos baus. Telha colonial continua no jogo."
 }

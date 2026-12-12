@@ -101,10 +101,12 @@ export const BLOCK_IDS = {
   PORTA_ABERTA_CIMA: 78,
   // Mesa de Fusao (bigorna): funde livro encantado no equipamento.
   MESA_FUSAO: 79,
-  // Sistema de teto de casa (pedido do Gilberto): telhado inclinado
-  // em 4 materiais x 4 direcoes. O item na mao e o primeiro de cada
-  // material; ao colocar, o motor troca para a variante virada para
-  // onde o jogador esta olhando. Quebrar devolve o item do material.
+  // Telhados inclinados REMOVIDOS do jogo (pedido do Gilberto:
+  // "tira esse telhado tá muito feio"). Os IDs 80-95 ficam
+  // reservados para sempre: mundo salvo antigo pode ter esses
+  // blocos colocados, e renumerar quebraria o save. Ao carregar,
+  // cada telhado vira o bloco cheio equivalente (telhadoEquivalente)
+  // para a casa não ficar com buraco. Não reutilizar estes IDs.
   TELHADO_BARRO_N: 80,
   TELHADO_BARRO_S: 81,
   TELHADO_BARRO_L: 82,
@@ -183,6 +185,23 @@ export function telhadoNaDirecao(baseOuVariante: number, direcao: number): numbe
 }
 export function direcaoTelhado(id: number): number {
   return ehTelhado(id) ? (id - BLOCK_IDS.TELHADO_BARRO_N) % 4 : 0;
+}
+
+/** Bloco cheio que substitui cada telhado inclinado removido.
+ *  Barro vira telha colonial, madeira vira tábuas, pedra vira
+ *  tijolos de pedra e palha vira tábuas claras (não existe bloco
+ *  de palha cheio; a tábua clara é o tom mais parecido). Qualquer
+ *  outro id volta igual. Usado na carga do mundo/inventário/baús
+ *  para telhado antigo virar bloco normal sem buraco nem crash. */
+export function telhadoEquivalente(id: number): number {
+  if (!ehTelhado(id)) return id;
+  const material = Math.floor((id - BLOCK_IDS.TELHADO_BARRO_N) / 4);
+  return [
+    BLOCK_IDS.CLAY_TILE,
+    BLOCK_IDS.WOOD_PLANKS,
+    BLOCK_IDS.TIJOLO_PEDRA,
+    BLOCK_IDS.TABUA_CLARA,
+  ][material];
 }
 
 export function ehPlacaPressao(id: number): boolean {
@@ -1882,7 +1901,10 @@ for (let id = BLOCK_IDS.TELHADO_BARRO_N; id <= BLOCK_IDS.TELHADO_PALHA_O; id++) 
     hardness: material === 3 ? 0.55 : material === 1 ? 0.85 : 1.25,
     preferredTool: material === 1 || material === 3 ? 'axe' : 'pickaxe',
     minPickaxeTier: 0,
-    dropItemId: telhadoBase(id),
+    // Telhado removido: se algum escapar da conversão e for
+    // quebrado, devolve o bloco cheio equivalente, nunca o item
+    // de telhado.
+    dropItemId: telhadoEquivalente(id),
   };
 }
 for (let id = BLOCK_IDS.PISTAO_N; id <= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_O; id++) {
@@ -2611,10 +2633,6 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.MESA_CONSTRUCAO,
   BLOCK_IDS.MESA_ENCANTAMENTO,
   BLOCK_IDS.GRILL,
-  BLOCK_IDS.TELHADO_BARRO_N,
-  BLOCK_IDS.TELHADO_MADEIRA_N,
-  BLOCK_IDS.TELHADO_PEDRA_N,
-  BLOCK_IDS.TELHADO_PALHA_N,
   BLOCK_IDS.TIJOLO_PEDRA,
   BLOCK_IDS.TABUA_ESCURA,
   BLOCK_IDS.TABUA_CLARA,

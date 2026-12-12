@@ -23,7 +23,7 @@ import {
   type ShipwreckInfo,
   type SkinConfig,
   ehTelhado,
-  telhadoNaDirecao,
+  telhadoEquivalente,
   cabecaPistao,
   ehCabecaPistao,
   ehComponenteEnergia,
@@ -3323,15 +3323,23 @@ export class BrasilWorldEngine {
       const raw = localStorage.getItem(this.chaveBaus());
       const parsed = raw ? (JSON.parse(raw) as Record<string, Record<string, number>>) : {};
       this.bausGuardados = new Map(
-        Object.entries(parsed).map(([k, itens]) => [
-          k,
-          Object.fromEntries(
-            Object.entries(itens || {})
-              .map(([id, qtd]) => [Number(id), Math.floor(Number(qtd))])
-              .filter(([id, qtd]) => id > 0 && qtd > 0),
-          ) as Record<number, number>,
-        ]),
+        Object.entries(parsed).map(([k, itens]) => {
+          const convertidos: Record<number, number> = {};
+          for (const [idBruto, qtdBruta] of Object.entries(itens || {})) {
+            // Telhado inclinado removido: item guardado no baú vira
+            // o bloco cheio equivalente, somando com o que já tiver.
+            const id = telhadoEquivalente(Number(idBruto));
+            const qtd = Math.floor(Number(qtdBruta));
+            if (id > 0 && qtd > 0) convertidos[id] = (convertidos[id] || 0) + qtd;
+          }
+          return [k, convertidos] as [string, Record<number, number>];
+        }),
       );
+      // Se algum item de telhado foi convertido, grava ja convertido.
+      if (Object.values(parsed).some((itens) =>
+        Object.keys(itens || {}).some((id) => ehTelhado(Number(id))))) {
+        this.salvarBaus();
+      }
     } catch {
       this.bausGuardados = new Map();
     }
@@ -3671,9 +3679,14 @@ export class BrasilWorldEngine {
         const raw = localStorage.getItem(`brasilcraft_edits_${this.worldId}`);
         if (raw) {
           const parsed = JSON.parse(raw) as Record<string, number>;
+          let converteuTelhado = false;
           for (const [k, v] of Object.entries(parsed)) {
+            if (ehTelhado(v)) converteuTelhado = true;
             this.registrarEdicao(k, v);
           }
+          // Persiste a conversao dos telhados antigos no save, para
+          // o arquivo nao guardar id de telhado para sempre.
+          if (converteuTelhado) this.agendarSalvarEdicoes();
           // Caverna seca absoluta: água salva no mundo em célula
           // proibida vira ar já na carga (getBlockAt lê a edição antes
           // do chunk, então limpar só no chunk não bastava — era a
@@ -4485,6 +4498,10 @@ export class BrasilWorldEngine {
 
   /** Registra edicao de bloco mantendo o indice por chunk. */
   private registrarEdicao(key: string, blockId: number) {
+    // Telhado inclinado removido do jogo: telhado antigo salvo no
+    // mundo vira o bloco cheio equivalente ja na carga, sem buraco
+    // na casa e sem crash (vale para save, online e construcao).
+    blockId = telhadoEquivalente(blockId);
     this.blockEdits.set(key, blockId);
     if (ehComponenteEnergia(blockId)) {
       const [ex, ey, ez] = key.split(',').map(Number);
@@ -4645,6 +4662,7 @@ export class BrasilWorldEngine {
   };
 
   private setBlockLocal(wx: number, wy: number, wz: number, blockId: number) {
+    blockId = telhadoEquivalente(blockId);
     const bx = Math.floor(wx);
     const by = Math.floor(wy);
     const bz = Math.floor(wz);
@@ -4723,6 +4741,9 @@ export class BrasilWorldEngine {
    * chunk a cada bloco). Usado para mover casas e restaurar a vila.
    */
   public aplicarBlocosEmLote = (blocos: { x: number; y: number; z: number; bloco: number }[]): void => {
+    // Telhado inclinado removido: casa movida/restaurada com
+    // telhado antigo entra com o bloco cheio equivalente.
+    blocos = blocos.map((b) => ({ ...b, bloco: telhadoEquivalente(b.bloco) }));
     // Mover casa / arrumar o mundo apaga o baú num lugar e desenha em
     // outro: o conteúdo guardado acompanha o baú para o lugar novo.
     const bausRemovidos: Record<number, number>[] = [];
@@ -7277,9 +7298,6 @@ export class BrasilWorldEngine {
 
     if (!this.callbacks.onBlockPlaced(placeId, source)) return;
 
-    // Sistema de teto de casa: a telha inclinada vira para onde o
-    // jogador esta olhando (parte alta na frente, agua escorrendo
-    // para tras). Quebrar qualquer variante devolve o item do material.
     let blocoColocado = placeId;
     if (ehPistao(placeId)) {
       // Pistao empurra para onde o jogador esta olhando.
@@ -7289,12 +7307,6 @@ export class BrasilWorldEngine {
       blocoColocado = pistaoNaDirecao(
         placeId === BLOCK_IDS.PISTAO_GRUDENTO_N, false, direcao,
       );
-    }
-    if (ehTelhado(placeId)) {
-      const fx = -Math.sin(this.yaw);
-      const fz = -Math.cos(this.yaw);
-      const direcao = Math.abs(fx) >= Math.abs(fz) ? (fx > 0 ? 2 : 3) : (fz > 0 ? 1 : 0);
-      blocoColocado = telhadoNaDirecao(placeId, direcao);
     }
     this.setBlockLocal(tx, ty, tz, blocoColocado);
     soundEngine.playPlace();

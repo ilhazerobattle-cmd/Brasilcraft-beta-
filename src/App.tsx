@@ -184,6 +184,7 @@ import {
   type ShirtStyle,
   SKIN_PRESETS,
   SKINS_NATAL,
+  telhadoEquivalente,
   type SkinConfig,
   VEHICLE_CATALOG,
   type VehicleType,
@@ -1627,6 +1628,24 @@ export default function App() {
         if (bruto) {
           const dados = JSON.parse(bruto);
           if (dados && typeof dados === 'object') {
+            // Telhado inclinado removido do jogo: item de telhado
+            // salvo no inventário/barra/mão vira o bloco cheio
+            // equivalente, sem perder quantidade.
+            if (dados.inventory && typeof dados.inventory === 'object') {
+              const convertido: Record<number, number> = {};
+              for (const [idBruto, qtdBruta] of Object.entries(dados.inventory as Record<string, number>)) {
+                const id = telhadoEquivalente(Number(idBruto));
+                const qtd = Math.floor(Number(qtdBruta));
+                if (id > 0 && qtd > 0) convertido[id] = (convertido[id] || 0) + qtd;
+              }
+              dados.inventory = convertido;
+            }
+            if (Array.isArray(dados.hotbar)) {
+              dados.hotbar = dados.hotbar.map((id: number) => telhadoEquivalente(Number(id) || 0));
+            }
+            if (typeof dados.offhandItem === 'number') {
+              dados.offhandItem = telhadoEquivalente(dados.offhandItem);
+            }
             if (dados.inventory) { inventoryRef.current = dados.inventory; setInventory(dados.inventory); }
             if (Array.isArray(dados.hotbar)) { hotbarRef.current = dados.hotbar; setHotbar(dados.hotbar); }
             if (typeof dados.offhandItem === 'number') { offhandRef.current = dados.offhandItem; setOffhandItem(dados.offhandItem); }

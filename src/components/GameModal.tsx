@@ -708,7 +708,7 @@ export function GameModal({
             </div>
             <p className="mt-1 text-xs text-slate-300">{escolhida.descricao}</p>
             <div className="mt-2 text-[11px] font-semibold text-slate-400">
-              Prévia de cima (D = porta/portão, ^ = telhado, ~ = água, * = planta):
+              Prévia de cima (D = porta/portão, ~ = água, * = planta):
             </div>
             <pre className="mt-1 overflow-x-auto rounded bg-black/50 p-2 font-mono text-[11px] leading-tight text-amber-200">
               {escolhida.previa.join('\n')}

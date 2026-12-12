@@ -2,10 +2,6 @@ import {
   BLOCK_IDS,
   CROP_BY_BLOCK,
   ITEM_IDS,
-  direcaoTelhado,
-  ehTelhado,
-  telhadoBase,
-  telhadoNaDirecao,
 } from './types.ts';
 
 // =====================================================================
@@ -105,13 +101,15 @@ class Planta {
   }
 
   /**
-   * Telhado de duas águas com beiral. A cumeeira corre na profundidade
-   * (z); cada cunha sobe em direção ao centro. As pontas (oitões) são
-   * fechadas com o bloco de parede para a chuva não entrar.
+   * Teto de duas águas com beiral, em camadas de bloco cheio
+   * (o telhado inclinado foi removido do jogo a pedido do
+   * Gilberto). A cumeeira corre na profundidade (z); cada camada
+   * sobe em direção ao centro. As pontas (oitões) são fechadas
+   * com o bloco de parede para a chuva não entrar.
    */
   telhadoDuasAguas(
     largura: number, profundidade: number, yBase: number,
-    telhadoBaseId: number, parede: number, cumeeira: number,
+    blocoTeto: number, parede: number, cumeeira: number,
   ) {
     const centro = (largura - 1) / 2;
     for (let z = -1; z <= profundidade; z++) {
@@ -122,9 +120,7 @@ class Planta {
         if (distCentro < 0.51) {
           this.set(x, y, z, cumeeira);
         } else {
-          // Lado esquerdo sobe para leste; lado direito sobe para oeste.
-          const direcao = x < centro ? 2 : 3;
-          this.set(x, y, z, telhadoNaDirecao(telhadoBaseId, direcao));
+          this.set(x, y, z, blocoTeto);
         }
       }
     }
@@ -140,15 +136,16 @@ class Planta {
     }
   }
 
-  /** Telhado de uma água só (cabana/celeiro): sobe para o fundo. */
+  /** Teto de uma água só (cabana/galinheiro), em camadas de bloco
+   *  cheio: sobe para o fundo. */
   telhadoUmaAgua(
     largura: number, profundidade: number, yBase: number,
-    telhadoBaseId: number, parede: number,
+    blocoTeto: number, parede: number,
   ) {
     for (let z = -1; z <= profundidade; z++) {
       const camada = Math.max(0, Math.floor((z + 1) / 2));
       for (let x = -1; x <= largura; x++) {
-        this.set(x, yBase + camada, z, telhadoNaDirecao(telhadoBaseId, 1));
+        this.set(x, yBase + camada, z, blocoTeto);
       }
     }
     for (const x of [0, largura - 1]) {
@@ -183,7 +180,6 @@ function materiaisDaPlanta(blocos: BlocoPlanta[]): MaterialPlanta[] {
   };
   for (const b of blocos) {
     if (b.bloco === BLOCK_IDS.AIR) continue;
-    if (ehTelhado(b.bloco)) { soma(telhadoBase(b.bloco)); continue; }
     if (b.bloco === BLOCK_IDS.PORTA_CIMA || b.bloco === BLOCK_IDS.BED_CABECEIRA) continue;
     if (b.bloco === BLOCK_IDS.WATER) { soma(ITEM_IDS.WATER_BUCKET); continue; }
     if (b.bloco === BLOCK_IDS.TERRA_ARADA) { soma(BLOCK_IDS.DIRT); continue; }
@@ -213,7 +209,6 @@ function previaDeCima(blocos: BlocoPlanta[]): string[] {
   const minZ = Math.min(...solidos.map((b) => b.z));
   const maxZ = Math.max(...solidos.map((b) => b.z));
   const simbolo = (id: number): string => {
-    if (ehTelhado(id)) return '^';
     if (id === BLOCK_IDS.PORTA || id === BLOCK_IDS.PORTAO) return 'D';
     if (id === BLOCK_IDS.GLASS) return 'o';
     if (id === BLOCK_IDS.WATER) return '~';
@@ -333,29 +328,29 @@ function casaSimples(): EstruturaPlanta {
   const p = casaBase({
     largura: 7, profundidade: 7, alturaParede: 4,
     piso: BLOCK_IDS.WOOD_PLANKS, parede: BLOCK_IDS.WOOD_PLANKS,
-    canto: BLOCK_IDS.LOG_PAU_BRASIL, telhado: BLOCK_IDS.TELHADO_BARRO_N,
+    canto: BLOCK_IDS.LOG_PAU_BRASIL, telhado: BLOCK_IDS.CLAY_TILE,
     cumeeira: BLOCK_IDS.CLAY_TILE,
   });
   return finalizar('casa-simples', 'construcao', 'Casa Simples', '🏠',
-    'Casa de madeira com telhado de barro, cama, baú, mesa e fornalha. Boa para começar.', p);
+    'Casa de madeira com telhado de telha colonial, cama, baú, mesa e fornalha. Boa para começar.', p);
 }
 
 function cabana(): EstruturaPlanta {
   const p = casaBase({
     largura: 5, profundidade: 6, alturaParede: 4,
     piso: BLOCK_IDS.TABUA_CLARA, parede: BLOCK_IDS.TABUA_CLARA,
-    canto: BLOCK_IDS.LOG_PALM, telhado: BLOCK_IDS.TELHADO_PALHA_N,
+    canto: BLOCK_IDS.LOG_PALM, telhado: BLOCK_IDS.TABUA_CLARA,
     cumeeira: BLOCK_IDS.LEAVES_GREEN, umaAgua: true,
   });
   return finalizar('cabana-palha', 'construcao', 'Cabana de Palha', '🛖',
-    'Cabana pequena e barata, com teto inclinado de palha de uma água só.', p);
+    'Cabana pequena e barata, com teto de tábuas claras de uma água só.', p);
 }
 
 function casaPedra(): EstruturaPlanta {
   const p = casaBase({
     largura: 9, profundidade: 8, alturaParede: 5,
     piso: BLOCK_IDS.TIJOLO_PEDRA, parede: BLOCK_IDS.PEDRA_QUEBRADA,
-    canto: BLOCK_IDS.TIJOLO_PEDRA, telhado: BLOCK_IDS.TELHADO_PEDRA_N,
+    canto: BLOCK_IDS.TIJOLO_PEDRA, telhado: BLOCK_IDS.TIJOLO_PEDRA,
     cumeeira: BLOCK_IDS.TIJOLO_PEDRA,
   });
   return finalizar('casa-pedra', 'construcao', 'Casa de Pedra', '🪨',
@@ -366,7 +361,7 @@ function casaMedieval(): EstruturaPlanta {
   const p = casaBase({
     largura: 9, profundidade: 9, alturaParede: 5,
     piso: BLOCK_IDS.TABUA_ESCURA, parede: BLOCK_IDS.BRICK_BAIANO,
-    canto: BLOCK_IDS.LOG_PAU_BRASIL, telhado: BLOCK_IDS.TELHADO_MADEIRA_N,
+    canto: BLOCK_IDS.LOG_PAU_BRASIL, telhado: BLOCK_IDS.WOOD_PLANKS,
     cumeeira: BLOCK_IDS.TABUA_ESCURA, doisAndares: true,
   });
   // Detalhe medieval: vigas aparentes e lampiões na fachada.
@@ -377,7 +372,7 @@ function casaMedieval(): EstruturaPlanta {
   p.set(3, 5, -1, BLOCK_IDS.LANTERN);
   p.set(5, 5, -1, BLOCK_IDS.LANTERN);
   return finalizar('casa-medieval', 'construcao', 'Casa Medieval', '🏰',
-    'Casa medieval de dois andares, tijolo e viga de madeira, telhado inclinado e escada.', p);
+    'Casa medieval de dois andares, tijolo e viga de madeira, telhado de tábuas e escada.', p);
 }
 
 function torreMedieval(): EstruturaPlanta {
@@ -413,7 +408,7 @@ function torreMedieval(): EstruturaPlanta {
     p.set(-1, 11, z, BLOCK_IDS.TIJOLO_PEDRA);
     p.set(L, 11, z, BLOCK_IDS.TIJOLO_PEDRA);
   }
-  p.telhadoDuasAguas(L, L, 12, BLOCK_IDS.TELHADO_PEDRA_N, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.TIJOLO_PEDRA);
+  p.telhadoDuasAguas(L, L, 12, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.TIJOLO_PEDRA);
   p.set(1, 1, 5, BLOCK_IDS.BED);
   p.set(1, 1, 4, BLOCK_IDS.BED_CABECEIRA);
   p.set(5, 1, 5, BLOCK_IDS.CHEST);
@@ -450,16 +445,16 @@ function castelo(): EstruturaPlanta {
     p.caixa(cx, 1, cz, cx + 2, 9, cz + 2, BLOCK_IDS.PEDRA_QUEBRADA);
     p.caixa(cx + 1, 2, cz + 1, cx + 1, 8, cz + 1, BLOCK_IDS.AIR);
     p.set(cx + 1, 10, cz + 1, BLOCK_IDS.LANTERN);
-    p.set(cx, 10, cz, telhadoNaDirecao(BLOCK_IDS.TELHADO_PEDRA_N, 2));
-    p.set(cx + 2, 10, cz, telhadoNaDirecao(BLOCK_IDS.TELHADO_PEDRA_N, 3));
-    p.set(cx, 10, cz + 2, telhadoNaDirecao(BLOCK_IDS.TELHADO_PEDRA_N, 2));
-    p.set(cx + 2, 10, cz + 2, telhadoNaDirecao(BLOCK_IDS.TELHADO_PEDRA_N, 3));
+    p.set(cx, 10, cz, BLOCK_IDS.TIJOLO_PEDRA);
+    p.set(cx + 2, 10, cz, BLOCK_IDS.TIJOLO_PEDRA);
+    p.set(cx, 10, cz + 2, BLOCK_IDS.TIJOLO_PEDRA);
+    p.set(cx + 2, 10, cz + 2, BLOCK_IDS.TIJOLO_PEDRA);
     p.set(cx + 1, 10, cz, BLOCK_IDS.TIJOLO_PEDRA);
     p.set(cx + 1, 10, cz + 2, BLOCK_IDS.TIJOLO_PEDRA);
     p.set(cx + 1, 11, cz + 1, BLOCK_IDS.TIJOLO_PEDRA);
   }
   // Salão com teto de duas águas no meio.
-  p.telhadoDuasAguas(L, P, 7, BLOCK_IDS.TELHADO_BARRO_N, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.CLAY_TILE);
+  p.telhadoDuasAguas(L, P, 7, BLOCK_IDS.CLAY_TILE, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.CLAY_TILE);
   p.set(2, 1, P - 3, BLOCK_IDS.BED);
   p.set(2, 1, P - 4, BLOCK_IDS.BED_CABECEIRA);
   p.set(L - 3, 1, P - 3, BLOCK_IDS.CHEST);
@@ -467,7 +462,7 @@ function castelo(): EstruturaPlanta {
   p.set(2, 1, 2, BLOCK_IDS.FURNACE);
   p.set(6, 6, 5, BLOCK_IDS.LANTERN);
   return finalizar('castelo', 'construcao', 'Castelo', '🏯',
-    'Castelo com quatro torres nos cantos, salão grande e telhado de barro. É a construção mais cara do livro.', p);
+    'Castelo com quatro torres nos cantos, salão grande e telhado de telha colonial. É a construção mais cara do livro.', p);
 }
 
 function casaArvore(): EstruturaPlanta {
@@ -485,7 +480,7 @@ function casaArvore(): EstruturaPlanta {
   p.porta(3, 6, 0);
   p.janela(1, 7, 0); p.janela(5, 7, 0);
   p.janela(0, 7, 3); p.janela(L - 1, 7, 3);
-  p.telhadoDuasAguas(L, L, 10, BLOCK_IDS.TELHADO_PALHA_N, BLOCK_IDS.TABUA_CLARA, BLOCK_IDS.LEAVES_GREEN);
+  p.telhadoDuasAguas(L, L, 10, BLOCK_IDS.TABUA_CLARA, BLOCK_IDS.TABUA_CLARA, BLOCK_IDS.LEAVES_GREEN);
   // Copa decorativa e escada de troncos até a plataforma.
   for (const [x, z] of [[-1, 3], [7, 3], [3, -1], [3, 7]] as [number, number][]) {
     p.set(x, 8, z, BLOCK_IDS.LEAVES_GREEN);
@@ -497,14 +492,14 @@ function casaArvore(): EstruturaPlanta {
   p.set(5, 6, 5, BLOCK_IDS.CHEST);
   p.set(3, 9, 3, BLOCK_IDS.LANTERN);
   return finalizar('casa-arvore', 'construcao', 'Casa na Árvore', '🌳',
-    'Casinha em cima da plataforma de madeira, com teto de palha e copa de folhas em volta.', p);
+    'Casinha em cima da plataforma de madeira, com teto de tábuas claras e copa de folhas em volta.', p);
 }
 
 function celeiro(): EstruturaPlanta {
   const p = casaBase({
     largura: 11, profundidade: 9, alturaParede: 5,
     piso: BLOCK_IDS.DIRT, parede: BLOCK_IDS.TABUA_ESCURA,
-    canto: BLOCK_IDS.LOG_PAU_BRASIL, telhado: BLOCK_IDS.TELHADO_MADEIRA_N,
+    canto: BLOCK_IDS.LOG_PAU_BRASIL, telhado: BLOCK_IDS.WOOD_PLANKS,
     cumeeira: BLOCK_IDS.TABUA_ESCURA,
   });
   // Portão grande do celeiro e feno (folhas) dentro.
@@ -554,7 +549,7 @@ function farmAnimais(): EstruturaPlanta {
   // Divisória no meio com outro portão: dois pastos.
   for (let z = 1; z < P - 1; z++) p.set(6, 0, z, BLOCK_IDS.CERCA);
   p.set(6, 0, 5, BLOCK_IDS.PORTAO);
-  // Cocho de água, feno, sombra com teto de palha e baú.
+  // Cocho de água, feno, sombra com teto de tábuas e baú.
   p.caixa(2, 0, 2, 4, 0, 3, BLOCK_IDS.WATER);
   p.caixa(8, 0, 2, 10, 1, 3, BLOCK_IDS.LEAVES_IPE_YELLOW);
   for (const [x, z] of [[1, 7], [5, 7], [1, 9], [5, 9]] as [number, number][]) {
@@ -562,14 +557,14 @@ function farmAnimais(): EstruturaPlanta {
   }
   for (let x = 0; x <= 6; x++) {
     for (let z = 6; z <= 10; z++) {
-      p.set(x, 3, z, telhadoNaDirecao(BLOCK_IDS.TELHADO_PALHA_N, z < 8 ? 1 : 0));
+      p.set(x, 3, z, BLOCK_IDS.TABUA_CLARA);
     }
   }
   p.set(11, 0, 9, BLOCK_IDS.CHEST);
   p.set(1, 1, 1, BLOCK_IDS.LANTERN);
   p.set(11, 1, 1, BLOCK_IDS.LANTERN);
   return finalizar('farm-animais', 'farms', 'Farm de Animais', '🐄',
-    'Dois pastos cercados com portões, cocho de água, feno e sombra de palha. Traz os animais e alimenta eles aqui dentro.', p);
+    'Dois pastos cercados com portões, cocho de água, feno e sombra de tábuas. Traz os animais e alimenta eles aqui dentro.', p);
 }
 
 function farmCana(): EstruturaPlanta {
@@ -620,20 +615,20 @@ function farmGalinheiro(): EstruturaPlanta {
   const L = 9;
   const P = 9;
   p.cercaRetangulo(L, P, 0, 4);
-  // Galinheiro com teto de palha num canto.
+  // Galinheiro com teto de tábuas claras num canto.
   p.paredes(5, 5, 0, 3, BLOCK_IDS.TABUA_CLARA, BLOCK_IDS.LOG_PALM);
   // Move o galinheiro para o canto de trás (a planta nasce na origem).
   // Como paredes() desenha na origem, o teto acompanha o mesmo canto.
   p.limparMiolo(5, 5, 0, 3);
   p.set(2, 0, 0, BLOCK_IDS.PORTAO);
   p.set(2, 1, 0, BLOCK_IDS.AIR);
-  p.telhadoUmaAgua(5, 5, 4, BLOCK_IDS.TELHADO_PALHA_N, BLOCK_IDS.TABUA_CLARA);
+  p.telhadoUmaAgua(5, 5, 4, BLOCK_IDS.TABUA_CLARA, BLOCK_IDS.TABUA_CLARA);
   p.caixa(6, 0, 6, 7, 0, 7, BLOCK_IDS.WATER);
   p.caixa(6, 0, 2, 7, 1, 3, BLOCK_IDS.LEAVES_IPE_YELLOW);
   p.set(7, 1, 7, BLOCK_IDS.LANTERN);
   p.set(1, 0, 7, BLOCK_IDS.CHEST);
   return finalizar('farm-galinheiro', 'farms', 'Galinheiro', '🐔',
-    'Galinheiro com casinha de teto de palha, quintal cercado, água e feno para as galinhas e patos.', p);
+    'Galinheiro com casinha de teto de tábuas claras, quintal cercado, água e feno para as galinhas e patos.', p);
 }
 
 function farmAboboraMelancia(): EstruturaPlanta {
@@ -698,21 +693,13 @@ export function transformarPlanta(
       default: return [x, z];
     }
   };
-  const girarDirecao = (direcao: number): number => {
-    // Planta: frente -z (0). Girando a planta, a direção gira junto.
-    const ordem = [0, 2, 1, 3]; // N -> L -> S -> O no sentido da rotação
-    const idx = ordem.indexOf(direcao);
-    return ordem[(idx + ((rotacao % 4) + 4) % 4) % 4];
-  };
   return estrutura.blocos.map((b) => {
     const [rx, rz] = girar(b.x, b.z);
     return {
       x: origemX + rx,
       y: origemY + b.y,
       z: origemZ + rz,
-      bloco: ehTelhado(b.bloco)
-        ? telhadoNaDirecao(b.bloco, girarDirecao(direcaoTelhado(b.bloco)))
-        : b.bloco,
+      bloco: b.bloco,
       plantacao: b.plantacao,
     };
   });
