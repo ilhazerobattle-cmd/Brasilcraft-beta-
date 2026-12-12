@@ -168,6 +168,7 @@ import {
   type FurnaceState,
   type GameMode,
   getItemInfo,
+  durabilidadeMaxima,
   ITEM_IDS,
   PILHA_MAXIMA,
   quantoCabe,
@@ -442,6 +443,14 @@ export default function App() {
   activeSlotRef.current = activeSlot;
 
   const [inventory, setInventory] = useState<Record<number, number>>(INITIAL_INVENTORY);
+  // Durabilidade igual ao Minecraft: restante por item (ferramenta,
+  // arma, arco, escudo, armadura). Sem registro = item novo, cheio.
+  const [durabilidade, setDurabilidade] = useState<Record<number, number>>(() => {
+    try { return JSON.parse(localStorage.getItem('brasilcraft_durabilidade') || '{}'); }
+    catch { return {}; }
+  });
+  const durabilidadeRef = useRef(durabilidade);
+  durabilidadeRef.current = durabilidade;
   const inventoryRef = useRef(inventory);
   inventoryRef.current = inventory;
 
@@ -1147,6 +1156,40 @@ export default function App() {
       onSwapOffhand: handleSwapOffhand,
       onMiningBlocked: (reason) => {
         showToast(reason);
+      },
+      onDurabilidade: (itemId) => {
+        if (creativeRef.current) return;
+        const maxima = durabilidadeMaxima(itemId);
+        if (maxima <= 0) return;
+        const restante = (durabilidadeRef.current[itemId] ?? maxima) - 1;
+        if (restante > 0) {
+          const novo = { ...durabilidadeRef.current, [itemId]: restante };
+          durabilidadeRef.current = novo;
+          setDurabilidade(novo);
+          try { localStorage.setItem('brasilcraft_durabilidade', JSON.stringify(novo)); } catch { /* sem espaco */ }
+          return;
+        }
+        // Acabou: o item quebra e some, igual ao Minecraft.
+        const nome = getItemInfo(itemId)?.name || 'Item';
+        const novo = { ...durabilidadeRef.current };
+        delete novo[itemId]; // outra copia (se houver) nasce cheia
+        durabilidadeRef.current = novo;
+        setDurabilidade(novo);
+        try { localStorage.setItem('brasilcraft_durabilidade', JSON.stringify(novo)); } catch { /* sem espaco */ }
+        const qtd = inventoryRef.current[itemId] || 0;
+        setInventory((prev) => ({ ...prev, [itemId]: Math.max(0, (prev[itemId] || 0) - 1) }));
+        if (qtd <= 1) {
+          setHotbar((prev) => prev.map((id) => (id === itemId ? 0 : id)));
+          setOffhandItem((prev) => (prev === itemId ? 0 : prev));
+          setArmor((prev) => ({
+            helmet: prev.helmet === itemId ? 0 : prev.helmet,
+            chestplate: prev.chestplate === itemId ? 0 : prev.chestplate,
+            leggings: prev.leggings === itemId ? 0 : prev.leggings,
+            boots: prev.boots === itemId ? 0 : prev.boots,
+          }));
+        }
+        soundEngine.playBreak();
+        showToast(`💥 Sua ${nome} quebrou! Faz outra no Crafting.`);
       },
       onTrophyCollected: (_id, name) => {
         showToast(`Troféu coletado: ${name}!`);
@@ -3571,6 +3614,17 @@ export default function App() {
                           {count}
                         </span>
                       )}
+                      {bid > 0 && durabilidadeMaxima(bid) > 0 && (durabilidade[bid] ?? durabilidadeMaxima(bid)) < durabilidadeMaxima(bid) && (
+                        <span className="absolute bottom-0 left-0.5 right-0.5 h-[3px] overflow-hidden rounded bg-black/70">
+                          <span
+                            className="block h-full"
+                            style={{
+                              width: `${Math.max(4, ((durabilidade[bid] ?? durabilidadeMaxima(bid)) / durabilidadeMaxima(bid)) * 100)}%`,
+                              background: (durabilidade[bid] ?? 0) / durabilidadeMaxima(bid) > 0.35 ? '#4ade80' : '#ef4444',
+                            }}
+                          />
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -4471,6 +4525,7 @@ export default function App() {
         offhandItem={offhandItem}
         activeSlot={activeSlot}
         inventory={inventory}
+        durabilidade={durabilidade}
         armor={armor}
         onEquipArmor={handleEquipArmor}
         onEquipArmorSet={handleEquipArmorSet}

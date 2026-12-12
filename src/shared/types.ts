@@ -258,6 +258,11 @@ export const ITEM_IDS = {
   PICARETA_LENDARIA_MINA: 227,
   ESPADA_LENDARIA_TROVAO: 228,
   BOTAS_LENDARIAS_VENTO: 229,
+  // Mudas de árvore e farinha de osso (pedido do Gilberto): plantar a
+  // muda na terra/grama e ela cresce virando árvore igual ao Minecraft.
+  MUDA_PAU_BRASIL: 230,
+  MUDA_COQUEIRO: 231,
+  FARINHA_OSSO: 232,
 } as const;
 
 export type ItemKind =
@@ -1387,6 +1392,18 @@ ITEM_DEFS[ITEM_IDS.CENOURA_NO_PALITO] = {
   id: ITEM_IDS.CENOURA_NO_PALITO, name: 'Cenoura no Palito', kind: 'material', tier: 0,
   miningSpeed: 1, placeable: false, previewColor: '#f97316', accentColor: '#16a34a',
 };
+ITEM_DEFS[ITEM_IDS.MUDA_PAU_BRASIL] = {
+  id: ITEM_IDS.MUDA_PAU_BRASIL, name: 'Muda de Pau-Brasil', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#22c55e', accentColor: '#7c2d12',
+};
+ITEM_DEFS[ITEM_IDS.MUDA_COQUEIRO] = {
+  id: ITEM_IDS.MUDA_COQUEIRO, name: 'Muda de Coqueiro', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#4ade80', accentColor: '#a16207',
+};
+ITEM_DEFS[ITEM_IDS.FARINHA_OSSO] = {
+  id: ITEM_IDS.FARINHA_OSSO, name: 'Farinha de Osso', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#f8fafc', accentColor: '#cbd5e1',
+};
 ITEM_DEFS[ITEM_IDS.PICARETA_LENDARIA_MINA] = {
   id: ITEM_IDS.PICARETA_LENDARIA_MINA, name: 'Picareta Lendária da Mina', kind: 'pickaxe', tier: 6,
   materialTier: 'emerald', damage: 9, miningSpeed: 26, placeable: false,
@@ -1437,7 +1454,7 @@ for (const crop of CROPS) {
 export interface BlockMiningSpec {
   hardness: number;
   preferredTool: 'pickaxe' | 'axe' | 'shovel' | 'any';
-  minPickaxeTier: number; // 0 = mão, 1 = Madeira+, 2 = Pedra+, 3 = Ferro+
+  minPickaxeTier: number; // 0 = mão, 1 = Madeira+, 2 = Pedra+, 3 = Ferro+, 4 = Diamante+ (picareta fraca quebra sem dropar, igual Minecraft)
   dropItemId?: number;
 }
 
@@ -1465,16 +1482,20 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.PORTA_ABERTA_CIMA]: { hardness: 0.9, preferredTool: 'axe', minPickaxeTier: 0 },
   [BLOCK_IDS.CALCADA]: { hardness: 1.6, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.ASPHALT]: { hardness: 1.8, preferredTool: 'pickaxe', minPickaxeTier: 1 },
-  [BLOCK_IDS.COAL_ORE]: { hardness: 1.8, preferredTool: 'pickaxe', minPickaxeTier: 1, dropItemId: ITEM_IDS.COAL },
-  [BLOCK_IDS.IRON_ORE]: { hardness: 2.1, preferredTool: 'pickaxe', minPickaxeTier: 1, dropItemId: ITEM_IDS.IRON_INGOT },
+  // Regra de picareta igual ao Minecraft (pedido do Gilberto): carvão e
+  // ferro com picareta de pedra+, ouro com picareta de ferro+, diamante,
+  // topázio, opala, citrino, quartzo rosa e as outras gemas só com
+  // picareta de diamante+. Picareta fraca quebra devagar e NÃO dropa.
+  [BLOCK_IDS.COAL_ORE]: { hardness: 1.8, preferredTool: 'pickaxe', minPickaxeTier: 2, dropItemId: ITEM_IDS.COAL },
+  [BLOCK_IDS.IRON_ORE]: { hardness: 2.1, preferredTool: 'pickaxe', minPickaxeTier: 2, dropItemId: ITEM_IDS.IRON_INGOT },
   [BLOCK_IDS.GOLD_ORE]: { hardness: 2.35, preferredTool: 'pickaxe', minPickaxeTier: 3, dropItemId: ITEM_IDS.GOLD_INGOT },
-  [BLOCK_IDS.DIAMOND_ORE]: { hardness: 2.8, preferredTool: 'pickaxe', minPickaxeTier: 3, dropItemId: ITEM_IDS.DIAMOND },
-  [BLOCK_IDS.EMERALD_ORE]: { hardness: 2.6, preferredTool: 'pickaxe', minPickaxeTier: 3, dropItemId: ITEM_IDS.EMERALD },
+  [BLOCK_IDS.DIAMOND_ORE]: { hardness: 2.8, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.DIAMOND },
+  [BLOCK_IDS.EMERALD_ORE]: { hardness: 2.6, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.EMERALD },
   [BLOCK_IDS.TOPAZ_ORE]: { hardness: 3.2, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.TOPAZ },
   [BLOCK_IDS.AMETISTA_ORE]: { hardness: 3.0, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.AMETISTA },
   [BLOCK_IDS.TURMALINA_ORE]: { hardness: 3.3, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.TURMALINA },
   [BLOCK_IDS.AGUA_MARINHA_ORE]: { hardness: 3.4, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.AGUA_MARINHA },
-  // Minérios novos do Brasil: só com picareta nível 5 (Picareta de Citrino)
+  // Minérios raros do Brasil: só dropam com picareta de diamante ou melhor (pedido do Gilberto)
   [BLOCK_IDS.OPALA_ORE]: { hardness: 3.6, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.OPALA },
   [BLOCK_IDS.CITRINO_ORE]: { hardness: 3.6, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.CITRINO },
   [BLOCK_IDS.QUARTZO_ROSA_ORE]: { hardness: 3.6, preferredTool: 'pickaxe', minPickaxeTier: 4, dropItemId: ITEM_IDS.QUARTZO_ROSA },
@@ -1518,6 +1539,35 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
 };
 for (const crop of CROPS) {
   BLOCK_MINING[crop.cropBlock] = { hardness: 0.35, preferredTool: 'any', minPickaxeTier: 0 };
+}
+
+/** Durabilidade máxima igual ao Minecraft (pedido do Gilberto):
+ *  madeira 59, pedra 131, ferro 250, ouro 32 (pouca!), diamante 1561,
+ *  gemas brasileiras mais ainda. Arco 384, escudo 336. Armadura
+ *  escala pela peça. 0 = item sem durabilidade. */
+export function durabilidadeMaxima(itemId: number): number {
+  const info = ITEM_DEFS[itemId];
+  if (!info) return 0;
+  if (itemId === ITEM_IDS.ARCO) return 384;
+  if (itemId === ITEM_IDS.MOTOSSERRA) return 500;
+  const porMaterial: Record<string, number> = {
+    wood: 59, stone: 131, iron: 250, gold: 32, diamond: 1561,
+    emerald: 2031, explorer: 250,
+  };
+  const porTier = [0, 59, 131, 250, 1561, 2031, 3000];
+  if (info.kind === 'shield') {
+    return info.materialTier === 'diamond' ? 800 : info.materialTier === 'iron' ? 500 : 336;
+  }
+  if (info.kind === 'armor') {
+    const base = porMaterial[info.materialTier || ''] ?? porTier[Math.min(6, info.tier)] ?? 0;
+    const fator = info.armorSlot === 'helmet' ? 0.7 : info.armorSlot === 'leggings' ? 0.9
+      : info.armorSlot === 'boots' ? 0.65 : 1;
+    return Math.round(base * fator);
+  }
+  if (['pickaxe', 'axe', 'shovel', 'sword'].includes(info.kind)) {
+    return porMaterial[info.materialTier || ''] ?? porTier[Math.min(6, info.tier)] ?? 0;
+  }
+  return 0;
 }
 
 export function getItemInfo(id: number): ItemDef | null {

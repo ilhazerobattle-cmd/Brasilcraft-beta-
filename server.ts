@@ -49,8 +49,24 @@ const sockets = new Map<string, WebSocket>();
 const blockEdits = new Map<string, BlockEdit>();
 const vehicles = new Map<string, VehicleState>();
 let currentWeather: WeatherKind = 'sol';
-const WEATHER_CYCLE: WeatherKind[] = ['sol', 'chuva', 'tempestade', 'sol', 'chuva'];
-let weatherStep = 0;
+// Chuva RARA no online (pedido do Gilberto: "não deixa a chuva
+// aparecendo direto no mundo"). Antes o ciclo era sol->chuva->
+// tempestade->sol->chuva a cada 85s: chovia 60% do tempo. Agora:
+// sol longo de 8-14 min, só 20% de chance de chuva curta de
+// 60-100s depois, tempestade raríssima. Começa sempre com sol.
+function agendarClima() {
+  const esperaSol = (480 + Math.random() * 360) * 1000;
+  setTimeout(() => {
+    if (Math.random() >= 0.2) { agendarClima(); return; }
+    currentWeather = Math.random() < 0.15 ? 'tempestade' : 'chuva';
+    broadcast({ type: 'weather:updated', weather: currentWeather });
+    setTimeout(() => {
+      currentWeather = 'sol';
+      broadcast({ type: 'weather:updated', weather: currentWeather });
+      agendarClima();
+    }, (60 + Math.random() * 40) * 1000);
+  }, esperaSol);
+}
 const chatHistory: ChatMessage[] = [
   {
     id: 'sys-welcome',
@@ -233,6 +249,8 @@ function pushChat(msg: ChatMessage) {
 wss.on('connection', (ws) => {
   const playerId = makeId('pl');
   let joined = false;
+  (ws as any).__vivo = true;
+  ws.on('pong', () => { (ws as any).__vivo = true; });
 
   ws.on('message', (raw) => {
     let msg: ClientMessage;
@@ -243,7 +261,20 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'join') {
+      if (joined) return; // join repetido na mesma conexão não duplica
       const cleanName = (msg.name || 'Brasileiro').trim().slice(0, 18) || 'Brasileiro';
+      // Mesmo nick já conectado (reconexão com a conexão antiga ainda
+      // aberta no celular): derruba a antiga na hora, para o nick
+      // aparecer UMA vez só e quem saiu não ficar como fantasma.
+      for (const [outroId, outro] of players.entries()) {
+        if (outroId !== playerId && outro.name.trim().toLowerCase() === cleanName.toLowerCase()) {
+          const sockAntigo = sockets.get(outroId);
+          sockets.delete(outroId);
+          players.delete(outroId);
+          broadcast({ type: 'player:left', playerId: outroId });
+          try { sockAntigo?.terminate(); } catch { /* já caiu */ }
+        }
+      }
       const skin = msg.skin || SKIN_PRESETS[0];
       const spawnOffset = (players.size % 5) * 2.2;
       const newPlayer: PlayerState = {
@@ -539,11 +570,19 @@ async function startServer() {
     });
   }
 
+  agendarClima();
+  // Heartbeat: conexão morta (celular que caiu sem fechar) é
+  // encerrada e o jogador some para os outros — nada de nick
+  // fantasma/offline aparecendo no mundo online.
   setInterval(() => {
-    weatherStep = (weatherStep + 1) % WEATHER_CYCLE.length;
-    currentWeather = WEATHER_CYCLE[weatherStep];
-    broadcast({ type: 'weather:updated', weather: currentWeather });
-  }, 85000);
+    for (const [pid, sock] of sockets.entries()) {
+      const vivo = (sock as any).__vivo !== false;
+      if (!vivo) { sock.terminate(); continue; }
+      (sock as any).__vivo = false;
+      try { sock.ping(); } catch { sock.terminate(); }
+      void pid;
+    }
+  }, 30000);
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`BrasilCraft server listening on http://0.0.0.0:${PORT}`);

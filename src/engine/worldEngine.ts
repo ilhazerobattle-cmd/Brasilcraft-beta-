@@ -183,6 +183,8 @@ export interface WorldCallbacks {
   onBlockPlaced: (blockId: number, source: 'main' | 'offhand') => boolean;
   onSwapOffhand: () => void;
   onMiningBlocked?: (reason: string) => void;
+  /** Gastou 1 de durabilidade do item (ferramenta/arma/arco/escudo/armadura). */
+  onDurabilidade?: (itemId: number) => void;
   onBossDefeated?: () => void;
   /** O jogador zerou o Brasil Quest (derrotou o Rei Boitatá). */
   onQuestComplete?: () => void;
@@ -4922,6 +4924,7 @@ export class BrasilWorldEngine {
     } else {
       soundEngine.playHitMob();
     }
+    this.gastarDurabilidade(this.heldBlock);
     this.aplicarDanoMob(hitMob, dmg, isCrit);
     return true;
   }
@@ -5244,6 +5247,28 @@ export class BrasilWorldEngine {
     }
   }
 
+  /** Gasta 1 de durabilidade (igual ao Minecraft); criativo não gasta. */
+  private gastarDurabilidade(itemId: number) {
+    if (this.creativeMode || !itemId) return;
+    this.callbacks.onDurabilidade?.(itemId);
+  }
+
+  /** Nome da picareta exigida pelo nível (regra igual ao Minecraft). */
+  private nomePicaretaExigida(tier: number): string {
+    return tier >= 4 ? 'Picareta de Diamante' : tier >= 3 ? 'Picareta de Ferro'
+      : tier >= 2 ? 'Picareta de Pedra' : 'Picareta de Madeira';
+  }
+
+  /** Nível exigido que a picareta na mão NÃO alcança (0 = alcança). */
+  private picaretaFracaPara(blockId: number): number {
+    if (this.creativeMode) return 0;
+    const spec = BLOCK_MINING[blockId];
+    if (!spec || spec.minPickaxeTier <= 0) return 0;
+    const tool = getItemInfo(this.heldBlock);
+    if (tool && tool.kind === 'pickaxe' && tool.tier >= spec.minPickaxeTier) return 0;
+    return spec.minPickaxeTier;
+  }
+
   private finishBreakBlock(x: number, y: number, z: number, prevId: number) {
     // Cortou o tronco de uma árvore natural: ela tomba inteira, igual
     // na vida real (não fica copa flutuando bloco por bloco).
@@ -5416,9 +5441,21 @@ export class BrasilWorldEngine {
     this.setBlockLocal(x, y, z, BLOCK_IDS.AIR);
     soundEngine.playBreak();
     this.addExhaustion(0.04);
+    // Ferramenta na mão gasta durabilidade ao quebrar bloco.
+    const ferramenta = getItemInfo(this.heldBlock);
+    if (ferramenta && ['pickaxe', 'axe', 'shovel', 'sword'].includes(ferramenta.kind)) {
+      this.gastarDurabilidade(this.heldBlock);
+    }
     this.spawnBlockDebris(x, y, z, prevId, 12);
     if (prevId !== BLOCK_IDS.AIR && prevId !== BLOCK_IDS.WATER) {
       const spec = BLOCK_MINING[prevId];
+      const tierFaltando = this.picaretaFracaPara(prevId);
+      if (tierFaltando > 0) {
+        // Igual ao Minecraft: picareta fraca quebra, mas NÃO dropa.
+        this.callbacks.onMiningBlocked?.(
+          `Quebrou sem dropar! Esse minério só dropa com ${this.nomePicaretaExigida(tierFaltando)} ou melhor.`,
+        );
+      } else {
       const dropItem = spec?.dropItemId ?? prevId;
       this.spawnDroppedItem(
         dropItem,
@@ -5431,6 +5468,7 @@ export class BrasilWorldEngine {
         (Math.random() - 0.5) * 0.4,
         true,
       );
+      }
       if (
         (prevId === BLOCK_IDS.GRASS || prevId === BLOCK_IDS.LEAVES_GREEN ||
           prevId === BLOCK_IDS.LEAVES_IPE_YELLOW || prevId === BLOCK_IDS.LEAVES_IPE_PURPLE) &&
@@ -5440,8 +5478,16 @@ export class BrasilWorldEngine {
         const sorteada = CROPS[Math.floor(Math.random() * CROPS.length)];
         this.spawnDroppedItem(sorteada.seedId, 1, x + 0.5, y + 0.7, z + 0.5, 0.15, 2.0, 0.1, true);
       }
+      // Folha quebrada dropa muda para replantar a árvore (Minecraft).
+      if ((prevId === BLOCK_IDS.LEAVES_GREEN || prevId === BLOCK_IDS.LEAVES_IPE_YELLOW ||
+           prevId === BLOCK_IDS.LEAVES_IPE_PURPLE) && Math.random() < 0.14) {
+        this.spawnDroppedItem(ITEM_IDS.MUDA_PAU_BRASIL, 1, x + 0.5, y + 0.6, z + 0.5, 0.1, 0, 0.1, true);
+      }
       if ((prevId === BLOCK_IDS.LEAVES_GREEN || prevId === BLOCK_IDS.LOG_PALM) && Math.random() < 0.24) {
         this.spawnDroppedItem(ITEM_IDS.COCO_VERDE, 1, x + 0.5, y + 0.6, z + 0.5, 0.2, 0, -0.1, true);
+        if (prevId === BLOCK_IDS.LOG_PALM && Math.random() < 0.5) {
+          this.spawnDroppedItem(ITEM_IDS.MUDA_COQUEIRO, 1, x + 0.5, y + 0.8, z + 0.5, -0.1, 0, 0.1, true);
+        }
       } else if (prevId === BLOCK_IDS.SAND && y <= WATER_LEVEL && Math.random() < 0.25) {
         this.spawnDroppedItem(ITEM_IDS.RAW_FISH, 1, x + 0.5, y + 0.7, z + 0.5, -0.2, 0, 0.1, true);
       }
@@ -5462,8 +5508,9 @@ export class BrasilWorldEngine {
     const tool = getItemInfo(this.heldBlock);
     if (!this.creativeMode && spec.minPickaxeTier > 0 && (!tool || tool.kind !== 'pickaxe' || tool.tier < spec.minPickaxeTier)) {
       soundEngine.playMiningHit();
-      const neededLabel = spec.minPickaxeTier >= 4 ? 'Picareta de Diamante' : spec.minPickaxeTier >= 3 ? 'Picareta de Ferro' : spec.minPickaxeTier >= 2 ? 'Picareta de Pedra' : 'Picareta de Madeira';
-      this.callbacks.onMiningBlocked?.(`Este bloco exige ${neededLabel}! Crie no Crafting (Tab).`);
+      this.callbacks.onMiningBlocked?.(
+        `Esse minério só dropa com ${this.nomePicaretaExigida(spec.minPickaxeTier)} ou melhor! Segurando o botão ele quebra devagar, mas sem dropar nada.`,
+      );
       return;
     }
     this.finishBreakBlock(x, y, z, prevId);
@@ -5568,29 +5615,24 @@ export class BrasilWorldEngine {
     const spec = BLOCK_MINING[blockId] ?? { hardness: 0.7, preferredTool: 'any', minPickaxeTier: 0 };
     const tool = getItemInfo(this.heldBlock);
 
-    if (!this.creativeMode && spec.minPickaxeTier > 0) {
-      if (!tool || tool.kind !== 'pickaxe' || tool.tier < spec.minPickaxeTier) {
-        this.mineProgress = 0;
-        this.crackMesh.visible = false;
-        this.mineHitTimer -= dt;
-        if (this.mineHitTimer <= 0) {
-          this.mineHitTimer = 0.28;
-          this.handSwing = 0.7;
-          soundEngine.playMiningHit();
-          const now = performance.now();
-          if (now - this.blockedToastAt > 2400) {
-            this.blockedToastAt = now;
-            const neededLabel = spec.minPickaxeTier >= 4 ? 'Picareta de Diamante' : spec.minPickaxeTier >= 3 ? 'Picareta de Ferro' : spec.minPickaxeTier >= 2 ? 'Picareta de Pedra' : 'Picareta de Madeira';
-            this.callbacks.onMiningBlocked?.(`Este bloco exige ${neededLabel}! Crie no Crafting (Tab).`);
-          }
-        }
-        return;
+    // Picareta fraca igual ao Minecraft: quebra bem devagar e não
+    // dropa (o aviso aparece enquanto minera e ao quebrar).
+    const tierFaltando = this.picaretaFracaPara(blockId);
+    if (tierFaltando > 0) {
+      const now = performance.now();
+      if (now - this.blockedToastAt > 4000) {
+        this.blockedToastAt = now;
+        this.callbacks.onMiningBlocked?.(
+          `⚠️ Esse minério só dropa com ${this.nomePicaretaExigida(tierFaltando)} ou melhor — com essa picareta ele quebra sem dropar nada!`,
+        );
       }
     }
 
     let speedMult = 1.0;
     if (this.creativeMode) {
       speedMult = 12;
+    } else if (tierFaltando > 0) {
+      speedMult = 0.5;
     } else if (tool && (tool.kind === spec.preferredTool || (tool.kind === 'pickaxe' && spec.preferredTool === 'any'))) {
       speedMult = tool.miningSpeed;
     }
@@ -5729,6 +5771,9 @@ export class BrasilWorldEngine {
       main?.placeable ||
         off?.placeable ||
         main?.seedCropBlock ||
+        this.heldBlock === ITEM_IDS.MUDA_PAU_BRASIL ||
+        this.heldBlock === ITEM_IDS.MUDA_COQUEIRO ||
+        this.heldBlock === ITEM_IDS.FARINHA_OSSO ||
         this.heldBlock === ITEM_IDS.ENXADA ||
         balde(this.heldBlock) ||
         balde(this.offhandItem),
@@ -5749,6 +5794,51 @@ export class BrasilWorldEngine {
     // Semente na mão: planta na terra arada (ou na terra/grama da
     // plantação). Enxada na mão: ara a terra/grama mirando nela.
     const heldInfo = getItemInfo(this.heldBlock);
+    // Muda de árvore na mão: planta na grama/terra e cresce virando
+    // árvore de verdade, igual ao Minecraft. Farinha de osso na mão
+    // mirando na muda faz crescer mais rápido.
+    if (this.heldBlock === ITEM_IDS.MUDA_PAU_BRASIL || this.heldBlock === ITEM_IDS.MUDA_COQUEIRO ||
+        this.heldBlock === ITEM_IDS.FARINHA_OSSO) {
+      const { x, y, z } = this.targetBlock;
+      const alvo = this.getBlockAt(x, y, z);
+      if (this.heldBlock === ITEM_IDS.FARINHA_OSSO) {
+        const chave = `${x},${y},${z}`;
+        const plantada = this.plantacoes.get(chave);
+        if (plantada && plantada.cropBlock < 0) {
+          if (!this.callbacks.onBlockPlaced(this.heldBlock, 'main')) return;
+          plantada.plantedAt -= 45000;
+          this.salvarPlantacoes();
+          this.spawnBlockDebris(x, y, z, BLOCK_IDS.LEAVES_GREEN, 10);
+          soundEngine.playPlace();
+          this.callbacks.onPlayerStatusMsg?.('🦴 Farinha de osso! A muda vai crescer bem mais rápido.');
+          this.plantacaoTimer = 0;
+        } else {
+          this.callbacks.onPlayerStatusMsg?.('A farinha de osso vai na muda plantada: mira no brotinho da árvore.');
+        }
+        return;
+      }
+      const soloOk = alvo === BLOCK_IDS.GRASS || alvo === BLOCK_IDS.DIRT || alvo === BLOCK_IDS.TERRA_ARADA;
+      if (!soloOk || this.targetBlock.ny !== 1 || this.getBlockAt(x, y + 1, z) !== BLOCK_IDS.AIR) {
+        this.callbacks.onPlayerStatusMsg?.('Para plantar a muda: mira no topo da grama ou da terra, com espaço livre em cima para a árvore crescer.');
+        return;
+      }
+      if (!this.callbacks.onBlockPlaced(this.heldBlock, 'main')) return;
+      this.setBlockLocal(x, y + 1, z, BLOCK_IDS.BROTO);
+      // cropBlock negativo = muda de árvore (não é comida)
+      this.plantacoes.set(`${x},${y + 1},${z}`, {
+        cropBlock: -this.heldBlock,
+        plantedAt: Date.now(),
+      });
+      this.salvarPlantacoes();
+      soundEngine.playPlace();
+      this.callbacks.onPlayerStatusMsg?.(
+        this.heldBlock === ITEM_IDS.MUDA_COQUEIRO
+          ? '🌴 Muda de coqueiro plantada! Cresce em etapas até virar coqueiro (farinha de osso acelera).'
+          : '🌱 Muda de Pau-Brasil plantada! Cresce em etapas até virar árvore (farinha de osso acelera).',
+      );
+      this.sendWs({ type: 'block:set', x, y: y + 1, z, blockId: BLOCK_IDS.BROTO });
+      return;
+    }
     if (heldInfo?.seedCropBlock || this.heldBlock === ITEM_IDS.ENXADA) {
       const { x, y, z } = this.targetBlock;
       const alvo = this.getBlockAt(x, y, z);
@@ -6142,6 +6232,12 @@ export class BrasilWorldEngine {
 
   private applyPlayerDamage(rawDmg: number, deathReason: string, soundKind: 'hurt' | 'fall' = 'hurt') {
     if (this.creativeMode || this.morto) return;
+    // Armadura vestida gasta durabilidade ao tomar dano (não na queda).
+    if (soundKind === 'hurt') {
+      for (const id of [this.armor.helmet, this.armor.chestplate, this.armor.leggings, this.armor.boots]) {
+        if (id) this.gastarDurabilidade(id);
+      }
+    }
     this.hp = Math.max(0, this.hp - rawDmg);
     this.hurtFlashAt = performance.now();
     if (soundKind === 'fall') soundEngine.playFallDamage();
@@ -6490,6 +6586,44 @@ export class BrasilWorldEngine {
     }
   }
 
+  /** Muda crescida: carimba a árvore inteira (tronco + copa) no lugar
+   *  do broto, só ocupando ar/folha para não comer construção. */
+  private crescerArvore(x: number, y: number, z: number, coqueiro: boolean) {
+    const tronco = coqueiro ? BLOCK_IDS.LOG_PALM : BLOCK_IDS.LOG_PAU_BRASIL;
+    const altura = coqueiro ? 6 : 5;
+    const por = (bx: number, by: number, bz: number, id: number) => {
+      const atual = this.getBlockAt(bx, by, bz);
+      if (atual === BLOCK_IDS.AIR || atual === BLOCK_IDS.BROTO ||
+          atual === BLOCK_IDS.LEAVES_GREEN || atual === BLOCK_IDS.LEAVES_IPE_YELLOW ||
+          atual === BLOCK_IDS.LEAVES_IPE_PURPLE) {
+        this.setBlockLocal(bx, by, bz, id);
+        this.sendWs({ type: 'block:set', x: bx, y: by, z: bz, blockId: id });
+      }
+    };
+    for (let i = 0; i < altura; i++) por(x, y + i, z, tronco);
+    if (coqueiro) {
+      // Copa do coqueiro: folhas abertas no topo, em cruz comprida.
+      const topo = y + altura;
+      for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1],[2,0],[-2,0],[0,2],[0,-2],[1,1],[-1,-1],[1,-1],[-1,1]] as const) {
+        por(x + dx, topo, z + dz, BLOCK_IDS.LEAVES_GREEN);
+      }
+      por(x, topo + 1, z, BLOCK_IDS.LEAVES_GREEN);
+    } else {
+      // Copa do Pau-Brasil: duas camadas largas e o topo fechado.
+      for (const camada of [altura - 2, altura - 1]) {
+        for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+          if (dx === 0 && dz === 0) continue;
+          if (Math.abs(dx) === 2 && Math.abs(dz) === 2 && ((x + z + dx + dz) & 1) === 0) continue;
+          por(x + dx, y + camada, z + dz, BLOCK_IDS.LEAVES_GREEN);
+        }
+      }
+      for (const [dx, dz] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]] as const) {
+        por(x + dx, y + altura, z + dz, BLOCK_IDS.LEAVES_GREEN);
+      }
+    }
+    soundEngine.playPlace();
+  }
+
   /**
    * Crescimento em etapas: broto (0-40%) -> planta verde (40-100%) ->
    * madura, pronta para colher. Perto da água cresce 2x mais rápido.
@@ -6503,9 +6637,32 @@ export class BrasilWorldEngine {
     for (const [chave, plantada] of Array.from(this.plantacoes.entries())) {
       const [x, y, z] = chave.split(',').map(Number);
       const atual = this.getBlockAt(x, y, z);
-      if (atual !== BLOCK_IDS.BROTO && atual !== plantada.cropBlock) {
+      if (plantada.cropBlock >= 0 && atual !== BLOCK_IDS.BROTO && atual !== plantada.cropBlock) {
         this.plantacoes.delete(chave);
         this.salvarPlantacoes();
+        continue;
+      }
+      // Muda de árvore (cropBlock negativo): broto -> tronquinho com
+      // folhinha -> árvore inteira com tronco e copa, igual Minecraft.
+      if (plantada.cropBlock < 0) {
+        const idadeMuda = (agora - plantada.plantedAt) / 1000;
+        const ehCoqueiro = plantada.cropBlock === -ITEM_IDS.MUDA_COQUEIRO;
+        if (atual !== BLOCK_IDS.BROTO && atual !== BLOCK_IDS.LOG_PAU_BRASIL && atual !== BLOCK_IDS.LOG_PALM) {
+          this.plantacoes.delete(chave);
+          this.salvarPlantacoes();
+          continue;
+        }
+        if (idadeMuda >= 80) {
+          this.crescerArvore(x, y, z, ehCoqueiro);
+          this.plantacoes.delete(chave);
+          this.salvarPlantacoes();
+          this.callbacks.onPlayerStatusMsg?.(ehCoqueiro ? '🌴 O coqueiro cresceu!' : '🌳 A árvore de Pau-Brasil cresceu!');
+        } else if (idadeMuda >= 35 && atual === BLOCK_IDS.BROTO) {
+          this.setBlockLocal(x, y, z, ehCoqueiro ? BLOCK_IDS.LOG_PALM : BLOCK_IDS.LOG_PAU_BRASIL);
+          if (this.getBlockAt(x, y + 1, z) === BLOCK_IDS.AIR) {
+            this.setBlockLocal(x, y + 1, z, BLOCK_IDS.LEAVES_GREEN);
+          }
+        }
         continue;
       }
       const crop = CROP_BY_BLOCK[plantada.cropBlock];
@@ -7086,6 +7243,10 @@ export class BrasilWorldEngine {
 
     ws.onclose = () => {
       this.connected = false;
+      // Desconectou: ninguém fica aparecendo como online/fantasma
+      // enquanto reconecta (nicks repetidos e offline no mundo).
+      for (const pid of Array.from(this.remotePlayers.keys())) this.removeRemotePlayer(pid);
+      this.voice.syncPeers(this.remotePlayers);
       this.pushHudSnapshot(true);
       if (!this.disposed && this.playMode === 'online') {
         this.reconnectTimer = window.setTimeout(() => this.connectWebSocket(), 2000);
@@ -7120,8 +7281,15 @@ export class BrasilWorldEngine {
         this.upsertVehicle(v, true);
       }
 
+      // Init é a lista oficial de quem está online AGORA: limpa
+      // qualquer resto da sessão anterior antes de montar a nova,
+      // para não duplicar nick nem mostrar quem já saiu.
+      for (const pid of Array.from(this.remotePlayers.keys())) this.removeRemotePlayer(pid);
+      const nicksVistos = new Set<string>();
       for (const p of msg.players) {
-        if (p.id !== msg.playerId) {
+        const chaveNick = p.name.trim().toLowerCase();
+        if (p.id !== msg.playerId && !nicksVistos.has(chaveNick)) {
+          nicksVistos.add(chaveNick);
           this.upsertRemotePlayer(p);
         }
       }
@@ -7248,6 +7416,12 @@ export class BrasilWorldEngine {
   }
 
   private upsertRemotePlayer(p: PlayerState) {
+    // Mesmo nick com outro id (reconexão): tira o antigo, fica um só.
+    for (const [pid, outro] of Array.from(this.remotePlayers.entries())) {
+      if (pid !== p.id && outro.name.trim().toLowerCase() === p.name.trim().toLowerCase()) {
+        this.removeRemotePlayer(pid);
+      }
+    }
     const prev = this.remotePlayers.get(p.id);
     this.remotePlayers.set(p.id, p);
     let rig = this.remoteRigs.get(p.id);
@@ -8299,6 +8473,7 @@ export class BrasilWorldEngine {
     });
     this.handSwing = 1.0;
     this.addExhaustion(0.05);
+    this.gastarDurabilidade(ITEM_IDS.ARCO);
     soundEngine.playBowShoot();
     return true;
   }
@@ -8427,7 +8602,7 @@ export class BrasilWorldEngine {
             // Escudo levantado e flecha vindo de frente: bate no
             // escudo, faz o som de bloqueio, cai no chao e NAO da
             // dano nenhum, igual ao Minecraft.
-            if (this.escudoBloqueiaDeFrente(-f.vx, -f.vz)) {
+            if (this.escudoBloqueiaDeFrente(-f.vx, -f.vz)) { this.gastarDurabilidade(getItemInfo(this.offhandItem)?.kind === 'shield' ? this.offhandItem : this.heldBlock);
               soundEngine.playShieldBlock();
               f.bloqueada = true;
               f.vx = -f.vx * 0.22;
@@ -8797,7 +8972,7 @@ export class BrasilWorldEngine {
         this.ultimoAgressorId = m.id;
         this.ultimoAgressorAte = performance.now() + 20000;
         const rawDmg = m.kind === 'finalboss' ? 12 : m.kind === 'goldboss' ? 9 : m.kind === 'boss' ? 7 : m.kind === 'zombie' ? 3 : 2;
-        if (this.escudoBloqueiaDeFrente(m.x - this.pos.x, m.z - this.pos.z)) {
+        if (this.escudoBloqueiaDeFrente(m.x - this.pos.x, m.z - this.pos.z)) { this.gastarDurabilidade(getItemInfo(this.offhandItem)?.kind === 'shield' ? this.offhandItem : this.heldBlock);
           const blockedDmg = Math.max(0, Math.floor(rawDmg * 0.2));
           soundEngine.playShieldBlock();
           const pushX = m.x - this.pos.x;

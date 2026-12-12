@@ -46,6 +46,15 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 4,
   },
   {
+    id: 'rec-farinha-osso',
+    name: 'Farinha de Osso (x3)',
+    description: '1 Osso = 3 Farinhas de Osso. Usa na muda plantada para a árvore crescer mais rápido, igual ao Minecraft.',
+    category: 'materiais',
+    ingredients: [{ blockId: ITEM_IDS.BONE, count: 1 }],
+    outputBlockId: ITEM_IDS.FARINHA_OSSO,
+    outputCount: 3,
+  },
+  {
     id: 'rec-graveto',
     name: 'Gravetos (x4)',
     description: 'Cabos de madeira essenciais para picaretas, machados e espadas.',

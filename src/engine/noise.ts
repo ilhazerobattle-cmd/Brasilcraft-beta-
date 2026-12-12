@@ -983,6 +983,85 @@ function solidoNaturalGerado(wx: number, y: number, wz: number): boolean {
   return true;
 }
 
+// Veios de minério ESPALHADOS igual ao Minecraft (pedido do Gilberto:
+// "não deixa os minérios tudo juntos, espalha eles na caverna").
+// Antes um ruído só, com faixas aninhadas, fazia um aglomerado gigante
+// com carvão+ferro+ouro+diamante colados (medido: aglomerado de 2.488
+// blocos misturados). Agora o subsolo é dividido em células de
+// 8x5x8 blocos e cada célula tem NO MÁXIMO um veio pequeno, com o
+// centro longe das bordas da célula: veio vizinho fica a vários
+// blocos de distância e tipos diferentes nunca encostam. O tipo sai
+// da faixa de profundidade do centro: raros só bem fundo, ouro e
+// esmeralda fundo, ferro e carvão mais acima.
+const VEIO_CELULA_XZ = 8;
+const VEIO_CELULA_Y = 5; // faixas y 2..6, 7..11, 12..16
+
+export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId): BlockId {
+  if (y < 2 || y > 16) return BLOCK_IDS.STONE;
+  const faixa = Math.floor((y - 2) / VEIO_CELULA_Y); // 0 fundo, 1 meio, 2 raso
+  // Grade deslocada por faixa: veio do fundo não fica empilhado
+  // colado no veio da faixa de cima, na mesma coluna.
+  const deslocX = faixa * 4;
+  const deslocZ = faixa * 5;
+  const celX = Math.floor((wx + deslocX) / VEIO_CELULA_XZ);
+  const celZ = Math.floor((wz + deslocZ) / VEIO_CELULA_XZ);
+  // Presença do veio nesta célula (nem toda célula tem veio).
+  const presenca = faixa === 0 ? 0.9 : faixa === 1 ? 0.86 : 0.8;
+  if (hash3D(celX * 3 + 101, faixa * 7 + 13, celZ * 3 + 57) > presenca) return BLOCK_IDS.STONE;
+  // Centro do veio, sempre a 2..5 dentro da célula (longe da borda).
+  const centroX = celX * VEIO_CELULA_XZ - deslocX + 2 + Math.floor(hash3D(celX * 5 + 7, faixa * 11 + 3, celZ * 5 + 29) * 4);
+  const centroZ = celZ * VEIO_CELULA_XZ - deslocZ + 2 + Math.floor(hash3D(celX * 5 + 43, faixa * 11 + 19, celZ * 5 + 71) * 4);
+  const centroY = 2 + faixa * VEIO_CELULA_Y + 1 + Math.floor(hash3D(celX * 7 + 83, faixa * 13 + 31, celZ * 7 + 97) * 3);
+  const dx = wx - centroX;
+  const dy = y - centroY;
+  const dz = wz - centroZ;
+  if (Math.abs(dx) > 2 || Math.abs(dy) > 2 || Math.abs(dz) > 2) return BLOCK_IDS.STONE;
+  // Tipo do veio pela profundidade (pesos por faixa).
+  const sorteio = hash3D(celX * 11 + 131, faixa * 17 + 37, celZ * 11 + 149);
+  let tipo: BlockId;
+  let raio: number;
+  if (faixa === 2) {
+    // Raso (y 12..16): carvão e ferro, um pouco de água-marinha.
+    if (sorteio < 0.55) { tipo = BLOCK_IDS.COAL_ORE; raio = 1.85; }
+    else if (sorteio < 0.93) { tipo = BLOCK_IDS.IRON_ORE; raio = 1.75; }
+    else { tipo = BLOCK_IDS.AGUA_MARINHA_ORE; raio = 1.3; }
+  } else if (faixa === 1) {
+    // Meio (y 7..11): ferro/carvão, ouro e esmeralda começam, gemas médias.
+    if (sorteio < 0.30) { tipo = BLOCK_IDS.COAL_ORE; raio = 1.85; }
+    else if (sorteio < 0.64) { tipo = BLOCK_IDS.IRON_ORE; raio = 1.75; }
+    else if (sorteio < 0.76) { tipo = BLOCK_IDS.GOLD_ORE; raio = 1.45; }
+    else if (sorteio < 0.81) { tipo = BLOCK_IDS.EMERALD_ORE; raio = 1.4; }
+    else if (sorteio < 0.87) { tipo = BLOCK_IDS.TURMALINA_ORE; raio = 1.3; }
+    else if (sorteio < 0.93) { tipo = BLOCK_IDS.AGUA_MARINHA_ORE; raio = 1.3; }
+    else if (sorteio < 0.97) { tipo = BLOCK_IDS.QUARTZO_ROSA_ORE; raio = 1.3; }
+    else { tipo = BLOCK_IDS.AMETISTA_ORE; raio = 1.3; }
+  } else {
+    // Fundo (y 2..6): os raros moram aqui — diamante, topázio, opala,
+    // citrino, quartzo rosa, ametista — com ouro/esmeralda e pouco ferro.
+    if (sorteio < 0.12) { tipo = BLOCK_IDS.COAL_ORE; raio = 1.85; }
+    else if (sorteio < 0.32) { tipo = BLOCK_IDS.IRON_ORE; raio = 1.75; }
+    else if (sorteio < 0.46) { tipo = BLOCK_IDS.GOLD_ORE; raio = 1.45; }
+    else if (sorteio < 0.52) { tipo = BLOCK_IDS.EMERALD_ORE; raio = 1.4; }
+    else if (sorteio < 0.62) { tipo = BLOCK_IDS.DIAMOND_ORE; raio = 1.35; }
+    else if (sorteio < 0.70) { tipo = BLOCK_IDS.TOPAZ_ORE; raio = 1.3; }
+    else if (sorteio < 0.75) { tipo = BLOCK_IDS.OPALA_ORE; raio = 1.3; }
+    else if (sorteio < 0.81) { tipo = BLOCK_IDS.CITRINO_ORE; raio = 1.3; }
+    else if (sorteio < 0.88) { tipo = BLOCK_IDS.QUARTZO_ROSA_ORE; raio = 1.3; }
+    else if (sorteio < 0.94) { tipo = BLOCK_IDS.AMETISTA_ORE; raio = 1.3; }
+    else { tipo = BLOCK_IDS.TURMALINA_ORE; raio = 1.3; }
+  }
+  // Esmeralda só na Amazônia e na Serra; fora daí o veio vira ferro.
+  if (tipo === BLOCK_IDS.EMERALD_ORE && biome !== 'amazonia' && biome !== 'serra') {
+    tipo = BLOCK_IDS.IRON_ORE;
+    raio = 1.75;
+  }
+  // Forma do veio: bolinha pequena e irregular, centro sempre presente.
+  const dist2 = dx * dx + dy * dy * 1.6 + dz * dz;
+  if (dist2 > raio * raio) return BLOCK_IDS.STONE;
+  if (dist2 > 1.44 && hash3D(wx * 17 + 7, y * 19 + 3, wz * 23 + 11) < 0.15) return BLOCK_IDS.STONE;
+  return tipo;
+}
+
 export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
   const blocks = new Uint8Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);
   const startX = cx * CHUNK_SIZE;
@@ -1073,47 +1152,12 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
             }
           }
 
-          // Depth-tiered Mineral Veins inside Stone — SÓ embaixo da terra,
-          // nas cavernas: nenhum minério aparece na superfície. Todos ficam
-          // com y <= 18 e pelo menos 6 blocos abaixo da superfície (y <= h-6).
-          if (block === BLOCK_IDS.STONE && y >= 2 && y <= h - 6) {
-            const oreCluster = valueNoise3D(wx * 0.24 + 17.5, y * 0.24 - 9.2, wz * 0.24 + 33.1);
-            const oreRoll = hash3D(wx * 7, y * 13, wz * 11);
-            // Rare topaz veins: only in the deep cave band (y = 3..9)
-            const veinNoise = valueNoise3D(wx * 0.3 + 91.7, y * 0.3 + 12.3, wz * 0.3 - 40.2);
-            const veinRoll = hash3D(wx * 17, y * 19, wz * 23);
-            if (y >= 2 && y <= 6 && veinNoise > 0.88 && veinRoll > 0.5) {
-              block = BLOCK_IDS.TOPAZ_ORE;
-            } else if (y >= 2 && y <= 4 && oreCluster > 0.76 && oreRoll > 0.62) {
-              block = BLOCK_IDS.DIAMOND_ORE;
-            } else if (y <= 8 && (biome === 'amazonia' || biome === 'serra') && oreCluster > 0.74 && oreRoll > 0.55) {
-              block = BLOCK_IDS.EMERALD_ORE;
-            } else if (y <= 10 && oreCluster > 0.71 && oreRoll > 0.52) {
-              block = BLOCK_IDS.GOLD_ORE;
-            } else if (y <= 14 && oreCluster > 0.66 && oreRoll > 0.48) {
-              block = BLOCK_IDS.IRON_ORE;
-            } else if (y <= 16 && oreCluster > 0.61 && oreRoll > 0.42) {
-              block = BLOCK_IDS.COAL_ORE;
-            }
-            // Novos veios raros, cada um em uma faixa de profundidade própria
-            if (block === BLOCK_IDS.STONE) {
-              if (y >= 2 && y <= 8 && valueNoise3D(wx * 0.3 + 51.2, y * 0.3 - 77.9, wz * 0.3 - 14.6) > 0.87 && hash3D(wx * 29, y * 31, wz * 37) > 0.5) {
-                block = BLOCK_IDS.AMETISTA_ORE;
-              } else if (y >= 3 && y <= 10 && valueNoise3D(wx * 0.3 + 203.4, y * 0.3 - 61.7, wz * 0.3 + 88.8) > 0.87 && hash3D(wx * 41, y * 43, wz * 47) > 0.5) {
-                block = BLOCK_IDS.TURMALINA_ORE;
-              } else if (y >= 5 && y <= 12 && valueNoise3D(wx * 0.3 - 130.5, y * 0.3 + 40.1, wz * 0.3 + 217.3) > 0.88 && hash3D(wx * 53, y * 59, wz * 61) > 0.5) {
-                block = BLOCK_IDS.AGUA_MARINHA_ORE;
-              } else if (y >= 2 && y <= 5 && valueNoise3D(wx * 0.3 + 311.7, y * 0.3 - 21.4, wz * 0.3 + 77.2) > 0.88 && hash3D(wx * 67, y * 71, wz * 73) > 0.5) {
-                // Opala do Piauí: só no fundo do Abismo
-                block = BLOCK_IDS.OPALA_ORE;
-              } else if (y >= 2 && y <= 6 && valueNoise3D(wx * 0.3 - 402.1, y * 0.3 + 55.9, wz * 0.3 - 133.8) > 0.88 && hash3D(wx * 79, y * 83, wz * 89) > 0.5) {
-                // Citrino do Sul: cavernas fundas
-                block = BLOCK_IDS.CITRINO_ORE;
-              } else if (y >= 2 && y <= 8 && valueNoise3D(wx * 0.3 + 517.3, y * 0.3 - 88.6, wz * 0.3 + 301.4) > 0.88 && hash3D(wx * 97, y * 101, wz * 103) > 0.5) {
-                // Quartzo Rosa de Minas: cavernas fundas e médias
-                block = BLOCK_IDS.QUARTZO_ROSA_ORE;
-              }
-            }
+          // Veios de minério espalhados (ver veioMinerioEm): um veio
+          // pequeno por célula, tipos separados, raros só bem fundo.
+          // SÓ embaixo da terra: y <= 16 e pelo menos 6 blocos abaixo
+          // da superfície — nenhum minério aparece na superfície.
+          if (block === BLOCK_IDS.STONE && y >= 2 && y <= 16 && y <= h - 6) {
+            block = veioMinerioEm(wx, y, wz, biome);
           }
         }
 
@@ -1696,17 +1740,10 @@ function stampMinaAbandonada(blocks: Uint8Array, cx: number, cz: number) {
     wx >= MINA_ABANDONADA.x0 - 16 && wx <= MINA_ABANDONADA.x1 + 16 &&
     wz >= MINA_ABANDONADA.z0 - 16 && wz <= MINA_ABANDONADA.z1 + 16;
   if (!inRange(startX, startZ) && !inRange(startX + CHUNK_SIZE, startZ + CHUNK_SIZE)) return;
-  const oreDaParede = (wx: number, wy: number, wz: number): number => {
-    const r = hash3D(wx * 3, wy * 5, wz * 7);
-    if (r > 0.94) return BLOCK_IDS.OPALA_ORE;
-    if (r > 0.9) return BLOCK_IDS.CITRINO_ORE;
-    if (r > 0.86) return BLOCK_IDS.QUARTZO_ROSA_ORE;
-    if (r > 0.8) return BLOCK_IDS.DIAMOND_ORE;
-    if (r > 0.74) return BLOCK_IDS.GOLD_ORE;
-    if (r > 0.66) return BLOCK_IDS.IRON_ORE;
-    if (r > 0.58) return BLOCK_IDS.COAL_ORE;
-    return BLOCK_IDS.STONE;
-  };
+  const oreDaParede = (wx: number, wy: number, wz: number): number =>
+    // Mesmos veios espalhados da caverna: nada de minério tudo junto
+    // na parede da mina (antes era sorteio bloco a bloco, 42% minério).
+    veioMinerioEm(wx, wy, wz, 'serra');
   const escorar = (wx: number, wy: number, wz: number) => {
     // Poste de madeira + viga no teto + tocha de 4 em 4 blocos
     setLocal(blocks, cx, cz, wx, wy, wz, BLOCK_IDS.LOG_PAU_BRASIL);

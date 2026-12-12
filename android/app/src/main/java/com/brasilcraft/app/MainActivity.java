@@ -10,6 +10,14 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.net.Uri;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import android.app.PendingIntent;
+import android.content.pm.PackageInstaller;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -112,7 +120,13 @@ public class MainActivity extends Activity {
         public boolean baixarEInstalarApk(String url) {
             if (url == null || !url.startsWith("https://")) return false;
             try {
-                final File destino = new File(getExternalFilesDir(null), "brasilcraft-atualizacao.apk");
+                // O link atual e um ZIP do artefato do Actions (com o
+                // app-debug.apk dentro): baixa o zip, extrai e instala
+                // dentro do jogo, sem abrir site nenhum. Link .apk
+                // direto continua funcionando pelo caminho antigo.
+                final boolean ehZip = url.toLowerCase().contains(".zip");
+                final File destino = new File(getExternalFilesDir(null),
+                    ehZip ? "brasilcraft-atualizacao.zip" : "brasilcraft-atualizacao.apk");
                 if (destino.exists()) destino.delete();
                 DownloadManager.Request pedido = new DownloadManager.Request(Uri.parse(url));
                 pedido.setTitle("BrasilCraft - atualizacao");
@@ -120,7 +134,7 @@ public class MainActivity extends Activity {
                 pedido.setNotificationVisibility(
                     DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 pedido.setDestinationUri(Uri.fromFile(destino));
-                pedido.setMimeType("application/vnd.android.package-archive");
+                pedido.setMimeType(ehZip ? "application/zip" : "application/vnd.android.package-archive");
                 final DownloadManager dm =
                     (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
                 final long idDownload = dm.enqueue(pedido);
@@ -131,7 +145,8 @@ public class MainActivity extends Activity {
                             DownloadManager.EXTRA_DOWNLOAD_ID, -1);
                         if (id != idDownload) return;
                         try { unregisterReceiver(this); } catch (Exception ignored) {}
-                        abrirInstalador(dm, idDownload);
+                        if (ehZip) extrairEInstalar(destino);
+                        else abrirInstalador(dm, idDownload);
                     }
                 };
                 if (Build.VERSION.SDK_INT >= 33) {
@@ -183,6 +198,55 @@ public class MainActivity extends Activity {
     /** Pede a captura com foco garantido; chamado ao entrar no mundo,
      *  a cada hover/botao do mouse e quando a janela volta o foco -
      *  requestPointerCapture sem foco falha em silencio. */
+    /** Extrai o app-debug.apk do zip baixado e instala por cima pelo
+     *  PackageInstaller do proprio Android (sem abrir site, sem 404).
+     *  O Android pede um toque de confirmacao - isso nenhum app pula. */
+    private void extrairEInstalar(File zipBaixado) {
+        new Thread(() -> {
+            try {
+                File apk = new File(getExternalFilesDir(null), "brasilcraft-atualizacao.apk");
+                if (apk.exists()) apk.delete();
+                boolean achou = false;
+                try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipBaixado))) {
+                    ZipEntry entrada;
+                    byte[] buffer = new byte[65536];
+                    while ((entrada = zis.getNextEntry()) != null) {
+                        if (!entrada.getName().toLowerCase().endsWith(".apk")) continue;
+                        try (FileOutputStream fos = new FileOutputStream(apk)) {
+                            int lidos;
+                            while ((lidos = zis.read(buffer)) > 0) fos.write(buffer, 0, lidos);
+                        }
+                        achou = true;
+                        break;
+                    }
+                }
+                if (!achou || apk.length() == 0) { diagUltimoErro = "zip-sem-apk"; return; }
+                PackageInstaller instalador = getPackageManager().getPackageInstaller();
+                PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                    PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                int sessaoId = instalador.createSession(params);
+                try (PackageInstaller.Session sessao = instalador.openSession(sessaoId)) {
+                    try (OutputStream saida = sessao.openWrite("brasilcraft.apk", 0, apk.length());
+                         InputStream entrada = new FileInputStream(apk)) {
+                        byte[] buffer = new byte[65536];
+                        int lidos;
+                        while ((lidos = entrada.read(buffer)) > 0) saida.write(buffer, 0, lidos);
+                        sessao.fsync(saida);
+                    }
+                    Intent confirmacao = new Intent("com.brasilcraft.app.INSTALAR_ATUALIZACAO");
+                    confirmacao.setPackage(getPackageName());
+                    int flags = PendingIntent.FLAG_UPDATE_CURRENT
+                        | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                    PendingIntent pendente = PendingIntent.getBroadcast(
+                        MainActivity.this, sessaoId, confirmacao, flags);
+                    sessao.commit(pendente.getIntentSender());
+                }
+            } catch (Exception e) {
+                diagUltimoErro = e.getClass().getSimpleName();
+            }
+        }).start();
+    }
+
     /** Abre o instalador do Android com o APK baixado (instala por cima).
      *  Usa a Uri do proprio DownloadManager - sem depender de biblioteca. */
     private void abrirInstalador(DownloadManager dm, long idDownload) {
@@ -416,6 +480,30 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Confirmacao da atualizacao automatica: o PackageInstaller
+        // avisa aqui e a gente abre a tela de instalar por cima.
+        BroadcastReceiver receptorInstalacao = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context contexto, Intent intent) {
+                int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1);
+                if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                    Intent confirmar = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                    if (confirmar != null) {
+                        confirmar.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(confirmar);
+                    }
+                }
+            }
+        };
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(receptorInstalacao,
+                new IntentFilter("com.brasilcraft.app.INSTALAR_ATUALIZACAO"),
+                Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(receptorInstalacao,
+                new IntentFilter("com.brasilcraft.app.INSTALAR_ATUALIZACAO"));
+        }
 
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

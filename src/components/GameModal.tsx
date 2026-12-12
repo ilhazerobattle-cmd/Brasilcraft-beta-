@@ -40,6 +40,7 @@ import {
   BIOME_TROPHIES,
   type FurnaceState,
   getItemInfo,
+  durabilidadeMaxima,
   ITEM_DEFS,
   type HatStyle,
   PILHA_MAXIMA,
@@ -84,6 +85,7 @@ interface GameModalProps {
   offhandItem: number;
   activeSlot: number;
   inventory: Record<number, number>;
+  durabilidade?: Record<number, number>;
   armor: ArmorLoadout;
   onEquipArmor: (slot: ArmorSlotType, itemId: number) => void;
   onEquipArmorSet: (setId: number, on: boolean) => void;
@@ -163,6 +165,7 @@ export function GameModal({
   offhandItem,
   activeSlot,
   inventory,
+  durabilidade,
   armor,
   onEquipArmor,
   onEquipArmorSet,
@@ -832,6 +835,12 @@ export function GameModal({
                     <div className="text-xs text-slate-400">
                       Toca num item para ver o desenho na grade. O guia só ensina: quem monta e fabrica na grade é você.
                     </div>
+                    <div className="mt-1 text-xs text-amber-200">
+                      ⛏️ Minério igual ao Minecraft: carvão e ferro só dropam com <b>picareta de pedra</b> ou melhor,
+                      ouro com <b>picareta de ferro</b> ou melhor, e diamante, topázio, opala, citrino e quartzo rosa
+                      só com <b>picareta de diamante</b> ou melhor. Picareta fraca quebra devagar e não dropa nada!
+                      Os veios ficam espalhados pela caverna, e os raros só bem no fundo.
+                    </div>
                   </div>
                   <input
                     value={buscaGuia}
@@ -1311,6 +1320,14 @@ export function GameModal({
                           <span className="font-mono-hud absolute bottom-0 right-0.5 text-[9px] font-black text-emerald-300">
                             {qty > 1 ? qty : ''}
                           </span>
+                          {durabilidadeMaxima(bid) > 0 && ((durabilidade?.[bid] ?? durabilidadeMaxima(bid)) < durabilidadeMaxima(bid)) && (
+                            <span className="absolute bottom-0 left-0.5 right-0.5 h-[3px] overflow-hidden rounded bg-black/70">
+                              <span className="block h-full" style={{
+                                width: `${Math.max(4, ((durabilidade?.[bid] ?? durabilidadeMaxima(bid)) / durabilidadeMaxima(bid)) * 100)}%`,
+                                background: (durabilidade?.[bid] ?? 0) / durabilidadeMaxima(bid) > 0.35 ? '#4ade80' : '#ef4444',
+                              }} />
+                            </span>
+                          )}
                           {slotNaBarra >= 0 && pi === 0 && (
                             <span className="absolute left-0.5 top-0 text-[8px] font-black text-sky-300">
                               #{slotNaBarra + 1}

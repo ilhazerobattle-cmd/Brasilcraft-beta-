@@ -11,15 +11,19 @@
 // REGRA DE CADA RELEASE (documentado também no README do pacote):
 // subir o versionCode no build.gradle, trocar a marca do lobby E
 // atualizar o atualizacao.json na raiz do repositório com o mesmo
-// versionCode/marca. O workflow publica o APK na release "atualizacao".
+// versionCode/marca. O APK baixa do artefato do GitHub Actions pelo
+// nightly.link (zip com o app-debug.apk dentro; a ponte nativa
+// extrai e instala dentro do jogo). A release fixa "atualizacao"
+// NÃO existe (o passo do workflow nunca entrou no GitHub e o link
+// dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121146;
-export const VERSAO_ATUAL_MARCA = 'escudo-flecha · 12/12';
+export const VERSAO_ATUAL_CODIGO = 2026121147;
+export const VERSAO_ATUAL_MARCA = 'minerios-espalhados · 12/12';
 
 const URL_VERSAO =
   'https://raw.githubusercontent.com/ilhazerobattle-cmd/Brasilcraft-beta-/main/atualizacao.json';
 export const URL_APK_PADRAO =
-  'https://github.com/ilhazerobattle-cmd/Brasilcraft-beta-/releases/download/atualizacao/app-debug.apk';
+  'https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip';
 
 export interface InfoAtualizacao {
   versionCode: number;
