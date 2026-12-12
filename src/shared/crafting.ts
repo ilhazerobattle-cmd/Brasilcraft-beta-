@@ -98,7 +98,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     description: 'Quebra pedra, carvão e ferro nas cavernas.',
     category: 'equipamentos',
     ingredients: [
-      { blockId: BLOCK_IDS.STONE, count: 3 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 3 },
       { blockId: ITEM_IDS.STICK, count: 2 },
     ],
     outputBlockId: ITEM_IDS.STONE_PICKAXE,
@@ -194,7 +194,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     description: 'Flechas para o arco: pedra na ponta, graveto no meio e pena atrás.',
     category: 'equipamentos',
     ingredients: [
-      { blockId: BLOCK_IDS.STONE, count: 1 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 1 },
       { blockId: ITEM_IDS.STICK, count: 1 },
       { blockId: ITEM_IDS.PENA, count: 1 },
     ],
@@ -257,7 +257,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     description: 'Cava terra, grama, areia e neve mais rápido que a pá de madeira.',
     category: 'equipamentos',
     ingredients: [
-      { blockId: BLOCK_IDS.STONE, count: 1 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 1 },
       { blockId: ITEM_IDS.STICK, count: 2 },
     ],
     outputBlockId: ITEM_IDS.STONE_SHOVEL,
@@ -317,7 +317,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     description: 'Lâmina firme de granito para combater Zumbis e Esqueletos.',
     category: 'equipamentos',
     ingredients: [
-      { blockId: BLOCK_IDS.STONE, count: 2 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 2 },
       { blockId: ITEM_IDS.STICK, count: 1 },
     ],
     outputBlockId: ITEM_IDS.STONE_SWORD,
@@ -356,7 +356,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     category: 'armaduras',
     ingredients: [
       { blockId: BLOCK_IDS.WOOD_PLANKS, count: 4 },
-      { blockId: BLOCK_IDS.STONE, count: 2 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 2 },
     ],
     outputBlockId: ITEM_IDS.SHIELD,
     outputCount: 1,
@@ -392,7 +392,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     description: 'Capacete leve inicial visível no personagem 3D.',
     category: 'armaduras',
     ingredients: [
-      { blockId: BLOCK_IDS.STONE, count: 3 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 3 },
       { blockId: BLOCK_IDS.WOOD_PLANKS, count: 2 },
     ],
     outputBlockId: ITEM_IDS.HELMET_EXPLORER,
@@ -405,7 +405,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     category: 'armaduras',
     ingredients: [
       { blockId: BLOCK_IDS.WOOD_PLANKS, count: 5 },
-      { blockId: BLOCK_IDS.STONE, count: 2 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 2 },
     ],
     outputBlockId: ITEM_IDS.WOOD_CHESTPLATE,
     outputCount: 1,
@@ -529,7 +529,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     category: 'armaduras',
     ingredients: [
       { blockId: BLOCK_IDS.WOOD_PLANKS, count: 5 },
-      { blockId: BLOCK_IDS.STONE, count: 2 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 2 },
     ],
     outputBlockId: ITEM_IDS.WOOD_LEGGINGS,
     outputCount: 1,
@@ -549,7 +549,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   },
   {
     id: 'rec-livro-portais',
-    name: 'Guia dos Portais (livro)',
+    name: 'Guia dos Portais e das Dimensões (livro)',
     description: 'Livro que ensina tudo sobre os dois portais: como abrir, para onde levam e como voltar. Pegue na mão e toque em Ler.',
     category: 'especiais',
     ingredients: [
@@ -728,7 +728,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     description: 'Mosaico clássico preto e branco de Copacabana.',
     category: 'materiais',
     ingredients: [
-      { blockId: BLOCK_IDS.STONE, count: 2 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 2 },
       { blockId: BLOCK_IDS.SAND, count: 1 },
     ],
     outputBlockId: BLOCK_IDS.CALCADA,
@@ -740,7 +740,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     description: 'Pavimento resistente para pistas e avenidas.',
     category: 'materiais',
     ingredients: [
-      { blockId: BLOCK_IDS.STONE, count: 2 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 2 },
       { blockId: BLOCK_IDS.DIRT, count: 1 },
     ],
     outputBlockId: BLOCK_IDS.ASPHALT,
@@ -774,7 +774,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     name: 'Fornalha de Pedra',
     description: 'Coloque no mundo ou use no menu para assar carnes, peixes e fundir minérios.',
     category: 'especiais',
-    ingredients: [{ blockId: BLOCK_IDS.STONE, count: 8 }],
+    ingredients: [{ blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 8 }],
     outputBlockId: BLOCK_IDS.FURNACE,
     outputCount: 1,
   },
@@ -866,7 +866,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     description: 'Churrasqueira de pedra com grelha de ferro para assar carnes no quintal.',
     category: 'especiais',
     ingredients: [
-      { blockId: BLOCK_IDS.STONE, count: 8 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 8 },
       { blockId: ITEM_IDS.IRON_INGOT, count: 2 },
     ],
     outputBlockId: BLOCK_IDS.GRILL,
@@ -1026,7 +1026,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     category: 'veiculos',
     ingredients: [
       { blockId: ITEM_IDS.IRON_INGOT, count: 2 },
-      { blockId: BLOCK_IDS.STONE, count: 3 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 3 },
       { blockId: BLOCK_IDS.GLASS, count: 1 },
     ],
     spawnVehicle: 'fusca',
@@ -1113,6 +1113,7 @@ export const FURNACE_RECIPES: FurnaceRecipe[] = [
   { inputId: BLOCK_IDS.IRON_ORE, outputId: ITEM_IDS.IRON_INGOT, outputCount: 1, label: 'Barra de Ferro' },
   { inputId: BLOCK_IDS.GOLD_ORE, outputId: ITEM_IDS.GOLD_INGOT, outputCount: 1, label: 'Barra de Ouro' },
   { inputId: BLOCK_IDS.SAND, outputId: BLOCK_IDS.GLASS, outputCount: 1, label: 'Vidro Temperado' },
+  { inputId: BLOCK_IDS.PEDRA_QUEBRADA, outputId: BLOCK_IDS.STONE, outputCount: 1, label: 'Pedra Lisa' },
   { inputId: BLOCK_IDS.LOG_PAU_BRASIL, outputId: ITEM_IDS.COAL, outputCount: 1, label: 'Carvão Vegetal' },
   { inputId: BLOCK_IDS.LOG_PALM, outputId: ITEM_IDS.COAL, outputCount: 1, label: 'Carvão Vegetal' },
 ];

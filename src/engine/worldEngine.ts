@@ -176,7 +176,8 @@ export interface WorldCallbacks {
   onPlayerId: (id: string) => void;
   onToggleMenu: () => void;
   onFocusChat: () => void;
-  onItemCollected: (itemId: number, count: number) => void;
+  /** Coletou item do chao; devolve quantos couberam (pilha de 64). */
+  onItemCollected: (itemId: number, count: number) => number;
   onItemDropped: (itemId: number) => boolean;
   onBlockPlaced: (blockId: number, source: 'main' | 'offhand') => boolean;
   onSwapOffhand: () => void;
@@ -304,6 +305,9 @@ interface NightMobEntity {
 
 interface FlechaEntity {
   donoId?: string;
+  /** Flecha atirada pelo jogador (acerta mob/animal, nao o jogador). */
+  doJogador?: boolean;
+  dano?: number;
   mesh: THREE.Group;
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
@@ -477,6 +481,9 @@ export class BrasilWorldEngine {
   private fallPeakY = BASE_GROUND_Y + 2;
   private shieldBlocking = false;
   private rightMouseDown = false;
+  /** Arco do jogador puxando (performance.now do inicio; 0 = nao). */
+  private arcoPuxandoDesde = 0;
+  private ultimoAvisoMochilaCheia = 0;
   private touchShieldHeld = false;
   private hurtFlashAt = 0;
   private damageCooldown = 0;
@@ -1958,6 +1965,12 @@ export class BrasilWorldEngine {
     } else if (e.button === 2) {
       // Livro na mão: botão direito abre a leitura do Guia dos Portais.
       if (this.tentarAbrirLivro()) return;
+      // Arco na mão: segurar o direito puxa, soltar atira (distância).
+      if (this.arcoNaMao()) {
+        this.rightMouseDown = true;
+        this.comecarPuxarArco();
+        return;
+      }
       // Com item de colocar na mão, botão direito coloca o bloco —
       // não abre o baú/fornalha mirado (dá para botar a fornalha
       // encostada no baú). Sem pointer lock, coloca ao soltar o
@@ -2007,6 +2020,7 @@ export class BrasilWorldEngine {
       this.miningHeld = false;
     } else if (e.button === 2) {
       this.rightMouseDown = false;
+      this.soltarArco();
     }
     if (this.isDraggingLook) {
       this.isDraggingLook = false;
@@ -2077,15 +2091,11 @@ export class BrasilWorldEngine {
       this.agacharPendenteAte = performance.now() + 1500;
     }
 
-    if (this.codeIs(codigo, 'jump') && !e.repeat && this.creativeMode && !this.activeVehicleId) {
-      const now = performance.now();
-      if (now - this.lastSpaceTapAt < 280) {
-        this.toggleFly();
-        this.lastSpaceTapAt = 0;
-      } else {
-        this.lastSpaceTapAt = now;
-      }
-    }
+    // Sem pulo duplo (pedido do Gilberto): apertar pular duas vezes
+    // nao faz pular alto nem voar. Pulo normal igual ao Minecraft -
+    // um pulo so, e so pula de novo quando encostar no chao (a fisica
+    // em updateFootPlayer ja exige onGround). Voar no criativo e no
+    // botao Voar separado.
 
     if (this.codeIs(codigo, 'camera')) {
       this.toggleCameraMode();
@@ -2773,8 +2783,8 @@ export class BrasilWorldEngine {
     // o mundo. Só água — lava do vulcão não acorda sozinha.
     this.fluidScanTimer -= dt;
     if (this.fluidScanTimer <= 0 && !this.menuOpen) {
-      this.fluidScanTimer = this.modoOtimizacao ? 1.5 : 1;
-      const raio = this.modoOtimizacao ? 8 : 10;
+      this.fluidScanTimer = this.modoOtimizacao ? 2 : 1.4;
+      const raio = this.modoOtimizacao ? 7 : 9;
       const px = Math.floor(this.pos.x);
       const py = Math.floor(this.pos.y);
       const pz = Math.floor(this.pos.z);
@@ -2810,7 +2820,7 @@ export class BrasilWorldEngine {
     const agora = performance.now();
     let processadas = 0;
     for (const [key, cel] of [...this.fluidQueue.entries()]) {
-      if (processadas >= 160) break;
+      if (processadas >= 96) break;
       if (cel.at > agora) continue;
       this.fluidQueue.delete(key);
       this.atualizarCelulaFluido(cel.x, cel.y, cel.z);
@@ -2842,11 +2852,11 @@ export class BrasilWorldEngine {
     if (this.frameMsEma > 26 && dtReal * 1000 > 24) this.framesLentosSeguidos++;
     else this.framesLentosSeguidos = 0;
     const agoraMs = performance.now();
-    if (this.framesLentosSeguidos >= 10 && agoraMs - this.ultimoAjusteRapidoEm > 1200) {
+    if (this.framesLentosSeguidos >= 6 && agoraMs - this.ultimoAjusteRapidoEm > 700) {
       this.ultimoAjusteRapidoEm = agoraMs;
       this.framesLentosSeguidos = 0;
-      if (this.escalaDinamica > 0.65) {
-        this.escalaDinamica = Math.max(0.65, this.escalaDinamica - 0.1);
+      if (this.escalaDinamica > 0.55) {
+        this.escalaDinamica = Math.max(0.55, this.escalaDinamica - 0.1);
         this.aplicarQualidade();
       } else if (this.autoNivel < 2) {
         this.autoNivel++;
@@ -3114,8 +3124,35 @@ export class BrasilWorldEngine {
     );
   }
 
+  /**
+   * Em cada casa da Vila Brasilis tem um livro: na primeira vez que
+   * abre o bau de uma casa, o Guia dos Portais e das Dimensoes esta
+   * la dentro para pegar e ler. Uma vez por bau e por mundo.
+   */
+  private semearLivroNasCasas(bauKey: string): void {
+    const partes = bauKey.split(':');
+    if (partes[0] !== 'overworld' || !partes[1]) return;
+    const [x, , z] = partes[1].split(',').map(Number);
+    const naVila = x >= -24 && x <= 28 && z >= -24 && z <= 21;
+    if (!naVila) return;
+    const chave = `brasilcraft_livro_casas_${this.worldId}`;
+    let semeados: string[] = [];
+    try {
+      const raw = localStorage.getItem(chave);
+      if (raw) semeados = JSON.parse(raw) as string[];
+    } catch { /* segue sem registro */ }
+    if (semeados.includes(bauKey)) return;
+    semeados.push(bauKey);
+    try { localStorage.setItem(chave, JSON.stringify(semeados)); } catch { /* storage cheio */ }
+    const atual = { ...(this.bausGuardados.get(bauKey) || {}) };
+    atual[ITEM_IDS.LIVRO_PORTAIS] = (atual[ITEM_IDS.LIVRO_PORTAIS] || 0) + 1;
+    this.bausGuardados.set(bauKey, atual);
+    this.salvarBaus();
+  }
+
   public abrirBau(bauKey: string): void {
     this.semearLootDaMina(bauKey);
+    this.semearLivroNasCasas(bauKey);
     this.miningHeld = false;
     this.rightMouseDown = false;
     this.exitPointerLock();
@@ -3425,6 +3462,14 @@ export class BrasilWorldEngine {
    * Dormir na cama: à noite, pula para a manhã (igual ao Minecraft).
    * Devolve true se dormiu; de dia devolve false (só marca o spawn).
    */
+  /** Da para dormir agora? (noite, mundo offline ou relogio manual) */
+  public podeDormirAgora(): boolean {
+    const t = this.getTimeOfDay();
+    const noite = t >= 0.8 || t < 0.25;
+    if (!noite) return false;
+    return !this.autoTime || this.playMode === 'offline';
+  }
+
   public tentarDormirNaCama(): boolean {
     const t = this.getTimeOfDay();
     const noite = t >= 0.8 || t < 0.25;
@@ -3438,7 +3483,8 @@ export class BrasilWorldEngine {
       // Online o relógio é do servidor: não dá para pular a noite aqui.
       return false;
     }
-    this.hp = Math.min(this.maxHp, this.hp + 4);
+    // Acorda recuperado igual ao Minecraft: vida cheia.
+    this.hp = this.maxHp;
     this.pushHudSnapshot(true);
     return true;
   }
@@ -3677,15 +3723,25 @@ export class BrasilWorldEngine {
     if (action === 'jump') {
       if (this.isFlying) {
         this.vel.y = 8.5;
-      } else if (this.onGround || this.pos.y <= WATER_LEVEL + 0.5) {
+      } else if (this.onGround) {
+        // Um pulo so: sem pulo duplo no ar, igual ao Minecraft.
         this.vel.y = performance.now() < this.boostUntil ? 10.6 : 8.5;
         this.onGround = false;
+      } else if (this.isPlayerInWater() || this.isPlayerInLava()) {
+        // Nadando, o botao de pular sobe na agua (nao e pulo duplo).
+        this.vel.y = 4.9;
       }
     } else if (action === 'break') {
       this.breakTargetBlockInstant();
     } else if (action === 'place') {
       // Livro na mão: o botão de usar abre a leitura do Guia dos Portais.
       if (this.tentarAbrirLivro()) return;
+      // Arco na mão (celular): tocar Colocar puxa, tocar de novo solta.
+      if (this.arcoNaMao()) {
+        if (this.arcoPuxandoDesde > 0) this.soltarArco();
+        else this.comecarPuxarArco();
+        return;
+      }
       // Botão Colocar = intenção de colocar. Com fornalha/bloco na mão
       // ele coloca no chão mirado, mesmo com um baú do lado — antes
       // qualquer baú PERTO roubava o clique e abria no lugar de
@@ -4826,6 +4882,13 @@ export class BrasilWorldEngine {
     } else {
       soundEngine.playHitMob();
     }
+    this.aplicarDanoMob(hitMob, dmg, isCrit);
+    return true;
+  }
+
+  /** Dano num mob (corpo a corpo ou flecha): flash, barra de vida,
+   *  empurrao, morte com drops e premio de boss. */
+  private aplicarDanoMob(hitMob: NightMobEntity, dmg: number, isCrit = false) {
     hitMob.hp -= dmg;
     hitMob.hitFlashUntil = performance.now() + 200;
     this.alvoBar = {
@@ -4874,17 +4937,16 @@ export class BrasilWorldEngine {
         }
       }
     }
-    return true;
   }
 
 
   /** Golpeia um animal da farm; ao cair, dropa comida/lã e renasce depois. */
-  private atacarAnimal(an: (typeof this.animals)[number]): boolean {
+  private atacarAnimal(an: (typeof this.animals)[number], danoFixo?: number): boolean {
     this.attackCooldown = 0.34;
     this.handSwing = 1.0;
     this.addExhaustion(0.1);
     const tool = getItemInfo(this.heldBlock);
-    let dmg = tool?.damage ?? 2;
+    let dmg = danoFixo ?? tool?.damage ?? 2;
     if (performance.now() < this.potionForcaUntil) dmg = Math.round(dmg * 2);
     soundEngine.playHitMob();
     an.hp -= dmg;
@@ -7234,8 +7296,8 @@ export class BrasilWorldEngine {
       // Chunk novo e o maior pico de frame; com qualidade aliviada,
       // constroi em frames alternados para a camera nao engasgar
       // virando em 1a pessoa (o mundo completa um tiquinho depois).
-      if (!this.modoOtimizacao && this.autoNivel === 0) this.processChunkQueue(5);
-      else if (this.frameContador % 2 === 0) this.processChunkQueue(2.5);
+      if (!this.modoOtimizacao && this.autoNivel === 0) this.processChunkQueue(3.5);
+      else if (this.frameContador % 2 === 0) this.processChunkQueue(1.8);
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
       this.updateWorldProps(dt, elapsed);
@@ -7312,7 +7374,7 @@ export class BrasilWorldEngine {
 
       // HUD (React) atualizado com menos frequência: re-renderizar a tela
       // inteira 10x por segundo pesava no celular.
-      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel === 2 ? 450 : 300)) {
+      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel >= 1 ? 500 : 300)) {
         this.lastHudSend = now;
         this.pushHudSnapshot(false);
       }
@@ -7320,7 +7382,7 @@ export class BrasilWorldEngine {
       // Sombra redesenhada a cada 3 frames (o sol anda devagar); se a
       // qualidade automática aliviou, a cada 6; fundo na caverna, onde
       // a sombra do sol nem aparece, não redesenha à toa.
-      const intervaloSombra = this.autoNivel >= 1 ? 12 : 6;
+      const intervaloSombra = this.autoNivel >= 2 ? 18 : this.autoNivel === 1 ? 12 : 6;
       if (!inCave && this.frameContador % intervaloSombra === 0) {
         this.renderer.shadowMap.needsUpdate = true;
       }
@@ -7735,7 +7797,7 @@ export class BrasilWorldEngine {
       }
       cap.rig.group.visible = true;
       // Longe do jogador, atualiza 1 em cada 3 frames (escalonado).
-      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > 30 && (this.frameContador + i) % 3 !== 0) continue;
+      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > 24 && (this.frameContador + i) % 4 !== 0) continue;
       const nextAngle = cap.angle + stepDt * 0.42 * cap.dir;
       const nx = cap.homeX + Math.cos(nextAngle) * 2.6;
       const nz = cap.homeZ + Math.sin(nextAngle * 0.85) * 2.2;
@@ -7766,7 +7828,7 @@ export class BrasilWorldEngine {
         continue;
       }
       jac.rig.group.visible = true;
-      if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > 30 && (this.frameContador + i) % 3 !== 0) continue;
+      if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > 24 && (this.frameContador + i) % 4 !== 0) continue;
       const nextAngle = jac.angle + stepDt * 0.42 * 0.5 * jac.dir;
       const nx = jac.homeX + Math.cos(nextAngle) * 3.2;
       const nz = jac.homeZ + Math.sin(nextAngle * 0.85) * 2.6;
@@ -7808,7 +7870,7 @@ export class BrasilWorldEngine {
       an.rig.group.visible = true;
       // Longe (>38 m): IA/colisão 1 em cada 3 frames, escalonado por animal.
       // Perto (vila/farm) continua todo frame, igual a antes.
-      if (distJogador > 30 && (this.frameContador + i) % 3 !== 0) continue;
+      if (distJogador > 24 && (this.frameContador + i) % 4 !== 0) continue;
       const behavior = ANIMAL_BEHAVIOR[an.kind];
 
       // Galinha e pato botam ovo de vez em quando.
@@ -7963,7 +8025,7 @@ export class BrasilWorldEngine {
         continue;
       }
       aq.rig.group.visible = true;
-      if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > 30 && (this.frameContador + i) % 3 !== 0) continue;
+      if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > 24 && (this.frameContador + i) % 4 !== 0) continue;
       const behavior = AQUATIC_BEHAVIOR[aq.kind];
       const nextAngle = aq.angle + stepDt * behavior.speed * aq.dir;
       const nx = aq.homeX + Math.cos(nextAngle) * behavior.radius;
@@ -8008,6 +8070,82 @@ export class BrasilWorldEngine {
       const t = i / passos;
       if (this.isSolidAt(Math.floor(x0 + (x1 - x0) * t), Math.floor(y0 + (y1 - y0) * t), Math.floor(z0 + (z1 - z0) * t))) return false;
     }
+    return true;
+  }
+
+  /** Arco na mao principal? (ataque de distancia do jogador) */
+  public arcoNaMao(): boolean {
+    return this.heldBlock === ITEM_IDS.ARCO;
+  }
+
+  /** Comeca a puxar o arco (segurar direito / tocar Colocar). */
+  public comecarPuxarArco(): boolean {
+    if (!this.arcoNaMao() || this.menuOpen || this.activeVehicleId || this.morto) return false;
+    if (this.arcoPuxandoDesde > 0) return true;
+    const temFlecha = this.creativeMode || (this.callbacks.onCheckHasItems?.([ITEM_IDS.FLECHA]) ?? true);
+    if (!temFlecha) {
+      this.callbacks.onPlayerStatusMsg?.('🏹 Sem flechas! Faz flechas na grade: 1 pedra + 1 graveto + 1 pena = 4 flechas.');
+      return false;
+    }
+    this.arcoPuxandoDesde = performance.now();
+    this.handSwing = 0.6;
+    this.callbacks.onPlayerStatusMsg?.('🏹 Puxando o arco... solta para atirar! Quanto mais puxar, mais forte.');
+    return true;
+  }
+
+  /** Solta a flecha: forca pelo tempo puxando, gravidade, dano a distancia. */
+  public soltarArco(): boolean {
+    if (this.arcoPuxandoDesde <= 0) return false;
+    const puxadoMs = performance.now() - this.arcoPuxandoDesde;
+    this.arcoPuxandoDesde = 0;
+    if (!this.arcoNaMao() || this.menuOpen || this.morto) return false;
+    if (!this.creativeMode && this.callbacks.onConsumeItem && !this.callbacks.onConsumeItem(ITEM_IDS.FLECHA)) {
+      this.callbacks.onPlayerStatusMsg?.('🏹 Sem flechas!');
+      return false;
+    }
+    const forca = Math.max(0.25, Math.min(1, puxadoMs / 900));
+    const cp = Math.cos(this.pitch);
+    const fx = -Math.sin(this.yaw) * cp;
+    const fy = Math.sin(this.pitch);
+    const fz = -Math.cos(this.yaw) * cp;
+    const velocidade = 13 + 23 * forca;
+    const ox = this.pos.x + fx * 0.5;
+    const oy = this.pos.y + 1.55 + fy * 0.3;
+    const oz = this.pos.z + fz * 0.5;
+    const mesh = new THREE.Group();
+    const haste = new THREE.Mesh(
+      new THREE.BoxGeometry(0.035, 0.035, 0.62),
+      new THREE.MeshStandardMaterial({ color: '#d6c7a8', roughness: 0.8 }),
+    );
+    const ponta = new THREE.Mesh(
+      new THREE.ConeGeometry(0.055, 0.16, 4),
+      new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.3, metalness: 0.5 }),
+    );
+    ponta.rotation.x = Math.PI / 2;
+    ponta.position.z = 0.38;
+    mesh.add(haste, ponta);
+    for (const px of [-0.055, 0.055]) {
+      const pena = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.13, 0.018),
+        new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.9 }),
+      );
+      pena.position.set(px, 0, -0.3);
+      pena.rotation.y = px < 0 ? 0.45 : -0.45;
+      mesh.add(pena);
+    }
+    mesh.position.set(ox, oy, oz);
+    mesh.lookAt(ox + fx, oy + fy, oz + fz);
+    this.scene.add(mesh);
+    this.flechas.push({
+      doJogador: true,
+      dano: Math.round(3 + 7 * forca),
+      mesh, x: ox, y: oy, z: oz,
+      vx: fx * velocidade, vy: fy * velocidade, vz: fz * velocidade,
+      life: 0, stuck: false,
+    });
+    this.handSwing = 1.0;
+    this.addExhaustion(0.05);
+    soundEngine.playBowShoot();
     return true;
   }
 
@@ -8099,7 +8237,36 @@ export class BrasilWorldEngine {
           soundEngine.playArrowHit();
           break;
         }
-        if (!this.activeVehicleId && !this.creativeMode && !this.morto && f.life > 0.08) {
+        if (f.doJogador && f.life > 0.05) {
+          let acertou = false;
+          for (const mob of this.mobs) {
+            const dh = Math.hypot(mob.x - f.x, mob.z - f.z);
+            if (dh < 0.65 && f.y > mob.y - 0.1 && f.y < mob.y + 2.1) {
+              soundEngine.playArrowHit();
+              this.aplicarDanoMob(mob, f.dano ?? 5);
+              acertou = true;
+              break;
+            }
+          }
+          if (!acertou) {
+            for (const an of this.animals) {
+              if (an.morto) continue;
+              const dh = Math.hypot(an.x - f.x, an.z - f.z);
+              const alt = ANIMAL_TAMANHO[an.kind].alturaMira * 2;
+              if (dh < 0.7 && f.y > an.y - 0.1 && f.y < an.y + alt + 0.4) {
+                soundEngine.playArrowHit();
+                this.atacarAnimal(an, f.dano ?? 5);
+                acertou = true;
+                break;
+              }
+            }
+          }
+          if (acertou) {
+            this.scene.remove(f.mesh);
+            this.flechas.splice(i, 1);
+            removeu = true;
+          }
+        } else if (!this.activeVehicleId && !this.creativeMode && !this.morto && f.life > 0.08) {
           const dh = Math.hypot(this.pos.x - f.x, this.pos.z - f.z);
           if (dh < 0.5 && f.y > this.pos.y - 0.1 && f.y < this.pos.y + 1.9) {
             const rawDmg = 4;
@@ -8461,11 +8628,22 @@ export class BrasilWorldEngine {
         const dz = this.pos.z - s.z;
         const dist = Math.hypot(dx, dy, dz);
         if (dist < 1.05) {
-          soundEngine.playPickup();
-          this.callbacks.onItemCollected(s.itemId, s.count);
-          this.sendWs({ type: 'item:pickup', id });
-          this.removeDroppedItem(id);
-          continue;
+          // Pilha de 64 igual ao Minecraft: so pega o que couber na
+          // mochila/barra; o resto fica no chao esperando espaco.
+          const coube = this.callbacks.onItemCollected(s.itemId, s.count);
+          if (coube >= s.count) {
+            soundEngine.playPickup();
+            this.sendWs({ type: 'item:pickup', id });
+            this.removeDroppedItem(id);
+            continue;
+          }
+          if (coube > 0) {
+            soundEngine.playPickup();
+            s.count -= coube;
+          } else if (performance.now() - this.ultimoAvisoMochilaCheia > 2500) {
+            this.ultimoAvisoMochilaCheia = performance.now();
+            this.callbacks.onPlayerStatusMsg?.('🎒 Mochila cheia! Pilha máxima de 64 por quadradinho — guarda algo num baú.');
+          }
         }
         if (dist < 2.6) {
           const pull = 8.5 * dt;
@@ -8590,8 +8768,10 @@ export class BrasilWorldEngine {
       if (!this.activeVehicleId) {
         if (this.padJust('mine')) this.setMiningHeld(true);
         if (this.padReleased('mine')) this.setMiningHeld(false);
+        if (this.padReleased('place')) this.soltarArco();
         if (this.padJust('place')) {
-          if (this.tentarAbrirLivro()) { /* livro aberto */ }
+          if (this.arcoNaMao()) this.comecarPuxarArco();
+          else if (this.tentarAbrirLivro()) { /* livro aberto */ }
           else if (this.temItemDeColocarNaMao()) this.placeBlockAtTarget();
           else {
             const bauKey = this.findTargetedBauKey();

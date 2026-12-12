@@ -156,6 +156,8 @@ import {
   type GameMode,
   getItemInfo,
   ITEM_IDS,
+  PILHA_MAXIMA,
+  quantoCabe,
   type HatStyle,
   type SavedWorldMeta,
   type ShipwreckInfo,
@@ -175,7 +177,7 @@ const INITIAL_HOTBAR: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
 // Sombria ao quebrar, e os portais de retorno que já nascem nas dimensões.
 const PAGINAS_LIVRO_PORTAIS: { titulo: string; desenho: string; cor: string; linhas: string[] }[] = [
   {
-    titulo: '📖 Guia dos Portais',
+    titulo: '📖 Guia dos Portais e das Dimensões',
     desenho: '🟨🟨🟨🟨\n🟨🟢🟢🟨\n🟨🟢🟢🟨\n🟨🟨🟨🟨',
     cor: '#facc15',
     linhas: [
@@ -194,7 +196,7 @@ const PAGINAS_LIVRO_PORTAIS: { titulo: string; desenho: string; cor: string; lin
       '1) Junta os materiais:',
       '• 4 Topázios — veio de topázio bem fundo na caverna. Só quebra com Picareta de Diamante.',
       '• 4 Barras de Ouro — veio de ouro na caverna, com Picareta de Ferro. Já cai a barra pronta.',
-      '2) Abre o Crafting → Especiais → Portal do Tesouro.',
+      '2) Monta na grade 3x3 da Mesa de Construção: 4 topázios + 4 barras de ouro = Portal do Tesouro.',
       '3) Pega o portal na mão, mira no chão e toca em Colocar. Ele monta sozinho com moldura dourada de blocos, igual ao portal do Nether: 4 de largura x 5 de altura. Precisa de espaço livre e chão embaixo!',
       '4) Anda para dentro do miolo verde girando... e você aparece na Dimensão do Tesouro! ✨',
     ],
@@ -219,7 +221,7 @@ const PAGINAS_LIVRO_PORTAIS: { titulo: string; desenho: string; cor: string; lin
       '1) Junta os materiais:',
       '• 1 Chave Sombria — a que caiu do Altar do Tesouro (página anterior).',
       '• 8 Topázios — junta nas ilhas da Dimensão do Tesouro, que lá tem bastante.',
-      '2) Abre o Crafting → Especiais → Portal Sombrio.',
+      '2) Monta na grade 3x3 da Mesa de Construção: 1 Chave Sombria + 8 topázios = Portal Sombrio.',
       '3) Pega o portal na mão, mira no chão e toca em Colocar. Ele monta sozinho com moldura escura de obsidiana, igual ao portal do Nether: 4 de largura x 5 de altura. Precisa de espaço livre e chão embaixo!',
       '4) Anda para dentro do miolo roxo girando... e você aparece na Dimensão Sombria! 🌑',
       'Antes de ir: leva espada, armadura e comida. Lá tem perigo!',
@@ -246,8 +248,45 @@ const PAGINAS_LIVRO_PORTAIS: { titulo: string; desenho: string; cor: string; lin
       '📍 Onde ele fica: na arena dourada colada na ilha principal, do lado de onde você chega. É só andar para o lado do anel dourado com lampiões — sem pular no vazio!',
       '⚔️ Ele tem 300 de vida, bate forte com a espada dourada e faz INVESTIDA: de tempos em tempos avança de uma vez para cima de você. Desvia para o lado!',
       '🏆 Derrotando ele, cai o prêmio lendário dourado: a Espada Dourada Lendária (26 de dano), o Peitoral Dourado Lendário (11 de defesa), o Coração Dourado, 12 topázios e 40 moedas de ouro.',
-      '👑 Com o Coração Dourado + 4 topázios, forja a Coroa Dourada (9 de defesa) no Crafting → Armaduras.',
+      '👑 Com o Coração Dourado + 4 topázios, forja a Coroa Dourada (9 de defesa) na grade da Mesa de Construção.',
       'Leva espada boa, armadura, comida e Poção de Força. Boa luta, aventureiro! ✨',
+    ],
+  },
+  {
+    titulo: '🏝️ Estruturas do Tesouro',
+    desenho: '🏝️🌳✨\n🟨🟨🟨🟨',
+    cor: '#f59e0b',
+    linhas: [
+      'A Dimensão do Tesouro é feita de estruturas flutuando no céu dourado:',
+      '🏝️ Ilha principal — onde você chega: tem o Portal de Retorno azul, o Altar do Tesouro (quebra ele e cai a Chave Sombria) e árvore dourada.',
+      '👑 Arena do Guardião Dourado — colada na ilha principal, com anel dourado e lampiões nos cantos. É lá que o lendário guarda o prêmio.',
+      '✨ Ilhas menores ao redor — com minério de ouro, diamante e topázio dentro da pedra, Erva Dourada e Cogumelo Dourado para poções.',
+      '⚠️ Entre as ilhas é vazio: ponte de blocos ou pula com cuidado. Cair machuca!',
+    ],
+  },
+  {
+    titulo: '🌑 Estruturas da Sombria',
+    desenho: '🟣⬛🟣\n🐍🔥👑',
+    cor: '#7c3aed',
+    linhas: [
+      'A Dimensão Sombria é uma arena fechada de noite roxa, com estruturas no meio do perigo:',
+      '🐍 O Boitatá — a cobra de fogo guardiã. Derrotando ele, cai topázio e o caminho da Brasil Quest abre.',
+      '🏛️ Altar Final — no meio da arena. Com a Chave do Brasil forjada, é aqui que o final acontece: o Rei Boitatá, de 500 de vida!',
+      '🍄 Cogumelo gigante roxo, Flor da Sombra e Cogumelo Sombrio — ingredientes das poções mais fortes.',
+      '🟢 Na beira da arena fica o portal verde de saída: ele leva de volta ao Tesouro, e de lá o portal azul volta para o mundo.',
+      '🏆 Vencendo o Rei Boitatá: Coroa do Brasil, Espada e Peitoral Lendários e o título Lenda do Brasil!',
+    ],
+  },
+  {
+    titulo: '⛏️ Minérios bem fundo',
+    desenho: '🪨💎👑',
+    cor: '#38bdf8',
+    linhas: [
+      'Minério bom agora é BEM fundo na caverna, igual ao Minecraft: descer recompensa!',
+      '💎 Diamante, topázio, opala, citrino e quartzo rosa: só nas profundezas, perto do Abismo e do mar de lava.',
+      '🟡 Ouro e esmeralda: cavernas fundas. Ferro e carvão: um pouco mais acima, para começar.',
+      '🕳️ A entrada da caverna é mais escondida e a descida é longa. Leva tocha/lampião, comida e blocos para voltar subindo!',
+      '🪨 Quebrando a Pedra Lisa da caverna cai Pedra (quebrada): coloca de volta e faz ferramenta de pedra com ela. Na fornalha ela vira Pedra Lisa de novo.',
     ],
   },
   {
@@ -422,6 +461,8 @@ export default function App() {
   activeBauRef.current = activeBau;
   // Livro Guia dos Portais aberto (página atual da leitura).
   const [livroPagina, setLivroPagina] = useState<number | null>(null);
+  // Tela de dormindo (cama a noite): escurece, dorme e acorda de manha.
+  const [dormindo, setDormindo] = useState(false);
   const [hurtFlashVisible, setHurtFlashVisible] = useState(false);
   const lastHurtAtRef = useRef(0);
 
@@ -913,11 +954,18 @@ export default function App() {
         setTimeout(() => chatInputRef.current?.focus(), 20);
       },
       onItemCollected: (itemId, count) => {
-        setInventory((prev) => ({
-          ...prev,
-          [itemId]: (prev[itemId] || 0) + count,
-        }));
-        ensureInHotbar(itemId);
+        // Pilha de 64 igual ao Minecraft, nada infinito: so entra o
+        // que couber nos 36 quadradinhos (mochila + barra). O resto
+        // fica no chao. Criativo tambem mostra pilha de 64.
+        const cabe = creativeRef.current ? count : Math.min(count, quantoCabe(inventoryRef.current, itemId));
+        if (cabe > 0) {
+          setInventory((prev) => ({
+            ...prev,
+            [itemId]: (prev[itemId] || 0) + cabe,
+          }));
+          ensureInHotbar(itemId);
+        }
+        return cabe;
       },
       onItemDropped: (itemId) => {
         if (creativeRef.current) return true;
@@ -999,11 +1047,10 @@ export default function App() {
         );
         setSpawnNaCama(reg);
         engine.definirSpawnNaCama(reg.x, reg.z, reg.casaId, reg.y);
-        if (engine.tentarDormirNaCama()) {
-          showToast('🌅 Você dormiu na sua cama e acordou de manhã! Spawn marcado nela.');
-        } else {
-          showToast('🛏️ Spawn marcado nesta cama! Quando você morrer, renasce aqui. À noite, clica nela para dormir.');
-        }
+        dormirNaCama(
+          '🌅 Você dormiu na sua cama e acordou de manhã, recuperado! Spawn marcado nela.',
+          '🛏️ Spawn marcado nesta cama! Só dá para dormir à noite — de dia não dá.',
+        );
       },
       onOpenChest: (chest) => {
         setActiveChest(chest);
@@ -1142,6 +1189,23 @@ export default function App() {
     };
   }, [entered, menuOpen, chatOpen]);
 
+  // Dormir na cama igual ao Minecraft: a noite, tela de dormindo e
+  // acorda de manha recuperado; de dia avisa que so a noite.
+  const dormirNaCama = useCallback((msgAcordou: string, msgDia: string) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (!engine.podeDormirAgora()) {
+      showToast(msgDia);
+      return;
+    }
+    setDormindo(true);
+    window.setTimeout(() => {
+      engine.tentarDormirNaCama();
+      setDormindo(false);
+      showToast(msgAcordou);
+    }, 1900);
+  }, [showToast]);
+
   const enterWorld = useCallback(
     (world: { mode: 'offline' | 'online'; seed: string; id: string; name: string; gameMode?: GameMode }) => {
       soundEngine.unlockAudio();
@@ -1165,6 +1229,22 @@ export default function App() {
       setCausaMorte(null);
       setEntered(true);
       setMenuOpen(false);
+      // Em cada mundo a pessoa tem um livro: na primeira vez que
+      // entra neste mundo, nasce com o Guia dos Portais e das
+      // Dimensoes no inventario (e na barra). Nas casas da vila
+      // tambem tem um no bau de cada casa.
+      try {
+        const chaveLivro = `brasilcraft_livro_mundo_${world.id}`;
+        if (!localStorage.getItem(chaveLivro)) {
+          localStorage.setItem(chaveLivro, '1');
+          setInventory((prev) => ({
+            ...prev,
+            [ITEM_IDS.LIVRO_PORTAIS]: (prev[ITEM_IDS.LIVRO_PORTAIS] || 0) + 1,
+          }));
+          ensureInHotbar(ITEM_IDS.LIVRO_PORTAIS);
+          showToast('📖 Você ganhou o Guia dos Portais e das Dimensões! Pega ele na mão e lê.');
+        }
+      } catch { /* storage cheio: segue sem o livro */ }
       // /darouro: presentes de ouro guardados para este jogador entram agora.
       const ouroPresente = resgatarPresentesOuro(clean);
       if (ouroPresente > 0) {
@@ -1470,11 +1550,10 @@ export default function App() {
         if (!reg) return;
         setSpawnNaCama(reg);
         engine?.definirSpawnNaCama(reg.x, reg.z, reg.casaId, reg.y);
-        if (engine?.tentarDormirNaCama()) {
-          showToast(`🌅 Você dormiu e acordou de manhã! Spawn marcado nesta cama (${reg.nomeCasa}).`);
-        } else {
-          showToast(`🛏️ Spawn marcado nesta cama! Quando você morrer, renasce aqui (${reg.nomeCasa}). À noite, clica nela para dormir.`);
-        }
+        dormirNaCama(
+          `🌅 Você dormiu e acordou de manhã, recuperado! Spawn marcado nesta cama (${reg.nomeCasa}).`,
+          `🛏️ Spawn marcado nesta cama (${reg.nomeCasa})! Só dá para dormir à noite — de dia não dá.`,
+        );
       }
     },
     [playerName, showToast],
@@ -1913,7 +1992,7 @@ export default function App() {
   const holdingFood = mainInfo?.kind === 'food' || offhandInfo?.kind === 'food';
   const holdingPotion = mainInfo?.kind === 'potion' || offhandInfo?.kind === 'potion';
   const hasShield = mainInfo?.kind === 'shield' || offhandInfo?.kind === 'shield';
-  const offhandCount = offhandItem === 0 ? '' : creativeMode ? '∞' : inventory[offhandItem] || 0;
+  const offhandCount = offhandItem === 0 ? '' : Math.min(PILHA_MAXIMA, creativeMode ? PILHA_MAXIMA : inventory[offhandItem] || 0);
   const heartsCount = Math.ceil(hud.hp / 2);
   const hungerCount = Math.ceil(hud.hunger / 2);
   const bubblesCount = Math.ceil((hud.oxygen / Math.max(1, hud.maxOxygen)) * 10);
@@ -2917,7 +2996,7 @@ export default function App() {
               className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
             >
               <BookOpen className="h-3.5 w-3.5 text-amber-400" />
-              <span>📖 Ler o Guia dos Portais</span>
+              <span>📖 Ler o Guia dos Portais e das Dimensões</span>
             </button>
           )}
 
@@ -3091,7 +3170,7 @@ export default function App() {
                 {hotbar.map((bid, idx) => {
                   const info = getItemInfo(bid);
                   const active = idx === activeSlot;
-                  const count = bid === 0 ? '' : creativeMode ? '∞' : inventory[bid] || 0;
+                  const count = bid === 0 ? '' : Math.min(PILHA_MAXIMA, creativeMode ? PILHA_MAXIMA : inventory[bid] || 0);
                   return (
                     <button
                       key={idx}
@@ -3233,7 +3312,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">cursor-grade · 11/12</span>
+              Versão: <span className="text-[#55ffff]">trocar-itens · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
@@ -3821,6 +3900,15 @@ export default function App() {
         </div>
       )}
 
+
+      {/* Dormindo na cama: tela escura com lua, acorda de manhã */}
+      {dormindo && (
+        <div className="fixed inset-0 z-[60] flex flex-col items-center justify-center bg-[#050914]/95 p-4 text-center">
+          <div className="text-6xl">🌙</div>
+          <div className="font-display mt-3 text-2xl font-black text-indigo-100">Dormindo...</div>
+          <div className="mt-1 text-sm font-semibold text-indigo-300">💤 Boa noite! Você acorda de manhã, recuperado.</div>
+        </div>
+      )}
 
       {/* Livro Guia dos Portais: leitura com páginas para folhear */}
       {livroPagina !== null && (

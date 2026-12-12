@@ -42,7 +42,11 @@ import {
   getItemInfo,
   ITEM_DEFS,
   type HatStyle,
+  PILHA_MAXIMA,
   PLACEABLE_BLOCKS,
+  quadradinhosUsados,
+  QUADRADINHOS_TOTAL,
+  tamanhoDaPilha,
   type SavedWorldMeta,
   type ShirtStyle,
   SKIN_PRESETS,
@@ -222,12 +226,24 @@ export function GameModal({
   // inventário seleciona, tocar no quadradinho põe 1 dele ali.
   const [grade, setGrade] = useState<({ id: number; count: number } | null)[]>(Array(9).fill(null));
   const [itemSelecionado, setItemSelecionado] = useState<number>(0);
+  // Trocar itens mochila <-> barra principal (igual Minecraft): tocar
+  // num item pega ele, tocar noutro quadradinho troca os dois de
+  // lugar, tocar em vazio move. O item pego continua no lugar dele
+  // ate a troca fechar - fechar o inventario no meio nao some com
+  // nada, nao duplica e nao muda quantidade nenhuma.
+  const [pegado, setPegado] = useState<
+    | { origem: 'mochila' | 'barra' | 'esquerda'; itemId: number; slot?: number }
+    | null
+  >(null);
+  const [trocaMensagem, setTrocaMensagem] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setTab(mesaEncantamento ? 'encantamento' : mesaConstrucao ? 'crafting' : initialTab);
       setDraftName(playerName);
       setDraftSkin(skin);
+      setPegado(null);
+      setTrocaMensagem(null);
     }
   }, [open, initialTab, playerName, skin, mesaConstrucao, mesaEncantamento]);
 
@@ -254,13 +270,160 @@ export function GameModal({
 
   const ownedIds = allEquipableIds.filter((id) => (inventory[id] || 0) > 0);
 
+  // --- Trocar itens: mochila <-> barra principal <-> mao esquerda ---
+  const nomeItem = (id: number) => getItemInfo(id)?.name || 'item';
+  // Poe o item num slot da barra tirando ele dos outros lugares
+  // (sem duplicar a referencia); o item deslocado volta pra mochila,
+  // que guarda as quantidades - nada some nem muda de quantidade.
+  const colocarNaBarra = (slot: number, itemId: number) => {
+    const deslocado = hotbar[slot] || 0;
+    hotbar.forEach((id, idx) => {
+      if (idx !== slot && id === itemId) onAssignHotbarSlot(idx, 0);
+    });
+    if (offhandItem === itemId) onAssignOffhand(deslocado);
+    onAssignHotbarSlot(slot, itemId);
+    return deslocado;
+  };
+  const colocarNaEsquerda = (itemId: number) => {
+    const deslocado = offhandItem || 0;
+    let jaTrocou = false;
+    hotbar.forEach((id, idx) => {
+      if (id === itemId) {
+        onAssignHotbarSlot(idx, jaTrocou ? 0 : deslocado);
+        jaTrocou = true;
+      }
+    });
+    onAssignOffhand(itemId);
+    return deslocado;
+  };
+  const tocarMochila = (itemId: number) => {
+    if (!pegado) {
+      setPegado({ origem: 'mochila', itemId });
+      setTrocaMensagem(`Pegou ${nomeItem(itemId)} da mochila — toca num slot da barra pra trocar.`);
+      return;
+    }
+    if (pegado.origem === 'mochila') {
+      if (pegado.itemId === itemId) {
+        setPegado(null);
+        setTrocaMensagem(null);
+      } else {
+        setPegado({ origem: 'mochila', itemId });
+        setTrocaMensagem(`Pegou ${nomeItem(itemId)} da mochila — toca num slot da barra pra trocar.`);
+      }
+      return;
+    }
+    if (pegado.origem === 'barra' && pegado.slot !== undefined) {
+      colocarNaBarra(pegado.slot, itemId);
+      setTrocaMensagem(`Trocou: ${nomeItem(itemId)} foi pra barra #${pegado.slot + 1} e ${nomeItem(pegado.itemId)} voltou pra mochila.`);
+      setPegado(null);
+      return;
+    }
+    // pegado da mao esquerda, tocou num item da mochila: troca
+    colocarNaEsquerda(itemId);
+    setTrocaMensagem(`Trocou: ${nomeItem(itemId)} foi pra mão esquerda e ${nomeItem(pegado.itemId)} voltou pra mochila.`);
+    setPegado(null);
+  };
+  const tocarMochilaVazia = () => {
+    if (!pegado) return;
+    if (pegado.origem === 'barra' && pegado.slot !== undefined) {
+      onAssignHotbarSlot(pegado.slot, 0);
+      setTrocaMensagem(`Moveu ${nomeItem(pegado.itemId)} da barra #${pegado.slot + 1} pra mochila.`);
+    } else if (pegado.origem === 'esquerda') {
+      onAssignOffhand(0);
+      setTrocaMensagem(`Moveu ${nomeItem(pegado.itemId)} da mão esquerda pra mochila.`);
+    } else {
+      setTrocaMensagem(`${nomeItem(pegado.itemId)} já está na mochila.`);
+    }
+    setPegado(null);
+  };
+  const tocarBarra = (slot: number) => {
+    const itemId = hotbar[slot] || 0;
+    if (!pegado) {
+      if (!itemId) return;
+      setPegado({ origem: 'barra', itemId, slot });
+      setTrocaMensagem(`Pegou ${nomeItem(itemId)} da barra #${slot + 1} — toca na mochila ou noutro slot pra trocar.`);
+      return;
+    }
+    if (pegado.origem === 'barra' && pegado.slot === slot) {
+      setPegado(null);
+      setTrocaMensagem(null);
+      return;
+    }
+    if (pegado.origem === 'barra' && pegado.slot !== undefined) {
+      onAssignHotbarSlot(pegado.slot, itemId);
+      onAssignHotbarSlot(slot, pegado.itemId);
+      setTrocaMensagem(
+        itemId
+          ? `Trocou ${nomeItem(pegado.itemId)} (barra #${pegado.slot + 1}) com ${nomeItem(itemId)} (barra #${slot + 1}).`
+          : `Moveu ${nomeItem(pegado.itemId)} pra barra #${slot + 1}.`,
+      );
+      setPegado(null);
+      return;
+    }
+    if (pegado.origem === 'esquerda') {
+      const deslocado = itemId;
+      hotbar.forEach((id, idx) => {
+        if (idx !== slot && id === pegado.itemId) onAssignHotbarSlot(idx, 0);
+      });
+      onAssignHotbarSlot(slot, pegado.itemId);
+      onAssignOffhand(deslocado);
+      setTrocaMensagem(
+        deslocado
+          ? `Trocou ${nomeItem(pegado.itemId)} (mão esquerda) com ${nomeItem(deslocado)} (barra #${slot + 1}).`
+          : `Moveu ${nomeItem(pegado.itemId)} da mão esquerda pra barra #${slot + 1}.`,
+      );
+      setPegado(null);
+      return;
+    }
+    // pegado da mochila, tocou num slot da barra: troca/move
+    const deslocado = colocarNaBarra(slot, pegado.itemId);
+    setTrocaMensagem(
+      deslocado
+        ? `Trocou: ${nomeItem(pegado.itemId)} foi pra barra #${slot + 1} e ${nomeItem(deslocado)} voltou pra mochila.`
+        : `Moveu ${nomeItem(pegado.itemId)} da mochila pra barra #${slot + 1}.`,
+    );
+    setPegado(null);
+  };
+  const tocarEsquerda = () => {
+    if (!pegado) {
+      if (!offhandItem) return;
+      setPegado({ origem: 'esquerda', itemId: offhandItem });
+      setTrocaMensagem(`Pegou ${nomeItem(offhandItem)} da mão esquerda — toca na mochila ou na barra pra trocar.`);
+      return;
+    }
+    if (pegado.origem === 'esquerda') {
+      setPegado(null);
+      setTrocaMensagem(null);
+      return;
+    }
+    if (pegado.origem === 'barra' && pegado.slot !== undefined) {
+      const deslocado = offhandItem || 0;
+      onAssignHotbarSlot(pegado.slot, deslocado);
+      onAssignOffhand(pegado.itemId);
+      setTrocaMensagem(
+        deslocado
+          ? `Trocou ${nomeItem(pegado.itemId)} (barra #${pegado.slot + 1}) com ${nomeItem(deslocado)} (mão esquerda).`
+          : `Moveu ${nomeItem(pegado.itemId)} da barra #${pegado.slot + 1} pra mão esquerda.`,
+      );
+      setPegado(null);
+      return;
+    }
+    const deslocado = colocarNaEsquerda(pegado.itemId);
+    setTrocaMensagem(
+      deslocado
+        ? `Trocou: ${nomeItem(pegado.itemId)} foi pra mão esquerda e ${nomeItem(deslocado)} voltou pra mochila.`
+        : `Moveu ${nomeItem(pegado.itemId)} da mochila pra mão esquerda.`,
+    );
+    setPegado(null);
+  };
+
   // --- Grade de montar receita ---
   const tamanhoGrade = mesaConstrucao ? 3 : 2;
   const celulasGrade = mesaConstrucao ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [0, 1, 3, 4];
   const naGrade = (id: number) =>
     grade.reduce((soma, c) => soma + (c && c.id === id ? c.count : 0), 0);
   const disponivel = (id: number) =>
-    creativeMode ? 99 : Math.max(0, (inventory[id] || 0) - naGrade(id));
+    creativeMode ? PILHA_MAXIMA : Math.max(0, (inventory[id] || 0) - naGrade(id));
   const receitaDaGrade = (() => {
     const postos = new Map<number, number>();
     for (const idx of celulasGrade) {
@@ -783,42 +946,128 @@ export function GameModal({
                   </div>
                 </div>
                 <div className="min-w-0">
-                  <div className="mb-1.5 text-xs font-bold text-white">
-                    🎒 Inventário — toca num quadradinho para equipar na mão (slot #{activeSlot + 1})
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-white">
+                      🎒 Mochila ⇄ Barra principal — toca num item pra pegar, toca noutro quadradinho pra trocar
+                    </span>
+                    {pegado && (
+                      <span className="rounded bg-amber-500/25 px-2 py-0.5 text-[11px] font-bold text-amber-200">
+                        Na mão: {nomeItem(pegado.itemId)}
+                      </span>
+                    )}
                   </div>
-                  <div className="flex max-h-56 flex-wrap gap-1.5 overflow-y-auto pr-1">
-                    {allEquipableIds.map((bid) => {
+                  {trocaMensagem && (
+                    <div className="mb-1.5 rounded-md bg-emerald-600/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
+                      {trocaMensagem}
+                    </div>
+                  )}
+                  <div className="mb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">Mochila — pilha máxima de 64 por quadradinho ({quadradinhosUsados(inventory)}/{QUADRADINHOS_TOTAL} quadradinhos)</div>
+                  <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto pr-1">
+                    {(creativeMode ? allEquipableIds : ownedIds).flatMap((bid) => {
                       const info = getItemInfo(bid);
-                      if (!info) return null;
-                      const qty = inventory[bid] || 0;
-                      const hasItem = creativeMode || qty > 0;
-                      const equipado = hotbar[activeSlot] === bid || offhandItem === bid;
+                      if (!info) return [];
+                      const pilha = tamanhoDaPilha(bid);
+                      const total = creativeMode ? pilha : inventory[bid] || 0;
+                      const nPilhas = Math.max(1, Math.ceil(total / pilha));
+                      return Array.from({ length: nPilhas }, (_, pi) => {
+                      const qty = Math.min(pilha, total - pi * pilha);
+                      const slotNaBarra = hotbar.indexOf(bid);
+                      const estaPegado = pegado?.origem === 'mochila' && pegado.itemId === bid;
                       return (
                         <button
-                          key={bid}
-                          disabled={!hasItem}
-                          title={`${info.name}${creativeMode ? ' — ∞' : ` — ${qty} un.`}`}
-                          onClick={() => {
-                            if (info.armorSet) onEquipArmorSet(bid, true);
-                            else if (info.kind === 'armor' && info.armorSlot) onEquipArmor(info.armorSlot, bid);
-                            else onAssignHotbarSlot(activeSlot, bid);
-                          }}
-                          className={`relative flex h-11 w-11 items-center justify-center rounded-lg border-2 transition-colors ${
-                            equipado
-                              ? 'border-emerald-300 bg-emerald-500/25'
-                              : 'border-white/12 bg-slate-900/85 hover:border-white/35'
-                          } ${!hasItem ? 'cursor-not-allowed opacity-35' : ''}`}
+                          key={`${bid}-${pi}`}
+                          title={`Mochila: ${info.name} — pilha de ${qty}${slotNaBarra >= 0 ? ` — na barra #${slotNaBarra + 1}` : ''}`}
+                          onClick={() => tocarMochila(bid)}
+                          className={`relative flex h-11 w-11 items-center justify-center rounded-lg border-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
+                            estaPegado
+                              ? 'scale-110 border-amber-300 bg-amber-400/30 shadow-[0_0_14px_rgba(251,191,36,0.55)]'
+                              : slotNaBarra >= 0 || offhandItem === bid
+                                ? 'border-emerald-300/70 bg-emerald-500/20 hover:border-amber-300/70'
+                                : 'border-white/12 bg-slate-900/85 hover:border-amber-300/60'
+                          }`}
                         >
                           <ItemIcon itemId={bid} sizeClass="h-7 w-7" />
                           <span className="font-mono-hud absolute bottom-0 right-0.5 text-[9px] font-black text-emerald-300">
-                            {creativeMode ? '∞' : qty > 0 ? qty : ''}
+                            {qty > 1 ? qty : ''}
                           </span>
+                          {slotNaBarra >= 0 && pi === 0 && (
+                            <span className="absolute left-0.5 top-0 text-[8px] font-black text-sky-300">
+                              #{slotNaBarra + 1}
+                            </span>
+                          )}
+                        </button>
+                      );
+                      });
+                    })}
+                    {Array.from({ length: 6 }).map((_, i) => (
+                      <button
+                        key={`vazio-${i}`}
+                        title="Mochila vazia — toca aqui pra guardar o item pego"
+                        onClick={tocarMochilaVazia}
+                        className="flex h-11 w-11 items-center justify-center rounded-lg border-2 border-dashed border-white/15 bg-slate-950/60 transition-colors hover:border-amber-300/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                      />
+                    ))}
+                  </div>
+                  {!creativeMode && ownedIds.length === 0 && (
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      Mochila vazia por enquanto. Quebra uma árvore ou pega um item no mundo!
+                    </p>
+                  )}
+                  <div className="mb-1 mt-2.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Barra principal (item na mão: slot #{activeSlot + 1})
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {hotbar.map((bid, idx) => {
+                      const info = bid ? getItemInfo(bid) : null;
+                      const qty = bid ? inventory[bid] || 0 : 0;
+                      const estaPegado = pegado?.origem === 'barra' && pegado.slot === idx;
+                      return (
+                        <button
+                          key={idx}
+                          title={`Barra principal ${idx + 1}: ${info ? info.name : 'vazio'}`}
+                          onClick={() => tocarBarra(idx)}
+                          className={`relative flex h-12 w-12 items-center justify-center rounded-lg border-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
+                            estaPegado
+                              ? 'scale-110 border-amber-300 bg-amber-400/30 shadow-[0_0_14px_rgba(251,191,36,0.55)]'
+                              : idx === activeSlot
+                                ? 'border-emerald-300 bg-emerald-500/25'
+                                : bid
+                                  ? 'border-white/25 bg-slate-900/90 hover:border-amber-300/70'
+                                  : 'border-dashed border-white/15 bg-slate-950/60 hover:border-amber-300/60'
+                          }`}
+                        >
+                          {bid ? <ItemIcon itemId={bid} sizeClass="h-8 w-8" /> : null}
+                          <span className="absolute left-1 top-0.5 text-[9px] font-black text-slate-400">
+                            {idx + 1}
+                          </span>
+                          {bid > 0 && (
+                            <span className="font-mono-hud absolute bottom-0 right-0.5 text-[9px] font-black text-emerald-300">
+                              {Math.min(PILHA_MAXIMA, creativeMode ? PILHA_MAXIMA : qty)}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
+                    <span className="mx-0.5 text-slate-500">|</span>
+                    <button
+                      title={`Mão esquerda: ${offhandItem ? nomeItem(offhandItem) : 'vazio'}`}
+                      onClick={tocarEsquerda}
+                      className={`relative flex h-12 w-12 items-center justify-center rounded-lg border-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
+                        pegado?.origem === 'esquerda'
+                          ? 'scale-110 border-amber-300 bg-amber-400/30 shadow-[0_0_14px_rgba(251,191,36,0.55)]'
+                          : offhandItem
+                            ? 'border-sky-400/70 bg-sky-500/20 hover:border-amber-300/70'
+                            : 'border-dashed border-white/15 bg-slate-950/60 hover:border-amber-300/60'
+                      }`}
+                    >
+                      {offhandItem ? <ItemIcon itemId={offhandItem} sizeClass="h-8 w-8" /> : <Shield className="h-5 w-5 text-slate-500" />}
+                      <span className="absolute bottom-0 left-1 text-[8px] font-black text-sky-300">ESQ</span>
+                    </button>
                   </div>
                   <p className="mt-1.5 text-[11px] text-slate-400">
-                    Armadura veste tocando no quadradinho. Os detalhes de cada item continuam na lista aqui embaixo.
+                    Igual ao Minecraft: toca num item da <b className="text-amber-200">mochila</b>, depois num slot da{' '}
+                    <b className="text-amber-200">barra principal</b> — os dois trocam de lugar. Quadradinho vazio move o item pra lá.
+                    Tocar no item pego de novo solta ele. Armadura veste na lista aqui embaixo.
                   </p>
                 </div>
               </div>
@@ -884,7 +1133,7 @@ export function GameModal({
                       : 'border-white/15 bg-slate-950 text-slate-300'
                   }`}
                 >
-                  {creativeMode ? 'Modo Livre: Tudo Infinito' : 'Modo Sobrevivência'}
+                  {creativeMode ? 'Criativo: pilha de 64' : 'Modo Sobrevivência'}
                 </button>
               </div>
 

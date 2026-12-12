@@ -1047,18 +1047,25 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
             // Cavernas mais fundas que as do Minecraft: a faixa funda vai até
             // y 18 (no Minecraft as cavernas param bem antes, em y -59, mas aqui
             // o mundo é mais raso — então as cavernas ocupam quase tudo até o fundo).
+            // Cavernas mais profundas e entrada mais dificil (pedido
+            // do Gilberto): perto da superficie o tunel e estreito e
+            // a boca e rara/escondida; quanto mais desce, mais abre,
+            // ate os saloes do Abismo e o mar de lava no fundo. Os
+            // minerios bons acompanham: so bem fundo (ver veios).
             const isDeepBand = y >= 1 && y <= 18;
-            const cavernBoost = isDeepBand ? 0.03 : 0;
-            const deepThreshold = isDeepBand ? 0.06 + cavernBoost : 0.055;
-            const carveSurface = !protectedZone && y >= h - 3 && Math.abs(wx) > 26 && Math.abs(wz) > 26;
-            // Abismo: salões enormes na faixa mais profunda (y 1..6),
+            const deepThreshold = y <= 6 ? 0.095 : y <= 12 ? 0.078 : isDeepBand ? 0.06 : 0.042;
+            const carveSurface = !protectedZone && y >= h - 2 && Math.abs(wx) > 34 && Math.abs(wz) > 34
+              && hash2D(wx * 5 + 31, wz * 5 + 17) > 0.55;
+            // Abismo: salões enormes na faixa mais profunda (y 1..5),
             // abrindo espaço sobre o mar de lava das profundezas.
-            const deepChamber = y >= 1 && y <= 6 && c1 < 0.13 && c2 < 0.24;
-            // Poços verticais: colunas que descem de y 18 até o Abismo
-            // (y 1), para a caverna ser explorável de cima até embaixo,
-            // até a beira do mar de lava.
-            const shaft = y >= 1 && y <= 18 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.982;
-            if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || shaft || (carveSurface && c1 < 0.045 && c2 < 0.08)) {
+            const deepChamber = y >= 1 && y <= 5 && c1 < 0.13 && c2 < 0.24;
+            // Pocos verticais RAROS e so ate a metade (y 9..18): nao
+            // cai mais direto da superficie ate o fundo; da metade
+            // para baixo tem que explorar a caverna descendo. O poco
+            // continua aberto para voltar subindo (com blocos/escada
+            // o jogador sempre tem saida).
+            const shaft = y >= 9 && y <= 18 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.991;
+            if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || shaft || (carveSurface && c1 < 0.032 && c2 < 0.06)) {
               block = BLOCK_IDS.AIR;
             }
           }
@@ -1072,34 +1079,34 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
             // Rare topaz veins: only in the deep cave band (y = 3..9)
             const veinNoise = valueNoise3D(wx * 0.3 + 91.7, y * 0.3 + 12.3, wz * 0.3 - 40.2);
             const veinRoll = hash3D(wx * 17, y * 19, wz * 23);
-            if (y >= 3 && y <= 9 && veinNoise > 0.88 && veinRoll > 0.5) {
+            if (y >= 2 && y <= 6 && veinNoise > 0.88 && veinRoll > 0.5) {
               block = BLOCK_IDS.TOPAZ_ORE;
-            } else if (y >= 2 && y <= 5 && oreCluster > 0.76 && oreRoll > 0.62) {
+            } else if (y >= 2 && y <= 4 && oreCluster > 0.76 && oreRoll > 0.62) {
               block = BLOCK_IDS.DIAMOND_ORE;
-            } else if (y <= 15 && (biome === 'amazonia' || biome === 'serra') && oreCluster > 0.74 && oreRoll > 0.55) {
+            } else if (y <= 8 && (biome === 'amazonia' || biome === 'serra') && oreCluster > 0.74 && oreRoll > 0.55) {
               block = BLOCK_IDS.EMERALD_ORE;
-            } else if (y <= 17 && oreCluster > 0.71 && oreRoll > 0.52) {
+            } else if (y <= 10 && oreCluster > 0.71 && oreRoll > 0.52) {
               block = BLOCK_IDS.GOLD_ORE;
-            } else if (y <= 18 && oreCluster > 0.66 && oreRoll > 0.48) {
+            } else if (y <= 14 && oreCluster > 0.66 && oreRoll > 0.48) {
               block = BLOCK_IDS.IRON_ORE;
-            } else if (y <= 18 && oreCluster > 0.61 && oreRoll > 0.42) {
+            } else if (y <= 16 && oreCluster > 0.61 && oreRoll > 0.42) {
               block = BLOCK_IDS.COAL_ORE;
             }
             // Novos veios raros, cada um em uma faixa de profundidade própria
             if (block === BLOCK_IDS.STONE) {
-              if (y >= 2 && y <= 12 && valueNoise3D(wx * 0.3 + 51.2, y * 0.3 - 77.9, wz * 0.3 - 14.6) > 0.87 && hash3D(wx * 29, y * 31, wz * 37) > 0.5) {
+              if (y >= 2 && y <= 8 && valueNoise3D(wx * 0.3 + 51.2, y * 0.3 - 77.9, wz * 0.3 - 14.6) > 0.87 && hash3D(wx * 29, y * 31, wz * 37) > 0.5) {
                 block = BLOCK_IDS.AMETISTA_ORE;
-              } else if (y >= 5 && y <= 16 && valueNoise3D(wx * 0.3 + 203.4, y * 0.3 - 61.7, wz * 0.3 + 88.8) > 0.87 && hash3D(wx * 41, y * 43, wz * 47) > 0.5) {
+              } else if (y >= 3 && y <= 10 && valueNoise3D(wx * 0.3 + 203.4, y * 0.3 - 61.7, wz * 0.3 + 88.8) > 0.87 && hash3D(wx * 41, y * 43, wz * 47) > 0.5) {
                 block = BLOCK_IDS.TURMALINA_ORE;
-              } else if (y >= 8 && y <= 18 && valueNoise3D(wx * 0.3 - 130.5, y * 0.3 + 40.1, wz * 0.3 + 217.3) > 0.88 && hash3D(wx * 53, y * 59, wz * 61) > 0.5) {
+              } else if (y >= 5 && y <= 12 && valueNoise3D(wx * 0.3 - 130.5, y * 0.3 + 40.1, wz * 0.3 + 217.3) > 0.88 && hash3D(wx * 53, y * 59, wz * 61) > 0.5) {
                 block = BLOCK_IDS.AGUA_MARINHA_ORE;
-              } else if (y >= 2 && y <= 6 && valueNoise3D(wx * 0.3 + 311.7, y * 0.3 - 21.4, wz * 0.3 + 77.2) > 0.88 && hash3D(wx * 67, y * 71, wz * 73) > 0.5) {
+              } else if (y >= 2 && y <= 5 && valueNoise3D(wx * 0.3 + 311.7, y * 0.3 - 21.4, wz * 0.3 + 77.2) > 0.88 && hash3D(wx * 67, y * 71, wz * 73) > 0.5) {
                 // Opala do Piauí: só no fundo do Abismo
                 block = BLOCK_IDS.OPALA_ORE;
-              } else if (y >= 2 && y <= 8 && valueNoise3D(wx * 0.3 - 402.1, y * 0.3 + 55.9, wz * 0.3 - 133.8) > 0.88 && hash3D(wx * 79, y * 83, wz * 89) > 0.5) {
+              } else if (y >= 2 && y <= 6 && valueNoise3D(wx * 0.3 - 402.1, y * 0.3 + 55.9, wz * 0.3 - 133.8) > 0.88 && hash3D(wx * 79, y * 83, wz * 89) > 0.5) {
                 // Citrino do Sul: cavernas fundas
                 block = BLOCK_IDS.CITRINO_ORE;
-              } else if (y >= 2 && y <= 10 && valueNoise3D(wx * 0.3 + 517.3, y * 0.3 - 88.6, wz * 0.3 + 301.4) > 0.88 && hash3D(wx * 97, y * 101, wz * 103) > 0.5) {
+              } else if (y >= 2 && y <= 8 && valueNoise3D(wx * 0.3 + 517.3, y * 0.3 - 88.6, wz * 0.3 + 301.4) > 0.88 && hash3D(wx * 97, y * 101, wz * 103) > 0.5) {
                 // Quartzo Rosa de Minas: cavernas fundas e médias
                 block = BLOCK_IDS.QUARTZO_ROSA_ORE;
               }

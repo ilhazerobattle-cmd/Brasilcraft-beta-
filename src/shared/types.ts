@@ -88,6 +88,10 @@ export const BLOCK_IDS = {
   // Mesa de Encantamento (pedido do Gilberto): feita na grade 3x3,
   // colocavel no mundo; abrir encanta (forca+velocidade) por topazio.
   MESA_ENCANTAMENTO: 73,
+  // Pedra quebrada (cobblestone) igual ao Minecraft: quebrar a Pedra
+  // Lisa da caverna/montanha dropa ela; coloca de volta e usa nas
+  // receitas de pedra. Textura propria pixelada.
+  PEDRA_QUEBRADA: 74,
 } as const;
 
 export type BlockId = (typeof BLOCK_IDS)[keyof typeof BLOCK_IDS];
@@ -1353,7 +1357,7 @@ ITEM_DEFS[ITEM_IDS.MOTOSSERRA] = {
   damage: 6, miningSpeed: 16, placeable: false, previewColor: '#f97316', accentColor: '#334155',
 };
 ITEM_DEFS[ITEM_IDS.LIVRO_PORTAIS] = {
-  id: ITEM_IDS.LIVRO_PORTAIS, name: 'Guia dos Portais', kind: 'material', tier: 0,
+  id: ITEM_IDS.LIVRO_PORTAIS, name: 'Guia dos Portais e das Dimensões', kind: 'material', tier: 0,
   miningSpeed: 1, placeable: false, previewColor: '#7c2d12', accentColor: '#facc15',
 };
 ITEM_DEFS[ITEM_IDS.ARCO] = {
@@ -1446,7 +1450,8 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.WOOD_PLANKS]: { hardness: 0.9, preferredTool: 'axe', minPickaxeTier: 0 },
   [BLOCK_IDS.BRICK_BAIANO]: { hardness: 1.55, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.CLAY_TILE]: { hardness: 1.35, preferredTool: 'pickaxe', minPickaxeTier: 1 },
-  [BLOCK_IDS.STONE]: { hardness: 1.65, preferredTool: 'pickaxe', minPickaxeTier: 1 },
+  [BLOCK_IDS.STONE]: { hardness: 1.65, preferredTool: 'pickaxe', minPickaxeTier: 1, dropItemId: BLOCK_IDS.PEDRA_QUEBRADA },
+  [BLOCK_IDS.PEDRA_QUEBRADA]: { hardness: 1.5, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.CALCADA]: { hardness: 1.6, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.ASPHALT]: { hardness: 1.8, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.COAL_ORE]: { hardness: 1.8, preferredTool: 'pickaxe', minPickaxeTier: 1, dropItemId: ITEM_IDS.COAL },
@@ -1533,6 +1538,37 @@ export interface BlockDef {
   accentColor: string;
 }
 
+
+// Pilha igual ao Minecraft (pedido do Gilberto): no maximo 64 por
+// quadradinho, nada de item infinito. Passou de 64, abre outra pilha
+// noutro quadradinho. Ferramenta/armadura/escudo/balde: 1 por
+// quadradinho. Mochila + barra = 36 quadradinhos no total.
+export const PILHA_MAXIMA = 64;
+export const QUADRADINHOS_TOTAL = 36;
+export function tamanhoDaPilha(itemId: number): number {
+  const info = getItemInfo(itemId);
+  if (!info) return PILHA_MAXIMA;
+  if (['pickaxe', 'axe', 'shovel', 'sword', 'shield', 'armor', 'bucket'].includes(info.kind)) return 1;
+  return PILHA_MAXIMA;
+}
+/** Quantos quadradinhos um inventario ocupa (pilhas de ate 64). */
+export function quadradinhosUsados(inventory: Record<number, number>): number {
+  let total = 0;
+  for (const [id, qtd] of Object.entries(inventory)) {
+    const n = Math.floor(Number(qtd));
+    if (n > 0) total += Math.ceil(n / tamanhoDaPilha(Number(id)));
+  }
+  return total;
+}
+/** Quantos deste item ainda cabem (pilha de 64 + quadradinhos livres). */
+export function quantoCabe(inventory: Record<number, number>, itemId: number): number {
+  const pilha = tamanhoDaPilha(itemId);
+  const tenho = Math.max(0, Math.floor(inventory[itemId] || 0));
+  const restoNaPilha = tenho % pilha === 0 ? 0 : pilha - (tenho % pilha);
+  const livres = Math.max(0, QUADRADINHOS_TOTAL - quadradinhosUsados(inventory));
+  return restoNaPilha + livres * pilha;
+}
+
 export const BLOCK_DEFS: Record<number, BlockDef> = {
   [BLOCK_IDS.AIR]: {
     id: 0,
@@ -1563,7 +1599,7 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
   },
   [BLOCK_IDS.STONE]: {
     id: 3,
-    name: 'Granito',
+    name: 'Pedra Lisa',
     category: 'natural',
     transparent: false,
     solid: true,
@@ -2041,6 +2077,7 @@ Object.assign(BLOCK_DEFS, {
   [BLOCK_IDS.TRILHO]: { id: BLOCK_IDS.TRILHO, name: 'Trilho de Mina', category: 'especial', transparent: true, solid: false, previewColor: '#94a3b8', accentColor: '#6b4423' },
   [BLOCK_IDS.CARRINHO_MINA]: { id: BLOCK_IDS.CARRINHO_MINA, name: 'Carrinho de Mina', category: 'especial', transparent: true, solid: true, previewColor: '#64748b', accentColor: '#334155' },
   [BLOCK_IDS.CARRINHO_BAU]: { id: BLOCK_IDS.CARRINHO_BAU, name: 'Carrinho de Mina com Baú', category: 'especial', transparent: true, solid: true, previewColor: '#92400e', accentColor: '#f59e0b' },
+  [BLOCK_IDS.PEDRA_QUEBRADA]: { id: BLOCK_IDS.PEDRA_QUEBRADA, name: 'Pedra', category: 'natural', transparent: false, solid: true, previewColor: '#7a7f85', accentColor: '#4b4f55' },
   [BLOCK_IDS.TEIA]: { id: BLOCK_IDS.TEIA, name: 'Teia de Aranha', category: 'natural', transparent: true, solid: false, previewColor: '#e2e8f0', accentColor: '#94a3b8' },
 });
 for (const crop of CROPS) {
@@ -2059,6 +2096,7 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.GRASS,
   BLOCK_IDS.DIRT,
   BLOCK_IDS.STONE,
+  BLOCK_IDS.PEDRA_QUEBRADA,
   BLOCK_IDS.SAND,
   BLOCK_IDS.SNOW_PEAK,
   BLOCK_IDS.WOOD_PLANKS,

@@ -598,12 +598,31 @@ function desenharItemProprio(
     px(ctx, 3, 14, '#8d482b', 10, 2);
     return true;
   }
+  if (itemId === B.PEDRA_QUEBRADA) {
+    // Pedra quebrada (cobblestone) com a propria textura pixelada:
+    // pedrinhas arredondadas de varios tons com argamassa escura,
+    // igual ao bloco colocado e ao item na mao.
+    px(ctx, 1, 1, '#3f4349', 14, 14);
+    const pedras: [number, number, number, string][] = [
+      [4, 4, 3, '#8a9097'], [9.5, 3.5, 2.8, '#767c84'], [13, 5, 2.6, '#959ca3'],
+      [3.5, 9, 2.8, '#6e747c'], [8, 8.5, 3.2, '#848b93'], [12.5, 10, 2.9, '#7a8089'],
+      [5, 13.5, 2.9, '#8a9097'], [10.5, 13.5, 3, '#767c84'],
+    ];
+    for (const [cx, cy, r, cor] of pedras) {
+      bolinha(ctx, cx, cy, r, r * 0.88, '#565b62');
+      bolinha(ctx, cx, cy - 0.4, r * 0.88, r * 0.76, cor);
+      px(ctx, Math.round(cx - 1), Math.round(cy - r * 0.55), '#a7adb4', 2, 1);
+    }
+    return true;
+  }
   if (info.kind === 'block') {
     // Bloco comum (grama, terra, pedra, tábua, minério...): cubinho com
     // a cor dele, topo mais claro e pintinhas próprias de cada um.
+    px(ctx, 1, 1, shadeColor(lo, 0.55), 14, 14); // contorno escuro
     px(ctx, 2, 2, hi, 12, 4);
     px(ctx, 2, 6, main, 12, 8);
     px(ctx, 2, 12, lo, 12, 2);
+    px(ctx, 2, 2, shadeColor(hi, 1.18), 12, 1); // brilho do topo
     let seed = itemId * 37 + 11;
     for (let i = 0; i < 14; i++) {
       seed = (seed * 73 + 41) % 997;

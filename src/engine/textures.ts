@@ -100,6 +100,8 @@ export const TILE_INDEX = {
   // Fornalha: lateral de pedra sem boca (antes a boca de fogo aparecia
   // em todos os lados). A boca fica só na frente.
   MESA_FRONT: 81,
+  // Pedra quebrada (cobblestone): pedrinhas redondas com argamassa escura.
+  PEDRA_QUEBRADA: 82,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -112,6 +114,8 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.DIRT;
     case BLOCK_IDS.STONE:
       return TILE_INDEX.STONE;
+    case BLOCK_IDS.PEDRA_QUEBRADA:
+      return TILE_INDEX.PEDRA_QUEBRADA;
     case BLOCK_IDS.SAND:
       return TILE_INDEX.SAND;
     case BLOCK_IDS.LOG_PAU_BRASIL:
@@ -422,6 +426,32 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (r > 0.82) return '#959ca3';
     if (r < 0.22) return '#5c6268';
     return '#7b8289';
+  });
+
+  // Pedra quebrada igual ao Minecraft (textura propria, sem copiar):
+  // pedrinhas arredondadas de varios tons presas com argamassa escura.
+  drawTile(ctx, TILE_INDEX.PEDRA_QUEBRADA, (x, y) => {
+    const pedras: [number, number, number][] = [
+      [3.5, 3, 3.4], [9, 2.5, 3], [13.5, 3.5, 3.2],
+      [2.5, 8, 3.1], [7.5, 7.5, 3.5], [12.5, 8.5, 3.3],
+      [4, 13, 3.3], [9.5, 13.5, 3.4], [14, 13, 2.8],
+    ];
+    let melhor = 99; let idxPedra = -1;
+    pedras.forEach(([cx, cy, r], i) => {
+      const d = Math.hypot(x - cx, y - cy) / r;
+      if (d < melhor) { melhor = d; idxPedra = i; }
+    });
+    if (melhor > 1) return '#3f4349'; // argamassa escura entre as pedras
+    const tons = ['#8a9097', '#767c84', '#959ca3', '#6e747c', '#848b93'];
+    const base = tons[idxPedra % tons.length];
+    const r = noiseByte(x, y, 82);
+    if (melhor > 0.82) return '#565b62'; // sombra na borda da pedrinha
+    if (r > 0.86) return '#a7adb4';
+    if (r < 0.16) return '#5f656d';
+    // brilho em cima de cada pedrinha
+    const [, cy] = pedras[idxPedra];
+    if (y < cy - 1 && r > 0.45) return '#9aa1a9';
+    return base;
   });
 
   drawTile(ctx, TILE_INDEX.SAND, (x, y) => {
