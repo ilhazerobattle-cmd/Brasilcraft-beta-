@@ -41,7 +41,12 @@ import {
   type FurnaceState,
   getItemInfo,
   durabilidadeMaxima,
+  ENCANTAMENTOS,
+  encantamentoAceitaItem,
+  nivelEncantamento,
+  rotuloEncantamentos,
   ITEM_DEFS,
+  ITEM_IDS,
   type HatStyle,
   PILHA_MAXIMA,
   PLACEABLE_BLOCKS,
@@ -139,6 +144,10 @@ interface GameModalProps {
   mesaEncantamento?: boolean;
   /** Encantar na mesa (custa 1 topazio, cobrado pelo App). */
   onEncantar?: () => void;
+  /** Encantamentos fundidos por item (livro + mesa). */
+  encantamentos?: Record<number, string[]>;
+  /** Funde livro encantado no equipamento (mesa de encantamento). */
+  onFundirLivro?: (equipId: number, tipo: string) => void;
   /** Sair do mundo e voltar ao lobby (Configurações limpas). */
   onSairDoMundo?: () => void;
 }
@@ -215,6 +224,8 @@ export function GameModal({
   mesaConstrucao = false,
   mesaEncantamento = false,
   onEncantar,
+  encantamentos = {},
+  onFundirLivro,
   onSairDoMundo,
 }: GameModalProps) {
   const [tab, setTab] = useState<MenuTab>(initialTab);
@@ -242,6 +253,7 @@ export function GameModal({
   // Guia de craft (livro de receitas): mostra o desenho na grade para
   // ele aprender e montar ele mesmo - nao fabrica direto pela lista.
   const [buscaGuia, setBuscaGuia] = useState('');
+  const [equipEncanto, setEquipEncanto] = useState<number>(0);
   const [categoriaGuia, setCategoriaGuia] = useState<string>('todas');
   const [receitaGuiaId, setReceitaGuiaId] = useState<string>('rec-mesa-construcao');
 
@@ -1053,6 +1065,51 @@ export function GameModal({
                 <p className="mt-2 text-[11px] text-slate-400">
                   Sem mesa ainda? Faz na grade 3x3 da Mesa de Construção: 4 basaltos + 2 diamantes + 1 topázio.
                 </p>
+              </div>
+
+              {/* Fundir livro encantado na armadura/equipamento */}
+              <div className="rounded-2xl border border-amber-400/40 bg-slate-950/85 p-4">
+                <h3 className="font-display text-base font-bold text-white">📖 Fundir Livro Encantado</h3>
+                <p className="mt-1 text-xs text-slate-300">
+                  Escolhe a armadura ou equipamento e o livro. O mesmo livro de novo sobe o nível (I–V), igual ao Minecraft.
+                  Livro troca com o <b className="text-amber-200">Aldeão Bibliotecário</b> e o <b className="text-amber-200">Aldeão Ferreiro</b> na vila.
+                </p>
+                <div className="mt-3 text-[11px] font-black text-slate-400">EQUIPAMENTO</div>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {[...new Set([...hotbar, offhandItem, armor.helmet, armor.chestplate, armor.leggings, armor.boots,
+                    ...Object.keys(inventory).map(Number)])]
+                    .filter((id) => id > 0 && (['sword', 'pickaxe', 'axe', 'shovel', 'armor', 'shield'].includes(getItemInfo(id)?.kind || '') || id === ITEM_IDS.ARCO)
+                      && ((inventory[id] || 0) > 0 || [armor.helmet, armor.chestplate, armor.leggings, armor.boots].includes(id)))
+                    .map((id) => (
+                      <button key={id} onClick={() => setEquipEncanto(id)}
+                        className={`rounded-lg border px-2 py-1.5 text-sm font-bold text-white ${equipEncanto === id ? 'border-amber-400 bg-amber-500/25' : 'border-slate-700 bg-black/40'}`}>
+                        {getItemInfo(id)?.name}{rotuloEncantamentos(encantamentos[id]) ? ` ✨${rotuloEncantamentos(encantamentos[id])}` : ''}
+                      </button>
+                    ))}
+                </div>
+                <div className="mt-3 text-[11px] font-black text-slate-400">LIVRO ENCANTADO</div>
+                <div className="mt-1 flex flex-col gap-1.5">
+                  {ENCANTAMENTOS.map((e) => {
+                    const tem = (inventory[e.livroId] || 0) > 0;
+                    const nivelAtual = equipEncanto ? nivelEncantamento(encantamentos[equipEncanto], e.tipo) : 0;
+                    const noMaximo = nivelAtual >= e.maxNivel;
+                    const aceita = equipEncanto > 0 && encantamentoAceitaItem(e, equipEncanto);
+                    const romanos = ['', 'I', 'II', 'III', 'IV', 'V'];
+                    return (
+                      <button key={e.tipo} disabled={!tem || !equipEncanto || noMaximo || !aceita}
+                        onClick={() => onFundirLivro?.(equipEncanto, e.tipo)}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-700 bg-black/40 px-3 py-2 text-left text-sm font-bold text-white disabled:opacity-40">
+                        <span>📖 {e.nome}{e.maxNivel > 1 ? ` ${romanos[Math.min(5, nivelAtual + 1)]}` : ''}
+                          <span className="block text-xs font-semibold text-slate-400">{e.ondeEntra} · {e.efeito} · {e.preco} moedas no aldeão</span>
+                        </span>
+                        <span className="shrink-0 text-xs text-slate-400">
+                          {noMaximo ? 'nível máximo' : !aceita && equipEncanto ? 'não entra aqui' : `tenho ${inventory[e.livroId] || 0}`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {!equipEncanto && <p className="mt-2 text-xs text-amber-300">Escolhe um equipamento primeiro.</p>}
               </div>
             </div>
           )}

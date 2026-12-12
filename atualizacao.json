@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121154,
-  "marca": "sem-congelar · 12/12",
+  "versionCode": 2026121155,
+  "marca": "aldeao-livros · 12/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "Congelamento de tela arrumado: chunk monta em fatias sem travar, mob noturno na lava pega fogo e morre queimado."
+  "novidades": "Aldeoes de troca (bibliotecario e ferreiro), todos os encantamentos do Minecraft em livro com niveis, mesa de encantamento funde livro na armadura e equipamento."
 }

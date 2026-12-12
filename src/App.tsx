@@ -169,6 +169,10 @@ import {
   type GameMode,
   getItemInfo,
   durabilidadeMaxima,
+  ENCANTAMENTOS,
+  encantamentoAceitaItem,
+  nivelEncantamento,
+  rotuloEncantamentos,
   ITEM_IDS,
   PILHA_MAXIMA,
   quantoCabe,
@@ -492,6 +496,7 @@ export default function App() {
   caixoesRef.current = caixoes;
   const [ultimoCaixao, setUltimoCaixao] = useState<{ x: number; z: number } | null>(null);
   const [trocaAberta, setTrocaAberta] = useState(false);
+  const [trocaAldeao, setTrocaAldeao] = useState('Aldeão Bibliotecário');
   const [fusaoAberta, setFusaoAberta] = useState(false);
   const [fusaoEquip, setFusaoEquip] = useState<number>(0);
   // Salvamento automático por mundo+nick: sair para atualizar NÃO
@@ -1277,12 +1282,24 @@ export default function App() {
         soundEngine.playBreak();
         showToast(`💥 Sua ${nome} quebrou! Faz outra no Crafting.`);
       },
+      onRepararItem: (itemId, quantidade) => {
+        // Remendo: derrotar mob/minerar conserta o item encantado.
+        const maxima = durabilidadeMaxima(itemId);
+        if (maxima <= 0) return;
+        const atual = durabilidadeRef.current[itemId];
+        if (atual === undefined || atual >= maxima) return;
+        const novo = { ...durabilidadeRef.current, [itemId]: Math.min(maxima, atual + quantidade) };
+        durabilidadeRef.current = novo;
+        setDurabilidade(novo);
+        try { localStorage.setItem('brasilcraft_durabilidade', JSON.stringify(novo)); } catch { /* sem espaco */ }
+      },
       onTrophyCollected: (_id, name) => {
         showToast(`Troféu coletado: ${name}!`);
       },
       onVehicleUsed: () => {},
       onNpcTalk: (name, role, line) => {
-        if (name === 'Aldeão Bibliotecário') {
+        if (name === 'Aldeão Bibliotecário' || name === 'Aldeão Ferreiro') {
+          setTrocaAldeao(name);
           setTrocaAberta(true);
           engine.setMenuOpen(true);
           return;
@@ -2192,6 +2209,46 @@ export default function App() {
     [ensureInHotbar, handleEquipArmor, handleEquipArmorSet, showToast],
   );
 
+  // Funde livro encantado no equipamento (Mesa de Fusão e Mesa de
+  // Encantamento): mesmo livro de novo sobe o nível até o máximo,
+  // respeitando equipamento certo e conflitos do Minecraft.
+  const fundirLivro = useCallback((equipId: number, tipo: string) => {
+    const def = ENCANTAMENTOS.find((e) => e.tipo === tipo);
+    if (!def || !equipId) return;
+    if (!encantamentoAceitaItem(def, equipId)) {
+      showToast(`📖 ${def.nome} entra em: ${def.ondeEntra}.`);
+      return;
+    }
+    const atuais = encantamentosRef.current[equipId] || [];
+    const nivelAtual = nivelEncantamento(atuais, tipo);
+    if (nivelAtual >= def.maxNivel) {
+      showToast(`✨ ${def.nome} já está no nível máximo (${def.maxNivel})!`);
+      return;
+    }
+    const conflito = (def.conflitos || []).find((c) => nivelEncantamento(atuais, c) > 0);
+    if (conflito) {
+      const nomeConflito = ENCANTAMENTOS.find((e) => e.tipo === conflito)?.nome || conflito;
+      showToast(`⚠️ ${def.nome} não combina com ${nomeConflito} no mesmo item!`);
+      return;
+    }
+    if ((inventoryRef.current[def.livroId] || 0) <= 0) {
+      showToast(`📖 Você não tem o Livro de ${def.nome}. Troca com o aldeão!`);
+      return;
+    }
+    setInventory((prev) => ({ ...prev, [def.livroId]: Math.max(0, (prev[def.livroId] || 0) - 1) }));
+    const novoNivel = nivelAtual + 1;
+    const semAntigo = atuais.filter((e) => {
+      const t = e.split(':')[0];
+      return t !== tipo && !(tipo === 'afiacao' && t === 'dano') && !(tipo === 'inquebravel' && t === 'durabilidade');
+    });
+    const next = { ...encantamentosRef.current, [equipId]: [...semAntigo, `${tipo}:${novoNivel}`] };
+    encantamentosRef.current = next;
+    setEncantamentos(next);
+    engineRef.current?.setEncantamentos(next);
+    const romanos = ['', 'I', 'II', 'III', 'IV', 'V'];
+    showToast(`✨ ${getItemInfo(equipId)?.name} encantado com ${def.nome}${def.maxNivel > 1 ? ' ' + romanos[novoNivel] : ''}!`);
+  }, [showToast]);
+
   const handleEncantar = useCallback(() => {
     if (!creativeRef.current) {
       if ((inventoryRef.current[142] || 0) < 1) {
@@ -2921,35 +2978,60 @@ export default function App() {
       )}
 
 
-      {/* Trocas do Aldeão Bibliotecário: itens/moedas por livro encantado */}
-      {entered && trocaAberta && (
+      {/* Trocas dos aldeões: bibliotecário (livros) e ferreiro (itens) */}
+      {entered && trocaAberta && (() => {
+        const ehFerreiro = trocaAldeao === 'Aldeão Ferreiro';
+        type Troca = { recebe: number; qtd: number; nome: string; detalhe?: string; custo: { id: number; qtd: number; rotulo: string }[] };
+        const trocasLivros: Troca[] = ENCANTAMENTOS.map((e) => ({
+          recebe: e.livroId, qtd: 1,
+          nome: `Livro de ${e.nome}${e.maxNivel > 1 ? ` (até nível ${e.maxNivel})` : ''}`,
+          detalhe: `${e.ondeEntra} · ${e.efeito}`,
+          custo: [{ id: MOEDA_OURO_ID, qtd: e.preco, rotulo: `${e.preco} moedas de ouro` }],
+        }));
+        const trocasFerreiro: Troca[] = [
+          { recebe: ITEM_IDS.IRON_SHIELD, qtd: 1, nome: 'Escudo de Ferro', detalhe: 'Defende flecha de frente', custo: [{ id: MOEDA_OURO_ID, qtd: 10, rotulo: '10 moedas de ouro' }] },
+          { recebe: ITEM_IDS.DIAMOND_PICKAXE, qtd: 1, nome: 'Picareta de Diamante', detalhe: 'Quebra minério raro', custo: [{ id: MOEDA_OURO_ID, qtd: 25, rotulo: '25 moedas de ouro' }] },
+          { recebe: ITEM_IDS.FLECHA, qtd: 16, nome: '16 Flechas', detalhe: 'Para o arco', custo: [{ id: MOEDA_OURO_ID, qtd: 4, rotulo: '4 moedas de ouro' }] },
+          { recebe: ITEM_IDS.PAO_DE_QUEIJO, qtd: 4, nome: '4 Pães de Queijo', detalhe: 'Comida boa', custo: [{ id: MOEDA_OURO_ID, qtd: 3, rotulo: '3 moedas de ouro' }] },
+          { recebe: MOEDA_OURO_ID, qtd: 8, nome: '8 Moedas de Ouro', detalhe: 'Ele compra teu ferro', custo: [{ id: ITEM_IDS.IRON_INGOT, qtd: 4, rotulo: '4 barras de ferro' }] },
+          { recebe: MOEDA_OURO_ID, qtd: 20, nome: '20 Moedas de Ouro', detalhe: 'Ele compra teu diamante', custo: [{ id: ITEM_IDS.DIAMOND, qtd: 2, rotulo: '2 diamantes' }] },
+          ...ENCANTAMENTOS.filter((e) => ['afiacao', 'eficiencia', 'fortuna', 'remendo', 'inquebravel', 'protecao'].includes(e.tipo)).map((e) => ({
+            recebe: e.livroId, qtd: 1,
+            nome: `Livro de ${e.nome}${e.maxNivel > 1 ? ` (até nível ${e.maxNivel})` : ''}`,
+            detalhe: `${e.ondeEntra} · ${e.efeito}`,
+            custo: [{ id: MOEDA_OURO_ID, qtd: e.preco, rotulo: `${e.preco} moedas de ouro` }],
+          })),
+        ];
+        const trocas = ehFerreiro ? trocasFerreiro : trocasLivros;
+        return (
         <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 px-4">
-          <div className="w-full max-w-md rounded-2xl border-2 border-amber-700 bg-[#1c1410] p-5 text-white shadow-2xl">
-            <div className="text-xl font-black">📚 Aldeão Bibliotecário</div>
-            <p className="mt-1 text-sm text-amber-100/80">Troco livros encantados! Funde o livro no equipamento na Mesa de Fusão.</p>
+          <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-2xl border-2 border-amber-700 bg-[#1c1410] p-5 text-white shadow-2xl">
+            <div className="text-xl font-black">{ehFerreiro ? '🔨 Aldeão Ferreiro' : '📚 Aldeão Bibliotecário'}</div>
+            <p className="mt-1 text-sm text-amber-100/80">
+              {ehFerreiro
+                ? 'Troco itens e livros encantados! Funde o livro na Mesa de Encantamento ou na Mesa de Fusão.'
+                : 'Troco todos os livros encantados do Minecraft! Funde o livro na Mesa de Encantamento ou na Mesa de Fusão — o mesmo livro de novo sobe o nível.'}
+            </p>
             <div className="mt-4 flex flex-col gap-2">
-              {[
-                { livro: ITEM_IDS.LIVRO_DANO, nome: 'Livro de Dano (+3 de dano)', custo: [{ id: MOEDA_OURO_ID, qtd: 10, rotulo: '10 moedas de ouro' }] },
-                { livro: ITEM_IDS.LIVRO_PROTECAO, nome: 'Livro de Proteção (+2 de defesa)', custo: [{ id: MOEDA_OURO_ID, qtd: 8, rotulo: '8 moedas de ouro' }, { id: ITEM_IDS.IRON_INGOT, qtd: 2, rotulo: '2 barras de ferro' }] },
-                { livro: ITEM_IDS.LIVRO_VELOCIDADE, nome: 'Livro de Velocidade (+25%)', custo: [{ id: MOEDA_OURO_ID, qtd: 6, rotulo: '6 moedas de ouro' }] },
-                { livro: ITEM_IDS.LIVRO_DURABILIDADE, nome: 'Livro de Durabilidade (gasta metade)', custo: [{ id: MOEDA_OURO_ID, qtd: 5, rotulo: '5 moedas de ouro' }] },
-              ].map((troca) => {
+              {trocas.map((troca, idx) => {
                 const pode = troca.custo.every((c) => (inventory[c.id] || 0) >= c.qtd);
                 return (
-                  <button key={troca.livro} disabled={!pode}
+                  <button key={`${troca.recebe}-${idx}`} disabled={!pode}
                     onClick={() => {
                       setInventory((prev) => {
                         const next = { ...prev };
                         for (const c of troca.custo) next[c.id] = Math.max(0, (next[c.id] || 0) - c.qtd);
-                        next[troca.livro] = (next[troca.livro] || 0) + 1;
+                        next[troca.recebe] = (next[troca.recebe] || 0) + troca.qtd;
                         return next;
                       });
-                      ensureInHotbar(troca.livro);
-                      showToast(`📖 Troca feita: ${troca.nome}!`);
+                      ensureInHotbar(troca.recebe);
+                      showToast(`🤝 Troca feita: ${troca.nome}!`);
                     }}
-                    className="flex items-center justify-between rounded-xl border border-amber-800 bg-black/40 px-3 py-2 text-left font-bold disabled:opacity-40">
-                    <span>{troca.nome}</span>
-                    <span className="text-sm text-amber-300">{troca.custo.map((c) => c.rotulo).join(' + ')}</span>
+                    className="flex items-center justify-between gap-2 rounded-xl border border-amber-800 bg-black/40 px-3 py-2 text-left font-bold disabled:opacity-40">
+                    <span>{troca.nome}
+                      {troca.detalhe && <span className="block text-xs font-semibold text-amber-100/60">{troca.detalhe}</span>}
+                    </span>
+                    <span className="shrink-0 text-sm text-amber-300">{troca.custo.map((c) => c.rotulo).join(' + ')}</span>
                   </button>
                 );
               })}
@@ -2958,52 +3040,46 @@ export default function App() {
               className="mt-4 h-11 w-full rounded-xl bg-slate-800 font-black">Fechar</button>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Mesa de Fusão: funde o livro encantado no equipamento */}
       {entered && fusaoAberta && (
         <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 px-4">
           <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-2xl border-2 border-slate-600 bg-[#10151d] p-5 text-white shadow-2xl">
             <div className="text-xl font-black">🔨 Mesa de Fusão</div>
-            <p className="mt-1 text-sm text-slate-300">Escolhe o equipamento e depois o livro para fundir nele.</p>
+            <p className="mt-1 text-sm text-slate-300">Escolhe o equipamento e depois o livro para fundir nele. O mesmo livro de novo sobe o nível (I–V).</p>
             <div className="mt-3 text-sm font-black text-slate-400">EQUIPAMENTO</div>
             <div className="mt-1 flex flex-wrap gap-1.5">
               {[...new Set([...hotbar, offhandItem, armor.helmet, armor.chestplate, armor.leggings, armor.boots,
                 ...Object.keys(inventory).map(Number)])]
-                .filter((id) => id > 0 && ['sword', 'pickaxe', 'axe', 'shovel', 'armor', 'shield'].includes(getItemInfo(id)?.kind || '')
+                .filter((id) => id > 0 && (['sword', 'pickaxe', 'axe', 'shovel', 'armor', 'shield'].includes(getItemInfo(id)?.kind || '') || id === ITEM_IDS.ARCO)
                   && ((inventory[id] || 0) > 0 || [armor.helmet, armor.chestplate, armor.leggings, armor.boots].includes(id)))
                 .map((id) => (
                   <button key={id} onClick={() => setFusaoEquip(id)}
                     className={`rounded-lg border px-2 py-1.5 text-sm font-bold ${fusaoEquip === id ? 'border-amber-400 bg-amber-500/25' : 'border-slate-700 bg-black/40'}`}>
-                    {getItemInfo(id)?.name}{(encantamentos[id] || []).length ? ` ✨${encantamentos[id].join(', ')}` : ''}
+                    {getItemInfo(id)?.name}{rotuloEncantamentos(encantamentos[id]) ? ` ✨${rotuloEncantamentos(encantamentos[id])}` : ''}
                   </button>
                 ))}
             </div>
             <div className="mt-4 text-sm font-black text-slate-400">LIVRO ENCANTADO</div>
             <div className="mt-1 flex flex-col gap-2">
-              {[
-                { livro: ITEM_IDS.LIVRO_DANO, tipo: 'dano', nome: 'Dano (+3)' },
-                { livro: ITEM_IDS.LIVRO_PROTECAO, tipo: 'protecao', nome: 'Proteção (+2 de defesa)' },
-                { livro: ITEM_IDS.LIVRO_VELOCIDADE, tipo: 'velocidade', nome: 'Velocidade (+25%)' },
-                { livro: ITEM_IDS.LIVRO_DURABILIDADE, tipo: 'durabilidade', nome: 'Durabilidade (gasta metade)' },
-              ].map((b) => {
-                const tem = (inventory[b.livro] || 0) > 0;
-                const jaTem = fusaoEquip > 0 && (encantamentos[fusaoEquip] || []).includes(b.tipo);
+              {ENCANTAMENTOS.map((e) => {
+                const tem = (inventory[e.livroId] || 0) > 0;
+                const nivelAtual = fusaoEquip ? nivelEncantamento(encantamentos[fusaoEquip], e.tipo) : 0;
+                const noMaximo = nivelAtual >= e.maxNivel;
+                const aceita = fusaoEquip > 0 && encantamentoAceitaItem(e, fusaoEquip);
+                const romanos = ['', 'I', 'II', 'III', 'IV', 'V'];
                 return (
-                  <button key={b.livro} disabled={!tem || !fusaoEquip || jaTem}
-                    onClick={() => {
-                      setInventory((prev) => ({ ...prev, [b.livro]: Math.max(0, (prev[b.livro] || 0) - 1) }));
-                      setEncantamentos((prev) => {
-                        const next = { ...prev, [fusaoEquip]: [...(prev[fusaoEquip] || []), b.tipo] };
-                        encantamentosRef.current = next;
-                        engineRef.current?.setEncantamentos(next);
-                        return next;
-                      });
-                      showToast(`✨ ${getItemInfo(fusaoEquip)?.name} encantado com ${b.nome}!`);
-                    }}
-                    className="flex items-center justify-between rounded-xl border border-slate-700 bg-black/40 px-3 py-2 text-left font-bold disabled:opacity-40">
-                    <span>📖 {b.nome}</span>
-                    <span className="text-sm text-slate-400">{jaTem ? 'já tem' : `tenho ${inventory[b.livro] || 0}`}</span>
+                  <button key={e.tipo} disabled={!tem || !fusaoEquip || noMaximo || !aceita}
+                    onClick={() => fundirLivro(fusaoEquip, e.tipo)}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-700 bg-black/40 px-3 py-2 text-left font-bold disabled:opacity-40">
+                    <span>📖 {e.nome}{e.maxNivel > 1 ? ` ${romanos[Math.min(5, nivelAtual + 1)]}` : ''}
+                      <span className="block text-xs font-semibold text-slate-400">{e.ondeEntra} · {e.efeito}</span>
+                    </span>
+                    <span className="shrink-0 text-sm text-slate-400">
+                      {noMaximo ? 'nível máximo' : !aceita && fusaoEquip ? 'não entra aqui' : `tenho ${inventory[e.livroId] || 0}`}
+                    </span>
                   </button>
                 );
               })}
@@ -4927,6 +5003,8 @@ export default function App() {
         mesaConstrucao={mesaAberta}
         mesaEncantamento={mesaEncantamentoAberta}
         onEncantar={handleEncantar}
+        encantamentos={encantamentos}
+        onFundirLivro={fundirLivro}
         onSairDoMundo={sairDoMundo}
       />
 

@@ -12,6 +12,7 @@ import {
   type GameMode,
   getItemInfo,
   ITEM_IDS,
+  nivelEncantamento,
   type BlockEdit,
   type ChatMessage,
   type ClientMessage,
@@ -187,6 +188,8 @@ export interface WorldCallbacks {
   onMiningBlocked?: (reason: string) => void;
   /** Gastou 1 de durabilidade do item (ferramenta/arma/arco/escudo/armadura). */
   onDurabilidade?: (itemId: number) => void;
+  /** Remendo: conserta durabilidade do item ao derrotar mob/minerar. */
+  onRepararItem?: (itemId: number, quantidade: number) => void;
   onBossDefeated?: () => void;
   /** O jogador zerou o Brasil Quest (derrotou o Rei Boitatá). */
   onQuestComplete?: () => void;
@@ -303,6 +306,8 @@ interface NightMobEntity {
   attackCd: number;
   hitFlashUntil: number;
   burnTimer: number;
+  /** Pegando fogo por Aspecto Flamejante/Chama até este instante. */
+  fogoAte?: number;
   // Esqueleto arqueiro: espera entre tiros, tempo puxando o arco,
   // mira 0..1 para a animação e direção/tempo do passo de lado.
   shootCd?: number;
@@ -326,6 +331,10 @@ interface FlechaEntity {
   stuck: boolean;
   /** Flecha que bateu no escudo levantado: cai sem acertar o jogador. */
   bloqueada?: boolean;
+  /** Chama: flecha de fogo incendeia o mob que acertar. */
+  fogo?: boolean;
+  /** Impacto: empurrão extra ao acertar. */
+  impacto?: number;
 }
 
 interface ChunkFilaItem {
@@ -3077,7 +3086,8 @@ export class BrasilWorldEngine {
       if (info?.defense) def += info.defense;
     }
     for (const id of [this.armor.helmet, this.armor.chestplate, this.armor.leggings, this.armor.boots]) {
-      if (this.temEncantamento(id, 'protecao')) def += 2;
+      const nvProt = this.nivelEnc(id, 'protecao');
+      if (nvProt > 0) def += nvProt + 1;
     }
     const offInfo = getItemInfo(this.offhandItem);
     if (offInfo?.kind === 'shield' && offInfo.defense) def += offInfo.defense;
@@ -5335,8 +5345,14 @@ export class BrasilWorldEngine {
     this.addExhaustion(0.1);
     const tool = getItemInfo(this.heldBlock);
     let dmg = tool?.damage ?? 2;
+    // Encantamentos em livro: Afiação/Julgamento/Ruína somam dano.
+    const nvAfia = this.nivelEnc(this.heldBlock, 'afiacao');
+    if (nvAfia > 0) dmg += nvAfia + 2;
+    if (hitMob.kind === 'zombie' || hitMob.kind === 'skeleton') {
+      dmg += this.nivelEnc(this.heldBlock, 'julgamento') * 2;
+    }
+    if (hitMob.kind === 'spider') dmg += this.nivelEnc(this.heldBlock, 'ruina') * 2;
     // Poção de Força: dano dobrado enquanto durar o efeito
-    if (this.temEncantamento(this.heldBlock, 'dano')) dmg += 3;
     if (performance.now() < this.potionForcaUntil) dmg = Math.round(dmg * 2);
     const isCrit = !this.onGround && this.vel.y < -0.35 && this.pos.y >= WATER_LEVEL - 0.1;
     if (isCrit) {
@@ -5365,13 +5381,15 @@ export class BrasilWorldEngine {
       soundEngine.playHitMob();
     }
     this.gastarDurabilidade(this.heldBlock);
-    this.aplicarDanoMob(hitMob, dmg, isCrit);
+    const nvAspecto = this.nivelEnc(this.heldBlock, 'aspecto_flamejante');
+    if (nvAspecto > 0) this.incendiarMob(hitMob, 2 + nvAspecto * 2);
+    this.aplicarDanoMob(hitMob, dmg, isCrit, this.nivelEnc(this.heldBlock, 'repulsao') * 3.2);
     return true;
   }
 
   /** Dano num mob (corpo a corpo ou flecha): flash, barra de vida,
    *  empurrao, morte com drops e premio de boss. */
-  private aplicarDanoMob(hitMob: NightMobEntity, dmg: number, isCrit = false) {
+  private aplicarDanoMob(hitMob: NightMobEntity, dmg: number, isCrit = false, kbExtra = 0) {
     hitMob.hp -= dmg;
     hitMob.hitFlashUntil = performance.now() + 200;
     this.alvoBar = {
@@ -5383,7 +5401,7 @@ export class BrasilWorldEngine {
     const kx = hitMob.x - this.pos.x;
     const kz = hitMob.z - this.pos.z;
     const klen = Math.max(0.1, Math.hypot(kx, kz));
-    const kbForce = isCrit ? 9.2 : 6.6;
+    const kbForce = (isCrit ? 9.2 : 6.6) + kbExtra;
     hitMob.vx = (kx / klen) * kbForce;
     hitMob.vz = (kz / klen) * kbForce;
 
@@ -5403,7 +5421,11 @@ export class BrasilWorldEngine {
             : Math.random() < 0.45
               ? ITEM_IDS.IRON_INGOT
               : ITEM_IDS.COAL;
-      if (!ehBoss) this.spawnDroppedItem(dropId, 1 + (Math.random() < 0.3 ? 1 : 0), hitMob.x, hitMob.y + 0.8, hitMob.z, 0, 3.2, 0, true);
+      // Saque: mob dropa mais itens (chance extra por nível).
+      const nvSaque = this.nivelEnc(this.heldBlock, 'saque');
+      const qtdDrop = 1 + (Math.random() < 0.3 + nvSaque * 0.25 ? 1 : 0) + (nvSaque >= 2 && Math.random() < 0.4 ? 1 : 0);
+      if (!ehBoss) this.spawnDroppedItem(dropId, qtdDrop, hitMob.x, hitMob.y + 0.8, hitMob.z, 0, 3.2, 0, true);
+      this.aplicarRemendo();
       if (hitMob.kind === 'skeleton') {
         // Esqueleto arqueiro dropa flechas e, de vez em quando, o arco.
         if (Math.random() < 0.7) {
@@ -5430,7 +5452,10 @@ export class BrasilWorldEngine {
     this.addExhaustion(0.1);
     const tool = getItemInfo(this.heldBlock);
     let dmg = danoFixo ?? tool?.damage ?? 2;
-    if (this.temEncantamento(this.heldBlock, 'dano')) dmg += 3;
+    const nvAfiaAnimal = this.nivelEnc(this.heldBlock, 'afiacao');
+    if (nvAfiaAnimal > 0 && danoFixo === undefined) dmg += nvAfiaAnimal + 2;
+    const nvAspectoAnimal = this.nivelEnc(this.heldBlock, 'aspecto_flamejante');
+    if (nvAspectoAnimal > 0 && danoFixo === undefined) dmg += nvAspectoAnimal;
     if (performance.now() < this.potionForcaUntil) dmg = Math.round(dmg * 2);
     soundEngine.playHitMob();
     an.hp -= dmg;
@@ -5440,8 +5465,9 @@ export class BrasilWorldEngine {
       const kx = an.x - this.pos.x;
       const kz = an.z - this.pos.z;
       const kl = Math.max(0.1, Math.hypot(kx, kz));
-      an.x += (kx / kl) * 0.45;
-      an.z += (kz / kl) * 0.45;
+      const empurrao = 0.45 + this.nivelEnc(this.heldBlock, 'repulsao') * 0.35;
+      an.x += (kx / kl) * empurrao;
+      an.z += (kz / kl) * empurrao;
       an.rig.group.position.x = an.x;
       an.rig.group.position.z = an.z;
     }
@@ -5463,7 +5489,9 @@ export class BrasilWorldEngine {
     an.rig.group.visible = false;
     for (const drop of ANIMAL_DROPS[an.kind]) {
       if (Math.random() > drop.chance) continue;
-      const count = drop.min + Math.floor(Math.random() * (drop.max - drop.min + 1));
+      // Saque também vale no abate: mais comida/lã.
+      const count = drop.min + Math.floor(Math.random() * (drop.max - drop.min + 1))
+        + (Math.random() < this.nivelEnc(this.heldBlock, 'saque') * 0.3 ? 1 : 0);
       this.spawnDroppedItem(
         drop.itemId, count,
         an.x + (Math.random() - 0.5) * 0.5, an.y + 0.8, an.z + (Math.random() - 0.5) * 0.5,
@@ -5691,7 +5719,8 @@ export class BrasilWorldEngine {
   /** Gasta 1 de durabilidade (igual ao Minecraft); criativo não gasta. */
   private gastarDurabilidade(itemId: number) {
     if (this.creativeMode || !itemId) return;
-    if (this.temEncantamento(itemId, 'durabilidade') && Math.random() < 0.5) return;
+    const nvInq = this.nivelEnc(itemId, 'inquebravel');
+    if (nvInq > 0 && Math.random() < nvInq / (nvInq + 1)) return;
     this.callbacks.onDurabilidade?.(itemId);
   }
 
@@ -5898,10 +5927,19 @@ export class BrasilWorldEngine {
           `Quebrou sem dropar! Esse minério só dropa com ${this.nomePicaretaExigida(tierFaltando)} ou melhor.`,
         );
       } else {
-      const dropItem = spec?.dropItemId ?? prevId;
+      // Toque Suave: o bloco dropa ele mesmo; Fortuna: minério
+      // dropa mais (extra aleatório até o nível).
+      const nvFortuna = this.nivelEnc(this.heldBlock, 'fortuna');
+      const toqueSuave = this.temEncantamento(this.heldBlock, 'toque_suave');
+      const dropItem = toqueSuave ? prevId : (spec?.dropItemId ?? prevId);
+      const ehMinerio = Boolean(spec?.dropItemId && spec.dropItemId !== prevId);
+      const qtdDropBloco = ehMinerio && nvFortuna > 0 && !toqueSuave
+        ? 1 + Math.floor(Math.random() * (nvFortuna + 1))
+        : 1;
+      if (ehMinerio) this.aplicarRemendo();
       this.spawnDroppedItem(
         dropItem,
-        1,
+        qtdDropBloco,
         x + 0.5,
         y + 0.5,
         z + 0.5,
@@ -6079,6 +6117,9 @@ export class BrasilWorldEngine {
       speedMult = tool.miningSpeed;
     }
 
+    // Eficiência: quebra bem mais rápido por nível.
+    const nvEfic = this.nivelEnc(this.heldBlock, 'eficiencia');
+    if (nvEfic > 0 && !this.creativeMode) speedMult *= 1 + nvEfic * 0.45;
     this.mineProgress += (dt * speedMult) / Math.max(0.18, spec.hardness);
     this.mineHitTimer -= dt;
     if (this.mineHitTimer <= 0) {
@@ -6865,8 +6906,39 @@ export class BrasilWorldEngine {
     this.encantamentos = { ...map };
   }
 
+  private nivelEnc(itemId: number, tipo: string): number {
+    return itemId ? nivelEncantamento(this.encantamentos[itemId], tipo) : 0;
+  }
+
   private temEncantamento(itemId: number, tipo: string): boolean {
-    return Boolean(itemId && this.encantamentos[itemId]?.includes(tipo));
+    return this.nivelEnc(itemId, tipo) > 0;
+  }
+
+  /** Nível somado de um encantamento nas peças de armadura vestidas. */
+  private nivelEncArmadura(tipo: string): number {
+    let total = 0;
+    for (const id of [this.armor.helmet, this.armor.chestplate, this.armor.leggings, this.armor.boots]) {
+      total += this.nivelEnc(id, tipo);
+    }
+    return total;
+  }
+
+  /** Remendo: derrotar mob/minerar minério conserta o item encantado. */
+  private aplicarRemendo() {
+    const candidatos = [this.heldBlock, this.offhandItem,
+      this.armor.helmet, this.armor.chestplate, this.armor.leggings, this.armor.boots];
+    for (const id of candidatos) {
+      if (id && this.temEncantamento(id, 'remendo')) {
+        this.callbacks.onRepararItem?.(id, 4);
+        return;
+      }
+    }
+  }
+
+  /** Incendeia o mob (Aspecto Flamejante/Chama): fogo por segundos. */
+  private incendiarMob(m: NightMobEntity, segundos: number) {
+    if (m.kind === 'boss' || m.kind === 'finalboss' || m.kind === 'goldboss') return;
+    m.fogoAte = Math.max(m.fogoAte || 0, performance.now() + segundos * 1000);
   }
 
   /** Posição/vida/fome atuais para o salvamento automático. */
@@ -8104,7 +8176,7 @@ export class BrasilWorldEngine {
       // Underwater oxygen & drowning in Survival
       const underwater = !this.morto && !this.activeVehicleId && this.isHeadUnderwater();
       if (underwater && !this.creativeMode) {
-        this.oxygen = Math.max(0, this.oxygen - 28 * dt);
+        this.oxygen = Math.max(0, this.oxygen - (28 / (1 + this.nivelEnc(this.armor.helmet, 'respiracao') * 0.8)) * dt);
         if (this.oxygen <= 0) {
           this.drownTimer += dt;
           if (this.drownTimer >= 1.0) {
@@ -8126,7 +8198,8 @@ export class BrasilWorldEngine {
         if (this.lavaBurnTimer >= 0.5) {
           this.lavaBurnTimer = 0;
           const def = this.getTotalDefense();
-          const dmg = Math.max(1, Math.round(3 * (1 - Math.min(0.75, def * 0.042))));
+          const nvFogo = this.nivelEncArmadura('protecao_fogo');
+          const dmg = Math.max(1, Math.round(3 * (1 - Math.min(0.75, def * 0.042)) * Math.max(0.15, 1 - nvFogo * 0.16)));
           this.applyPlayerDamage(dmg, 'Você se queimou na lava! 🔥');
         }
       } else {
@@ -9011,7 +9084,9 @@ export class BrasilWorldEngine {
     const puxadoMs = performance.now() - this.arcoPuxandoDesde;
     this.arcoPuxandoDesde = 0;
     if (!this.arcoNaMao() || this.menuOpen || this.morto) return false;
-    if (!this.creativeMode && this.callbacks.onConsumeItem && !this.callbacks.onConsumeItem(ITEM_IDS.FLECHA)) {
+    // Infinidade: atirar não gasta flecha (precisa ter pelo menos 1).
+    if (!this.creativeMode && !this.temEncantamento(ITEM_IDS.ARCO, 'infinidade')
+      && this.callbacks.onConsumeItem && !this.callbacks.onConsumeItem(ITEM_IDS.FLECHA)) {
       this.callbacks.onPlayerStatusMsg?.('🏹 Sem flechas!');
       return false;
     }
@@ -9048,9 +9123,20 @@ export class BrasilWorldEngine {
     mesh.position.set(ox, oy, oz);
     mesh.lookAt(ox + fx, oy + fy, oz + fz);
     this.scene.add(mesh);
+    const nvChama = this.temEncantamento(ITEM_IDS.ARCO, 'chama');
+    if (nvChama) {
+      const chamaMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 8, 8),
+        new THREE.MeshBasicMaterial({ color: '#fb923c' }),
+      );
+      chamaMesh.position.z = 0.3;
+      mesh.add(chamaMesh);
+    }
     this.flechas.push({
       doJogador: true,
-      dano: Math.round(3 + 7 * forca),
+      fogo: nvChama,
+      impacto: this.nivelEnc(ITEM_IDS.ARCO, 'impacto') * 3.2,
+      dano: Math.round(3 + 7 * forca) + this.nivelEnc(ITEM_IDS.ARCO, 'poder') * 2,
       mesh, x: ox, y: oy, z: oz,
       vx: fx * velocidade, vy: fy * velocidade, vz: fz * velocidade,
       life: 0, stuck: false,
@@ -9156,7 +9242,8 @@ export class BrasilWorldEngine {
             const dh = Math.hypot(mob.x - f.x, mob.z - f.z);
             if (dh < 0.65 && f.y > mob.y - 0.1 && f.y < mob.y + 2.1) {
               soundEngine.playArrowHit();
-              this.aplicarDanoMob(mob, f.dano ?? 5);
+              if (f.fogo) this.incendiarMob(mob, 5);
+              this.aplicarDanoMob(mob, f.dano ?? 5, false, f.impacto || 0);
               acertou = true;
               break;
             }
@@ -9199,7 +9286,8 @@ export class BrasilWorldEngine {
             } else if (this.damageCooldown <= 0) {
               this.damageCooldown = 0.5;
               const def = this.getTotalDefense();
-              const finalDmg = Math.max(1, Math.round(rawDmg * (1 - Math.min(0.75, def * 0.042))));
+              const nvProj = this.nivelEncArmadura('protecao_projeteis');
+              const finalDmg = Math.max(1, Math.round(rawDmg * (1 - Math.min(0.75, def * 0.042)) * Math.max(0.2, 1 - nvProj * 0.12)));
               this.ultimoAgressorId = f.donoId ?? null;
               this.ultimoAgressorAte = performance.now() + 20000;
               this.applyPlayerDamage(finalDmg, 'Um esqueleto arqueiro derrotou você com uma flecha! 🏹');
@@ -9320,7 +9408,9 @@ export class BrasilWorldEngine {
         m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss' &&
         (this.getBlockAt(bx, by, bz) === BLOCK_IDS.LAVA ||
           this.getBlockAt(bx, by + 1, bz) === BLOCK_IDS.LAVA);
-      const onFire = naLavaMob || (burnKind && dayLight > 0.5 && m.y >= terrainY - 1 && !inWater && !underRoof);
+      const fogoEncanto = (m.fogoAte || 0) > nowMs && !inWater
+        && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss';
+      const onFire = naLavaMob || fogoEncanto || (burnKind && dayLight > 0.5 && m.y >= terrainY - 1 && !inWater && !underRoof);
       m.rig.setBurning(onFire);
       if (onFire) {
         m.burnTimer += dt;
@@ -9571,6 +9661,13 @@ export class BrasilWorldEngine {
         this.ultimoAgressorId = m.id;
         this.ultimoAgressorAte = performance.now() + 20000;
         const rawDmg = m.kind === 'finalboss' ? 12 : m.kind === 'goldboss' ? 9 : m.kind === 'boss' ? 7 : m.kind === 'zombie' ? 3 : 2;
+        // Espinhos: quem bate apanha de volta.
+        const nvEspinhos = this.nivelEncArmadura('espinhos');
+        if (nvEspinhos > 0 && Math.random() < 0.35 + nvEspinhos * 0.15) {
+          m.hp -= 1 + nvEspinhos;
+          m.hitFlashUntil = performance.now() + 200;
+          if (m.hp <= 0) { this.aplicarDanoMob(m, 0); continue; }
+        }
         if (this.escudoBloqueiaDeFrente(m.x - this.pos.x, m.z - this.pos.z)) { this.gastarDurabilidade(getItemInfo(this.offhandItem)?.kind === 'shield' ? this.offhandItem : this.heldBlock);
           const blockedDmg = Math.max(0, Math.floor(rawDmg * 0.2));
           soundEngine.playShieldBlock();
@@ -10222,12 +10319,14 @@ export class BrasilWorldEngine {
     const spdMontaria = this.montadoEm?.kind === 'burro'
       ? (cenouraPalito ? 12.5 : sprinting ? 10.5 : 8.5)
       : (cenouraPalito ? 16.5 : sprinting ? 14.5 : 11.5);
+    const nvAgilidade = this.nivelEnc(this.armor.boots, 'agilidade_aquatica');
     const baseSpd = montadoControlado ? spdMontaria : this.isFlying ? (sprinting ? 17.0 : 11.2)
       : inLava ? (sprinting ? 3.6 : 2.7)
-      : inWater ? (sprinting ? 7.2 : 5.2)
+      : inWater ? (sprinting ? 7.2 : 5.2) * (1 + nvAgilidade * 0.3)
       : sprinting ? 10.6 : 7.0;
     const potionSpeedMult = performance.now() < this.potionVelocidadeUntil ? 1.5 : 1;
-    const encantoVelMult = this.temEncantamento(this.armor.boots, 'velocidade') || this.temEncantamento(this.heldBlock, 'velocidade') ? 1.25 : 1;
+    const nvVel = Math.max(this.nivelEnc(this.armor.boots, 'velocidade'), this.nivelEnc(this.heldBlock, 'velocidade'));
+    const encantoVelMult = 1 + nvVel * 0.12;
     // Agachado anda devagarinho (pontezinha com calma), igual Minecraft.
     const maxSpeed = (boosted ? baseSpd * 1.45 : baseSpd) * bootsBonus * potionSpeedMult * encantoVelMult * (this.agachado ? 0.34 : 1);
 
@@ -10320,6 +10419,26 @@ export class BrasilWorldEngine {
       this.vel.z = 0;
     }
 
+    // Passos Gelados: botas congelam a superfície e anda sobre a
+    // água (agachar desce para nadar, igual ao Minecraft).
+    if (!this.isFlying && !this.agachado && this.nivelEnc(this.armor.boots, 'passos_gelados') > 0) {
+      const bx = Math.floor(this.pos.x);
+      const bz = Math.floor(this.pos.z);
+      for (let yy = Math.floor(this.pos.y) + 1; yy >= Math.floor(this.pos.y) - 2; yy--) {
+        if (this.getBlockAt(bx, yy, bz) === BLOCK_IDS.WATER
+          && this.getBlockAt(bx, yy + 1, bz) !== BLOCK_IDS.WATER) {
+          const superficie = yy + 1;
+          if (this.pos.y <= superficie + 0.05 && this.pos.y >= superficie - 1.2 && this.vel.y <= 0.5) {
+            this.pos.y = superficie + 0.002;
+            this.vel.y = 0;
+            this.onGround = true;
+            this.fallPeakY = this.pos.y;
+          }
+          break;
+        }
+      }
+    }
+
     // Axis-separated swept AABB Y (Fall damage on solid ground landing)
     const wasOnGround = this.onGround;
     const nextY = this.pos.y + this.vel.y * dt;
@@ -10339,7 +10458,8 @@ export class BrasilWorldEngine {
           const drop = this.fallPeakY - this.pos.y;
           if (drop > 3.25) {
             const bootsSave = this.armor.boots > 0 ? 1 : 0;
-            const dmg = Math.max(1, Math.floor(drop - 3.0) - bootsSave);
+            const nvQueda = this.nivelEnc(this.armor.boots, 'queda_suave');
+            const dmg = Math.max(0, Math.floor((drop - 3.0) * Math.max(0.1, 1 - nvQueda * 0.22)) - bootsSave);
             if (dmg > 0) {
               this.applyPlayerDamage(dmg, 'Você caiu de um lugar muito alto!', 'fall');
             }

@@ -271,6 +271,28 @@ export const ITEM_IDS = {
   LIVRO_PROTECAO: 234,
   LIVRO_VELOCIDADE: 235,
   LIVRO_DURABILIDADE: 236,
+  // Encantamentos do Minecraft em livro (pedido do Gilberto):
+  // troca com aldeao e funde no equipamento certo na mesa.
+  LIVRO_EFICIENCIA: 237,
+  LIVRO_FORTUNA: 238,
+  LIVRO_TOQUE_SUAVE: 239,
+  LIVRO_CHAMA: 240,
+  LIVRO_INFINIDADE: 241,
+  LIVRO_PODER: 242,
+  LIVRO_REPULSAO: 243,
+  LIVRO_ASPECTO_FLAMEJANTE: 244,
+  LIVRO_SAQUE: 245,
+  LIVRO_RESPIRACAO: 246,
+  LIVRO_AGILIDADE_AQUATICA: 247,
+  LIVRO_PASSOS_GELADOS: 248,
+  LIVRO_ESPINHOS: 249,
+  LIVRO_REMENDO: 250,
+  LIVRO_QUEDA_SUAVE: 251,
+  LIVRO_PROTECAO_FOGO: 252,
+  LIVRO_PROTECAO_PROJETEIS: 253,
+  LIVRO_IMPACTO: 254,
+  LIVRO_JULGAMENTO: 255,
+  LIVRO_RUINA_ARTROPODES: 256,
 } as const;
 
 export type ItemKind =
@@ -1381,7 +1403,7 @@ ITEM_DEFS[ITEM_IDS.LIVRO_PORTAIS] = {
   miningSpeed: 1, placeable: false, previewColor: '#7c2d12', accentColor: '#facc15',
 };
 ITEM_DEFS[ITEM_IDS.LIVRO_DANO] = {
-  id: ITEM_IDS.LIVRO_DANO, name: 'Livro Encantado: Dano', kind: 'material', tier: 0,
+  id: ITEM_IDS.LIVRO_DANO, name: 'Livro Encantado: Afiação', kind: 'material', tier: 0,
   miningSpeed: 1, placeable: false, previewColor: '#7c2d12', accentColor: '#ef4444',
 };
 ITEM_DEFS[ITEM_IDS.LIVRO_PROTECAO] = {
@@ -1393,8 +1415,88 @@ ITEM_DEFS[ITEM_IDS.LIVRO_VELOCIDADE] = {
   miningSpeed: 1, placeable: false, previewColor: '#14532d', accentColor: '#4ade80',
 };
 ITEM_DEFS[ITEM_IDS.LIVRO_DURABILIDADE] = {
-  id: ITEM_IDS.LIVRO_DURABILIDADE, name: 'Livro Encantado: Durabilidade', kind: 'material', tier: 0,
+  id: ITEM_IDS.LIVRO_DURABILIDADE, name: 'Livro Encantado: Inquebrável', kind: 'material', tier: 0,
   miningSpeed: 1, placeable: false, previewColor: '#581c87', accentColor: '#c084fc',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_EFICIENCIA] = {
+  id: ITEM_IDS.LIVRO_EFICIENCIA, name: 'Livro Encantado: Eficiência', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#164e63', accentColor: '#22d3ee',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_FORTUNA] = {
+  id: ITEM_IDS.LIVRO_FORTUNA, name: 'Livro Encantado: Fortuna', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#713f12', accentColor: '#facc15',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_TOQUE_SUAVE] = {
+  id: ITEM_IDS.LIVRO_TOQUE_SUAVE, name: 'Livro Encantado: Toque Suave', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#134e4a', accentColor: '#2dd4bf',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_CHAMA] = {
+  id: ITEM_IDS.LIVRO_CHAMA, name: 'Livro Encantado: Chama', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#7c2d12', accentColor: '#fb923c',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_INFINIDADE] = {
+  id: ITEM_IDS.LIVRO_INFINIDADE, name: 'Livro Encantado: Infinidade', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#312e81', accentColor: '#a5b4fc',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_PODER] = {
+  id: ITEM_IDS.LIVRO_PODER, name: 'Livro Encantado: Força', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#7f1d1d', accentColor: '#f87171',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_REPULSAO] = {
+  id: ITEM_IDS.LIVRO_REPULSAO, name: 'Livro Encantado: Repulsão', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#3b0764', accentColor: '#c084fc',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_ASPECTO_FLAMEJANTE] = {
+  id: ITEM_IDS.LIVRO_ASPECTO_FLAMEJANTE, name: 'Livro Encantado: Aspecto Flamejante', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#831843', accentColor: '#fb7185',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_SAQUE] = {
+  id: ITEM_IDS.LIVRO_SAQUE, name: 'Livro Encantado: Saque', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#14532d', accentColor: '#86efac',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_RESPIRACAO] = {
+  id: ITEM_IDS.LIVRO_RESPIRACAO, name: 'Livro Encantado: Respiração', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#0c4a6e', accentColor: '#38bdf8',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_AGILIDADE_AQUATICA] = {
+  id: ITEM_IDS.LIVRO_AGILIDADE_AQUATICA, name: 'Livro Encantado: Agilidade Aquática', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#155e75', accentColor: '#67e8f9',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_PASSOS_GELADOS] = {
+  id: ITEM_IDS.LIVRO_PASSOS_GELADOS, name: 'Livro Encantado: Passos Gelados', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#164e63', accentColor: '#a5f3fc',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_ESPINHOS] = {
+  id: ITEM_IDS.LIVRO_ESPINHOS, name: 'Livro Encantado: Espinhos', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#365314', accentColor: '#a3e635',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_REMENDO] = {
+  id: ITEM_IDS.LIVRO_REMENDO, name: 'Livro Encantado: Remendo', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#500724', accentColor: '#f9a8d4',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_QUEDA_SUAVE] = {
+  id: ITEM_IDS.LIVRO_QUEDA_SUAVE, name: 'Livro Encantado: Queda Suave', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#334155', accentColor: '#e2e8f0',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_PROTECAO_FOGO] = {
+  id: ITEM_IDS.LIVRO_PROTECAO_FOGO, name: 'Livro Encantado: Proteção contra Fogo', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#7c2d12', accentColor: '#fdba74',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_PROTECAO_PROJETEIS] = {
+  id: ITEM_IDS.LIVRO_PROTECAO_PROJETEIS, name: 'Livro Encantado: Proteção contra Projéteis', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#1e3a8a', accentColor: '#93c5fd',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_IMPACTO] = {
+  id: ITEM_IDS.LIVRO_IMPACTO, name: 'Livro Encantado: Impacto', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#4a044e', accentColor: '#e879f9',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_JULGAMENTO] = {
+  id: ITEM_IDS.LIVRO_JULGAMENTO, name: 'Livro Encantado: Julgamento', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#713f12', accentColor: '#fde68a',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_RUINA_ARTROPODES] = {
+  id: ITEM_IDS.LIVRO_RUINA_ARTROPODES, name: 'Livro Encantado: Ruína dos Artrópodes', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#1a2e05', accentColor: '#84cc16',
 };
 
 ITEM_DEFS[ITEM_IDS.ARCO] = {
@@ -2686,3 +2788,93 @@ export type ServerMessage =
   | { type: 'vehicle:updated'; vehicle: VehicleState }
   | { type: 'weather:updated'; weather: WeatherKind }
   | { type: 'chat:message'; message: ChatMessage };
+
+// ---------------------------------------------------------------------------
+// Encantamentos do Minecraft em forma de livro (pedido do Gilberto).
+// Cada livro funde no equipamento certo (Mesa de Encantamento ou Mesa
+// de Fusão); fundir o mesmo livro de novo sobe o nível até o máximo
+// (I-V). O save guarda "tipo:nivel" por item; tipo antigo sem nível
+// (dano/durabilidade) vale como nível I dos nomes novos.
+// ---------------------------------------------------------------------------
+export interface EncantamentoDef {
+  tipo: string;
+  nome: string;
+  livroId: number;
+  maxNivel: number;
+  /** Tipos de item que aceitam (kind) e/ou slots de armadura. */
+  kinds: string[];
+  slots?: string[];
+  ondeEntra: string;
+  efeito: string;
+  /** Preço em moedas de ouro na troca com o aldeão. */
+  preco: number;
+  /** Tipos que não combinam (igual ao Minecraft). */
+  conflitos?: string[];
+}
+
+export const ENCANTAMENTOS: EncantamentoDef[] = [
+  { tipo: 'afiacao', nome: 'Afiação', livroId: ITEM_IDS.LIVRO_DANO, maxNivel: 5, kinds: ['sword', 'axe'], ondeEntra: 'Espada e machado', efeito: 'Mais dano no corpo a corpo', preco: 10, conflitos: ['julgamento', 'ruina'] },
+  { tipo: 'julgamento', nome: 'Julgamento', livroId: ITEM_IDS.LIVRO_JULGAMENTO, maxNivel: 5, kinds: ['sword', 'axe'], ondeEntra: 'Espada e machado', efeito: 'Dano extra em zumbi e esqueleto', preco: 9, conflitos: ['afiacao', 'ruina'] },
+  { tipo: 'ruina', nome: 'Ruína dos Artrópodes', livroId: ITEM_IDS.LIVRO_RUINA_ARTROPODES, maxNivel: 5, kinds: ['sword', 'axe'], ondeEntra: 'Espada e machado', efeito: 'Dano extra em aranha', preco: 8, conflitos: ['afiacao', 'julgamento'] },
+  { tipo: 'repulsao', nome: 'Repulsão', livroId: ITEM_IDS.LIVRO_REPULSAO, maxNivel: 2, kinds: ['sword'], ondeEntra: 'Espada', efeito: 'Empurra o mob bem longe', preco: 8 },
+  { tipo: 'aspecto_flamejante', nome: 'Aspecto Flamejante', livroId: ITEM_IDS.LIVRO_ASPECTO_FLAMEJANTE, maxNivel: 2, kinds: ['sword'], ondeEntra: 'Espada', efeito: 'Mob pega fogo ao apanhar', preco: 12 },
+  { tipo: 'saque', nome: 'Saque', livroId: ITEM_IDS.LIVRO_SAQUE, maxNivel: 3, kinds: ['sword'], ondeEntra: 'Espada', efeito: 'Mob dropa mais itens', preco: 12 },
+  { tipo: 'eficiencia', nome: 'Eficiência', livroId: ITEM_IDS.LIVRO_EFICIENCIA, maxNivel: 5, kinds: ['pickaxe', 'axe', 'shovel'], ondeEntra: 'Picareta, machado e pá', efeito: 'Quebra bloco bem mais rápido', preco: 10 },
+  { tipo: 'fortuna', nome: 'Fortuna', livroId: ITEM_IDS.LIVRO_FORTUNA, maxNivel: 3, kinds: ['pickaxe', 'axe', 'shovel'], ondeEntra: 'Picareta, machado e pá', efeito: 'Minério dropa mais', preco: 14, conflitos: ['toque_suave'] },
+  { tipo: 'toque_suave', nome: 'Toque Suave', livroId: ITEM_IDS.LIVRO_TOQUE_SUAVE, maxNivel: 1, kinds: ['pickaxe', 'axe', 'shovel'], ondeEntra: 'Picareta, machado e pá', efeito: 'Bloco dropa ele mesmo', preco: 14, conflitos: ['fortuna'] },
+  { tipo: 'poder', nome: 'Força', livroId: ITEM_IDS.LIVRO_PODER, maxNivel: 5, kinds: ['bow'], ondeEntra: 'Arco', efeito: 'Flecha com mais dano', preco: 10 },
+  { tipo: 'impacto', nome: 'Impacto', livroId: ITEM_IDS.LIVRO_IMPACTO, maxNivel: 2, kinds: ['bow'], ondeEntra: 'Arco', efeito: 'Flecha empurra o mob longe', preco: 8 },
+  { tipo: 'chama', nome: 'Chama', livroId: ITEM_IDS.LIVRO_CHAMA, maxNivel: 1, kinds: ['bow'], ondeEntra: 'Arco', efeito: 'Flecha de fogo incendeia o mob', preco: 12 },
+  { tipo: 'infinidade', nome: 'Infinidade', livroId: ITEM_IDS.LIVRO_INFINIDADE, maxNivel: 1, kinds: ['bow'], ondeEntra: 'Arco', efeito: 'Atirar não gasta flecha', preco: 16, conflitos: ['remendo'] },
+  { tipo: 'protecao', nome: 'Proteção', livroId: ITEM_IDS.LIVRO_PROTECAO, maxNivel: 4, kinds: ['armor'], ondeEntra: 'Armadura', efeito: 'Mais defesa em cada peça', preco: 8, conflitos: ['protecao_fogo', 'protecao_projeteis'] },
+  { tipo: 'protecao_fogo', nome: 'Proteção contra Fogo', livroId: ITEM_IDS.LIVRO_PROTECAO_FOGO, maxNivel: 4, kinds: ['armor'], ondeEntra: 'Armadura', efeito: 'Lava e fogo machucam menos', preco: 9, conflitos: ['protecao', 'protecao_projeteis'] },
+  { tipo: 'protecao_projeteis', nome: 'Proteção contra Projéteis', livroId: ITEM_IDS.LIVRO_PROTECAO_PROJETEIS, maxNivel: 4, kinds: ['armor'], ondeEntra: 'Armadura', efeito: 'Flecha machuca menos', preco: 9, conflitos: ['protecao', 'protecao_fogo'] },
+  { tipo: 'espinhos', nome: 'Espinhos', livroId: ITEM_IDS.LIVRO_ESPINHOS, maxNivel: 3, kinds: ['armor'], ondeEntra: 'Armadura', efeito: 'Quem te bate apanha de volta', preco: 11 },
+  { tipo: 'respiracao', nome: 'Respiração', livroId: ITEM_IDS.LIVRO_RESPIRACAO, maxNivel: 3, kinds: ['armor'], slots: ['helmet'], ondeEntra: 'Capacete', efeito: 'Fôlego dura mais embaixo d\'água', preco: 9 },
+  { tipo: 'agilidade_aquatica', nome: 'Agilidade Aquática', livroId: ITEM_IDS.LIVRO_AGILIDADE_AQUATICA, maxNivel: 3, kinds: ['armor'], slots: ['boots'], ondeEntra: 'Botas', efeito: 'Nada bem mais rápido', preco: 9 },
+  { tipo: 'passos_gelados', nome: 'Passos Gelados', livroId: ITEM_IDS.LIVRO_PASSOS_GELADOS, maxNivel: 2, kinds: ['armor'], slots: ['boots'], ondeEntra: 'Botas', efeito: 'Anda sobre a água congelando', preco: 13 },
+  { tipo: 'queda_suave', nome: 'Queda Suave', livroId: ITEM_IDS.LIVRO_QUEDA_SUAVE, maxNivel: 4, kinds: ['armor'], slots: ['boots'], ondeEntra: 'Botas', efeito: 'Queda machuca bem menos', preco: 9 },
+  { tipo: 'velocidade', nome: 'Velocidade', livroId: ITEM_IDS.LIVRO_VELOCIDADE, maxNivel: 3, kinds: ['armor', 'sword', 'pickaxe', 'axe', 'shovel'], slots: ['boots'], ondeEntra: 'Botas e ferramenta', efeito: 'Anda e corre mais rápido', preco: 6 },
+  { tipo: 'inquebravel', nome: 'Inquebrável', livroId: ITEM_IDS.LIVRO_DURABILIDADE, maxNivel: 3, kinds: ['sword', 'pickaxe', 'axe', 'shovel', 'armor', 'shield', 'bow'], ondeEntra: 'Arma, ferramenta, armadura, escudo e arco', efeito: 'Durabilidade gasta bem menos', preco: 5 },
+  { tipo: 'remendo', nome: 'Remendo', livroId: ITEM_IDS.LIVRO_REMENDO, maxNivel: 1, kinds: ['sword', 'pickaxe', 'axe', 'shovel', 'armor', 'shield', 'bow'], ondeEntra: 'Arma, ferramenta, armadura, escudo e arco', efeito: 'Derrotar mob e minerar conserta o item', preco: 16, conflitos: ['infinidade'] },
+];
+
+/** Nomes antigos do save que viraram encantamento do Minecraft. */
+export const ENCANTAMENTO_ALIAS: Record<string, string> = {
+  dano: 'afiacao',
+  durabilidade: 'inquebravel',
+};
+
+/** Nível de um encantamento na lista salva ("tipo:nivel" ou "tipo"). */
+export function nivelEncantamento(lista: string[] | undefined, tipo: string): number {
+  if (!lista) return 0;
+  let nivel = 0;
+  for (const entrada of lista) {
+    const [t, n] = entrada.split(':');
+    const canonico = ENCANTAMENTO_ALIAS[t] || t;
+    if (canonico === tipo) nivel = Math.max(nivel, Math.max(1, parseInt(n || '1', 10) || 1));
+  }
+  return nivel;
+}
+
+export function encantamentoAceitaItem(def: EncantamentoDef, itemId: number): boolean {
+  const info = getItemInfo(itemId);
+  if (!info) return false;
+  // Arco tem kind 'sword' no catálogo antigo; separa pelo id.
+  if (def.kinds.includes('bow')) return itemId === ITEM_IDS.ARCO;
+  if (itemId === ITEM_IDS.ARCO) return def.kinds.includes('sword') && def.tipo === 'remendo' || def.tipo === 'inquebravel';
+  if (!def.kinds.includes(info.kind)) return false;
+  if (def.slots && info.kind === 'armor') return def.slots.includes(info.armorSlot || '');
+  return true;
+}
+
+const ROMANOS = ['', 'I', 'II', 'III', 'IV', 'V'];
+export function rotuloEncantamentos(lista: string[] | undefined): string {
+  if (!lista || !lista.length) return '';
+  const partes: string[] = [];
+  for (const def of ENCANTAMENTOS) {
+    const nivel = nivelEncantamento(lista, def.tipo);
+    if (nivel > 0) partes.push(def.maxNivel > 1 ? `${def.nome} ${ROMANOS[Math.min(5, nivel)]}` : def.nome);
+  }
+  return partes.join(', ');
+}

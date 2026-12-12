@@ -50,7 +50,27 @@ export const BRAZILIAN_NPCS: NpcProfile[] = [
     },
     dialogues: [
       'Troco livros encantados por moedas de ouro! Aperte E em mim para ver as trocas.',
-      'Livro de Dano, Proteção, Velocidade e Durabilidade — funde na Mesa de Fusão!',
+      'Todos os livros do Minecraft: Afiação, Proteção, Eficiência, Fortuna, Remendo e mais — funde na Mesa de Encantamento ou na Mesa de Fusão!',
+    ],
+  },
+  {
+    id: 'npc-ferreiro',
+    name: 'Aldeão Ferreiro',
+    role: 'Troca de Itens e Livros',
+    homeX: -4,
+    homeZ: -6,
+    patrolRadius: 2.5,
+    skin: {
+      presetName: 'Ferreiro',
+      skinTone: '#8d5a3b',
+      hairColor: '#1c1917',
+      hatStyle: 'none',
+      shirtStyle: 'branca',
+      pantsColor: '#292524',
+    },
+    dialogues: [
+      'Troco escudo, picareta e livro encantado! Aperte E em mim para ver as trocas.',
+      'Livro de Afiação, Eficiência, Fortuna e Remendo — funde na mesa!',
     ],
   },
   {
