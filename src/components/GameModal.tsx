@@ -475,21 +475,26 @@ export function GameModal({
         .join('/');
       return desenhos.includes(esperado);
     };
+    // Receita EXATA primeiro (vezes = 1): 4 madeiras na grade 2x2 e a
+    // Mesa de Construcao, NAO 2 receitas de graveto. O craft em massa
+    // roubava a mesa porque graveto (2 madeiras) vem antes na lista e
+    // 4/2 = 2 receitas inteiras - foi o "tirou o craft da mesa".
+    for (const rec of CRAFTING_RECIPES) {
+      if (rec.ingredients.length !== postos.size) continue;
+      if (!rec.ingredients.every((ing) => postos.get(ing.blockId) === ing.count)) continue;
+      if (rec.formaGrade && !formaBate(rec)) continue;
+      return { rec, vezes: 1 };
+    }
     // Craft em massa: pilha na grade vale varias receitas de uma vez
     // (64 troncos = 64 receitas = 256 madeiras), igual ao Minecraft.
     // Receita com forma desenhada continua 1 por quadradinho.
     for (const rec of CRAFTING_RECIPES) {
       if (rec.ingredients.length !== postos.size) continue;
-      if (rec.formaGrade) {
-        if (rec.ingredients.every((ing) => postos.get(ing.blockId) === ing.count) && formaBate(rec)) {
-          return { rec, vezes: 1 };
-        }
-        continue;
-      }
+      if (rec.formaGrade) continue;
       const vezes = postos.get(rec.ingredients[0].blockId)! / rec.ingredients[0].count;
       if (
         Number.isInteger(vezes) &&
-        vezes >= 1 &&
+        vezes > 1 &&
         rec.ingredients.every((ing) => postos.get(ing.blockId) === ing.count * vezes)
       ) {
         return { rec, vezes };
@@ -586,7 +591,10 @@ export function GameModal({
     });
     // Receita de um ingrediente so (tronco -> madeira): monta a
     // pilha inteira que ele tem, ate 64, para craftar tudo de uma vez.
-    if (rec.ingredients.length === 1 && !rec.formaGrade) {
+    // So receita de 1 item por vez (tronco -> madeira) monta a pilha;
+    // receita de 4 madeiras (mesa) fica no desenho 2x2, senao com
+    // 5 madeiras no inventario o montar quebrava a receita.
+    if (rec.ingredients.length === 1 && rec.ingredients[0].count === 1 && !rec.formaGrade) {
       const ing = rec.ingredients[0];
       const pilha = creativeMode ? PILHA_MAXIMA : Math.min(PILHA_MAXIMA, inventory[ing.blockId] || 0);
       if (pilha > ing.count) nova[0] = { id: ing.blockId, count: pilha };
