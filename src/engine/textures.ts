@@ -136,6 +136,18 @@ export const TILE_INDEX = {
   LIVRO_ABERTO: 109,
   LIVRO_CAPA_ROXA: 110,
   OURO_TRIM: 111,
+  // Churrasqueira de tijolos com boca de fogo e grelha com
+  // espetinhos; Mesa de Fusao = bigorna de ferro de verdade
+  // (antes reusava a textura da fornalha); Altar do Tesouro
+  // com desenho proprio (antes reusava o bloco ouro-esmeralda).
+  GRILL_FRONT: 112,
+  GRILL_TOP: 113,
+  GRILL_SIDE: 114,
+  FUSAO_FRONT: 115,
+  FUSAO_TOP: 116,
+  FUSAO_SIDE: 117,
+  ALTAR_TESOURO: 118,
+  CHALK_SIDE: 119,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -216,7 +228,9 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
     case BLOCK_IDS.LANTERN:
       return TILE_INDEX.LANTERN;
     case BLOCK_IDS.CHALK_TURF:
-      return faceDir === 'top' ? TILE_INDEX.CHALK_TURF : TILE_INDEX.GRASS_SIDE;
+      if (faceDir === 'top') return TILE_INDEX.CHALK_TURF;
+      if (faceDir === 'bottom') return TILE_INDEX.DIRT;
+      return TILE_INDEX.CHALK_SIDE;
     case BLOCK_IDS.WATER:
       return TILE_INDEX.WATER;
     case BLOCK_IDS.GLASS:
@@ -257,9 +271,10 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       if (faceDir === 'bottom') return TILE_INDEX.BASALT;
       return TILE_INDEX.ENC_FRONT;
     case BLOCK_IDS.MESA_FUSAO:
-      if (faceDir === 'top') return TILE_INDEX.FURNACE_TOP;
+      // Bigorna de ferro com desenho proprio (antes era a fornalha).
+      if (faceDir === 'top') return TILE_INDEX.FUSAO_TOP;
       if (faceDir === 'bottom') return TILE_INDEX.BASALT;
-      return TILE_INDEX.FURNACE_FRONT;
+      return TILE_INDEX.FUSAO_FRONT;
     case BLOCK_IDS.MESA_CONSTRUCAO:
       if (faceDir === 'top') return TILE_INDEX.MESA_TOP;
       if (faceDir === 'bottom') return TILE_INDEX.WOOD_PLANKS;
@@ -271,7 +286,7 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
     case BLOCK_IDS.AGUA_MARINHA_ORE:
       return TILE_INDEX.AGUA_MARINHA_ORE;
     case BLOCK_IDS.ALTAR_TESOURO:
-      return TILE_INDEX.GOLD_EMERALD;
+      return TILE_INDEX.ALTAR_TESOURO;
     case BLOCK_IDS.SNOW_PEAK:
       return TILE_INDEX.SNOW_PEAK;
     case BLOCK_IDS.FURNACE:
@@ -296,7 +311,12 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       if (faceDir === 'bottom') return TILE_INDEX.CHEST_SIDE;
       return TILE_INDEX.CHEST;
     case BLOCK_IDS.GRILL:
-      return TILE_INDEX.GRILL;
+      // Churrasqueira: grelha com espetinhos por cima, boca de fogo
+      // na frente ('side' aqui é a frente, mão/inventário) e tijolo
+      // nas laterais/costas — o chunkMesher põe a boca só na frente.
+      if (faceDir === 'top') return TILE_INDEX.GRILL_TOP;
+      if (faceDir === 'bottom') return TILE_INDEX.GRILL_SIDE;
+      return TILE_INDEX.GRILL_FRONT;
     case BLOCK_IDS.CROP_MILHO:
       return TILE_INDEX.CROP;
     case BLOCK_IDS.CROP_MANDIOCA:
@@ -495,6 +515,14 @@ export function getBlockFaceTexture(
   return tex;
 }
 
+/** Canvas do atlas do mundo (para o ícone do inventário desenhar a
+ * textura de verdade do bloco). Null se o atlas ainda não foi criado. */
+export function getAtlasCanvas(): HTMLCanvasElement | null {
+  return atlasCanvasRef;
+}
+export const ATLAS_TILE_PX = TILE_PX;
+export const ATLAS_GRID_TILES = GRID_TILES;
+
 export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMaterials {
   const canvas = document.createElement('canvas');
   atlasCanvasRef = canvas;
@@ -527,36 +555,46 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return '#8d482b';
   });
 
+  // Pedra lisa: MESMA pedra cinza dos blocos de minerio (grupinhos
+  // de cinza), para a caverna ficar toda combinando, com umas
+  // rachadurinhas e manchas grandes para nao ficar chapada.
   drawTile(ctx, TILE_INDEX.STONE, (x, y) => {
-    const r = noiseByte(x, y, 6);
-    if (r > 0.82) return '#959ca3';
-    if (r < 0.22) return '#5c6268';
-    return '#7b8289';
+    // Rachadura fina descendo em diagonal, com sombra do lado.
+    const rachadura = (x === 3 && y >= 2 && y <= 6) || (x === 4 && y >= 6 && y <= 9) ||
+      (x === 11 && y >= 9 && y <= 13) || (x === 12 && y >= 12 && y <= 15);
+    if (rachadura) return '#5f5f5f';
+    const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 60);
+    const r2 = noiseByte(x, y, 61);
+    if (r > 0.86) return '#9c9c9c';
+    if (r < 0.16) return '#6f6f6f';
+    if (r2 > 0.92) return '#8f8f8f';
+    if (r2 < 0.08) return '#787878';
+    return '#828282';
   });
 
   // Pedra quebrada igual ao Minecraft (textura propria, sem copiar):
-  // pedrinhas arredondadas de varios tons presas com argamassa escura.
+  // pedras GRANDES e redondas, bem encorpadas, com brilho em cima,
+  // sombra embaixo e argamassa escura entre elas.
   drawTile(ctx, TILE_INDEX.PEDRA_QUEBRADA, (x, y) => {
     const pedras: [number, number, number][] = [
-      [3.5, 3, 3.4], [9, 2.5, 3], [13.5, 3.5, 3.2],
-      [2.5, 8, 3.1], [7.5, 7.5, 3.5], [12.5, 8.5, 3.3],
-      [4, 13, 3.3], [9.5, 13.5, 3.4], [14, 13, 2.8],
+      [3.5, 3.5, 3.9], [10, 3, 3.6], [14.5, 4, 3.2],
+      [2, 9.5, 3.6], [8, 8.5, 4.1], [13.5, 10, 3.8],
+      [4.5, 14.5, 3.8], [11, 14.5, 3.9],
     ];
     let melhor = 99; let idxPedra = -1;
     pedras.forEach(([cx, cy, r], i) => {
       const d = Math.hypot(x - cx, y - cy) / r;
       if (d < melhor) { melhor = d; idxPedra = i; }
     });
-    if (melhor > 1) return '#3f4349'; // argamassa escura entre as pedras
-    const tons = ['#8a9097', '#767c84', '#959ca3', '#6e747c', '#848b93'];
+    if (melhor > 1) return '#36393f'; // argamassa escura entre as pedras
+    const tons = ['#8f959d', '#7a8089', '#9aa1a9', '#72787f', '#878e96'];
     const base = tons[idxPedra % tons.length];
     const r = noiseByte(x, y, 82);
-    if (melhor > 0.82) return '#565b62'; // sombra na borda da pedrinha
-    if (r > 0.86) return '#a7adb4';
-    if (r < 0.16) return '#5f656d';
-    // brilho em cima de cada pedrinha
     const [, cy] = pedras[idxPedra];
-    if (y < cy - 1 && r > 0.45) return '#9aa1a9';
+    if (melhor > 0.86) return y > cy ? '#4c5158' : '#5f656d'; // borda com sombra
+    if (y < cy - 1.4 && melhor < 0.62) return r > 0.4 ? '#b4bac1' : '#a7adb4'; // brilho no topo
+    if (r > 0.88) return '#a7adb4';
+    if (r < 0.14) return '#5f656d';
     return base;
   });
 
@@ -638,31 +676,62 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return d > 6 ? '#59422c' : '#a88867';
   });
 
+  // Telha de barro: telhas grandes de terracota com brilho em cima
+  // e sombra embaixo de cada uma (relevo de verdade, nada fininho).
   drawTile(ctx, TILE_INDEX.CLAY_TILE, (x, y) => {
-    const arch = x % 4 === 0 || y % 4 === 0;
-    if (arch) return '#8f3719';
-    return noiseByte(x, y, 13) > 0.6 ? '#d9693f' : '#c4542d';
+    const fileira = Math.floor(y / 4);
+    const desloc = fileira % 2 === 0 ? 0 : 2;
+    if (y % 4 === 3) return '#7c2d12'; // sombra embaixo da fileira
+    if ((x + desloc) % 4 === 3) return '#8f3719'; // junta entre telhas
+    if (y % 4 === 0) return '#e07a4a'; // brilho no topo da telha
+    const r = noiseByte(x, y, 13);
+    if (r > 0.86) return '#d9693f';
+    if (r < 0.16) return '#a8431f';
+    return '#c4542d';
   });
 
+  // Tijolo baiano: tijolos vermelhos grandes com argamassa clara,
+  // brilho no topo e sombra na base de cada tijolo.
   drawTile(ctx, TILE_INDEX.BRICK_BAIANO, (x, y) => {
-    const mortar = y % 4 === 0 || (x + (Math.floor(y / 4) % 2) * 4) % 8 === 0;
-    if (mortar) return '#d6cfc7';
-    return noiseByte(x, y, 14) > 0.65 ? '#c7563a' : '#ad4228';
+    const fileira = Math.floor(y / 4);
+    const desloc = fileira % 2 === 0 ? 0 : 4;
+    if (y % 4 === 3 || (x + desloc) % 8 === 7) return '#e7ded2'; // argamassa
+    if (y % 4 === 0) return '#d96a4a'; // brilho do topo
+    if (y % 4 === 2) return '#9c3a20'; // sombra da base
+    const r = noiseByte(x, y, 14 + fileira * 3 + Math.floor((x + desloc) / 8));
+    if (r > 0.8) return '#c7563a';
+    if (r < 0.2) return '#ad4228';
+    return '#ba4c30';
   });
 
+  // Calcada estilo Copacabana: onda preta e branca de pedrinhas,
+  // com pontinhos de pedra portuguesa para nao ficar chapada.
   drawTile(ctx, TILE_INDEX.CALCADA, (x, y) => {
     const wave = Math.sin((x / 16) * Math.PI * 2) * 2.5 + 8;
     const isBlack = Math.abs(y - wave) < 2.2 || y < 2 || y > 13;
     const r = noiseByte(x, y, 15);
-    if (isBlack) return r > 0.7 ? '#374151' : '#1f2937';
-    return r > 0.7 ? '#f8fafc' : '#e2e8f0';
+    const pedrinha = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 151);
+    if (isBlack) {
+      if (pedrinha > 0.86) return '#4b5563';
+      return r > 0.7 ? '#374151' : '#1f2937';
+    }
+    if (pedrinha > 0.86) return '#cbd5e1';
+    if (pedrinha < 0.12) return '#e2e8f0';
+    return r > 0.7 ? '#ffffff' : '#f1f5f9';
   });
 
+  // Asfalto: cinza bem escuro com pedrinhas claras misturadas
+  // (agregado) e uma rachadurinha, igual rua de verdade.
   drawTile(ctx, TILE_INDEX.ASPHALT, (x, y) => {
+    const rachadura = (x === 12 && y >= 1 && y <= 5) || (x === 11 && y >= 5 && y <= 8) ||
+      (x === 3 && y >= 10 && y <= 14);
+    if (rachadura) return '#171a20';
     const r = noiseByte(x, y, 16);
-    if (r > 0.88) return '#4b5563';
-    if (r < 0.2) return '#1f2937';
-    return '#2b303a';
+    const pedra = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 152);
+    if (pedra > 0.9) return '#6b7280'; // pedrinha clara
+    if (r > 0.9) return '#4b5563';
+    if (r < 0.18) return '#1f232b';
+    return '#2e333d';
   });
 
   drawTile(ctx, TILE_INDEX.WOOD_PLANKS, (x, y) => {
@@ -672,26 +741,59 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return noiseByte(x, y, 17) > 0.65 ? '#b37544' : '#9c6234';
   });
 
+  // Bloco de ouro e esmeralda: moldura de ouro com relevo e a
+  // esmeralda lapidada no meio, com facetas e brilho.
   drawTile(ctx, TILE_INDEX.GOLD_EMERALD, (x, y) => {
-    const border = x === 0 || x === 15 || y === 0 || y === 15;
-    if (border) return '#eab308';
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#92400e';
+    if (x === 1 || x === 14 || y === 1 || y === 14) {
+      return (y === 1 || x === 1) ? '#fde047' : '#b45309'; // relevo da moldura
+    }
     const d = Math.abs(x - 7.5) + Math.abs(y - 7.5);
-    if (d < 4.5) return '#10b981';
-    if (d < 6) return '#facc15';
-    return '#15803d';
+    if (d < 2.2) return x < 8 ? '#6ee7b7' : '#34d399'; // faceta clara
+    if (d < 4.2) return x < 8 ? '#10b981' : '#059669';
+    if (d < 5.4) return '#facc15'; // anel de ouro em volta da gema
+    const r = noiseByte(x, y, 153);
+    return r > 0.6 ? '#15803d' : '#166534';
   });
 
+  // Lampiao: moldura de ferro com barrinhas, vidro quente e a
+  // chama brilhando no meio.
   drawTile(ctx, TILE_INDEX.LANTERN, (x, y) => {
-    const border = x < 2 || x > 13 || y < 2 || y > 13;
-    if (border) return '#27272a';
-    const d = Math.hypot(x - 7.5, y - 7.5);
-    if (d < 3.5) return '#fef9c3';
-    return '#facc15';
+    if (x <= 1 || x >= 14 || y <= 1 || y >= 14) return '#1c1f24';
+    if (x === 2 || x === 13 || y === 2 || y === 13) return '#3f454d';
+    if (x === 7 || x === 8) return '#2b2f36'; // barrinha do meio
+    const d = Math.hypot(x - 7.5, y - 8);
+    if (d < 2.2) return '#fff7cc'; // chama
+    if (d < 3.8) return '#fde047';
+    if (d < 5.6) return '#facc15';
+    return '#d97706'; // vidro quente nas bordas
   });
 
+  // Grama do campo com a faixa branca pintada (linha do campo).
   drawTile(ctx, TILE_INDEX.CHALK_TURF, (x, y) => {
-    if (x >= 6 && x <= 9) return '#f8fafc';
-    return noiseByte(x, y, 18) > 0.7 ? '#51a854' : '#419144';
+    if (x >= 6 && x <= 9) {
+      const r = noiseByte(x, y, 154);
+      return r > 0.85 ? '#cbd5e1' : '#f8fafc';
+    }
+    if (x === 5 || x === 10) return '#3f7d3a'; // sombra ao lado da faixa
+    const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 18);
+    if (r > 0.78) return '#5cb85c';
+    if (r < 0.2) return '#3c7a3f';
+    return '#4c9a4e';
+  });
+  // Lateral do campo: terra com a grama em cima e a faixa branca
+  // descendo no meio, continuando a linha pintada do topo.
+  drawTile(ctx, TILE_INDEX.CHALK_SIDE, (x, y) => {
+    const edge = 3 + Math.floor(noiseByte(x, 0, 2) * 2.5);
+    if (x >= 6 && x <= 9) {
+      if (y < edge) return '#f8fafc';
+      return noiseByte(x, y, 170) > 0.85 ? '#cbd5e1' : '#eef2f5';
+    }
+    if (y < edge) return noiseByte(x, y, 3) > 0.65 ? '#68b45c' : '#4f9a4c';
+    const r = noiseByte(x, y, 4);
+    if (r > 0.85) return '#a15636';
+    if (r < 0.18) return '#6f361f';
+    return '#8d482b';
   });
 
   // Água estilo Minecraft: azul #4c79d4 com listras de onda mais claras,
@@ -742,14 +844,42 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return '#1e1b4b';
   });
 
-  // Altar Final: pedra escura com emblema dourado do Brasil
+  // Altar Final: pedra escura em blocos grandes com filete dourado
+  // e o emblema verde-e-amarelo do Brasil bem no meio, brilhando.
   drawTile(ctx, TILE_INDEX.ALTAR_FINAL, (x, y) => {
-    const border = x === 0 || x === 15 || y === 0 || y === 15;
-    if (border) return '#facc15';
-    if (x >= 6 && x <= 9 && y >= 6 && y <= 9) return '#22c55e';
-    if (x >= 5 && x <= 10 && y >= 5 && y <= 10) return '#f59e0b';
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#92400e';
+    if (x === 1 || x === 14 || y === 1 || y === 14) {
+      return (y === 1 || x === 1) ? '#fde047' : '#b45309';
+    }
+    const d = Math.abs(x - 7.5) + Math.abs(y - 7.5);
+    if (d < 1.8) return '#fef08a'; // centro do emblema
+    if (d < 3.4) return x < 8 ? '#4ade80' : '#22c55e'; // losango verde
+    if (d < 4.6) return '#f59e0b'; // anel dourado
+    // Blocos de pedra escura com junta e relevo.
+    const fileira = Math.floor(y / 4);
+    if (y % 4 === 3 || ((x + (fileira % 2) * 4) % 8) === 7) return '#1c1917';
+    if (y % 4 === 0) return '#57534e';
     const r = noiseByte(x, y, 70);
-    return r > 0.7 ? '#44403c' : '#292524';
+    return r > 0.72 ? '#44403c' : '#292524';
+  });
+  // Altar do Tesouro: pedra clara com filete de ouro e esmeralda
+  // lapidada no meio — desenho proprio, diferente do bloco
+  // ouro-esmeralda comum.
+  drawTile(ctx, TILE_INDEX.ALTAR_TESOURO, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#78716c';
+    if (x === 1 || x === 14 || y === 1 || y === 14) {
+      return (y === 1 || x === 1) ? '#fde047' : '#b45309'; // filete de ouro
+    }
+    const d = Math.abs(x - 7.5) + Math.abs(y - 7.5);
+    if (d < 2.0) return x < 8 ? '#a7f3d0' : '#6ee7b7';
+    if (d < 3.8) return x < 8 ? '#10b981' : '#047857'; // esmeralda
+    if (d < 4.8) return '#facc15';
+    // Pedra clara em blocos com junta.
+    const fileira = Math.floor(y / 4);
+    if (y % 4 === 3 || ((x + (fileira % 2) * 4) % 8) === 7) return '#a8a29e';
+    if (y % 4 === 0) return '#fafaf9';
+    const r = noiseByte(x, y, 155);
+    return r > 0.7 ? '#e7e5e4' : '#d6d3d1';
   });
   drawOreTile(ctx, TILE_INDEX.IRON_ORE, '#d8af93', '#f5dec9', 2, '#a97c5f');
   drawOreTile(ctx, TILE_INDEX.GOLD_ORE, '#f7d038', '#fff3a0', 3, '#c9930a');
@@ -761,37 +891,50 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   drawOreTile(ctx, TILE_INDEX.AMETISTA_ORE, '#a855f7', '#e9d5ff', 7, '#6d28d9');
   drawOreTile(ctx, TILE_INDEX.TURMALINA_ORE, '#f472b6', '#fbcfe8', 8, '#9d174d');
   drawOreTile(ctx, TILE_INDEX.AGUA_MARINHA_ORE, '#38bdf8', '#e0f7ff', 9, '#0369a1');
-  // Miolo dos portais bonitinhos: espiral/redemoinho girando, igual
-  // ao portal do Nether, nas cores de cada portal.
+  // Miolo dos portais bonitinhos: redemoinho GROSSO girando, igual
+  // ao portal do Nether, nas cores de cada portal, com estrelinhas
+  // brilhando e o centro bem aceso.
   const portalEspiral = (tile: number, escuro: string, meio: string, claro: string, brilho: string, seed: number) => {
     drawTile(ctx, tile, (x, y) => {
       const dx = x - 7.5;
       const dy = y - 7.5;
       const r = Math.hypot(dx, dy);
       const ang = Math.atan2(dy, dx);
-      const espiral = Math.sin(ang * 3 + r * 1.35);
-      if (r < 1.6) return brilho;
-      if (espiral > 0.72) return brilho;
-      if (espiral > 0.25) return claro;
-      if (espiral > -0.35) return meio;
-      return noiseByte(x, y, seed) > 0.82 ? meio : escuro;
+      const espiral = Math.sin(ang * 3 + r * 1.15);
+      if (r < 2.0) return brilho; // centro bem aceso
+      if (noiseByte(x, y, seed + 50) > 0.94) return brilho; // estrelinha
+      if (espiral > 0.55) return brilho;
+      if (espiral > 0.05) return claro;
+      if (espiral > -0.55) return meio;
+      return noiseByte(x, y, seed) > 0.8 ? meio : escuro;
     });
   };
   portalEspiral(TILE_INDEX.PORTAL_TO_OVERWORLD, '#075985', '#0284c7', '#38bdf8', '#e0f2fe', 41);
   portalEspiral(TILE_INDEX.PORTAL_TO_TESOURO, '#14532d', '#16a34a', '#4ade80', '#fde047', 43);
   portalEspiral(TILE_INDEX.PORTAL_TO_SOMBRIA, '#2e1065', '#6d28d9', '#a855f7', '#f87171', 47);
-  // Molduras: bloco de pedra com veios/brilho da cor do portal.
+  // Molduras: blocos GRANDES de pedra esculpida com relevo, runas
+  // brilhando na cor do portal e gemas nos cantos.
   const molduraPortal = (tile: number, base: string, sombra: string, luz: string, veio: string, brilho: string, seed: number) => {
     drawTile(ctx, tile, (x, y) => {
-      const borda = x === 0 || x === 15 || y === 0 || y === 15;
+      // Gemas grandes nos quatro cantos
       const canto = (x <= 2 || x >= 13) && (y <= 2 || y >= 13);
-      const veioPx = (x + y * 2) % 9 === 0 || (x * 2 - y) % 11 === 0;
-      if (canto && (x + y) % 2 === 0) return brilho;
-      if (borda) return sombra;
-      if (veioPx) return veio;
-      const r = noiseByte(x, y, seed);
+      if (canto) {
+        const d = Math.abs((x <= 2 ? x : 15 - x) - 1) + Math.abs((y <= 2 ? y : 15 - y) - 1);
+        return d < 1.6 ? brilho : veio;
+      }
+      // Runas brilhando: cruzinhas e losangos espalhados
+      const runa = ((x === 7 || x === 8) && (y === 3 || y === 12)) ||
+        ((y === 7 || y === 8) && (x === 3 || x === 12)) ||
+        (Math.abs(x - 7.5) + Math.abs(y - 7.5) < 1.6);
+      if (runa) return brilho;
+      // Blocos grandes com junta, brilho no topo e sombra na base
+      const fileira = Math.floor(y / 5);
+      if (y % 5 === 4 || ((x + (fileira % 2) * 4) % 8) === 7) return sombra;
+      if (y % 5 === 0) return luz;
+      if (y % 5 === 3) return sombra;
+      const r = noiseByte(Math.floor(x / 2), y, seed);
       if (r > 0.84) return luz;
-      if (r < 0.2) return sombra;
+      if (r < 0.18) return sombra;
       return base;
     });
   };
@@ -1049,24 +1192,33 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return '#2e1065';
   });
 
+  // Neve do pico: montinhos de neve fofa com sombra azulada e
+  // brilhinhos de gelo, bem encorpada.
   drawTile(ctx, TILE_INDEX.SNOW_PEAK, (x, y) => {
-    const r = noiseByte(x, y, 27);
-    if (r > 0.8) return '#ffffff';
-    if (r < 0.2) return '#dbeafe';
-    return '#f1f5f9';
+    const r = noiseByte(Math.floor(x / 3), Math.floor(y / 3), 27);
+    const r2 = noiseByte(x, y, 156);
+    if (r2 > 0.96) return '#ffffff'; // brilhinho de gelo
+    if (r > 0.78) return '#ffffff';
+    if (r < 0.2) return '#bfdbfe'; // sombra azulada
+    if (r2 < 0.1) return '#dbeafe';
+    return '#eef4fb';
   });
 
   // Fornalha de pedra, textura nova: pedras grandes com junta escura,
   // boca de fogo SÓ na frente (com brasa acesa e grade), lateral e
   // costas de pedra lisa e topo com a chaminézinha no meio.
   const pedraFornalha = (x: number, y: number, seed: number) => {
-    // Juntas entre as pedras grandes (fileiras desencontradas).
-    const juntaV = ((x + (Math.floor(y / 4) % 2) * 4) % 8) === 0;
-    if (y % 4 === 3 || juntaV) return '#3f454d';
-    const r = noiseByte(x, y, seed);
-    if (r > 0.82) return '#9aa3ad';
-    if (r < 0.2) return '#5b626b';
-    return '#767e88';
+    // Pedras GRANDES com junta escura, brilho no topo de cada
+    // fileira e sombra na base (relevo encorpado).
+    const fileira = Math.floor(y / 5);
+    const juntaV = ((x + (fileira % 2) * 4) % 8) === 7;
+    if (y % 5 === 4 || juntaV) return '#363b42';
+    if (y % 5 === 0) return '#a7b0ba';
+    if (y % 5 === 3) return '#5b626b';
+    const r = noiseByte(Math.floor(x / 2), y, seed);
+    if (r > 0.84) return '#99a2ac';
+    if (r < 0.18) return '#646b74';
+    return '#7d858f';
   };
   // Fornalha classica potente / forno medieval (escolha do Gilberto,
   // referencias 1, 2 e 4): pedra cinza em blocos grandes, boca em
@@ -1079,7 +1231,8 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     const meiaLargura = y <= 5 ? 3 : y === 6 ? 4 : 5;
     const naBoca = y >= 4 && y <= 13 && Math.abs(x - 7.5) <= meiaLargura - 0.5;
     const bordaArco = y >= 3 && y <= 13 && Math.abs(x - 7.5) <= meiaLargura + 0.5 && !naBoca;
-    if (bordaArco) return (x + y) % 2 === 0 ? '#4b5158' : '#5b626b';
+    // Pedras do arco aquecidas pelo fogo: brilho laranja perto da boca.
+    if (bordaArco) return y >= 8 ? '#8a5a3a' : (x + y) % 2 === 0 ? '#4b5158' : '#5b626b';
     if (naBoca) {
       if (x === 5 || x === 10) return '#1c1f24'; // grade de ferro
       if (y >= 11) {
@@ -1247,16 +1400,115 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return r > 0.4 ? '#3a2410' : '#241505';
   });
 
-  drawTile(ctx, TILE_INDEX.GRILL, (x, y) => {
-    // Brasas laranja/amarelo no centro
-    if (x >= 5 && x <= 10 && y >= 6 && y <= 9) {
-      return (x + y) % 2 === 0 ? '#f97316' : '#facc15';
+  // Churrasqueira brasileira de tijolos: corpo de tijolo vermelho
+  // com faixa de concreto, boca de fogo na frente e grelha com
+  // espetinhos por cima. Boca SO na frente.
+  const tijoloChurrasqueira = (x: number, y: number, seed: number) => {
+    const fileira = Math.floor(y / 4);
+    const desloc = fileira % 2 === 0 ? 0 : 4;
+    if (y % 4 === 3 || (x + desloc) % 8 === 7) return '#d8cfc2'; // argamassa
+    if (y % 4 === 0) return '#c95f3d'; // brilho do topo
+    if (y % 4 === 2) return '#8a3a20'; // sombra da base
+    const r = noiseByte(Math.floor(x / 2), y, seed + fileira);
+    if (r > 0.82) return '#b5502f';
+    if (r < 0.18) return '#96401f';
+    return '#a84826';
+  };
+  drawTile(ctx, TILE_INDEX.GRILL_SIDE, (x, y) => {
+    if (y <= 1) return y === 0 ? '#9aa1a9' : '#6e747c'; // faixa de concreto
+    if (y === 2) return '#3f4349';
+    if (y >= 14) return y === 15 ? '#33383f' : '#565b62'; // base de concreto
+    // Fuligem perto do topo
+    if (y <= 4 && noiseByte(x, y, 160) > 0.55) return '#4a3428';
+    return tijoloChurrasqueira(x, y, 161);
+  });
+  drawTile(ctx, TILE_INDEX.GRILL_FRONT, (x, y) => {
+    if (y <= 1) return y === 0 ? '#9aa1a9' : '#6e747c';
+    if (y === 2) return '#3f4349';
+    if (y >= 14) return y === 15 ? '#33383f' : '#565b62';
+    // Boca de fogo em arco, bem larga
+    const meiaLargura = y <= 6 ? 3 : y === 7 ? 4 : 5;
+    const naBoca = y >= 5 && y <= 13 && Math.abs(x - 7.5) <= meiaLargura - 0.5;
+    const bordaArco = y >= 4 && y <= 13 && Math.abs(x - 7.5) <= meiaLargura + 0.5 && !naBoca;
+    if (bordaArco) return y >= 9 ? '#7c4a2d' : '#5d3413';
+    if (naBoca) {
+      if (y === 5) return '#1c1f24'; // grade de ferro no topo da boca
+      if (y >= 11) {
+        const centro = Math.abs(x - 7.5);
+        if (centro < 1.6) return '#fff7cc';
+        if (centro < 3.2) return noiseByte(x, y, 162) > 0.4 ? '#fde047' : '#f97316';
+        return noiseByte(x, y, 163) > 0.5 ? '#ea580c' : '#991b1b';
+      }
+      const chama = (x === 7 || x === 8) ? 7 : (x === 6 || x === 9) ? 8 : 10;
+      if (y >= chama) return (x === 7 || x === 8) ? '#facc15' : '#ea580c';
+      return '#0d0f12';
     }
-    // Grade preta sobre as brasas
-    if ((x === 5 || x === 10 || y === 6 || y === 9) && x >= 4 && x <= 11 && y >= 5 && y <= 10) return '#18181b';
-    // Tijolos cinza com juntas
-    if (y % 4 === 0 || x % 4 === 0) return '#44403c';
-    return noiseByte(x, y, 42) > 0.6 ? '#78716c' : '#57534e';
+    if (y >= 3 && y <= 4 && x >= 5 && x <= 10 && noiseByte(x, y, 164) > 0.4) return '#3a2a20';
+    return tijoloChurrasqueira(x, y, 165);
+  });
+  // Topo da churrasqueira: grelha de ferro sobre brasa acesa, com
+  // tres espetinhos de carne atravessados.
+  drawTile(ctx, TILE_INDEX.GRILL_TOP, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#565b62'; // borda de concreto
+    if (x === 1 || x === 14 || y === 1 || y === 14) return '#787e87';
+    // Espetinhos: haste diagonal com cubinhos de carne
+    for (const base of [3, 7, 11]) {
+      const dy = y - (base - 2);
+      if (dy >= 0 && dy <= 4 && x >= 3 + dy && x <= 5 + dy) {
+        if (x === 4 + dy) return '#d6d3d1'; // haste do espeto
+        return (dy % 2 === 0) ? '#b45309' : '#dc2626'; // carne assando
+      }
+      if (y === base + 3 && x >= 8 && x <= 12) return '#8a5a2b'; // cabinho de madeira
+    }
+    // Barras da grelha
+    if (y % 3 === 0) return '#26262b';
+    // Brasa acesa embaixo da grelha
+    const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 166);
+    if (r > 0.82) return '#fde047';
+    if (r > 0.55) return '#f97316';
+    if (r < 0.2) return '#7f1d1d';
+    return '#dc2626';
+  });
+  // Mesa de Fusao = bigorna de ferro de verdade: ferro escuro com
+  // rebite, filete dourado e gema roxa na frente (funde o livro
+  // encantado no equipamento); topo e a face de bater, aco claro.
+  const ferroBigorna = (x: number, y: number, seed: number) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#1c1f24';
+    const r = noiseByte(Math.floor(x / 2), y, seed);
+    if (r > 0.86) return '#6e7681';
+    if (r < 0.18) return '#33383f';
+    return '#4b5158';
+  };
+  drawTile(ctx, TILE_INDEX.FUSAO_SIDE, (x, y) => {
+    if (y === 1) return '#8a939e'; // brilho da quina
+    if (y >= 13) return y === 15 ? '#1c1f24' : '#33383f'; // base pesada
+    if ((x === 2 || x === 13) && (y === 4 || y === 10)) return '#cbd5e1'; // rebite
+    if (y === 7) return '#262b31'; // junta das placas
+    return ferroBigorna(x, y, 167);
+  });
+  drawTile(ctx, TILE_INDEX.FUSAO_FRONT, (x, y) => {
+    if (y === 1) return '#8a939e';
+    if (y >= 13) return y === 15 ? '#1c1f24' : '#33383f';
+    if ((x === 2 || x === 13) && (y === 4 || y === 10)) return '#cbd5e1';
+    // Gema roxa em losango com moldura dourada (a fusao do livro)
+    const d = Math.abs(x - 7.5) + Math.abs(y - 7.5);
+    if (d < 1.6) return '#e9d5ff';
+    if (d < 3.0) return '#a855f7';
+    if (d < 4.0) return '#7c3aed';
+    if (d < 4.9) return '#f59e0b';
+    if (y === 7 && (x <= 3 || x >= 12)) return '#262b31';
+    return ferroBigorna(x, y, 168);
+  });
+  drawTile(ctx, TILE_INDEX.FUSAO_TOP, (x, y) => {
+    if (x <= 1 || x >= 14 || y <= 1 || y >= 14) return '#262b31';
+    if (x === 2 || x === 13 || y === 2 || y === 13) return '#565e68';
+    // Face de bater: aco claro com risquinhos de uso
+    const risco = (x + y * 2) % 11 === 0 || (x * 2 - y) % 13 === 0;
+    if (risco) return '#8a939e';
+    const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 169);
+    if (r > 0.8) return '#d7dde5';
+    if (r < 0.2) return '#9aa3ad';
+    return '#b9c1ca';
   });
 
   // Planta da plantação como no Minecraft: desenhada com fundo
@@ -1281,13 +1533,24 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   desenharPlanta(TILE_INDEX.CROP, '#facc15', 43);
 
   drawTile(ctx, TILE_INDEX.TOMBSTONE, (x, y) => {
-    // Cruz mais escura no centro
-    if ((x >= 7 && x <= 8 && y >= 3 && y <= 12) || (x >= 4 && x <= 11 && y >= 5 && y <= 6)) return '#4b5563';
-    // Pedra cinza
-    const r = noiseByte(x, y, 44);
+    // Lapide de pedra com topo arredondado, cruz gravada, letrinhas
+    // e musgo verdinho na base.
+    const topoRedondo = y <= 2 && (x <= 2 || x >= 13) && (x + y <= 3 || x - y >= 12);
+    if (topoRedondo) return '#4b5563';
+    if (x === 0 || x === 15) return '#6b7280'; // borda da lapide
+    if (y === 0) return '#d1d5db'; // brilho no topo
+    // Cruz gravada com sombra
+    if ((x >= 7 && x <= 8 && y >= 3 && y <= 9) || (x >= 5 && x <= 10 && y >= 5 && y <= 6)) {
+      return x === 7 || y === 5 ? '#374151' : '#4b5563';
+    }
+    // Letrinhas gravadas embaixo da cruz
+    if ((y === 11 || y === 13) && x >= 4 && x <= 11 && x % 2 === 0) return '#6b7280';
+    // Musgo na base
+    if (y >= 14 && noiseByte(x, y, 157) > 0.45) return '#4d7c0f';
+    const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 44);
     if (r > 0.82) return '#d1d5db';
-    if (r < 0.22) return '#6b7280';
-    return '#9ca3af';
+    if (r < 0.2) return '#8b939e';
+    return '#aeb6bf';
   });
 
   // Lava estilo Minecraft: laranja vivo com veios amarelos que lembram
@@ -1303,12 +1566,19 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
 
   // Pedra vulcânica (basalto): cinza bem escuro, quase preto, com
   // pontinhos de cinza — o chão de cinzas ao redor do vulcão.
+  // Basalto vulcanico colunar, igual ao do Minecraft: colunas
+  // verticais escuras com brilho de um lado e sombra do outro,
+  // o chao de cinzas ao redor do vulcao.
   drawTile(ctx, TILE_INDEX.BASALT, (x, y) => {
-    const r = noiseByte(x, y, 46);
-    if (r > 0.85) return '#78716c';
-    if (r < 0.2) return '#1c1917';
-    if (r > 0.6) return '#57534e';
-    return '#44403c';
+    const coluna = Math.floor(x / 4);
+    const dentro = x % 4;
+    if (dentro === 3) return '#1c1917'; // junta entre colunas
+    if (dentro === 0) return '#6b6660'; // brilho da coluna
+    if (y % 5 === 4 && noiseByte(coluna, y, 158) > 0.4) return '#292524'; // quebra da coluna
+    const r = noiseByte(x, Math.floor(y / 2), 46);
+    if (r > 0.86) return '#78716c';
+    if (r < 0.18) return '#33302c';
+    return coluna % 2 ? '#4a4642' : '#403d39';
   });
 
   // Cerca da farm: textura de madeira para o mourão e as travessas
@@ -1380,7 +1650,8 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   };
   desenharTelhado(TILE_INDEX.TELHADO_BARRO, '#b45309', '#d97706', '#92400e', '#7c2d12', 90);
   desenharTelhado(TILE_INDEX.TELHADO_MADEIRA, '#8a5a2b', '#a9713a', '#6e451f', '#4a2c17', 91);
-  desenharTelhado(TILE_INDEX.TELHADO_PEDRA, '#64748b', '#94a3b8', '#475569', '#334155', 92);
+  // Telhado de pedra na mesma familia de cinza da pedra lisa.
+  desenharTelhado(TILE_INDEX.TELHADO_PEDRA, '#828282', '#9c9c9c', '#6f6f6f', '#4c5158', 92);
   // Palha: fios verticais amarelos com amarrado escuro.
   drawTile(ctx, TILE_INDEX.TELHADO_PALHA, (x, y) => {
     if (y % 5 === 4) return '#a16207';
@@ -1390,16 +1661,18 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (r < 0.2) return '#eab308';
     return '#facc15';
   });
-  // Tijolos de pedra: fiadas desencontradas com argamassa.
+  // Tijolos de pedra: blocos grandes desencontrados com argamassa
+  // escura, brilho no topo e sombra na base de cada tijolo.
   drawTile(ctx, TILE_INDEX.TIJOLO_PEDRA, (x, y) => {
     const fileira = Math.floor(y / 4);
     const desloc = fileira % 2 === 0 ? 0 : 4;
-    if (y % 4 === 3 || (x + desloc) % 8 === 7) return '#4b4f55';
-    if (y % 4 === 0) return '#9aa0a6';
-    const r = noiseByte(x, y, 94);
-    if (r > 0.86) return '#8b9096';
-    if (r < 0.16) return '#62676d';
-    return '#7a7f85';
+    if (y % 4 === 3 || (x + desloc) % 8 === 7) return '#43474d'; // argamassa
+    if (y % 4 === 0) return '#a7adb4'; // brilho do topo
+    if (y % 4 === 2) return '#646a71'; // sombra da base
+    const r = noiseByte(Math.floor(x / 2), y, 94 + fileira * 3 + Math.floor((x + desloc) / 8));
+    if (r > 0.82) return '#9298a0';
+    if (r < 0.18) return '#747a81';
+    return '#83898f';
   });
   // Tabuas escura e clara: veios de madeira com junta entre tabuas.
   const desenharTabua = (tile: number, base: string, clara: string, escura: string, seed: number) => {
@@ -1414,15 +1687,20 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   };
   desenharTabua(TILE_INDEX.TABUA_ESCURA, '#4a2c17', '#5d3a1e', '#2b180b', 95);
   desenharTabua(TILE_INDEX.TABUA_CLARA, '#e7c98a', '#f3ddab', '#b98d4f', 96);
-  // Bloco de quartzo: branco com coluna e capitel, desenho proprio.
+  // Bloco de quartzo: coluna branca com capitel e base bem
+  // marcados e sulcos verticais com sombra — desenho proprio.
   drawTile(ctx, TILE_INDEX.BLOCO_QUARTZO, (x, y) => {
-    if (y <= 1 || y >= 14) return '#e2e8f0';
-    if (x <= 1 || x >= 14) return '#cbd5e1';
-    if (x === 7 || x === 8) return '#f1f5f9';
+    if (y <= 1 || y >= 14) return y === 0 || y === 15 ? '#cbd5e1' : '#f8fafc';
+    if (y === 2 || y === 13) return '#e2e8f0'; // sombra do capitel/base
+    if (x <= 1 || x >= 14) return x === 0 || x === 15 ? '#cbd5e1' : '#e8edf3';
+    // Sulcos da coluna: sombra, brilho, meio
+    const sulco = x % 4;
+    if (sulco === 0) return '#dbe3ec';
+    if (sulco === 1) return '#ffffff';
     const r = noiseByte(x, y, 97);
-    if (r > 0.9) return '#ffffff';
-    if (r < 0.1) return '#e2e8f0';
-    return '#f8fafc';
+    if (r > 0.92) return '#ffffff';
+    if (r < 0.08) return '#e2e8f0';
+    return '#f4f7fa';
   });
 
   // --- Energia da Brasa Viva: mesmo bloco de minerio da imagem

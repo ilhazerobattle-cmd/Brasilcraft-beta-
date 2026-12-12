@@ -488,18 +488,25 @@ function* buildChunkMeshSteps(
           const planoX = vizX.some((v) => v === moldura || v === blockId) ||
             !vizZ.some((v) => v === moldura || v === blockId);
           const brilho = 1.35;
+          // Lamina DUPLA com um espacinho entre elas: o miolo ganha
+          // profundidade e volume (nada fininho), igual portal de
+          // verdade quando olha de lado.
           if (planoX) {
-            empurrarQuad(
-              [[lx, y, lz + 0.5], [lx + 1, y, lz + 0.5],
-               [lx + 1, y + 1, lz + 0.5], [lx, y + 1, lz + 0.5]],
-              tileMiolo, brilho, [0, 0, 1], undefined, true,
-            );
+            for (const dz of [0.42, 0.58]) {
+              empurrarQuad(
+                [[lx, y, lz + dz], [lx + 1, y, lz + dz],
+                 [lx + 1, y + 1, lz + dz], [lx, y + 1, lz + dz]],
+                tileMiolo, brilho, [0, 0, 1], undefined, true,
+              );
+            }
           } else {
-            empurrarQuad(
-              [[lx + 0.5, y, lz + 1], [lx + 0.5, y, lz],
-               [lx + 0.5, y + 1, lz], [lx + 0.5, y + 1, lz + 1]],
-              tileMiolo, brilho, [1, 0, 0], undefined, true,
-            );
+            for (const dx of [0.42, 0.58]) {
+              empurrarQuad(
+                [[lx + dx, y, lz + 1], [lx + dx, y, lz],
+                 [lx + dx, y + 1, lz], [lx + dx, y + 1, lz + 1]],
+                tileMiolo, brilho, [1, 0, 0], undefined, true,
+              );
+            }
           }
           if (!temEstrutura) {
             // Portal antigo de 1 bloco (mundo salvo): moldura
@@ -542,6 +549,55 @@ function* buildChunkMeshSteps(
             side: TILE_INDEX.FURNACE_SIDE,
             front: TILE_INDEX.FURNACE_FRONT,
           }, { pularFaces: new Set([1]) });
+          continue;
+        }
+        if (blockId === BLOCK_IDS.GRILL) {
+          // Churrasqueira de tijolos: boca de fogo só na frente,
+          // grelha com espetinhos por cima e tijolo nas laterais.
+          empurrarCaixa(lx, y, lz, lx + 1, y + 1, lz + 1, {
+            top: TILE_INDEX.GRILL_TOP,
+            bottom: TILE_INDEX.GRILL_SIDE,
+            side: TILE_INDEX.GRILL_SIDE,
+            front: TILE_INDEX.GRILL_FRONT,
+          }, { pularFaces: new Set([1]) });
+          continue;
+        }
+        if (blockId === BLOCK_IDS.MESA_FUSAO) {
+          // Mesa de Fusao = bigorna de ferro ENCORPADA de verdade:
+          // base pesada com gema roxa na frente, cintura, face de
+          // bater larga em cima e o bico da bigorna de lado, com um
+          // martelinho descansando no topo. Colisao = bloco inteiro.
+          empurrarCaixa(lx + 0.04, y, lz + 0.04, lx + 0.96, y + 0.36, lz + 0.96, {
+            top: TILE_INDEX.FUSAO_SIDE,
+            bottom: TILE_INDEX.BASALT,
+            side: TILE_INDEX.FUSAO_SIDE,
+            front: TILE_INDEX.FUSAO_FRONT,
+          }, { pularFaces: new Set([1]) });
+          // Cintura da bigorna
+          empurrarCaixa(lx + 0.3, y + 0.36, lz + 0.3, lx + 0.7, y + 0.54, lz + 0.7, {
+            top: TILE_INDEX.FUSAO_SIDE, bottom: TILE_INDEX.FUSAO_SIDE, side: TILE_INDEX.FUSAO_SIDE,
+          }, { pularFaces: new Set([1]) });
+          // Face de bater larga (o topo de aco claro)
+          empurrarCaixa(lx + 0.06, y + 0.54, lz + 0.26, lx + 0.78, y + 0.76, lz + 0.74, {
+            top: TILE_INDEX.FUSAO_TOP,
+            bottom: TILE_INDEX.FUSAO_SIDE,
+            side: TILE_INDEX.FUSAO_SIDE,
+            front: TILE_INDEX.FUSAO_SIDE,
+          }, { pularFaces: new Set([1]) });
+          // Bico da bigorna afinando para o lado (+x)
+          empurrarCaixa(lx + 0.78, y + 0.56, lz + 0.32, lx + 0.92, y + 0.72, lz + 0.68, {
+            top: TILE_INDEX.FUSAO_TOP, bottom: TILE_INDEX.FUSAO_SIDE, side: TILE_INDEX.FUSAO_SIDE,
+          }, { pularFaces: new Set([1]) });
+          empurrarCaixa(lx + 0.92, y + 0.58, lz + 0.4, lx + 1.0, y + 0.68, lz + 0.6, {
+            top: TILE_INDEX.FUSAO_TOP, bottom: TILE_INDEX.FUSAO_SIDE, side: TILE_INDEX.FUSAO_SIDE,
+          }, { pularFaces: new Set([1]) });
+          // Martelinho descansando na face de bater
+          empurrarCaixa(lx + 0.16, y + 0.76, lz + 0.44, lx + 0.52, y + 0.82, lz + 0.52, {
+            top: TILE_INDEX.WOOD_PLANKS, bottom: TILE_INDEX.WOOD_PLANKS, side: TILE_INDEX.WOOD_PLANKS,
+          });
+          empurrarCaixa(lx + 0.44, y + 0.76, lz + 0.36, lx + 0.6, y + 0.9, lz + 0.6, {
+            top: TILE_INDEX.CARRINHO, bottom: TILE_INDEX.CARRINHO, side: TILE_INDEX.CARRINHO,
+          });
           continue;
         }
         if (blockId === BLOCK_IDS.MESA_CONSTRUCAO) {

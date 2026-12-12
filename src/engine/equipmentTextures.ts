@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BLOCK_IDS, getItemInfo, ITEM_IDS, type ItemKind } from '../shared/types.ts';
+import { ATLAS_GRID_TILES, ATLAS_TILE_PX, getAtlasCanvas, getBlockFaceTile } from './textures.ts';
 
 /**
  * Procedural 16x16 pixel-art item & equipment textures inspired by open-source
@@ -21,6 +22,51 @@ function shadeColor(hex: string, factor: number): string {
 function px(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, w = 1, h = 1) {
   ctx.fillStyle = color;
   ctx.fillRect(x, y, w, h);
+}
+
+// Contorno escuro de 1px em volta da silhueta ja desenhada: e o que faz
+// o icone "ler" de longe no celular (pedido do Gilberto: nada fininho).
+// So pinta pixel transparente vizinho de pixel opaco, entao nao come
+// o desenho — ele cresce 1px para fora.
+function contorno(ctx: CanvasRenderingContext2D, color: string) {
+  const img = ctx.getImageData(0, 0, 16, 16);
+  const d = img.data;
+  const opaco = (x: number, y: number) =>
+    x >= 0 && x < 16 && y >= 0 && y < 16 && d[(y * 16 + x) * 4 + 3] > 40;
+  ctx.fillStyle = color;
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      if (opaco(x, y)) continue;
+      if (opaco(x - 1, y) || opaco(x + 1, y) || opaco(x, y - 1) || opaco(x, y + 1)) {
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+}
+
+// Pincel quadrado grosso (3px = cabo/lamina encorpados, nunca risquinho).
+function pincel(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, tamanho = 3) {
+  const m = Math.floor(tamanho / 2);
+  px(ctx, x - m, y - m, color, tamanho, tamanho);
+}
+
+// Linha grossa de (x0,y0) ate (x1,y1) com o pincel acima.
+function linhaGorda(
+  ctx: CanvasRenderingContext2D,
+  x0: number, y0: number, x1: number, y1: number,
+  color: string, tamanho = 3,
+) {
+  const passos = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  for (let i = 0; i <= passos; i++) {
+    pincel(ctx, Math.round(x0 + ((x1 - x0) * i) / passos), Math.round(y0 + ((y1 - y0) * i) / passos), color, tamanho);
+  }
+}
+
+// Cabo de ferramenta encorpado: 3px de madeira escura + luz de 2px por
+// cima (o contorno escuro entra depois, em volta de tudo).
+function caboGrosso(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
+  linhaGorda(ctx, x0, y0, x1, y1, '#5c381b', 3);
+  linhaGorda(ctx, x0, y0 - 1, x1, y1 - 1, '#a97c50', 2);
 }
 
 // =====================================================================
@@ -125,9 +171,11 @@ function desenharItemProprio(
     return true;
   }
   if (itemId === I.OVO) {
-    bolinha(ctx, 7.5, 8.5, 3.6, 4.6, accent);
-    bolinha(ctx, 7.5, 8, 3.3, 4.3, main);
-    bolinha(ctx, 6.3, 6.3, 1.2, 1.8, '#ffffff');
+    bolinha(ctx, 7.5, 8.5, 4.4, 5.6, accent);
+    bolinha(ctx, 7.5, 8, 4, 5.2, main);
+    bolinha(ctx, 6, 5.8, 1.6, 2.4, '#ffffff');
+    px(ctx, 9, 11, accent, 2, 2); // pintinha da casca
+    contorno(ctx, shadeColor(accent, 0.6));
     return true;
   }
   if (itemId === I.LEITE) {
@@ -175,18 +223,18 @@ function desenharItemProprio(
   }
   if (itemId === I.TRIGO) {
     // Feixe de trigo dourado.
-    for (const ox of [5, 7, 9]) {
-      px(ctx, ox, 7, '#a16207', 1, 8);
-      bolinha(ctx, ox + 0.5, 4.5, 1.6, 3, main);
-      px(ctx, ox, 3, hi, 1, 4);
+    for (const ox of [4, 7, 10]) {
+      px(ctx, ox, 7, '#a16207', 2, 8);
+      bolinha(ctx, ox + 0.5, 4.5, 1.9, 3.2, main);
+      px(ctx, ox, 3, hi, 2, 4);
     }
     px(ctx, 4, 11, accent, 8, 2); // amarrado do feixe
     return true;
   }
   if (itemId === I.CENOURA) {
-    px(ctx, 6, 1, accent, 1, 4);
-    px(ctx, 8, 1, accent, 1, 4);
-    px(ctx, 7, 0, '#22c55e', 2, 4);
+    px(ctx, 4, 1, accent, 2, 4);
+    px(ctx, 10, 1, accent, 2, 4);
+    px(ctx, 7, 0, '#22c55e', 3, 5);
     for (let y = 0; y < 9; y++) {
       const w = Math.max(1, 6 - Math.floor(y * 0.7));
       px(ctx, 8 - Math.floor(w / 2), 5 + y, y % 3 === 2 ? lo : main, w, 1);
@@ -210,11 +258,13 @@ function desenharItemProprio(
   }
   if (itemId === I.FEIJAO) {
     // Vagem aberta com os grãozinhos de feijão.
-    for (let i = 0; i < 10; i++) px(ctx, 3 + i, 12 - i, '#65a30d', 3, 3);
-    for (const [ox, oy] of [[5, 10], [7, 8], [9, 6], [11, 4]] as [number, number][]) {
-      bolinha(ctx, ox + 0.5, oy + 0.5, 1.5, 1.1, main);
-      px(ctx, ox, oy, hi);
+    for (let i = 0; i < 10; i++) px(ctx, 2 + i, 12 - i, '#4d7c0f', 4, 4); // vagem grossa
+    for (let i = 0; i < 10; i++) px(ctx, 3 + i, 11 - i, '#65a30d', 3, 3);
+    for (const [ox, oy] of [[4, 10], [6, 8], [8, 6], [10, 4]] as [number, number][]) {
+      bolinha(ctx, ox + 0.5, oy + 0.5, 1.9, 1.5, main); // graozinhos cheios
+      px(ctx, ox, oy, hi, 2, 2);
     }
+    contorno(ctx, '#365314');
     return true;
   }
   if (itemId === I.ARROZ) {
@@ -239,20 +289,27 @@ function desenharItemProprio(
     bolinha(ctx, 7.5, 9, 4.7, 4.3, main);
     bolinha(ctx, 5.8, 7.3, 1.7, 1.4, hi);
     px(ctx, 6, 4, '#f8fafc', 3, 2); // buraquinho do canudo
-    px(ctx, 8, 0, '#facc15', 1, 5); // canudinho
-    px(ctx, 9, 0, '#facc15', 2, 1);
+    px(ctx, 8, 0, '#facc15', 2, 5); // canudinho grosso
+    px(ctx, 9, 0, '#facc15', 3, 2);
     return true;
   }
 
   // ---------- Poções: garrafinha com o líquido da cor dela ----------
   if (info.kind === 'potion') {
-    px(ctx, 6, 1, '#a16207', 4, 2); // rolha
-    px(ctx, 6, 3, '#bae6fd', 4, 3); // gargalo de vidro
-    bolinha(ctx, 7.5, 10.5, 4.4, 4, '#bae6fd');
-    bolinha(ctx, 7.5, 11, 3.8, 3.4, main); // líquido
-    bolinha(ctx, 6, 9.5, 1.1, 1.6, '#ffffff'); // brilho do vidro
-    px(ctx, 7, 8, hi);
-    px(ctx, 9, 10, hi);
+    // Frasco cheio e brilhante: rolha grossa, gargalo largo, barriga
+    // grande de vidro com o liquido da cor dela e bolhas subindo.
+    px(ctx, 5, 0, '#a16207', 6, 3); // rolha
+    px(ctx, 5, 0, '#d6a35c', 6, 1);
+    px(ctx, 5, 3, '#bae6fd', 6, 3); // gargalo de vidro
+    bolinha(ctx, 7.5, 10.5, 5.2, 4.8, '#bae6fd');
+    bolinha(ctx, 7.5, 11, 4.5, 4.1, main); // líquido
+    bolinha(ctx, 7.5, 12, 4.5, 3.2, lo); // sombra do fundo
+    bolinha(ctx, 7.5, 10.8, 4.2, 3.4, main);
+    px(ctx, 5, 8, '#ffffff', 2, 4); // brilho do vidro
+    px(ctx, 8, 9, hi, 2, 2); // bolhas
+    px(ctx, 10, 11, hi, 2, 2);
+    px(ctx, 6, 12, hi, 2, 2);
+    contorno(ctx, shadeColor(main, 0.4));
     return true;
   }
 
@@ -285,11 +342,12 @@ function desenharItemProprio(
   }
   if (itemId === I.PENA) {
     // Peninha branca com o cabinho no meio.
-    for (let i = 0; i < 10; i++) {
-      const w = i < 3 ? 2 + i : 5 - Math.floor((i - 3) / 2);
-      px(ctx, 8 - Math.floor(w / 2) + Math.floor(i / 3), 2 + i, i % 2 ? main : hi, w, 1);
+    for (let i = 0; i < 11; i++) {
+      const w = i < 3 ? 4 + i : 7 - Math.floor((i - 3) / 2);
+      px(ctx, 8 - Math.floor(w / 2) + Math.floor(i / 3), 1 + i, i % 2 ? main : hi, w, 1);
     }
-    for (let i = 0; i < 12; i++) px(ctx, 7 + Math.floor(i / 4), 2 + i, accent);
+    linhaGorda(ctx, 7, 2, 10, 14, accent, 2); // cabinho da pena
+    contorno(ctx, shadeColor(accent, 0.55));
     return true;
   }
   if (info.seedCropBlock) {
@@ -297,8 +355,11 @@ function desenharItemProprio(
     px(ctx, 5, 3, '#a16207', 6, 2); // boca amarrada do saquinho
     px(ctx, 4, 5, '#d6a35c', 8, 9);
     px(ctx, 4, 5, '#b45309', 8, 1);
-    bolinha(ctx, 7.5, 9.5, 2.6, 2.4, main); // desenho da comida no saquinho
+    bolinha(ctx, 7.5, 10, 3, 2.8, main); // desenho da comida no saquinho
     px(ctx, 7, 6, accent, 2, 2); // brotinho
+    px(ctx, 5, 12, accent, 2, 2); // sementinhas aparecendo
+    px(ctx, 10, 12, accent, 2, 2);
+    contorno(ctx, '#5c381b');
     return true;
   }
 
@@ -336,6 +397,7 @@ function desenharItemProprio(
     px(ctx, 12, 11, accent, 3, 2);
     px(ctx, 11, 13, accent, 2, 2);
     px(ctx, 3, 3, hi, 2, 1);
+    contorno(ctx, shadeColor(main, 0.4));
     return true;
   }
   if (itemId === I.CORACAO_DOURADO) {
@@ -348,19 +410,20 @@ function desenharItemProprio(
     px(ctx, 4, 4, '#fef9c3', 2, 2); // brilho
     bolinha(ctx, 8, 8, 1.6, 1.6, '#22c55e'); // gema do tesouro
     px(ctx, 7, 7, '#bbf7d0');
+    contorno(ctx, '#713f12');
     return true;
   }
   if (itemId === I.ESPADA_DOURADA_LENDARIA) {
     // Espada Dourada Lendária: lâmina de ouro com gema verde no punho.
-    for (let i = 0; i < 10; i++) {
-      px(ctx, 4 + i, 11 - i, lo, 2, 2);
-      px(ctx, 5 + i, 11 - i, main, 1, 1);
-    }
-    px(ctx, 13, 1, '#fef9c3', 2, 2); // ponta brilhando
-    px(ctx, 2, 10, accent, 4, 2); // guarda
-    px(ctx, 4, 8, accent, 2, 4);
-    px(ctx, 1, 13, '#5c381b', 3, 3); // cabo
-    bolinha(ctx, 4.5, 11.5, 1.5, 1.5, '#22c55e'); // gema
+    linhaGorda(ctx, 6, 9, 13, 2, lo, 4); // lamina larga de ouro
+    linhaGorda(ctx, 5, 8, 12, 1, main, 3);
+    linhaGorda(ctx, 5, 8, 12, 1, '#fef9c3', 2); // fio brilhando
+    px(ctx, 13, 0, '#fef9c3', 3, 3); // ponta brilhando
+    linhaGorda(ctx, 3, 8, 8, 13, accent, 3); // guarda grossa
+    linhaGorda(ctx, 2, 14, 5, 11, '#5c381b', 3); // cabo
+    bolinha(ctx, 5.5, 10.5, 1.9, 1.9, '#22c55e'); // gema
+    px(ctx, 5, 9, '#bbf7d0', 2, 2);
+    contorno(ctx, '#713f12');
     return true;
   }
   if (itemId === I.PEITORAL_DOURADO_LENDARIO) {
@@ -386,6 +449,7 @@ function desenharItemProprio(
     px(ctx, 7, 3, '#22c55e');
     px(ctx, 11, 5, '#2563eb');
     px(ctx, 7, 10, '#22c55e', 2, 2);
+    contorno(ctx, '#713f12');
     return true;
   }
 
@@ -581,11 +645,23 @@ function desenharItemProprio(
     px(ctx, 3, 1, '#84cc16', 3, 3); px(ctx, 10, 1, '#84cc16', 3, 3);
     return true;
   }
-  if (itemId === I.ACUCAR || itemId === I.POLVORA || itemId === I.REDSTONE || itemId === I.ARGILA) {
-    bolinha(ctx, 7.5, 10, 5.5, 4, lo);
-    bolinha(ctx, 7.5, 9.5, 5, 3.6, main);
-    bolinha(ctx, 6, 7.5, 2.4, 1.6, hi);
-    for (const [ox, oy] of [[4, 11], [7, 12], [10, 11], [8, 9]] as [number, number][]) px(ctx, ox, oy, accent);
+  if (itemId === I.ACUCAR) {
+    // Acucar no montinho piramidal aprovado, branquinho com sombra.
+    desenharMontinho(ctx, coresMontinho(main, accent));
+    contorno(ctx, '#94a3b8');
+    return true;
+  }
+  if (itemId === I.ARGILA) {
+    // Bolotas de argila cinzenta empilhadas.
+    bolinha(ctx, 5, 11, 3.6, 3.2, lo);
+    bolinha(ctx, 11, 11, 3.6, 3.2, lo);
+    bolinha(ctx, 8, 7.5, 4, 3.6, lo);
+    bolinha(ctx, 5, 10.5, 3.2, 2.8, main);
+    bolinha(ctx, 11, 10.5, 3.2, 2.8, main);
+    bolinha(ctx, 8, 7, 3.6, 3.2, main);
+    bolinha(ctx, 6.5, 5.8, 1.6, 1.2, hi);
+    px(ctx, 10, 12, accent, 2, 2);
+    contorno(ctx, shadeColor(main, 0.45));
     return true;
   }
   if (itemId === I.TIJOLO_ITEM) {
@@ -596,9 +672,13 @@ function desenharItemProprio(
     return true;
   }
   if (itemId === I.TESOURA) {
-    for (let i = 0; i <= 8; i++) { px(ctx, 3 + i, 12 - i, '#cbd5e1', 2, 1); px(ctx, 3 + i, 3 + i, '#94a3b8', 2, 1); }
-    bolinha(ctx, 3, 13, 2, 2, '#64748b'); bolinha(ctx, 3, 3, 2, 2, '#64748b');
-    px(ctx, 7, 7, '#334155', 2, 2);
+    linhaGorda(ctx, 4, 11, 13, 2, '#cbd5e1', 3); // lamina de cima
+    linhaGorda(ctx, 4, 4, 13, 13, '#94a3b8', 3); // lamina de baixo
+    px(ctx, 12, 1, '#f1f5f9', 3, 3); px(ctx, 12, 12, '#cbd5e1', 3, 3); // pontas
+    bolinha(ctx, 3, 13, 2.6, 2.6, '#64748b'); bolinha(ctx, 3, 3, 2.6, 2.6, '#64748b'); // argolas
+    ctx.clearRect(2, 12, 2, 2); ctx.clearRect(2, 2, 2, 2);
+    px(ctx, 7, 7, '#334155', 3, 3); // parafuso do meio
+    contorno(ctx, '#334155');
     return true;
   }
   if (itemId === I.ISQUEIRO) {
@@ -684,8 +764,9 @@ function desenharItemProprio(
   if (itemId === I.PLACA_MADEIRA) {
     px(ctx, 2, 3, '#8a5a2b', 12, 7);
     px(ctx, 3, 4, '#b07a3f', 10, 5);
-    px(ctx, 5, 6, '#5c381b', 6, 1); px(ctx, 5, 8, '#5c381b', 4, 1);
-    px(ctx, 7, 10, '#8a5a2b', 2, 5);
+    px(ctx, 5, 6, '#5c381b', 6, 2); px(ctx, 5, 8, '#5c381b', 4, 1);
+    px(ctx, 6, 10, '#8a5a2b', 3, 5);
+    contorno(ctx, '#3a2110');
     return true;
   }
   if (itemId >= B.TELHADO_BARRO_N && itemId <= B.TELHADO_PALHA_O) {
@@ -696,21 +777,6 @@ function desenharItemProprio(
     }
     px(ctx, 2, 13, lo, 12, 2);
     px(ctx, 12, 3, hi, 2, 3);
-    return true;
-  }
-  if (itemId === B.TIJOLO_PEDRA || itemId === B.TABUA_ESCURA || itemId === B.TABUA_CLARA || itemId === B.BLOCO_QUARTZO) {
-    px(ctx, 1, 2, lo, 14, 12);
-    px(ctx, 2, 3, main, 12, 10);
-    if (itemId === B.TIJOLO_PEDRA) {
-      for (const oy of [6, 10]) px(ctx, 2, oy, lo, 12, 1);
-      px(ctx, 7, 3, lo, 1, 3); px(ctx, 4, 7, lo, 1, 3); px(ctx, 10, 7, lo, 1, 3); px(ctx, 7, 11, lo, 1, 2);
-    } else if (itemId === B.BLOCO_QUARTZO) {
-      px(ctx, 2, 3, '#e2e8f0', 12, 2); px(ctx, 2, 11, '#e2e8f0', 12, 2);
-      px(ctx, 7, 5, hi, 2, 6);
-    } else {
-      for (const oy of [6, 9, 12]) px(ctx, 2, oy, lo, 12, 1);
-      px(ctx, 4, 4, hi, 5, 1); px(ctx, 8, 10, hi, 4, 1);
-    }
     return true;
   }
   if (itemId === I.CRISTAL_BRASA_VIVA) {
@@ -783,19 +849,23 @@ function desenharItemProprio(
   }
   if (itemId === I.ARCO) {
     // Arco: madeira curvada com corda e flecha encaixada.
-    const arco: [number, number][] = [[6,1],[4,2],[3,4],[2,6],[2,9],[3,11],[4,13],[6,14]];
-    for (const [x,y] of arco) { px(ctx,x,y,'#8b5a2b',2,2); px(ctx,x,y,'#b07a45',1,1); }
-    for (let y=2;y<=13;y++) px(ctx,7,y,'#f8fafc');
-    for (let x=1;x<=13;x++) px(ctx,x,7,'#d6c7a8');
-    px(ctx,13,6,'#94a3b8',2,3); // ponta
-    px(ctx,1,5,'#f8fafc',2,2); px(ctx,1,9,'#f8fafc',2,2); // penas
+    const arco: [number, number][] = [[7,1],[5,2],[3,4],[2,6],[2,9],[3,11],[5,13],[7,14]];
+    for (const [x,y] of arco) pincel(ctx, x, y, '#8b5a2b', 3);
+    for (const [x,y] of arco) px(ctx, x - 1, y - 1, '#c98f4e', 2, 2);
+    px(ctx, 7, 1, '#f8fafc', 2, 14); // corda grossa
+    px(ctx, 1, 7, '#d6c7a8', 13, 2); // flecha encaixada
+    px(ctx, 13, 6, '#94a3b8', 3, 4); // ponta
+    px(ctx, 0, 4, '#f8fafc', 3, 3); px(ctx, 0, 9, '#f8fafc', 3, 3); // penas
+    contorno(ctx, '#3a2110');
     return true;
   }
   if (itemId === I.FLECHA) {
     // Flecha diagonal: ponta de pedra, haste e penas brancas.
-    for (let i=0;i<=11;i++) px(ctx,2+i,13-i,'#a97c50',2,1);
-    px(ctx,12,1,'#94a3b8',3,3); px(ctx,13,2,'#e2e8f0');
-    px(ctx,1,11,'#f8fafc',3,2); px(ctx,2,13,'#e2e8f0',2,3);
+    linhaGorda(ctx, 3, 12, 12, 3, '#a97c50', 3); // haste grossa
+    linhaGorda(ctx, 3, 11, 12, 2, '#c98f4e', 2);
+    px(ctx, 11, 0, '#94a3b8', 4, 4); px(ctx, 13, 1, '#e2e8f0', 2, 2); // ponta de pedra
+    px(ctx, 0, 10, '#f8fafc', 4, 3); px(ctx, 1, 13, '#e2e8f0', 3, 3); // penas
+    contorno(ctx, '#3a2110');
     return true;
   }
   if (itemId === I.SELA_COURO) {
@@ -809,7 +879,8 @@ function desenharItemProprio(
     px(ctx, 7, 10, '#facc15', 2, 2); // fivela dourada
     px(ctx, 4, 13, '#94a3b8', 2, 2); // estribo de ferro
     px(ctx, 10, 13, '#94a3b8', 2, 2);
-    px(ctx, 5, 4, '#fde68a'); px(ctx, 10, 4, '#fde68a'); // tachinhas
+    px(ctx, 5, 4, '#fde68a', 2, 2); px(ctx, 10, 4, '#fde68a', 2, 2); // tachinhas
+    contorno(ctx, '#451a03');
     return true;
   }
   if (itemId === I.COLEIRA) {
@@ -820,13 +891,14 @@ function desenharItemProprio(
     }
     px(ctx, 6, 11, '#facc15', 4, 4); // plaquinha
     px(ctx, 7, 12, '#b45309', 2, 2);
-    px(ctx, 11, 3, '#f8fafc'); // brilho
+    px(ctx, 11, 3, '#f8fafc', 2, 2); // brilho
+    contorno(ctx, '#7f1d1d');
     return true;
   }
   if (itemId === I.CENOURA_NO_PALITO) {
     // Cenoura pendurada no fio, na ponta do palito.
-    for (let i = 0; i <= 9; i++) px(ctx, 2 + i, 14 - i, '#8b5a2b', 2, 1); // palito
-    for (let i = 0; i <= 4; i++) px(ctx, 12, 5 + i, '#e2e8f0'); // fio
+    linhaGorda(ctx, 2, 14, 11, 5, '#8b5a2b', 3); // palito grosso
+    px(ctx, 11, 4, '#e2e8f0', 2, 6); // fio grosso
     px(ctx, 10, 1, '#16a34a', 2, 3); px(ctx, 13, 1, '#22c55e', 2, 3); // folhas
     px(ctx, 10, 4, '#f97316', 5, 3); // cenoura
     px(ctx, 11, 7, '#ea580c', 3, 3);
@@ -836,21 +908,26 @@ function desenharItemProprio(
   }
   if (itemId === I.PICARETA_LENDARIA_MINA) {
     // Picareta lendária: cabeça de cristal ciano brilhando, cabo escuro com ouro.
-    for (let i = 0; i <= 10; i++) { px(ctx, 3 + i, 15 - i, '#451a03'); px(ctx, 4 + i, 15 - i, '#78350f'); }
-    const cabeca: [number, number][] = [[1,4],[2,2],[4,1],[7,1],[10,1],[13,2],[14,4],[12,3],[9,2],[6,2],[3,3]];
-    for (const [x, y] of cabeca) { px(ctx, x, y, '#0891b2', 2, 2); px(ctx, x, y, '#a5f3fc', 1, 1); }
-    px(ctx, 7, 3, '#facc15', 2, 2); // gema dourada no meio
-    px(ctx, 2, 6, '#67e8f9'); px(ctx, 13, 6, '#67e8f9'); // faíscas
+    caboGrosso(ctx, 3, 14, 8, 6);
+    const cabeca: [number, number][] = [[2,7],[2,5],[4,3],[6,2],[9,2],[12,3],[13,5],[13,7]];
+    for (const [x, y] of cabeca) pincel(ctx, x, y, '#0891b2', 3);
+    for (const [x, y] of [[4,2],[6,1],[9,1],[12,2]] as [number, number][]) pincel(ctx, x, y, '#a5f3fc', 2);
+    px(ctx, 7, 2, '#facc15', 3, 3); // gema dourada no meio
+    px(ctx, 1, 9, '#67e8f9', 2, 2); px(ctx, 13, 9, '#67e8f9', 2, 2); // faíscas
+    contorno(ctx, '#083344');
     return true;
   }
   if (itemId === I.ESPADA_LENDARIA_TROVAO) {
     // Espada lendária do trovão: lâmina dourada com raio azul.
-    for (let i = 0; i <= 9; i++) { px(ctx, 5 + i, 10 - i, '#facc15', 2, 2); px(ctx, 6 + i, 10 - i, '#fef08a', 1, 1); }
-    px(ctx, 13, 0, '#fef9c3', 2, 2); // ponta
-    for (let i = 0; i <= 6; i += 2) px(ctx, 7 + i, 8 - i, '#38bdf8'); // raio na lâmina
-    px(ctx, 3, 11, '#38bdf8', 5, 2); // guarda azul
-    px(ctx, 2, 13, '#451a03', 3, 3); // cabo
-    px(ctx, 1, 14, '#facc15', 2, 2); // pomo
+    linhaGorda(ctx, 6, 9, 13, 2, '#eab308', 4); // lamina larga dourada
+    linhaGorda(ctx, 5, 8, 12, 1, '#facc15', 3);
+    linhaGorda(ctx, 5, 8, 12, 1, '#fef08a', 2);
+    px(ctx, 13, 0, '#fef9c3', 3, 3); // ponta
+    for (let i = 0; i <= 6; i += 2) px(ctx, 7 + i, 8 - i, '#38bdf8', 2, 2); // raio na lâmina
+    linhaGorda(ctx, 3, 8, 8, 13, '#38bdf8', 3); // guarda azul grossa
+    linhaGorda(ctx, 2, 14, 5, 11, '#451a03', 3); // cabo
+    bolinha(ctx, 2, 14, 1.9, 1.9, '#facc15'); // pomo
+    contorno(ctx, '#713f12');
     return true;
   }
   if (itemId === I.BOTAS_LENDARIAS_VENTO) {
@@ -862,18 +939,72 @@ function desenharItemProprio(
       px(ctx, ox, 13, '#facc15', 6, 2); // sola dourada
       px(ctx, ox + 1, 6, '#facc15', 2, 2); // fivela
     }
-    px(ctx, 0, 5, '#fde68a', 2, 2); px(ctx, 14, 5, '#fde68a', 2, 2); // asinhas
+    px(ctx, 0, 4, '#fde68a', 2, 3); px(ctx, 14, 4, '#fde68a', 2, 3); // asinhas
+    contorno(ctx, '#155e75');
     return true;
   }
   if (itemId === I.ENXADA) {
     // Enxada: cabo comprido e lâmina virada para baixo.
-    for (let i = 0; i <= 10; i++) {
-      px(ctx, 2 + i, 15 - i, '#8b5a2b');
-      px(ctx, 2 + i, 14 - i, '#5c381b');
+    caboGrosso(ctx, 3, 14, 10, 6);
+    px(ctx, 8, 1, hi, 6, 3); // topo da lamina
+    px(ctx, 11, 3, main, 3, 6); // lamina virada para baixo, grossa
+    px(ctx, 9, 3, lo, 3, 3);
+    px(ctx, 12, 8, accent, 2, 2);
+    contorno(ctx, '#3a2110');
+    return true;
+  }
+
+  if (itemId === I.MUDA_PAU_BRASIL || itemId === I.MUDA_COQUEIRO) {
+    // Muda encorpada: vasinho de terra, tronco grosso e copa cheia.
+    // Pau-brasil = tronco vermelho + copa redonda com florzinhas;
+    // coqueiro = tronco curvo + folhas compridas e coquinhos.
+    px(ctx, 4, 12, '#8d482b', 8, 3); // terra do vasinho
+    px(ctx, 3, 11, '#6b3418', 10, 2);
+    if (itemId === I.MUDA_PAU_BRASIL) {
+      px(ctx, 7, 7, '#7c2d12', 3, 5); // tronco vermelho grosso
+      bolinha(ctx, 7.5, 5, 5.4, 4.4, lo);
+      bolinha(ctx, 5, 4, 3.2, 2.8, main);
+      bolinha(ctx, 10, 4, 3.2, 2.8, main);
+      bolinha(ctx, 7.5, 6.5, 3.6, 2.8, main);
+      bolinha(ctx, 5.5, 3.2, 1.6, 1.2, hi);
+      px(ctx, 4, 6, '#facc15', 2, 2); // florzinhas
+      px(ctx, 10, 7, '#facc15', 2, 2);
+      px(ctx, 8, 3, '#fde047', 2, 2);
+    } else {
+      linhaGorda(ctx, 7, 12, 9, 6, accent, 3); // tronco curvo
+      for (const [x, y] of [[9,5],[6,3],[3,3],[12,3],[14,5],[2,6]] as [number, number][]) {
+        linhaGorda(ctx, 9, 5, x, y, main, 3); // folhas compridas grossas
+      }
+      bolinha(ctx, 7.5, 6.5, 1.9, 1.9, '#65a30d'); // coquinhos
+      bolinha(ctx, 10.5, 6.5, 1.9, 1.9, '#4d7c0f');
+      px(ctx, 3, 2, hi, 3, 2);
     }
-    px(ctx, 9, 2, hi, 5, 2);
-    px(ctx, 12, 4, main, 2, 4);
-    px(ctx, 10, 4, lo, 2, 2);
+    contorno(ctx, '#365314');
+    return true;
+  }
+  if (itemId === I.FARINHA_OSSO) {
+    // Farinha de osso no montinho piramidal aprovado, branquinha,
+    // com contorno cinza para nao sumir no inventario claro.
+    desenharMontinho(ctx, coresMontinho(main, accent));
+    contorno(ctx, '#94a3b8');
+    return true;
+  }
+  if (itemId === I.ARMOR_SET_DIAMOND) {
+    // Conjunto completo de diamante: elmo + peitoral + botas num icone so
+    // (antes caia no desenho de botas por nao ter armorSlot).
+    px(ctx, 5, 1, hi, 6, 2); // elmo
+    px(ctx, 4, 3, main, 8, 3);
+    px(ctx, 6, 4, '#0f172a', 4, 2); // visor
+    px(ctx, 2, 7, hi, 4, 3); // ombreiras
+    px(ctx, 10, 7, hi, 4, 3);
+    px(ctx, 4, 7, main, 8, 5); // peitoral
+    px(ctx, 7, 8, accent, 2, 3); // emblema
+    px(ctx, 4, 12, main, 3, 3); // botas
+    px(ctx, 9, 12, main, 3, 3);
+    px(ctx, 3, 14, lo, 5, 2);
+    px(ctx, 8, 14, lo, 5, 2);
+    px(ctx, 12, 2, '#ffffff', 2, 2); // brilho do diamante
+    contorno(ctx, shadeColor(main, 0.4));
     return true;
   }
 
@@ -1042,19 +1173,54 @@ function desenharItemProprio(
     return true;
   }
   if (info.kind === 'block') {
-    // Bloco comum (grama, terra, pedra, tábua, minério...): cubinho com
-    // a cor dele, topo mais claro e pintinhas próprias de cada um.
-    px(ctx, 1, 1, shadeColor(lo, 0.55), 14, 14); // contorno escuro
+    // Bloco comum = a textura DE VERDADE do bloco, recortada do atlas do
+    // mundo (grama, terra, pedra, tabua, minerio, trilho, teia...), bem
+    // grande no icone, com contorno escuro e brilho no topo. Fundo escuro
+    // arredondado atras para tile com transparencia (trilho/teia/vidro)
+    // nao sumir no inventario.
+    const atlas = getAtlasCanvas();
+    if (atlas) {
+      px(ctx, 1, 0, '#292524', 14, 16); // fundo escuro arredondado
+      px(ctx, 0, 1, '#292524', 16, 14);
+      const tile = getBlockFaceTile(itemId, 'side');
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(
+        atlas,
+        (tile % ATLAS_GRID_TILES) * ATLAS_TILE_PX,
+        Math.floor(tile / ATLAS_GRID_TILES) * ATLAS_TILE_PX,
+        ATLAS_TILE_PX,
+        ATLAS_TILE_PX,
+        1,
+        1,
+        14,
+        14,
+      );
+      // Contorno escuro + luz em cima/esquerda + sombra embaixo/direita.
+      px(ctx, 1, 0, 'rgba(0,0,0,0.55)', 14, 1);
+      px(ctx, 1, 15, 'rgba(0,0,0,0.55)', 14, 1);
+      px(ctx, 0, 1, 'rgba(0,0,0,0.55)', 1, 14);
+      px(ctx, 15, 1, 'rgba(0,0,0,0.55)', 1, 14);
+      px(ctx, 1, 1, 'rgba(255,255,255,0.28)', 14, 1); // brilho do topo
+      px(ctx, 1, 2, 'rgba(255,255,255,0.14)', 1, 12);
+      px(ctx, 1, 14, 'rgba(0,0,0,0.22)', 14, 1);
+      px(ctx, 14, 2, 'rgba(0,0,0,0.18)', 1, 12);
+      return true;
+    }
+    // Atlas ainda nao criado (ex.: previa no lobby): cubinho generico
+    // encorpado de reserva. Quem chama NAO guarda isto no cache (ver
+    // aguardandoAtlas), entao o icone certo nasce quando o atlas existir.
+    px(ctx, 1, 1, shadeColor(lo, 0.5), 14, 14); // contorno escuro
     px(ctx, 2, 2, hi, 12, 4);
     px(ctx, 2, 6, main, 12, 8);
     px(ctx, 2, 12, lo, 12, 2);
     px(ctx, 2, 2, shadeColor(hi, 1.18), 12, 1); // brilho do topo
+    px(ctx, 2, 3, shadeColor(hi, 1.1), 2, 10); // luz da esquerda
     let seed = itemId * 37 + 11;
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 10; i++) {
       seed = (seed * 73 + 41) % 997;
       const ox = 3 + (seed % 10);
       const oy = 3 + (Math.floor(seed / 10) % 10);
-      px(ctx, ox, oy, i % 2 ? accent : lo);
+      px(ctx, ox, oy, i % 2 ? accent : lo, 2, 2); // pintinhas gordas
     }
     return true;
   }
@@ -1078,205 +1244,308 @@ function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
   // Textura própria de cada comida/item (ver desenharItemProprio).
   if (desenharItemProprio(ctx, itemId, main, hi, lo, accent)) return;
 
+  const cont = shadeColor(main, 0.4); // contorno escuro da silhueta
+  const contMadeira = '#2b1a0e';
+
   if (kind === 'pickaxe') {
-    // Diagonal wooden handle
-    for (let i = 2; i <= 11; i++) {
-      px(ctx, i, 15 - i, wood);
-      px(ctx, i, 14 - i, woodDark);
-    }
-    // Curved 16x16 pickaxe head
-    px(ctx, 5, 2, hi, 6, 1);
-    px(ctx, 4, 3, main, 8, 2);
-    px(ctx, 10, 4, hi, 2, 2);
-    px(ctx, 11, 5, main, 2, 4);
-    px(ctx, 12, 7, lo, 1, 3);
-    px(ctx, 3, 4, lo, 2, 2);
-    px(ctx, 10, 3, accent, 2, 1);
+    // Picareta encorpada: cabo de 3px, cabeca arqueada grossa com as
+    // pontas descendo, luz no topo e cubo de accent no meio.
+    caboGrosso(ctx, 3, 14, 8, 6);
+    const arco: [number, number][] = [[2,7],[2,5],[4,3],[6,2],[9,2],[12,3],[13,5],[13,7]];
+    for (const [x, y] of arco) pincel(ctx, x, y, main, 3);
+    for (const [x, y] of [[4,2],[6,1],[9,1],[12,2]] as [number, number][]) pincel(ctx, x, y, hi, 2);
+    pincel(ctx, 2, 7, lo, 2);
+    pincel(ctx, 13, 7, lo, 2); // pontas na sombra
+    px(ctx, 7, 2, accent, 3, 3); // cubo do meio
+    px(ctx, 8, 3, hi, 1, 1);
+    contorno(ctx, contMadeira);
   } else if (itemId === ITEM_IDS.MOTOSSERRA) {
-    // Motosserra: motor laranja, cabo preto e sabre comprido prateado
-    // com dentinhos da corrente.
-    px(ctx, 1, 8, '#1f2937', 5, 5);
+    // Motosserra encorpada: motor grande, sabre grosso com corrente.
+    px(ctx, 0, 7, '#1f2937', 6, 7); // cabo preto
+    px(ctx, 1, 5, lo, 6, 9); // motor
     px(ctx, 2, 6, main, 5, 7);
-    px(ctx, 3, 5, hi, 3, 2);
+    px(ctx, 2, 5, hi, 5, 2);
     px(ctx, 3, 9, accent, 3, 3);
-    px(ctx, 4, 10, '#facc15', 1, 1);
-    px(ctx, 7, 7, '#cbd5e1', 8, 3);
-    px(ctx, 7, 7, '#f1f5f9', 8, 1);
-    for (let i = 7; i <= 14; i += 2) px(ctx, i, 10, '#64748b');
-    px(ctx, 14, 8, '#94a3b8', 1, 1);
+    px(ctx, 4, 10, '#facc15', 2, 2);
+    px(ctx, 7, 6, '#94a3b8', 8, 5); // sabre grosso
+    px(ctx, 7, 7, '#e2e8f0', 8, 3);
+    px(ctx, 7, 7, '#f8fafc', 8, 1);
+    for (let i = 7; i <= 13; i += 2) px(ctx, i, 11, '#475569', 2, 2); // dentes da corrente
+    px(ctx, 14, 7, '#cbd5e1', 2, 3);
+    contorno(ctx, '#1c1917');
   } else if (kind === 'axe') {
-    for (let i = 2; i <= 12; i++) {
-      px(ctx, i, 15 - i, wood);
-      px(ctx, i, 14 - i, woodDark);
-    }
-    px(ctx, 7, 2, hi, 4, 2);
-    px(ctx, 9, 3, main, 4, 5);
-    px(ctx, 12, 4, hi, 2, 4);
-    px(ctx, 10, 8, lo, 2, 2);
-    px(ctx, 8, 4, accent, 1, 2);
+    // Machado encorpado: cabo de 3px e lamina larga com fio claro.
+    caboGrosso(ctx, 3, 14, 9, 6);
+    px(ctx, 8, 1, hi, 5, 3); // topo da lamina
+    px(ctx, 8, 3, main, 7, 5); // corpo da lamina
+    px(ctx, 13, 2, hi, 2, 7); // fio cortante claro
+    px(ctx, 8, 7, lo, 5, 2); // sombra de baixo
+    px(ctx, 9, 4, accent, 2, 3); // detalhe do olho do machado
+    contorno(ctx, contMadeira);
   } else if (kind === 'shovel') {
-    for (let i = 2; i <= 10; i++) {
-      px(ctx, i, 15 - i, wood);
-    }
-    px(ctx, 9, 2, hi, 4, 4);
-    px(ctx, 10, 3, main, 3, 3);
-    px(ctx, 11, 2, accent, 2, 1);
-    px(ctx, 8, 5, lo, 2, 2);
+    // Pa encorpada: cabo de 3px e concha grande com luz e sombra.
+    caboGrosso(ctx, 3, 14, 8, 8);
+    bolinha(ctx, 11, 4.5, 3.9, 4.3, lo);
+    bolinha(ctx, 11, 4, 3.5, 3.9, main);
+    px(ctx, 9, 2, hi, 2, 5); // luz da esquerda
+    px(ctx, 12, 1, accent, 3, 2); // pontinha
+    px(ctx, 12, 6, lo, 2, 3); // sombra da direita
+    contorno(ctx, contMadeira);
   } else if (kind === 'bucket') {
-    // Alça do balde
-    px(ctx, 4, 2, lo, 1, 3);
-    px(ctx, 11, 2, lo, 1, 3);
-    px(ctx, 5, 1, lo, 6, 1);
-    // Boca: vazio mostra o fundo escuro; cheio mostra água/lava (accent)
-    px(ctx, 3, 5, accent, 10, 2);
-    // Corpo de ferro afunilando para baixo
-    px(ctx, 3, 7, hi, 10, 1);
-    px(ctx, 4, 8, main, 8, 4);
-    px(ctx, 5, 12, lo, 6, 2);
-    px(ctx, 5, 8, hi, 2, 4);
+    // Balde encorpado: alca grossa, boca larga com o liquido (accent:
+    // agua azul / lava laranja / vazio escuro) e corpo com faixas.
+    linhaGorda(ctx, 4, 6, 4, 3, lo, 2); // alca grossa continua
+    linhaGorda(ctx, 4, 3, 7, 1, lo, 2);
+    linhaGorda(ctx, 7, 1, 10, 1, lo, 2);
+    linhaGorda(ctx, 10, 1, 12, 3, lo, 2);
+    linhaGorda(ctx, 12, 3, 12, 6, lo, 2);
+    px(ctx, 2, 5, lo, 12, 3); // aro da boca
+    px(ctx, 3, 5, accent, 10, 2); // liquido / fundo
+    px(ctx, 4, 5, shadeColor(accent, 1.35), 4, 1); // brilho do liquido
+    px(ctx, 3, 8, main, 10, 3); // corpo afunilando
+    px(ctx, 4, 11, main, 8, 2);
+    px(ctx, 5, 13, lo, 6, 2); // fundo
+    px(ctx, 3, 10, hi, 10, 1); // faixa de luz
+    px(ctx, 5, 8, hi, 2, 5); // brilho vertical
+    px(ctx, 11, 8, lo, 2, 4); // sombra da direita
+    contorno(ctx, shadeColor(lo, 0.55));
   } else if (kind === 'sword') {
-    // Handle + Crossguard + Diagonal Blade
-    px(ctx, 2, 13, woodDark, 2, 2);
-    px(ctx, 3, 12, wood, 2, 2);
-    px(ctx, 3, 9, accent, 2, 2);
-    px(ctx, 5, 11, accent, 2, 2);
-    px(ctx, 4, 10, lo, 2, 2);
-    for (let i = 5; i <= 12; i++) {
-      px(ctx, i, 15 - i, main, 2, 2);
-      px(ctx, i + 1, 14 - i, hi, 1, 1);
+    // Espada encorpada: lamina larga em diagonal (nada de diagonalzinha
+    // de blocos 2x2), fio claro, guarda grossa e cabo com pomo.
+    linhaGorda(ctx, 6, 9, 13, 2, lo, 4); // sombra da lamina
+    linhaGorda(ctx, 5, 8, 12, 1, main, 3); // corpo da lamina
+    linhaGorda(ctx, 5, 8, 12, 1, hi, 2); // fio brilhando
+    px(ctx, 13, 0, hi, 3, 3); // ponta
+    linhaGorda(ctx, 3, 8, 8, 13, accent, 3); // guarda grossa
+    linhaGorda(ctx, 2, 14, 5, 11, woodDark, 3); // cabo
+    linhaGorda(ctx, 2, 13, 5, 10, wood, 2);
+    bolinha(ctx, 2, 14, 1.9, 1.9, accent); // pomo
+    if (itemId === ITEM_IDS.ESPADA_OPALA || itemId === ITEM_IDS.ESPADA_LENDARIA_BRASIL) {
+      // Gema na guarda: opala rosa / verde do Brasil.
+      bolinha(ctx, 5.5, 10.5, 1.9, 1.9, itemId === ITEM_IDS.ESPADA_OPALA ? '#f9a8d4' : '#22c55e');
+      px(ctx, 5, 9, '#ffffff', 2, 2);
+      px(ctx, 12, 5, '#ffffff', 2, 2); // faisca na lamina
     }
-    px(ctx, 13, 1, hi, 2, 2);
+    contorno(ctx, contMadeira);
   } else if (kind === 'shield') {
-    // Heraldic Kite / Heater Shield with rim and emblem
-    px(ctx, 3, 1, accent, 10, 1);
-    px(ctx, 2, 2, accent, 12, 9);
+    // Escudo cheio: borda grossa de accent, campo com luz/sombra,
+    // faixa central, umbo dourado e rebites nos cantos.
+    px(ctx, 2, 1, accent, 12, 10);
     px(ctx, 3, 11, accent, 10, 2);
     px(ctx, 5, 13, accent, 6, 2);
     px(ctx, 7, 15, accent, 2, 1);
-
-    px(ctx, 4, 2, main, 8, 9);
-    px(ctx, 5, 11, main, 6, 2);
-    px(ctx, 6, 13, main, 4, 1);
-
-    // Highlight & central diamond boss
-    px(ctx, 4, 2, hi, 3, 4);
-    px(ctx, 6, 5, accent, 4, 4);
+    px(ctx, 4, 3, main, 8, 8);
+    px(ctx, 5, 11, main, 6, 1);
+    px(ctx, 4, 3, hi, 3, 8); // luz da esquerda
+    px(ctx, 10, 3, lo, 2, 8); // sombra da direita
+    px(ctx, 7, 3, accent, 2, 9); // faixa central
+    bolinha(ctx, 7.5, 7, 2.7, 2.7, accent); // umbo
     px(ctx, 7, 6, '#facc15', 2, 2);
+    for (const [x, y] of [[3,2],[11,2],[3,9],[11,9]] as [number, number][]) {
+      px(ctx, x, y, shadeColor(accent, 0.55), 2, 2); // rebites
+    }
+    contorno(ctx, shadeColor(accent, 0.45));
   } else if (kind === 'armor') {
     if (info.armorSlot === 'helmet') {
-      px(ctx, 4, 2, hi, 8, 2);
-      px(ctx, 3, 4, main, 10, 7);
-      px(ctx, 2, 7, lo, 2, 5);
-      px(ctx, 12, 7, lo, 2, 5);
-      // Visor opening + brow trim
-      px(ctx, 5, 7, '#0f172a', 6, 4);
-      px(ctx, 7, 5, accent, 2, 3);
-      px(ctx, 4, 3, accent, 8, 1);
+      // Elmo cheio: cupula, protecao de bochecha, visor e crista.
+      px(ctx, 5, 1, hi, 6, 2);
+      px(ctx, 3, 3, main, 10, 6);
+      px(ctx, 3, 3, hi, 3, 6); // luz da esquerda
+      px(ctx, 11, 3, lo, 2, 6); // sombra da direita
+      px(ctx, 2, 7, lo, 3, 6); // bochechas
+      px(ctx, 11, 7, lo, 3, 6);
+      px(ctx, 5, 7, '#0f172a', 6, 4); // visor
+      px(ctx, 7, 2, accent, 2, 5); // crista / faixa
+      px(ctx, 3, 12, accent, 10, 2); // borda de baixo
+      if (itemId === ITEM_IDS.HELMET_EXPLORER) {
+        // Explorador: aba larga de chapeu + oculos azuis no visor.
+        px(ctx, 1, 6, lo, 14, 2); // aba
+        px(ctx, 1, 6, hi, 14, 1);
+        px(ctx, 4, 8, accent, 3, 3); // lente esquerda
+        px(ctx, 9, 8, accent, 3, 3); // lente direita
+        px(ctx, 5, 8, '#bae6fd', 1, 1);
+        px(ctx, 10, 8, '#bae6fd', 1, 1);
+        px(ctx, 7, 9, '#0f172a', 2, 1); // ponte dos oculos
+      }
+      if (main === '#38bdf8' || itemId === ITEM_IDS.DIAMOND_HELMET) {
+        px(ctx, 12, 2, '#ffffff', 2, 2); // brilho do diamante
+      }
     } else if (info.armorSlot === 'chestplate') {
-      // Pauldrons + Chestplate torso
-      px(ctx, 2, 2, hi, 4, 4);
-      px(ctx, 10, 2, hi, 4, 4);
+      // Peitoral cheio: ombreiras grandes, placas do peito, emblema,
+      // cinto com fivela e rebites.
+      px(ctx, 1, 2, hi, 5, 5); // ombreiras
+      px(ctx, 10, 2, hi, 5, 5);
+      px(ctx, 1, 6, lo, 3, 4);
+      px(ctx, 12, 6, lo, 3, 4);
       px(ctx, 4, 3, main, 8, 10);
-      px(ctx, 5, 2, '#0f172a', 6, 2); // collar gap
-      px(ctx, 2, 6, lo, 2, 4);
-      px(ctx, 12, 6, lo, 2, 4);
-      // Chest emblem & belt trim
-      px(ctx, 6, 6, accent, 4, 3);
-      px(ctx, 4, 11, accent, 8, 2);
+      px(ctx, 4, 3, hi, 3, 10); // luz da esquerda
+      px(ctx, 10, 3, lo, 2, 10); // sombra da direita
+      px(ctx, 5, 2, '#0f172a', 6, 2); // gola
+      px(ctx, 4, 8, lo, 8, 1); // junta das placas
+      px(ctx, 7, 5, accent, 2, 2); // emblema em losango
+      px(ctx, 6, 6, accent, 4, 2);
+      px(ctx, 7, 8, accent, 2, 1);
+      px(ctx, 4, 11, accent, 8, 2); // cinto
+      px(ctx, 7, 11, '#facc15', 2, 2); // fivela
+      for (const [x, y] of [[2,3],[12,3]] as [number, number][]) px(ctx, x, y, lo, 2, 2);
+      if (itemId === ITEM_IDS.PEITORAL_LENDARIO_BRASIL) {
+        // Losango amarelo + circulo azul do Brasil no peito.
+        px(ctx, 7, 4, '#facc15', 2, 2);
+        px(ctx, 5, 6, '#facc15', 6, 2);
+        px(ctx, 7, 8, '#facc15', 2, 2);
+        bolinha(ctx, 7.5, 7, 1.7, 1.7, '#2563eb');
+      }
+      if (itemId === ITEM_IDS.DIAMOND_CHESTPLATE) px(ctx, 12, 3, '#ffffff', 2, 2);
     } else if (info.armorSlot === 'leggings') {
-      // Leg plates with a belt band
-      px(ctx, 3, 3, accent, 10, 3);
-      px(ctx, 3, 6, main, 4, 9);
-      px(ctx, 9, 6, main, 4, 9);
-      px(ctx, 2, 6, lo, 1, 9);
-      px(ctx, 13, 6, lo, 1, 9);
+      // Calca cheia: cinturao, pernas grossas, joelheiras e sombra.
+      px(ctx, 3, 2, accent, 10, 3); // cinturao
+      px(ctx, 7, 2, '#facc15', 2, 3); // fivela
+      px(ctx, 3, 5, main, 4, 10);
+      px(ctx, 9, 5, main, 4, 10);
+      px(ctx, 3, 5, hi, 2, 10); // luz
+      px(ctx, 11, 5, lo, 2, 10); // sombra
+      px(ctx, 3, 9, accent, 4, 3); // joelheiras
+      px(ctx, 9, 9, accent, 4, 3);
+      px(ctx, 3, 14, lo, 4, 1);
+      px(ctx, 9, 14, lo, 4, 1);
     } else {
-      // Paired armored boots
-      px(ctx, 3, 5, main, 4, 7);
-      px(ctx, 9, 5, main, 4, 7);
-      px(ctx, 2, 10, lo, 5, 3);
-      px(ctx, 9, 10, lo, 5, 3);
-      px(ctx, 3, 5, accent, 4, 2);
-      px(ctx, 9, 5, accent, 4, 2);
-      px(ctx, 3, 7, hi, 2, 2);
-      px(ctx, 9, 7, hi, 2, 2);
+      // Botas cheias em par: cano, pe comprido, sola escura e fivela.
+      for (const ox of [2, 9]) {
+        px(ctx, ox, 3, main, 4, 8); // cano
+        px(ctx, ox, 3, hi, 2, 8); // luz
+        px(ctx, ox + 3, 3, lo, 1, 8); // sombra
+        px(ctx, ox, 3, accent, 4, 2); // faixa do cano
+        px(ctx, ox, 10, main, 6, 3); // pe
+        px(ctx, ox + 4, 10, hi, 2, 2); // biqueira
+        px(ctx, ox, 13, '#292524', 6, 2); // sola grossa
+        px(ctx, ox + 1, 6, '#facc15', 2, 2); // fivela
+      }
+      if (itemId === ITEM_IDS.BOOTS_TURBO) {
+        // Turbo: asinhas douradas atras + raio amarelo no cano.
+        px(ctx, 0, 5, '#fde68a', 2, 3);
+        px(ctx, 14, 5, '#fde68a', 2, 3);
+        px(ctx, 4, 6, '#facc15', 2, 2);
+        px(ctx, 3, 8, '#facc15', 2, 2);
+        px(ctx, 11, 6, '#facc15', 2, 2);
+        px(ctx, 10, 8, '#facc15', 2, 2);
+      }
+      if (itemId === ITEM_IDS.DIAMOND_BOOTS) px(ctx, 12, 4, '#ffffff', 2, 2);
     }
+    contorno(ctx, cont);
   } else if (itemId === ITEM_IDS.GOLD_COIN) {
-    px(ctx, 5, 2, lo, 6, 12);
-    px(ctx, 3, 4, lo, 10, 8);
-    px(ctx, 4, 3, main, 8, 10);
-    px(ctx, 5, 4, hi, 5, 3);
-    px(ctx, 7, 5, accent, 2, 6);
-    px(ctx, 6, 6, '#fef9c3', 1, 4);
+    // Moeda de ouro redondinha e cheia, com anel e estrela no meio.
+    bolinha(ctx, 7.5, 7.5, 6.4, 6.4, lo);
+    bolinha(ctx, 7.5, 7.5, 5.7, 5.7, main);
+    bolinha(ctx, 5.5, 5, 2.6, 2, hi);
+    bolinha(ctx, 7.5, 7.5, 3.6, 3.6, accent);
+    bolinha(ctx, 7.5, 7.5, 3, 3, main);
+    px(ctx, 7, 5, accent, 2, 6); // estrela / cifra
+    px(ctx, 5, 7, accent, 6, 2);
+    px(ctx, 7, 7, '#fef9c3', 2, 2);
+    contorno(ctx, shadeColor(main, 0.45));
   } else if (kind === 'food') {
     if (itemId === ITEM_IDS.RAW_FISH || itemId === ITEM_IDS.COOKED_FISH) {
-      // Fish tail & body
-      px(ctx, 2, 6, accent, 2, 4);
-      px(ctx, 4, 5, main, 7, 6);
-      px(ctx, 11, 6, main, 3, 4);
-      px(ctx, 6, 4, hi, 4, 2);
-      px(ctx, 5, 7, lo, 5, 2);
-      px(ctx, 12, 7, '#0f172a', 1, 1);
+      // Peixe cheio: rabo em leque, corpo redondo, barbatana e olho.
+      px(ctx, 0, 4, accent, 3, 3); // rabo
+      px(ctx, 0, 9, accent, 3, 3);
+      px(ctx, 2, 6, accent, 3, 4);
+      bolinha(ctx, 9, 8, 5.4, 4, lo);
+      bolinha(ctx, 9, 7.6, 5.1, 3.7, main);
+      bolinha(ctx, 8, 5.8, 3, 1.6, hi); // luz do lombo
+      px(ctx, 6, 10, accent, 5, 2); // barriga / barbatana
+      px(ctx, 12, 6, '#0f172a', 2, 2); // olho
+      px(ctx, 10, 9, lo, 2, 2); // guelra
       if (itemId === ITEM_IDS.COOKED_FISH) {
-        px(ctx, 6, 6, '#78350f', 1, 4);
-        px(ctx, 9, 6, '#78350f', 1, 4);
+        px(ctx, 6, 5, '#78350f', 2, 6); // marcas da grelha
+        px(ctx, 9, 5, '#78350f', 2, 6);
       }
+      contorno(ctx, shadeColor(main, 0.45));
     } else if (itemId === ITEM_IDS.RAW_MEAT || itemId === ITEM_IDS.COOKED_MEAT) {
-      // Steak / Churrasco cut
-      px(ctx, 3, 5, lo, 10, 7);
-      px(ctx, 4, 4, main, 8, 7);
-      px(ctx, 5, 5, hi, 5, 3);
-      px(ctx, 9, 7, '#f8fafc', 3, 2); // bone/marbling
+      // Corte de carne cheio com ossinho e gordura.
+      bolinha(ctx, 7.5, 8.5, 6, 4.8, lo);
+      bolinha(ctx, 7.5, 8, 5.6, 4.4, main);
+      bolinha(ctx, 5.8, 6.3, 2.8, 1.9, hi);
+      bolinha(ctx, 10, 9, 1.8, 1.5, '#f8fafc'); // ossinho
+      px(ctx, 4, 10, accent, 4, 2); // gordura
       if (itemId === ITEM_IDS.COOKED_MEAT) {
-        px(ctx, 5, 6, accent, 4, 1);
-        px(ctx, 5, 8, accent, 5, 1);
+        px(ctx, 4, 6, accent, 8, 2); // listras da grelha
+        px(ctx, 4, 10, accent, 8, 2);
       }
+      contorno(ctx, shadeColor(main, 0.45));
     } else if (itemId === ITEM_IDS.PAO_DE_QUEIJO) {
-      // Golden baked bun
-      px(ctx, 4, 5, lo, 8, 7);
-      px(ctx, 3, 7, main, 10, 5);
-      px(ctx, 5, 4, hi, 6, 5);
-      px(ctx, 6, 5, '#fef3c7', 3, 2);
+      // Pao de queijo: tres bolinhas douradas juntinhas, rachadinhas.
+      bolinha(ctx, 5, 10, 3.8, 3.4, lo);
+      bolinha(ctx, 11, 10, 3.8, 3.4, lo);
+      bolinha(ctx, 8, 6.5, 4.2, 3.8, lo);
+      bolinha(ctx, 5, 9.6, 3.4, 3, main);
+      bolinha(ctx, 11, 9.6, 3.4, 3, main);
+      bolinha(ctx, 8, 6.1, 3.8, 3.4, main);
+      bolinha(ctx, 6.8, 5, 1.8, 1.3, hi);
+      px(ctx, 7, 7, accent, 3, 2); // rachadinha do queijo
+      px(ctx, 4, 10, accent, 2, 2);
+      px(ctx, 11, 10, accent, 2, 2);
+      contorno(ctx, shadeColor(main, 0.5));
     } else {
-      // Coco Verde with straw
-      px(ctx, 4, 5, lo, 8, 8);
-      px(ctx, 3, 6, main, 10, 6);
-      px(ctx, 5, 4, hi, 6, 3);
-      px(ctx, 7, 4, '#f8fafc', 2, 2);
-      px(ctx, 8, 1, '#facc15', 1, 4);
-      px(ctx, 9, 1, '#facc15', 2, 1);
+      // Comida sem desenho proprio (reserva): bolota cheia da cor dela.
+      bolinha(ctx, 7.5, 8.5, 5.6, 5, lo);
+      bolinha(ctx, 7.5, 8, 5.2, 4.6, main);
+      bolinha(ctx, 5.8, 6.3, 2, 1.6, hi);
+      px(ctx, 7, 2, '#365314', 2, 3); // cabinho
+      px(ctx, 9, 2, '#65a30d', 4, 2); // folha
+      contorno(ctx, shadeColor(main, 0.45));
     }
-  } else if (itemId === BLOCK_IDS.FURNACE) {
-    px(ctx, 2, 2, '#64748b', 12, 12);
-    px(ctx, 2, 2, '#94a3b8', 12, 2);
-    px(ctx, 4, 4, '#0f172a', 8, 3);
-    px(ctx, 4, 9, '#1e1b18', 8, 4);
-    px(ctx, 5, 10, '#f97316', 6, 3);
-    px(ctx, 6, 11, '#facc15', 4, 2);
   } else if (itemId === ITEM_IDS.STICK) {
-    for (let i = 3; i <= 12; i++) {
-      px(ctx, i, 15 - i, wood, 2, 2);
-    }
+    // Graveto grosso com no e folhinha (nada de risquinho).
+    linhaGorda(ctx, 3, 13, 12, 4, woodDark, 3);
+    linhaGorda(ctx, 3, 12, 12, 3, wood, 2);
+    px(ctx, 7, 8, '#5c381b', 2, 2); // no do graveto
+    px(ctx, 11, 1, '#65a30d', 4, 3); // folha na ponta
+    px(ctx, 12, 2, '#84cc16', 2, 1);
+    contorno(ctx, contMadeira);
   } else if (itemId === ITEM_IDS.COAL || itemId === ITEM_IDS.IRON_INGOT || itemId === ITEM_IDS.GOLD_INGOT || itemId === ITEM_IDS.DIAMOND || itemId === ITEM_IDS.EMERALD) {
     desenharMontinho(ctx, coresMontinho(main, accent));
   } else if (itemId === ITEM_IDS.BONE) {
-    px(ctx, 3, 10, accent, 3, 3);
-    px(ctx, 10, 3, accent, 3, 3);
-    for (let i = 4; i <= 11; i++) {
-      px(ctx, i, 15 - i, main, 2, 2);
-    }
+    // Osso grosso com as pontas redondas dos dois lados.
+    linhaGorda(ctx, 4, 11, 11, 4, accent, 4);
+    linhaGorda(ctx, 4, 11, 11, 4, main, 3);
+    bolinha(ctx, 3, 11, 2.4, 2.4, main);
+    bolinha(ctx, 5, 13, 2.4, 2.4, main);
+    bolinha(ctx, 11, 3, 2.4, 2.4, main);
+    bolinha(ctx, 13, 5, 2.4, 2.4, main);
+    px(ctx, 6, 8, '#ffffff', 3, 2); // brilho
+    contorno(ctx, '#94a3b8');
   } else if (itemId === ITEM_IDS.STRING) {
-    px(ctx, 5, 3, main, 6, 1);
-    px(ctx, 4, 5, hi, 8, 1);
-    px(ctx, 5, 7, main, 6, 2);
-    px(ctx, 4, 10, accent, 8, 2);
+    // Novelo de fio cheio, enrolado, com a pontinha solta grossa.
+    bolinha(ctx, 7.5, 8, 5.6, 5, accent);
+    bolinha(ctx, 7.5, 7.6, 5.2, 4.6, main);
+    const volta = shadeColor(accent, 0.72); // voltas com contraste
+    px(ctx, 3, 5, volta, 10, 2);
+    px(ctx, 2, 8, volta, 12, 2);
+    px(ctx, 3, 11, volta, 10, 2);
+    px(ctx, 5, 3, volta, 2, 10);
+    px(ctx, 10, 3, volta, 2, 10);
+    bolinha(ctx, 5.5, 5.5, 1.8, 1.4, '#ffffff');
+    linhaGorda(ctx, 12, 12, 14, 14, accent, 2); // pontinha solta
+    contorno(ctx, shadeColor(accent, 0.6));
   } else {
-    // 3D isometric-style block tile preview
+    // Reserva generica encorpada (item futuro sem desenho): cubo com
+    // bevel, luz em cima/esquerda, sombra embaixo/direita e contorno.
     px(ctx, 2, 2, hi, 12, 12);
     px(ctx, 2, 6, main, 12, 8);
     px(ctx, 2, 11, accent, 12, 3);
-    px(ctx, 3, 3, shadeColor(hi, 1.1), 4, 2);
+    px(ctx, 3, 3, shadeColor(hi, 1.15), 5, 2);
+    px(ctx, 2, 2, shadeColor(hi, 1.15), 2, 12);
+    px(ctx, 12, 2, lo, 2, 12);
+    contorno(ctx, cont);
   }
+}
+
+// Bloco cujo icone de verdade vem do atlas: enquanto o atlas nao existe
+// (previa no lobby), o desenho e so o cubinho de reserva e NAO pode
+// ficar preso no cache — senao o icone certo nunca nasce.
+function aguardandoAtlas(itemId: number): boolean {
+  const info = getItemInfo(itemId);
+  return !!info && info.kind === 'block' && !getAtlasCanvas();
 }
 
 export function getEquipmentIconUrl(itemId: number): string {
@@ -1292,7 +1561,7 @@ export function getEquipmentIconUrl(itemId: number): string {
   if (!ctx) return '';
   drawEquipmentPixels(ctx, itemId);
   const url = c.toDataURL();
-  iconDataUrlCache.set(itemId, url);
+  if (!aguardandoAtlas(itemId)) iconDataUrlCache.set(itemId, url);
   return url;
 }
 
@@ -1310,7 +1579,7 @@ export function getEquipmentCanvasTexture(itemId: number): THREE.CanvasTexture {
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
   tex.needsUpdate = true;
-  textureCache.set(itemId, tex);
+  if (!aguardandoAtlas(itemId)) textureCache.set(itemId, tex);
   return tex;
 }
 
@@ -1326,36 +1595,75 @@ export function createArmorPlateTexture(mainColor: string, accentColor: string, 
   const hi = shadeColor(mainColor, 1.2);
   const lo = shadeColor(mainColor, 0.7);
 
+  const escuro = shadeColor(mainColor, 0.45);
+  const claro = shadeColor(mainColor, 1.45);
+
   ctx.fillStyle = mainColor;
   ctx.fillRect(0, 0, 32, 32);
 
-  // Rivets & plate seams (Minecraft armor layer style)
+  // Placa encorpada com bevel: borda escura grossa, luz em cima e na
+  // esquerda, sombra embaixo e na direita, painel interno levantado.
+  ctx.fillStyle = escuro;
+  ctx.fillRect(0, 0, 32, 3);
+  ctx.fillRect(0, 29, 32, 3);
+  ctx.fillRect(0, 0, 3, 32);
+  ctx.fillRect(29, 0, 3, 32);
+  ctx.fillStyle = claro;
+  ctx.fillRect(3, 3, 26, 3);
+  ctx.fillRect(3, 3, 3, 26);
   ctx.fillStyle = lo;
-  ctx.fillRect(0, 0, 32, 2);
-  ctx.fillRect(0, 30, 32, 2);
-  ctx.fillRect(0, 0, 2, 32);
-  ctx.fillRect(30, 0, 2, 32);
+  ctx.fillRect(3, 26, 26, 3);
+  ctx.fillRect(26, 3, 3, 26);
+  ctx.fillStyle = shadeColor(mainColor, 1.08);
+  ctx.fillRect(6, 6, 20, 20); // painel interno
+  ctx.fillStyle = lo;
+  ctx.fillRect(6, 24, 20, 2); // junta da placa
+  ctx.fillRect(15, 6, 2, 20); // junta do meio
 
-  ctx.fillStyle = hi;
-  ctx.fillRect(3, 3, 26, 2);
-  ctx.fillRect(3, 3, 2, 26);
+  // Rebites grandes nos quatro cantos, com brilho.
+  for (const [rx, ry] of [[4, 4], [24, 4], [4, 24], [24, 24]] as [number, number][]) {
+    ctx.fillStyle = escuro;
+    ctx.fillRect(rx, ry, 4, 4);
+    ctx.fillStyle = claro;
+    ctx.fillRect(rx, ry, 2, 2);
+  }
 
   if (kind === 'chest') {
-    // Breastplate chevron & belt
+    // Emblema cheio em losango + cinto com fivela grande.
     ctx.fillStyle = accentColor;
-    ctx.fillRect(10, 8, 12, 6);
-    ctx.fillRect(0, 22, 32, 4);
+    ctx.fillRect(13, 7, 6, 3);
+    ctx.fillRect(10, 10, 12, 5);
+    ctx.fillRect(13, 15, 6, 3);
     ctx.fillStyle = '#facc15';
-    ctx.fillRect(13, 22, 6, 4);
+    ctx.fillRect(14, 11, 4, 3);
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(0, 22, 32, 5); // cinto
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(12, 22, 8, 5); // fivela
+    ctx.fillStyle = escuro;
+    ctx.fillRect(15, 24, 2, 2);
   } else if (kind === 'helmet') {
+    // Crista larga no meio + faixa da testa com gema.
     ctx.fillStyle = accentColor;
-    ctx.fillRect(13, 2, 6, 18);
-    ctx.fillRect(2, 22, 28, 3);
+    ctx.fillRect(12, 0, 8, 20);
+    ctx.fillStyle = shadeColor(accentColor, 1.35);
+    ctx.fillRect(12, 0, 3, 20);
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(2, 21, 28, 5); // faixa da testa
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(14, 22, 4, 3); // gema
   } else {
+    // Botas: faixa larga no cano + sola grossa escura.
     ctx.fillStyle = accentColor;
-    ctx.fillRect(2, 4, 28, 5);
+    ctx.fillRect(2, 4, 28, 7);
+    ctx.fillStyle = shadeColor(accentColor, 1.35);
+    ctx.fillRect(2, 4, 28, 2);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(14, 5, 4, 5); // fivela
+    ctx.fillStyle = escuro;
+    ctx.fillRect(2, 23, 28, 7); // sola
     ctx.fillStyle = lo;
-    ctx.fillRect(2, 24, 28, 6);
+    ctx.fillRect(2, 23, 28, 2);
   }
 
   const tex = new THREE.CanvasTexture(c);
