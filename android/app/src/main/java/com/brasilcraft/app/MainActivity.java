@@ -82,6 +82,10 @@ public class MainActivity extends Activity {
     private PointerIcon iconeCursorInvisivel = null;
     private long ultimaTentativaCapturaMs = 0;
     private volatile String diagUltimoErro = "nenhum";
+    // Tela de manutencao/atualizando: progresso real do download
+    // para a barra dentro do jogo (sem zip/site para o jogador).
+    private volatile String atualizacaoEstado = "parado";
+    private volatile long atualizacaoId = -1;
 
     public class MouseBridge {
         @JavascriptInterface
@@ -138,6 +142,8 @@ public class MainActivity extends Activity {
                 final DownloadManager dm =
                     (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
                 final long idDownload = dm.enqueue(pedido);
+                atualizacaoId = idDownload;
+                atualizacaoEstado = "baixando";
                 BroadcastReceiver receptor = new BroadcastReceiver() {
                     @Override
                     public void onReceive(Context contexto, Intent intent) {
@@ -145,6 +151,7 @@ public class MainActivity extends Activity {
                             DownloadManager.EXTRA_DOWNLOAD_ID, -1);
                         if (id != idDownload) return;
                         try { unregisterReceiver(this); } catch (Exception ignored) {}
+                        atualizacaoEstado = "instalando";
                         if (ehZip) extrairEInstalar(destino);
                         else abrirInstalador(dm, idDownload);
                     }
@@ -162,6 +169,28 @@ public class MainActivity extends Activity {
                 diagUltimoErro = e.getClass().getSimpleName();
                 return false;
             }
+        }
+
+        /** "estado,baixado,total" para a tela Manutencao - atualizando. */
+        @JavascriptInterface
+        public String getProgressoAtualizacao() {
+            long baixado = 0;
+            long total = 0;
+            try {
+                if (atualizacaoId >= 0) {
+                    DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                    android.database.Cursor c = dm.query(
+                        new DownloadManager.Query().setFilterById(atualizacaoId));
+                    if (c != null && c.moveToFirst()) {
+                        baixado = c.getLong(c.getColumnIndexOrThrow(
+                            DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                        total = c.getLong(c.getColumnIndexOrThrow(
+                            DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                    }
+                    if (c != null) c.close();
+                }
+            } catch (Exception ignored) {}
+            return atualizacaoEstado + "," + baixado + "," + total;
         }
 
         @JavascriptInterface
@@ -220,7 +249,7 @@ public class MainActivity extends Activity {
                         break;
                     }
                 }
-                if (!achou || apk.length() == 0) { diagUltimoErro = "zip-sem-apk"; return; }
+                if (!achou || apk.length() == 0) { diagUltimoErro = "zip-sem-apk"; atualizacaoEstado = "erro"; return; }
                 PackageInstaller instalador = getPackageManager().getPackageInstaller();
                 PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
                     PackageInstaller.SessionParams.MODE_FULL_INSTALL);
@@ -243,6 +272,7 @@ public class MainActivity extends Activity {
                 }
             } catch (Exception e) {
                 diagUltimoErro = e.getClass().getSimpleName();
+                atualizacaoEstado = "erro";
             }
         }).start();
     }

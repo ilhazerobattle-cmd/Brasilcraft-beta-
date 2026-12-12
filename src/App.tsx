@@ -367,6 +367,8 @@ export default function App() {
   const [estadoAtualizacao, setEstadoAtualizacao] = useState<EstadoAtualizacao>({ tipo: 'verificando' });
   const [avisoAtualizacaoFechado, setAvisoAtualizacaoFechado] = useState(false);
   const [baixandoAtualizacao, setBaixandoAtualizacao] = useState(false);
+  // Tela de manutenção/atualizando com progresso real do download.
+  const [progressoAtualizacao, setProgressoAtualizacao] = useState<{ estado: string; pct: number } | null>(null);
   const conferirAtualizacao = useCallback(async () => {
     const estado = await verificarAtualizacao();
     setEstadoAtualizacao(estado);
@@ -381,8 +383,29 @@ export default function App() {
     if (estadoAtualizacao.tipo !== 'nova') return;
     salvarRef.current(); // salva tudo antes de atualizar: nada se perde
     setBaixandoAtualizacao(true);
+    setProgressoAtualizacao({ estado: 'baixando', pct: 0 });
     baixarEInstalarAtualizacao(estadoAtualizacao.info.apkUrl);
   };
+  // Progresso da tela de manutenção: lê a ponte nativa 2x por segundo.
+  useEffect(() => {
+    if (!baixandoAtualizacao) return;
+    const id = window.setInterval(() => {
+      const ponte = (window as unknown as { BrasilcraftAndroid?: Record<string, unknown> }).BrasilcraftAndroid;
+      try {
+        const bruto = ponte?.getProgressoAtualizacao != null
+          ? String((ponte.getProgressoAtualizacao as () => string)())
+          : '';
+        const [estado, baixado, total] = bruto.split(',');
+        const b = Number(baixado) || 0;
+        const t = Number(total) || 0;
+        setProgressoAtualizacao({
+          estado: estado || 'baixando',
+          pct: t > 0 ? Math.min(100, Math.round((b / t) * 100)) : 0,
+        });
+      } catch { /* sem ponte (navegador): barra fica no começo */ }
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [baixandoAtualizacao]);
   const [lobbyView, setLobbyView] = useState<'home' | 'worlds' | 'skin' | 'settings'>('home');
   const [lockedNick, setLockedNick] = useState<LockedNick | null>(loadLockedNick);
   const [playerName, setPlayerName] = useState(() => loadLockedNick()?.nick ?? 'Brasuca10');
@@ -2789,6 +2812,45 @@ export default function App() {
 
   return (
     <div className="relative h-[100dvh] w-screen overflow-hidden bg-slate-950">
+      {/* Tela de manutenção: atualizando dentro do jogo, sem zip/site */}
+      {baixandoAtualizacao && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/92 p-4">
+          <div className="w-[min(92vw,420px)] rounded-3xl border-2 border-cyan-300 bg-slate-900 p-5 text-center shadow-2xl">
+            <div className="text-4xl">🛠️</div>
+            <div className="mt-2 text-xl font-black text-white">Manutenção</div>
+            <div className="mt-1 text-sm font-semibold text-cyan-200">
+              {progressoAtualizacao?.estado === 'instalando'
+                ? 'Baixou! Abrindo a instalação por cima…'
+                : progressoAtualizacao?.estado === 'erro'
+                  ? 'Deu um erro ao baixar. Fecha e tenta de novo.'
+                  : 'Atualizando o jogo…'}
+            </div>
+            <div className="mt-4 h-4 overflow-hidden rounded-full border border-white/20 bg-slate-950">
+              <div
+                className="h-full rounded-full bg-emerald-400 transition-all duration-500"
+                style={{ width: `${progressoAtualizacao?.estado === 'instalando' ? 100 : (progressoAtualizacao?.pct ?? 0)}%` }}
+              />
+            </div>
+            <div className="mt-2 text-[12px] font-bold text-slate-300">
+              {progressoAtualizacao?.estado === 'instalando' ? '100%' : `${progressoAtualizacao?.pct ?? 0}%`}
+            </div>
+            <p className="mt-3 text-[11px] leading-snug text-slate-400">
+              Não precisa descompactar nada nem sair do jogo. Quando terminar de
+              baixar, o Android pede um toque para instalar por cima — teu mundo
+              e teus itens ficam salvos.
+            </p>
+            {progressoAtualizacao?.estado === 'erro' && (
+              <button
+                onClick={() => { setBaixandoAtualizacao(false); setProgressoAtualizacao(null); }}
+                className="mt-3 rounded-lg border border-white/20 bg-slate-800 px-4 py-2 text-sm font-bold text-white"
+              >
+                Fechar
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Aviso de nova versão — aparece no lobby e na partida */}
       {estadoAtualizacao.tipo === 'nova' && !avisoAtualizacaoFechado && (
         <div className="fixed left-1/2 top-3 z-[150] w-[min(92vw,430px)] -translate-x-1/2 rounded-2xl border-2 border-emerald-300 bg-slate-950/95 p-3 text-center shadow-2xl">
@@ -3381,6 +3443,18 @@ export default function App() {
               Fechar mapa
             </button>
           </div>
+        </div>
+      )}
+
+      {/* FPS pequeno embaixo na esquerda (pedido do Gilberto):
+          o motor escreve direto neste elemento a cada 0,5 s, sem
+          re-renderizar o React. */}
+      {entered && (
+        <div
+          id="fps-visivel"
+          className="pointer-events-none fixed bottom-1 left-2 z-30 text-[11px] font-bold text-white [text-shadow:1px_1px_2px_rgba(0,0,0,0.9)]"
+        >
+          -- FPS
         </div>
       )}
 

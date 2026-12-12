@@ -661,6 +661,9 @@ export function buildChunkMesh(
 
   const group = new THREE.Group();
   group.position.set(startX, 0, startZ);
+  // Chunk parado: matriz calculada uma vez, sem custo por frame.
+  group.matrixAutoUpdate = false;
+  group.updateMatrix();
 
   let opaqueMesh: THREE.Mesh | null = null;
   if (opPos.length > 0) {
@@ -677,6 +680,7 @@ export function buildChunkMesh(
     // (com baú/fornalha/mesa recém-colocados) sumia da tela. São
     // poucos chunks ao redor, o custo é desprezível.
     opaqueMesh.frustumCulled = false;
+    opaqueMesh.matrixAutoUpdate = false;
     opaqueMesh.castShadow = true;
     opaqueMesh.receiveShadow = true;
     group.add(opaqueMesh);
@@ -693,6 +697,7 @@ export function buildChunkMesh(
 
     waterMesh = new THREE.Mesh(geo, materials.waterMaterial);
     waterMesh.frustumCulled = false;
+    waterMesh.matrixAutoUpdate = false;
     waterMesh.receiveShadow = true;
     waterMesh.renderOrder = 2;
     group.add(waterMesh);
@@ -708,6 +713,7 @@ export function buildChunkMesh(
 
     flowWaterMesh = new THREE.Mesh(geo, materials.waterFlowMaterial);
     flowWaterMesh.frustumCulled = false;
+    flowWaterMesh.matrixAutoUpdate = false;
     flowWaterMesh.receiveShadow = true;
     flowWaterMesh.renderOrder = 2;
     group.add(flowWaterMesh);
@@ -726,6 +732,7 @@ export function buildChunkMesh(
     // Lava nunca some da tela por corte de frustum: são poucos
     // chunks com lava e ela tem que ficar sempre visível brilhando.
     lavaMesh.frustumCulled = false;
+    lavaMesh.matrixAutoUpdate = false;
     group.add(lavaMesh);
   }
 
@@ -739,6 +746,7 @@ export function buildChunkMesh(
 
     glassMesh = new THREE.Mesh(geo, materials.glassMaterial);
     glassMesh.frustumCulled = false;
+    glassMesh.matrixAutoUpdate = false;
     glassMesh.renderOrder = 3;
     group.add(glassMesh);
   }

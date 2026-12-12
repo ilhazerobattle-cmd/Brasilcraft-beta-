@@ -1128,7 +1128,7 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   atlasTexture.colorSpace = THREE.SRGBColorSpace;
   atlasTexture.magFilter = THREE.NearestFilter;
   atlasTexture.minFilter = THREE.NearestMipmapLinearFilter;
-  atlasTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  atlasTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   atlasTexture.needsUpdate = true;
 
   const opaqueMaterial = new THREE.MeshStandardMaterial({
@@ -1174,7 +1174,7 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   waterTexture.wrapT = THREE.RepeatWrapping;
   waterTexture.magFilter = THREE.NearestFilter;
   waterTexture.minFilter = THREE.NearestMipmapLinearFilter;
-  waterTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  waterTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   waterTexture.needsUpdate = true;
 
   const waterMaterial = new THREE.MeshStandardMaterial({
@@ -1248,7 +1248,7 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   lavaTexture.wrapT = THREE.RepeatWrapping;
   lavaTexture.magFilter = THREE.NearestFilter;
   lavaTexture.minFilter = THREE.NearestMipmapLinearFilter;
-  lavaTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  lavaTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   lavaTexture.needsUpdate = true;
 
   // Lava brilha sozinha (emissive com a própria textura): o mar de

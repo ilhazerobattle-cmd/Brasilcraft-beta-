@@ -394,6 +394,10 @@ export class BrasilWorldEngine {
   private autoNivel = 0;
   private fpsFrames = 0;
   private fpsTempo = 0;
+  // FPS de verdade (relógio) mostrado pequeno embaixo na esquerda.
+  public fpsVisivel = 0;
+  private fpsVisivelFrames = 0;
+  private fpsVisivelTempo = 0;
   private fpsJanelasBoas = 0;
   // Resolução dinâmica temporária (1 = cheia): baixa em degraus suaves
   // quando o FPS real cai e volta quando sobra fôlego. Nunca muda a
@@ -2318,11 +2322,16 @@ export class BrasilWorldEngine {
     const dpr = this.isSoftwareGl
       ? Math.max(0.55, this.escalaDinamica)
       : Math.min(window.devicePixelRatio, tetoDpr);
-    this.renderer.setPixelRatio(dpr);
-    this.renderer.setSize(
-      this.container.clientWidth || window.innerWidth,
-      this.container.clientHeight || window.innerHeight,
-    );
+    // Só redimensiona se a resolução mudou de verdade: setSize a
+    // cada ajuste da qualidade automática realocava o canvas e
+    // dava um travamento visível.
+    if (Math.abs(this.renderer.getPixelRatio() - dpr) > 0.01) {
+      this.renderer.setPixelRatio(dpr);
+      this.renderer.setSize(
+        this.container.clientWidth || window.innerWidth,
+        this.container.clientHeight || window.innerHeight,
+      );
+    }
     // Sem filtro de saturação em nenhum nível (ver initRenderer): a cor
     // natural vem da fonte e não muda quando a qualidade automática cai.
     this.renderer.domElement.style.filter = 'none';
@@ -2911,7 +2920,21 @@ export class BrasilWorldEngine {
     // dt REAL entre frames (sem o teto de 0,05 da física): antes um
     // frame de 100 ms contava como 50 ms, o FPS parecia o dobro e a
     // qualidade automática reagia tarde — era parte do "tá lagado".
+    if (dtReal > 0) {
+      // FPS visível: janela de 0,5 s pelo relógio real, escrito
+      // direto no DOM (sem re-renderizar o React/HUD).
+      this.fpsVisivelFrames++;
+      this.fpsVisivelTempo += dtReal;
+      if (this.fpsVisivelTempo >= 0.5) {
+        this.fpsVisivel = Math.round(this.fpsVisivelFrames / this.fpsVisivelTempo);
+        this.fpsVisivelFrames = 0;
+        this.fpsVisivelTempo = 0;
+        const el = document.getElementById('fps-visivel');
+        if (el) el.textContent = `${this.fpsVisivel} FPS`;
+      }
+    }
     if (this.modoOtimizacao || this.menuOpen || dtReal <= 0) return;
+    dtReal = Math.min(dtReal, 0.5); // teto só para a qualidade automática
     // Reacao rapida: a janela de 0,9 s demorava para aliviar e a camera
     // em 1a pessoa ficava dando lag virando. Frame lento seguido baixa
     // a resolucao dinamica em degrau pequeno (quase nao se ve); a volta
@@ -4544,6 +4567,13 @@ export class BrasilWorldEngine {
         this.scene.remove(meshGroup.group);
         disposeChunkMesh(meshGroup);
         this.chunkMeshes.delete(key);
+      } else {
+        // Sombra só dos chunks perto (a câmera de sombra cobre
+        // ~34 blocos): chunk longe não entra no mapa de sombra,
+        // sem mudar nada do visual.
+        const [kx, kz] = key.split(',').map(Number);
+        const perto = Math.abs(kx - cx) <= 2 && Math.abs(kz - cz) <= 2;
+        if (meshGroup.opaqueMesh) meshGroup.opaqueMesh.castShadow = perto;
       }
     }
   }
@@ -7775,7 +7805,7 @@ export class BrasilWorldEngine {
       const agoraRealMs = performance.now();
       const dtReal = this.ultimoFrameRealMs ? (agoraRealMs - this.ultimoFrameRealMs) / 1000 : 0;
       this.ultimoFrameRealMs = agoraRealMs;
-      this.monitorarFps(Math.min(dtReal, 0.5));
+      this.monitorarFps(dtReal);
       this.sincronizarMouseNativo();
       this.tentarFixarMouseNoFrame();
       this.atualizarCursorMouse();
@@ -8001,7 +8031,7 @@ export class BrasilWorldEngine {
 
       // HUD (React) atualizado com menos frequência: re-renderizar a tela
       // inteira 10x por segundo pesava no celular.
-      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel >= 1 ? 500 : 300)) {
+      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel >= 1 ? 700 : 450)) {
         this.lastHudSend = now;
         this.pushHudSnapshot(false);
       }
