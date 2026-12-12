@@ -560,13 +560,36 @@ function desenharItemProprio(
     return true;
   }
   if (itemId === I.CRISTAL_BRASA_VIVA) {
-    // Cristal de Brasa Viva: pontas verde-azuladas com nucleo de brasa.
-    px(ctx, 7, 1, '#5eead4', 3, 12);
-    px(ctx, 8, 3, '#facc15', 1, 7);
-    px(ctx, 4, 5, '#14b8a6', 3, 8);
-    px(ctx, 10, 7, '#0f766e', 3, 6);
-    px(ctx, 5, 6, '#99f6e4', 1, 5);
-    px(ctx, 3, 13, '#134e4a', 10, 2);
+    // Cristal de Brasa Viva (po do minerio): cacho de cristais pontudos
+    // verde-azulados com nucleo amarelo de brasa, igual aos losangos do
+    // bloco do minerio. Antes eram barrinhas retangulares sobre uma base
+    // escura, que pareciam bugadas no inventario, na mao e dropado.
+    const cristal = (cx: number, topo: number, fundo: number, meiaLargura: number, nucleo: boolean) => {
+      for (let y = topo; y <= fundo; y++) {
+        const p = (y - topo) / Math.max(1, fundo - topo);
+        // Ponta em cima, mais largo no meio-alto e afinando ate a base.
+        const forma = p < 0.38 ? 0.25 + (p / 0.38) * 0.75 : 1 - ((p - 0.38) / 0.62) * 0.72;
+        const meia = Math.max(0.55, meiaLargura * forma);
+        const x0 = Math.round(cx - meia);
+        const x1 = Math.round(cx + meia);
+        for (let x = x0; x <= x1; x++) {
+          if (x < 0 || x > 15) continue;
+          const borda = x === x0 || x === x1 || y === topo || y === fundo;
+          let cor = borda ? '#083f3a' : x < cx ? '#5eead4' : x > cx ? '#0f766e' : '#14b8a6';
+          if (!borda && x === Math.round(cx) - 1) cor = '#99f6e4'; // faceta clara
+          if (nucleo && !borda && x === Math.round(cx) && y > topo + 2 && y < fundo - 1) {
+            cor = y % 2 === 0 ? '#facc15' : '#f59e0b'; // nucleo de brasa
+          }
+          px(ctx, x, y, cor);
+        }
+      }
+    };
+    cristal(4, 6, 14, 2.1, false); // cristalzinho da esquerda
+    cristal(12, 7, 14, 1.9, false); // cristalzinho da direita
+    cristal(8, 1, 15, 3.1, true); // cristal principal com nucleo
+    // Brilhinhos e graozinhos soltos do po, sem base escura.
+    px(ctx, 2, 3, '#fef08a'); px(ctx, 13, 2, '#ccfbf1'); px(ctx, 14, 10, '#facc15');
+    px(ctx, 1, 12, '#2dd4bf'); px(ctx, 6, 15, '#f59e0b'); px(ctx, 11, 15, '#2dd4bf');
     return true;
   }
   if (itemId === B.PLACA_PRESSAO_MADEIRA || itemId === B.PLACA_PRESSAO_PEDRA) {

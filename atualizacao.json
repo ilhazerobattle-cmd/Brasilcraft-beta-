@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121162,
-  "marca": "placa-minecraft · 12/12",
+  "versionCode": 2026121163,
+  "marca": "po-brasa · 12/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "Placa de pressao igual a do Minecraft: fina ocupando quase o bloco inteiro, madeira clara em tabuas e pedra cinza lisa, afunda com clique ao pisar. Madeira detecta qualquer coisa (ate item dropado), pedra so jogador e mob. Textura do minerio de Brasa Viva arrumada: cristais verde-azulados com nucleo de brasa bem visiveis na pedra escura."
+  "novidades": "Po/cristal do minerio de Brasa Viva arrumado: cacho de cristais pontudos verde-azulados com nucleo amarelo de brasa no inventario, na mao em 1a/3a pessoa e dropado no chao, igual aos losangos do bloco do minerio. Antes eram barrinhas retangulares sobre base escura."
 }

@@ -617,6 +617,46 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), iconMat);
     plate.position.y = 0.18;
     g.add(plate);
+  } else if (itemId === ITEM_IDS.CRISTAL_BRASA_VIVA) {
+    // Cristal de Brasa Viva na mao e dropado: cacho 3D de cristais
+    // pontudos verde-azulados brilhando, com nucleo amarelo de brasa no
+    // meio — igual ao desenho do inventario e aos losangos do minerio.
+    // Antes era a plaquinha plana com barrinhas retangulares (bugado).
+    const cristalMat = new THREE.MeshStandardMaterial({
+      color: '#14b8a6', emissive: '#0d9488', emissiveIntensity: 0.55,
+      roughness: 0.25, metalness: 0.1, flatShading: true,
+    });
+    const cristalClaroMat = new THREE.MeshStandardMaterial({
+      color: '#5eead4', emissive: '#14b8a6', emissiveIntensity: 0.5,
+      roughness: 0.2, metalness: 0.1, flatShading: true,
+    });
+    const nucleoMat = new THREE.MeshStandardMaterial({
+      color: '#facc15', emissive: '#f59e0b', emissiveIntensity: 0.95,
+      roughness: 0.35, flatShading: true,
+    });
+    const ponta = (x: number, altura: number, raio: number, inclinacao: number, mat: THREE.Material) => {
+      const shard = new THREE.Group();
+      const topo = new THREE.Mesh(new THREE.ConeGeometry(raio, altura * 0.72, 6), mat);
+      topo.position.y = altura * 0.64;
+      const base = new THREE.Mesh(new THREE.ConeGeometry(raio, altura * 0.34, 6), mat);
+      base.rotation.x = Math.PI;
+      base.position.y = altura * 0.17;
+      shard.add(topo, base);
+      shard.position.x = x;
+      shard.rotation.z = inclinacao;
+      return shard;
+    };
+    const cacho = new THREE.Group();
+    cacho.add(ponta(-0.11, 0.3, 0.055, 0.38, cristalMat));
+    cacho.add(ponta(0.11, 0.26, 0.05, -0.42, cristalMat));
+    cacho.add(ponta(0, 0.46, 0.085, 0, cristalClaroMat));
+    const nucleo = new THREE.Mesh(new THREE.OctahedronGeometry(0.04), nucleoMat);
+    nucleo.scale.set(0.7, 2.0, 0.7);
+    nucleo.position.set(0, 0.24, 0.06);
+    cacho.add(nucleo);
+    // Tamanho de item de mao (sem virar um cristal gigante na camera).
+    cacho.scale.setScalar(0.78);
+    g.add(cacho);
   } else if (info.kind === 'food' || info.kind === 'potion' || info.kind === 'material') {
     // Comida, poção e material na mão com a TEXTURA PRÓPRIA de cada um
     // (desenho pixel a pixel em equipmentTextures.ts), igual ao item do
