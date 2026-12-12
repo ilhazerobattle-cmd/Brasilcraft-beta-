@@ -1180,7 +1180,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-fio-brasa-viva',
     name: 'Fio de Brasa Viva (x4)',
-    description: '1 Cristal de Brasa Viva (minério bem fundo na caverna) vira 4 fios. Coloque no chão ou na parede ligando a placa até a porta ou o pistão: ligado, o fio acende verde-azulado com brasa amarela.',
+    description: '1 Pó de Brasa Viva (minério bem fundo na caverna) vira 4 fios. Coloque no chão ou na parede ligando a placa até a porta ou o pistão: ligado, o fio acende verde-azulado com brasa amarela.',
     category: 'especiais',
     ingredients: [{ blockId: ITEM_IDS.CRISTAL_BRASA_VIVA, count: 1 }],
     outputBlockId: BLOCK_IDS.FIO_BRASA_VIVA,
@@ -1189,7 +1189,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-pistao',
     name: 'Pistão',
-    description: 'Na grade 3x3: 3 tábuas em cima, pedra dos lados, 1 barra de ferro e 1 Cristal de Brasa Viva no meio. Coloque olhando para onde ele deve empurrar; ligando a energia, ele estica e empurra os blocos da frente.',
+    description: 'Na grade 3x3: 3 tábuas em cima, pedra dos lados, 1 barra de ferro e 1 Pó de Brasa Viva no meio. Coloque olhando para onde ele deve empurrar; ligando a energia, ele estica e empurra os blocos da frente.',
     category: 'especiais',
     ingredients: [
       { blockId: BLOCK_IDS.WOOD_PLANKS, count: 3 },

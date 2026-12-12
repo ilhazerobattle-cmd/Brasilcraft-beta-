@@ -1739,7 +1739,7 @@ const ITENS_NOVOS: [number, string, ItemKind, number, string, string, number?][]
   [ITEM_IDS.QUARTZO, 'Quartzo', 'material', 0, '#f8fafc', '#cbd5e1'],
   [ITEM_IDS.PLACA_MADEIRA, 'Placa de Madeira', 'material', 0, '#b07a3f', '#5c381b'],
   [ITEM_IDS.MACA, 'Maçã', 'food', 0, '#dc2626', '#65a30d', 4],
-  [ITEM_IDS.CRISTAL_BRASA_VIVA, 'Cristal de Brasa Viva', 'material', 0, '#2dd4bf', '#facc15'],
+  [ITEM_IDS.CRISTAL_BRASA_VIVA, 'Pó de Brasa Viva', 'material', 0, '#2dd4bf', '#facc15'],
 ];
 for (const [id, name, kind, tier, previewColor, accentColor, hungerRestore] of ITENS_NOVOS) {
   ITEM_DEFS[id] = {

@@ -574,19 +574,23 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
       perna.position.set(lx, 0.035, lz);
       g.add(perna);
     }
-  } else if (itemId === ITEM_IDS.LIVRO_PORTAIS) {
-    // Guia dos Portais na mão: livro 3D de verdade — capa marrom com a
-    // textura dos dois portais na frente, páginas claras e lombada.
-    const capa = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.07), iconMat);
+  } else if (itemId === ITEM_IDS.LIVRO_PORTAIS || (itemId >= ITEM_IDS.LIVRO_DANO && itemId <= ITEM_IDS.LIVRO_FARMS)) {
+    // Livros na mao: livro 3D de verdade — capa colorida do tipo
+    // (encantados com aura da cor), paginas claras e lombada.
+    const capaMat = itemId >= ITEM_IDS.LIVRO_DANO && itemId <= ITEM_IDS.LIVRO_RUINA_ARTROPODES
+      ? new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide, roughness: 0.4, emissive: info.accentColor, emissiveIntensity: 0.35 })
+      : iconMat;
+    const capa = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.27, 0.055), capaMat);
     capa.position.y = 0.18;
     const paginas = new THREE.Mesh(
-      new THREE.BoxGeometry(0.235, 0.315, 0.05),
+      new THREE.BoxGeometry(0.18, 0.25, 0.04),
       new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.9 }),
     );
     paginas.position.set(0.012, 0.18, -0.012);
-    const lombada = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.34, 0.075), accentMat);
-    lombada.position.set(-0.125, 0.18, 0);
+    const lombada = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.27, 0.06), accentMat);
+    lombada.position.set(-0.095, 0.18, 0);
     g.add(paginas, capa, lombada);
+    g.scale.setScalar(0.78);
   } else if (itemId === ITEM_IDS.ARCO) {
     // Arco na mão: madeira curvada, corda e flecha encaixada.
     const madeira = new THREE.MeshStandardMaterial({ color: '#7c4d29', roughness: 0.75 });
@@ -618,45 +622,49 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     plate.position.y = 0.18;
     g.add(plate);
   } else if (itemId === ITEM_IDS.CRISTAL_BRASA_VIVA) {
-    // Cristal de Brasa Viva na mao e dropado: cacho 3D de cristais
-    // pontudos verde-azulados brilhando, com nucleo amarelo de brasa no
-    // meio — igual ao desenho do inventario e aos losangos do minerio.
-    // Antes era a plaquinha plana com barrinhas retangulares (bugado).
-    const cristalMat = new THREE.MeshStandardMaterial({
-      color: '#14b8a6', emissive: '#0d9488', emissiveIntensity: 0.55,
-      roughness: 0.25, metalness: 0.1, flatShading: true,
+    // Po de Brasa Viva na mao e dropado: MONTINHO de po igual ao po
+    // do Minecraft (pedido do Gilberto: o cacho de cristais pontudos
+    // parecia coroa). Monte baixo e arredondado verde-azulado com
+    // graozinhos e pontinhos de brasa amarela, sem nenhuma ponta.
+    const poMat = new THREE.MeshStandardMaterial({
+      color: '#14b8a6', emissive: '#0d9488', emissiveIntensity: 0.35,
+      roughness: 0.9, flatShading: true,
     });
-    const cristalClaroMat = new THREE.MeshStandardMaterial({
-      color: '#5eead4', emissive: '#14b8a6', emissiveIntensity: 0.5,
-      roughness: 0.2, metalness: 0.1, flatShading: true,
+    const poClaroMat = new THREE.MeshStandardMaterial({
+      color: '#2dd4bf', emissive: '#14b8a6', emissiveIntensity: 0.35,
+      roughness: 0.9, flatShading: true,
     });
-    const nucleoMat = new THREE.MeshStandardMaterial({
-      color: '#facc15', emissive: '#f59e0b', emissiveIntensity: 0.95,
-      roughness: 0.35, flatShading: true,
+    const brasaMat = new THREE.MeshStandardMaterial({
+      color: '#facc15', emissive: '#f59e0b', emissiveIntensity: 0.8,
+      roughness: 0.6, flatShading: true,
     });
-    const ponta = (x: number, altura: number, raio: number, inclinacao: number, mat: THREE.Material) => {
-      const shard = new THREE.Group();
-      const topo = new THREE.Mesh(new THREE.ConeGeometry(raio, altura * 0.72, 6), mat);
-      topo.position.y = altura * 0.64;
-      const base = new THREE.Mesh(new THREE.ConeGeometry(raio, altura * 0.34, 6), mat);
-      base.rotation.x = Math.PI;
-      base.position.y = altura * 0.17;
-      shard.add(topo, base);
-      shard.position.x = x;
-      shard.rotation.z = inclinacao;
-      return shard;
-    };
-    const cacho = new THREE.Group();
-    cacho.add(ponta(-0.11, 0.3, 0.055, 0.38, cristalMat));
-    cacho.add(ponta(0.11, 0.26, 0.05, -0.42, cristalMat));
-    cacho.add(ponta(0, 0.46, 0.085, 0, cristalClaroMat));
-    const nucleo = new THREE.Mesh(new THREE.OctahedronGeometry(0.04), nucleoMat);
-    nucleo.scale.set(0.7, 2.0, 0.7);
-    nucleo.position.set(0, 0.24, 0.06);
-    cacho.add(nucleo);
-    // Tamanho de item de mao (sem virar um cristal gigante na camera).
-    cacho.scale.setScalar(0.78);
-    g.add(cacho);
+    const monte = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 7), poMat);
+    base.scale.set(1, 0.42, 1);
+    base.position.y = 0.045;
+    const meio = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 7), poClaroMat);
+    meio.scale.set(1, 0.5, 1);
+    meio.position.y = 0.1;
+    const topo = new THREE.Mesh(new THREE.SphereGeometry(0.075, 9, 6), poClaroMat);
+    topo.scale.set(1, 0.55, 1);
+    topo.position.y = 0.155;
+    monte.add(base, meio, topo);
+    // Graozinhos de po e de brasa espalhados pelo monte
+    const graos: [number, number, number, boolean][] = [
+      [-0.13, 0.07, 0.05, false], [0.12, 0.07, -0.06, false], [0.05, 0.13, 0.09, true],
+      [-0.06, 0.14, -0.08, false], [0.15, 0.05, 0.08, true], [-0.16, 0.04, -0.04, false],
+      [0.02, 0.19, 0.02, true], [-0.09, 0.1, 0.12, false], [0.1, 0.11, 0.11, false],
+    ];
+    for (const [gx, gy, gz, brasa] of graos) {
+      const grao = new THREE.Mesh(
+        new THREE.SphereGeometry(brasa ? 0.016 : 0.02, 6, 5),
+        brasa ? brasaMat : poClaroMat,
+      );
+      grao.position.set(gx, gy, gz);
+      monte.add(grao);
+    }
+    monte.scale.setScalar(0.5);
+    g.add(monte);
   } else if (info.kind === 'food' || info.kind === 'potion' || info.kind === 'material') {
     // Comida, poção e material na mão com a TEXTURA PRÓPRIA de cada um
     // (desenho pixel a pixel em equipmentTextures.ts), igual ao item do

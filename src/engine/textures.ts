@@ -123,6 +123,19 @@ export const TILE_INDEX = {
   PISTAO_FRENTE: 99,
   PISTAO_GRUDENTO_FRENTE: 100,
   PISTAO_BRACO: 101,
+  // Designs das mesas (imagens do Gilberto): mesa de construcao de
+  // madeira com planta azul e placa com coroa; mesa de encantamento
+  // roxa escura com gema e livro aberto brilhando.
+  MESA_PLANTA: 102,
+  MESA_PLACA: 103,
+  MESA_LAMPIAO: 104,
+  MESA_ROLO: 105,
+  ENC_TOP: 106,
+  ENC_FRONT: 107,
+  ENC_SIDE: 108,
+  LIVRO_ABERTO: 109,
+  LIVRO_CAPA_ROXA: 110,
+  OURO_TRIM: 111,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -240,9 +253,9 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
     case BLOCK_IDS.TEIA:
       return TILE_INDEX.TEIA;
     case BLOCK_IDS.MESA_ENCANTAMENTO:
-      if (faceDir === 'top') return TILE_INDEX.PORTAL_TO_SOMBRIA;
+      if (faceDir === 'top') return TILE_INDEX.ENC_TOP;
       if (faceDir === 'bottom') return TILE_INDEX.BASALT;
-      return TILE_INDEX.AMETISTA_ORE;
+      return TILE_INDEX.ENC_FRONT;
     case BLOCK_IDS.MESA_FUSAO:
       if (faceDir === 'top') return TILE_INDEX.FURNACE_TOP;
       if (faceDir === 'bottom') return TILE_INDEX.BASALT;
@@ -863,6 +876,160 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (y >= 7 && y <= 9 && (x === 4 || x === 11)) return x === 4 ? '#b45309' : '#64748b';
     if (x % 4 === 0) return '#7c4a21'; // junta das tábuas
     return tabuaMesa(x, y, 80);
+  });
+
+
+  // ===== Designs das mesas (imagens que o Gilberto mandou) =====
+  // Mesa de Construcao: tampo com a PLANTA AZUL de casa aberta (linhas
+  // brancas desenhando a casa, grade da receita nos cantos), frente
+  // com placa de madeira, coroa dourada e estrelinhas, lateral com
+  // ferramentas penduradas e lampiao aceso. Textura propria.
+  drawTile(ctx, TILE_INDEX.MESA_TOP, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#4a2c12';
+    if (x === 1 || x === 14 || y === 1 || y === 14) return '#8a5a2b';
+    // Folha azul da planta
+    const linha = '#dbeafe';
+    const azul = (x + y) % 2 === 0 ? '#1d4ed8' : '#2563eb';
+    // Casa desenhada na planta: telhado, paredes, porta e janelas
+    const telhado = (y === 4 && x >= 6 && x <= 9) || (y === 5 && x >= 5 && x <= 10) ||
+      (y === 6 && (x === 4 || x === 11));
+    const parede = ((x === 5 || x === 10) && y >= 7 && y <= 12) || (y === 12 && x >= 5 && x <= 10);
+    const porta = (x === 7 || x === 8) && y >= 10 && y <= 12;
+    const janela = (y === 8 && (x === 6 || x === 9));
+    if (telhado || parede || porta || janela) return linha;
+    if (x === 3 || x === 12 || y === 3 || y === 13) return '#93c5fd'; // borda da folha
+    if ((x === 2 || x === 13) && (y === 2 || y === 13)) return '#facc15'; // tachinha dourada
+    return azul;
+  });
+  drawTile(ctx, TILE_INDEX.MESA_FRONT, (x, y) => {
+    if (y <= 1) return y === 0 ? '#8a5a2b' : '#c98d4b'; // tampo grosso
+    if (y === 2) return '#4a2c12';
+    if ((x <= 1 || x >= 14) && y >= 12) return x === 0 || x === 15 ? '#4a2c12' : '#6b4423';
+    // Placa de madeira no meio com coroa dourada e estrelas
+    if (x >= 3 && x <= 12 && y >= 4 && y <= 11) {
+      if (x === 3 || x === 12 || y === 4 || y === 11) return '#5c381b';
+      // Coroa: tres pontas + base
+      const coroa = (y === 5 && (x === 6 || x === 7 || x === 9)) ||
+        (y === 6 && x >= 6 && x <= 9);
+      if (coroa) return '#facc15';
+      if (y === 8 && x >= 4 && x <= 11) return x % 2 === 0 ? '#fbbf24' : '#92400e'; // letras douradas
+      if (y === 10 && (x === 6 || x === 8 || x === 10)) return '#fde68a'; // estrelinhas
+      return '#7c4a21';
+    }
+    // Lampioes acesos dos lados da placa
+    if ((x === 1 || x === 14) && y >= 5 && y <= 8) return y === 5 || y === 8 ? '#292524' : '#fbbf24';
+    if (y === 3) return '#7c4a21';
+    return tabuaMesa(x, y, 78);
+  });
+  drawTile(ctx, TILE_INDEX.MESA_SIDE, (x, y) => {
+    if (y <= 1) return y === 0 ? '#8a5a2b' : '#c98d4b';
+    if (y === 2) return '#4a2c12';
+    if ((x <= 1 || x >= 14) && y >= 12) return x === 0 || x === 15 ? '#4a2c12' : '#6b4423';
+    // Serrote pendurado
+    if (x >= 2 && x <= 4 && y >= 4 && y <= 9) {
+      if (y === 9) return x % 2 === 0 ? '#e2e8f0' : '#64748b';
+      if (x === 4 && y <= 6) return '#b45309';
+      return '#cbd5e1';
+    }
+    // Picareta pendurada
+    if (y === 4 && x >= 6 && x <= 9) return '#94a3b8';
+    if (x === 7 && y >= 5 && y <= 10) return '#8a5a2b';
+    // Machado pendurado
+    if (x >= 11 && x <= 13 && y >= 4 && y <= 6) return x === 13 ? '#e2e8f0' : '#94a3b8';
+    if (x === 11 && y >= 5 && y <= 10) return '#8a5a2b';
+    if (y === 11) return '#7c4a21'; // prateleira
+    if (y === 14 && x >= 2 && x <= 13) return '#5c381b';
+    if (x % 4 === 0) return '#7c4a21';
+    return tabuaMesa(x, y, 80);
+  });
+  // Planta azul (folha solta no tampo) e rolo de planta
+  drawTile(ctx, TILE_INDEX.MESA_PLANTA, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#93c5fd';
+    const casa = (y === 5 && x >= 6 && x <= 9) || (y === 6 && x >= 5 && x <= 10) ||
+      ((x === 5 || x === 10) && y >= 7 && y <= 12) || (y === 12 && x >= 5 && x <= 10) ||
+      ((x === 7 || x === 8) && y >= 10);
+    if (casa) return '#eff6ff';
+    return (x + y) % 2 === 0 ? '#1e40af' : '#1d4ed8';
+  });
+  drawTile(ctx, TILE_INDEX.MESA_ROLO, (x, y) => {
+    const r = Math.hypot(x - 7.5, y - 7.5);
+    if (r > 7) return '#1e3a8a';
+    if (r > 5.4) return '#2563eb';
+    if (r > 3.6) return '#dbeafe';
+    if (r > 1.8) return '#3b82f6';
+    return '#eff6ff';
+  });
+  // Lampiao aceso da mesa: moldura escura, vidro amarelo brilhando
+  drawTile(ctx, TILE_INDEX.MESA_LAMPIAO, (x, y) => {
+    if (y <= 1 || y >= 14 || x <= 1 || x >= 14) return '#292524';
+    if (x === 2 || x === 13 || y === 2 || y === 13) return '#44403c';
+    const r = Math.hypot(x - 7.5, y - 8);
+    if (r < 2.6) return '#fef08a';
+    if (r < 4.6) return '#facc15';
+    return '#f59e0b';
+  });
+  drawTile(ctx, TILE_INDEX.OURO_TRIM, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#92400e';
+    return (x + y) % 2 === 0 ? '#f59e0b' : '#fbbf24';
+  });
+  // Mesa de Encantamento: pedra escura roxa, filete dourado, gema
+  // roxa na frente e circulo de runas brilhando no tampo.
+  const pedraRoxa = (x: number, y: number, seed: number) => {
+    const junta = y % 4 === 3 || ((x + (Math.floor(y / 4) % 2) * 4) % 8) === 0;
+    if (junta) return '#1e1033';
+    const r = noiseByte(x, y, seed);
+    if (r > 0.86) return '#4c1d95';
+    if (r < 0.18) return '#241243';
+    return '#31215c';
+  };
+  drawTile(ctx, TILE_INDEX.ENC_TOP, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#b45309'; // filete dourado
+    if ((x === 1 || x === 14) && (y === 1 || y === 14)) return '#facc15';
+    const r = Math.hypot(x - 7.5, y - 7.5);
+    if (Math.abs(r - 5.6) < 0.55) return '#c084fc'; // circulo de runas
+    if (Math.abs(r - 3.4) < 0.45) return '#a855f7';
+    if (r < 1.6) return '#e9d5ff'; // centro brilhando
+    return pedraRoxa(x, y, 110);
+  });
+  drawTile(ctx, TILE_INDEX.ENC_FRONT, (x, y) => {
+    if (y === 0 || y === 15) return '#b45309';
+    if ((x === 1 || x === 14) && y >= 2 && y <= 13) return '#f59e0b'; // filetes dourados
+    // Gema roxa em losango no meio, com moldura dourada
+    const d = Math.abs(x - 7.5) + Math.abs(y - 7.5);
+    if (d < 1.6) return '#e9d5ff';
+    if (d < 3.1) return '#a855f7';
+    if (d < 4.1) return '#7c3aed';
+    if (d < 5.0) return '#f59e0b';
+    if (y === 2 || y === 13) return '#6d28d9';
+    return pedraRoxa(x, y, 111);
+  });
+  drawTile(ctx, TILE_INDEX.ENC_SIDE, (x, y) => {
+    if (y === 0 || y === 15) return '#b45309';
+    if (x === 0 || x === 15) return '#f59e0b';
+    // Geminhas roxas nos cantos do painel
+    const gema = (cx: number, cy: number) => Math.abs(x - cx) + Math.abs(y - cy) < 1.6;
+    if (gema(3, 4) || gema(12, 4) || gema(3, 11) || gema(12, 11)) return '#c084fc';
+    if (x >= 5 && x <= 10 && y >= 6 && y <= 9) return '#3b1470'; // painel central
+    return pedraRoxa(x, y, 112);
+  });
+  // Livro aberto brilhando (paginas claras, runas roxas, capa dourada)
+  drawTile(ctx, TILE_INDEX.LIVRO_ABERTO, (x, y) => {
+    if (x === 7 || x === 8) return '#b45309'; // lombada do meio
+    if (y === 0 || y === 15 || x === 0 || x === 15) return '#92400e';
+    if (y === 1 || y === 14) return '#f59e0b';
+    // Linhas de runa nas paginas
+    if ((y === 4 || y === 7 || y === 10) && x >= 2 && x <= 6) return '#7c3aed';
+    if ((y === 5 || y === 8 || y === 11) && x >= 9 && x <= 13) return '#a855f7';
+    const r = noiseByte(x, y, 113);
+    return r > 0.8 ? '#ffffff' : '#fef3c7';
+  });
+  drawTile(ctx, TILE_INDEX.LIVRO_CAPA_ROXA, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#4c1d95';
+    if ((x <= 2 || x >= 13) && (y <= 2 || y >= 13)) return '#f59e0b'; // cantos dourados
+    const d = Math.abs(x - 7.5) + Math.abs(y - 7.5);
+    if (d < 1.6) return '#e9d5ff';
+    if (d < 3.1) return '#a855f7';
+    return '#2e1065';
   });
 
   drawTile(ctx, TILE_INDEX.SNOW_PEAK, (x, y) => {

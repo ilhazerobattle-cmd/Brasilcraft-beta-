@@ -545,14 +545,105 @@ function* buildChunkMeshSteps(
           continue;
         }
         if (blockId === BLOCK_IDS.MESA_CONSTRUCAO) {
-          // Bancada de trabalho: grade 3x3 no tampo, serrinha/martelo
-          // na frente, prateleira nas laterais, tábuas embaixo.
-          empurrarCaixa(lx, y, lz, lx + 1, y + 1, lz + 1, {
-            top: TILE_INDEX.MESA_TOP,
+          // Mesa de Construcao (design da imagem do Gilberto): corpo
+          // de madeira com placa e coroa na frente, tampo grosso com
+          // a planta azul de casa aberta, rolo de planta, martelo e
+          // lampioes acesos nos cantos de tras. Colisao = bloco todo.
+          empurrarCaixa(lx + 0.03, y, lz + 0.03, lx + 0.97, y + 0.84, lz + 0.97, {
+            top: TILE_INDEX.WOOD_PLANKS,
             bottom: TILE_INDEX.WOOD_PLANKS,
             side: TILE_INDEX.MESA_SIDE,
             front: TILE_INDEX.MESA_FRONT,
           }, { pularFaces: new Set([1]) });
+          // Tampo grosso com a planta azul desenhada
+          empurrarCaixa(lx, y + 0.84, lz, lx + 1, y + 1, lz + 1, {
+            top: TILE_INDEX.MESA_TOP,
+            bottom: TILE_INDEX.WOOD_PLANKS,
+            side: TILE_INDEX.MESA_SIDE,
+            front: TILE_INDEX.MESA_SIDE,
+          }, { pularFaces: new Set([1]) });
+          // Folha da planta solta por cima do tampo
+          empurrarCaixa(lx + 0.14, y + 1, lz + 0.18, lx + 0.86, y + 1.035, lz + 0.9, {
+            top: TILE_INDEX.MESA_PLANTA, bottom: TILE_INDEX.MESA_PLANTA, side: TILE_INDEX.MESA_PLANTA,
+          }, { pularFaces: new Set([1]) });
+          // Rolo de planta azul deitado no canto de tras
+          empurrarCaixa(lx + 0.06, y + 1, lz + 0.05, lx + 0.52, y + 1.14, lz + 0.21, {
+            top: TILE_INDEX.MESA_PLANTA, bottom: TILE_INDEX.MESA_PLANTA,
+            side: TILE_INDEX.MESA_PLANTA, end: TILE_INDEX.MESA_ROLO,
+          }, { endDirs: new Set([2, 3]) });
+          // Martelo sobre a planta: cabo + cabeca de ferro
+          empurrarCaixa(lx + 0.58, y + 1.035, lz + 0.62, lx + 0.92, y + 1.1, lz + 0.7, {
+            top: TILE_INDEX.WOOD_PLANKS, bottom: TILE_INDEX.WOOD_PLANKS, side: TILE_INDEX.WOOD_PLANKS,
+          });
+          empurrarCaixa(lx + 0.86, y + 1.035, lz + 0.56, lx + 0.98, y + 1.16, lz + 0.76, {
+            top: TILE_INDEX.CARRINHO, bottom: TILE_INDEX.CARRINHO, side: TILE_INDEX.CARRINHO,
+          });
+          // Lampioes acesos nos dois cantos de tras do tampo
+          for (const lxp of [0.02, 0.82]) {
+            empurrarCaixa(lx + lxp, y + 1, lz + 0.02, lx + lxp + 0.16, y + 1.24, lz + 0.18, {
+              top: TILE_INDEX.MESA_LAMPIAO, bottom: TILE_INDEX.MESA_LAMPIAO,
+              side: TILE_INDEX.MESA_LAMPIAO, front: TILE_INDEX.MESA_LAMPIAO,
+            });
+            empurrarCaixa(lx + lxp - 0.015, y + 1.24, lz + 0.005, lx + lxp + 0.175, y + 1.3, lz + 0.195, {
+              top: TILE_INDEX.BASALT, bottom: TILE_INDEX.BASALT, side: TILE_INDEX.BASALT,
+            });
+          }
+          continue;
+        }
+        if (blockId === BLOCK_IDS.MESA_ENCANTAMENTO) {
+          // Mesa de Encantamento (design da imagem do Gilberto):
+          // pedra escura roxa com filete dourado, gema roxa na
+          // frente, circulo de runas no tampo e livro aberto
+          // flutuando/brilhando por cima, com livrinhos coloridos
+          // nos cantos. Colisao continua o bloco inteiro.
+          empurrarCaixa(lx + 0.03, y, lz + 0.03, lx + 0.97, y + 0.82, lz + 0.97, {
+            top: TILE_INDEX.ENC_SIDE,
+            bottom: TILE_INDEX.BASALT,
+            side: TILE_INDEX.ENC_SIDE,
+            front: TILE_INDEX.ENC_FRONT,
+          }, { pularFaces: new Set([1]) });
+          // Tampo com circulo de runas + filete dourado
+          empurrarCaixa(lx, y + 0.82, lz, lx + 1, y + 0.96, lz + 1, {
+            top: TILE_INDEX.ENC_TOP,
+            bottom: TILE_INDEX.ENC_SIDE,
+            side: TILE_INDEX.OURO_TRIM,
+            front: TILE_INDEX.OURO_TRIM,
+          }, { pularFaces: new Set([1]) });
+          // Pilastras douradas nos cantos
+          for (const [cxp, czp] of [[0, 0], [0.9, 0], [0, 0.9], [0.9, 0.9]] as [number, number][]) {
+            empurrarCaixa(lx + cxp, y + 0.82, lz + czp, lx + cxp + 0.1, y + 1.06, lz + czp + 0.1, {
+              top: TILE_INDEX.OURO_TRIM, bottom: TILE_INDEX.OURO_TRIM, side: TILE_INDEX.OURO_TRIM,
+            });
+          }
+          // Gema roxa saltando na frente
+          empurrarCaixa(lx + 0.42, y + 0.34, lz + 0.95, lx + 0.58, y + 0.56, lz + 1.03, {
+            top: TILE_INDEX.LIVRO_CAPA_ROXA, bottom: TILE_INDEX.LIVRO_CAPA_ROXA,
+            side: TILE_INDEX.LIVRO_CAPA_ROXA, front: TILE_INDEX.LIVRO_CAPA_ROXA,
+          });
+          // Livro aberto flutuando: capa roxa embaixo, paginas
+          // inclinadas dos dois lados brilhando
+          empurrarCaixa(lx + 0.22, y + 1.1, lz + 0.3, lx + 0.78, y + 1.16, lz + 0.72, {
+            top: TILE_INDEX.LIVRO_CAPA_ROXA, bottom: TILE_INDEX.LIVRO_CAPA_ROXA,
+            side: TILE_INDEX.LIVRO_CAPA_ROXA,
+          });
+          empurrarQuad(
+            [[lx + 0.5, y + 1.22, lz + 0.32], [lx + 0.5, y + 1.22, lz + 0.7],
+             [lx + 0.24, y + 1.15, lz + 0.7], [lx + 0.24, y + 1.15, lz + 0.32]],
+            TILE_INDEX.LIVRO_ABERTO, 1.15, [0, 1, 0], undefined, true,
+          );
+          empurrarQuad(
+            [[lx + 0.76, y + 1.15, lz + 0.32], [lx + 0.76, y + 1.15, lz + 0.7],
+             [lx + 0.5, y + 1.22, lz + 0.7], [lx + 0.5, y + 1.22, lz + 0.32]],
+            TILE_INDEX.LIVRO_ABERTO, 1.15, [0, 1, 0], undefined, true,
+          );
+          // Livrinhos coloridos nos cantos do tampo
+          const coresLivros = [TILE_INDEX.PORTAL_TO_SOMBRIA, TILE_INDEX.PORTAL_TO_TESOURO,
+            TILE_INDEX.AMETISTA_ORE, TILE_INDEX.GOLD_EMERALD];
+          ([[0.06, 0.06], [0.78, 0.06], [0.06, 0.78], [0.78, 0.78]] as [number, number][]).forEach(([cxp, czp], i) => {
+            empurrarCaixa(lx + cxp, y + 0.96, lz + czp, lx + cxp + 0.16, y + 1.05, lz + czp + 0.2, {
+              top: coresLivros[i], bottom: coresLivros[i], side: coresLivros[i],
+            });
+          });
           continue;
         }
         if (ehPlacaPressao(blockId)) {

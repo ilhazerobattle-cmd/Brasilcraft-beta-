@@ -356,6 +356,135 @@ function desenharItemProprio(
     px(ctx, 7, 10, '#22c55e', 2, 2);
     return true;
   }
+
+  // Livros encantados coloridos por tipo (design da imagem do
+  // Gilberto): capa escura com cantos dourados, aura/brilho da cor
+  // do encantamento e simbolo desenhado na capa.
+  const LIVROS_ENCANTADOS: Record<number, { cor: string; escura: string; simbolo: string }> = {
+    [I.LIVRO_DANO]: { cor: '#ef4444', escura: '#450a0a', simbolo: 'espada' },
+    [I.LIVRO_PROTECAO]: { cor: '#38bdf8', escura: '#082f49', simbolo: 'escudo' },
+    [I.LIVRO_VELOCIDADE]: { cor: '#4ade80', escura: '#052e16', simbolo: 'botas' },
+    [I.LIVRO_DURABILIDADE]: { cor: '#22d3ee', escura: '#083344', simbolo: 'diamante' },
+    [I.LIVRO_EFICIENCIA]: { cor: '#facc15', escura: '#422006', simbolo: 'picareta' },
+    [I.LIVRO_FORTUNA]: { cor: '#22c55e', escura: '#052e16', simbolo: 'trevo' },
+    [I.LIVRO_TOQUE_SUAVE]: { cor: '#f9a8d4', escura: '#500724', simbolo: 'luva' },
+    [I.LIVRO_CHAMA]: { cor: '#fb923c', escura: '#431407', simbolo: 'fogo' },
+    [I.LIVRO_INFINIDADE]: { cor: '#c084fc', escura: '#3b0764', simbolo: 'olho' },
+    [I.LIVRO_PODER]: { cor: '#60a5fa', escura: '#172554', simbolo: 'arco' },
+    [I.LIVRO_REPULSAO]: { cor: '#a5f3fc', escura: '#164e63', simbolo: 'vento' },
+    [I.LIVRO_ASPECTO_FLAMEJANTE]: { cor: '#f97316', escura: '#431407', simbolo: 'fogo' },
+    [I.LIVRO_SAQUE]: { cor: '#fbbf24', escura: '#451a03', simbolo: 'saco' },
+    [I.LIVRO_RESPIRACAO]: { cor: '#7dd3fc', escura: '#0c2d48', simbolo: 'bolhas' },
+    [I.LIVRO_AGILIDADE_AQUATICA]: { cor: '#2dd4bf', escura: '#042f2e', simbolo: 'peixe' },
+    [I.LIVRO_PASSOS_GELADOS]: { cor: '#bae6fd', escura: '#082f49', simbolo: 'gelo' },
+    [I.LIVRO_ESPINHOS]: { cor: '#a3e635', escura: '#1a2e05', simbolo: 'espinho' },
+    [I.LIVRO_REMENDO]: { cor: '#34d399', escura: '#022c22', simbolo: 'coracao' },
+    [I.LIVRO_QUEDA_SUAVE]: { cor: '#e7e5e4', escura: '#292524', simbolo: 'pena' },
+    [I.LIVRO_PROTECAO_FOGO]: { cor: '#f87171', escura: '#450a0a', simbolo: 'escudo' },
+    [I.LIVRO_PROTECAO_PROJETEIS]: { cor: '#93c5fd', escura: '#172554', simbolo: 'escudo' },
+    [I.LIVRO_IMPACTO]: { cor: '#fde047', escura: '#422006', simbolo: 'explosao' },
+    [I.LIVRO_JULGAMENTO]: { cor: '#d8b4fe', escura: '#3b0764', simbolo: 'caveira' },
+    [I.LIVRO_RUINA_ARTROPODES]: { cor: '#84cc16', escura: '#1a2e05', simbolo: 'aranha' },
+  };
+  const livroEnc = LIVROS_ENCANTADOS[itemId];
+  if (livroEnc) {
+    const { cor, escura, simbolo } = livroEnc;
+    // Aura colorida em volta do livro
+    bolinha(ctx, 7.5, 7.5, 7.6, 7.6, shadeColor(cor, 0.45));
+    bolinha(ctx, 7.5, 7.5, 6.6, 6.6, shadeColor(cor, 0.7));
+    // Capa escura + paginas + lombada
+    px(ctx, 3, 2, '#fef3c7', 10, 12);
+    px(ctx, 2, 1, escura, 11, 13);
+    px(ctx, 2, 1, shadeColor(escura, 0.6), 2, 13);
+    px(ctx, 12, 2, '#fef3c7', 1, 11);
+    // Cantos dourados
+    for (const [cx, cy] of [[2, 1], [11, 1], [2, 12], [11, 12]] as [number, number][]) {
+      px(ctx, cx, cy, '#f59e0b', 2, 2);
+    }
+    px(ctx, 4, 2, cor, 8, 1); // filete da cor no topo
+    // Simbolo do encantamento no meio da capa
+    const S = cor;
+    if (simbolo === 'espada') {
+      for (let i = 0; i < 6; i++) px(ctx, 5 + i, 9 - i, S, 2, 2);
+      px(ctx, 5, 10, '#f59e0b', 3, 1); px(ctx, 5, 11, '#92400e', 1, 2);
+    } else if (simbolo === 'escudo') {
+      px(ctx, 5, 4, S, 6, 5); px(ctx, 6, 9, S, 4, 2); px(ctx, 7, 11, S, 2, 1);
+      px(ctx, 7, 5, '#ffffff', 2, 4);
+    } else if (simbolo === 'botas') {
+      px(ctx, 5, 4, S, 2, 6); px(ctx, 5, 9, S, 4, 2);
+      px(ctx, 10, 4, S, 2, 6); px(ctx, 10, 9, S, 3, 2);
+    } else if (simbolo === 'diamante') {
+      px(ctx, 5, 5, S, 6, 2); px(ctx, 6, 7, S, 4, 2); px(ctx, 7, 9, S, 2, 3);
+      px(ctx, 6, 5, '#ffffff', 2, 1);
+    } else if (simbolo === 'picareta') {
+      px(ctx, 4, 4, S, 8, 2); px(ctx, 4, 6, S, 2, 2); px(ctx, 10, 6, S, 2, 2);
+      px(ctx, 7, 6, '#b45309', 2, 6);
+    } else if (simbolo === 'trevo') {
+      bolinha(ctx, 6, 6, 2, 2, S); bolinha(ctx, 10, 6, 2, 2, S);
+      bolinha(ctx, 6, 10, 2, 2, S); bolinha(ctx, 10, 10, 2, 2, S);
+      px(ctx, 7, 9, '#166534', 1, 4);
+    } else if (simbolo === 'luva') {
+      px(ctx, 6, 5, S, 5, 6); px(ctx, 5, 7, S, 2, 3); px(ctx, 6, 11, '#f59e0b', 5, 1);
+    } else if (simbolo === 'fogo') {
+      bolinha(ctx, 8, 9, 3.4, 4, '#ea580c');
+      bolinha(ctx, 8, 9.5, 2.4, 3.2, S);
+      bolinha(ctx, 8, 10.5, 1.3, 1.8, '#fef08a');
+      px(ctx, 7, 3, S, 2, 3);
+    } else if (simbolo === 'olho') {
+      bolinha(ctx, 8, 8, 4.4, 2.8, '#ffffff');
+      bolinha(ctx, 8, 8, 2.2, 2.2, S);
+      bolinha(ctx, 8, 8, 1, 1, '#1e1033');
+    } else if (simbolo === 'arco') {
+      for (let i = 0; i < 7; i++) { px(ctx, 5 + Math.round(Math.sin(i / 6 * Math.PI) * 2), 4 + i, S, 1, 1); }
+      px(ctx, 5, 4, '#f8fafc', 1, 8);
+      px(ctx, 6, 7, '#f59e0b', 6, 1); px(ctx, 11, 6, S, 2, 3);
+    } else if (simbolo === 'vento') {
+      px(ctx, 4, 6, S, 7, 1); px(ctx, 6, 8, S, 6, 1); px(ctx, 4, 10, S, 5, 1);
+      px(ctx, 11, 5, S, 1, 2); px(ctx, 9, 9, S, 1, 2);
+    } else if (simbolo === 'saco') {
+      bolinha(ctx, 8, 9.5, 3.6, 3.4, S);
+      px(ctx, 7, 4, '#f59e0b', 2, 2); px(ctx, 6, 6, '#92400e', 4, 1);
+      px(ctx, 7, 9, '#fffbeb', 2, 2);
+    } else if (simbolo === 'bolhas') {
+      bolinha(ctx, 6, 9, 2.4, 2.4, S); bolinha(ctx, 10.5, 6, 1.8, 1.8, S);
+      bolinha(ctx, 9, 11, 1.4, 1.4, S); px(ctx, 5, 8, '#ffffff');
+    } else if (simbolo === 'peixe') {
+      bolinha(ctx, 7.5, 8, 4, 2.4, S);
+      px(ctx, 11, 6, S, 2, 2); px(ctx, 11, 9, S, 2, 2);
+      px(ctx, 5, 7, '#082f49', 1, 1);
+    } else if (simbolo === 'gelo') {
+      px(ctx, 7, 3, S, 2, 10); px(ctx, 4, 7, S, 8, 2);
+      px(ctx, 5, 4, S, 1, 1); px(ctx, 11, 4, S, 1, 1);
+      px(ctx, 5, 11, S, 1, 1); px(ctx, 11, 11, S, 1, 1);
+    } else if (simbolo === 'espinho') {
+      for (const [ox, oy] of [[5, 10], [7, 7], [9, 4]] as [number, number][]) {
+        px(ctx, ox, oy, S, 2, 2); px(ctx, ox + 1, oy - 2, S, 1, 2);
+      }
+      px(ctx, 4, 12, '#365314', 8, 1);
+    } else if (simbolo === 'coracao') {
+      bolinha(ctx, 6, 7, 2.2, 2.2, S); bolinha(ctx, 10, 7, 2.2, 2.2, S);
+      px(ctx, 5, 8, S, 6, 2); px(ctx, 6, 10, S, 4, 1); px(ctx, 7, 11, S, 2, 1);
+    } else if (simbolo === 'pena') {
+      for (let i = 0; i < 7; i++) px(ctx, 6 + Math.round(i / 2), 11 - i, S, 3, 1);
+      px(ctx, 6, 11, '#f59e0b', 1, 2);
+    } else if (simbolo === 'explosao') {
+      bolinha(ctx, 8, 8, 3.4, 3.4, '#ea580c');
+      bolinha(ctx, 8, 8, 2.2, 2.2, S);
+      for (const [ox, oy] of [[8, 2], [8, 13], [2, 8], [13, 8], [4, 4], [12, 4], [4, 12], [12, 12]] as [number, number][]) px(ctx, ox, oy, S, 1, 1);
+    } else if (simbolo === 'caveira') {
+      px(ctx, 5, 4, '#f8fafc', 6, 6); px(ctx, 6, 10, '#f8fafc', 4, 2);
+      px(ctx, 6, 7, escura, 2, 2); px(ctx, 9, 7, escura, 2, 2);
+      px(ctx, 7, 11, escura, 1, 1); px(ctx, 9, 11, escura, 1, 1);
+      px(ctx, 5, 3, S, 6, 1);
+    } else if (simbolo === 'aranha') {
+      bolinha(ctx, 8, 8.5, 2.6, 2.4, '#1c1917');
+      px(ctx, 7, 7, '#ef4444'); px(ctx, 9, 7, '#ef4444');
+      for (const oy of [5, 7, 9, 11]) { px(ctx, 3, oy, S, 3, 1); px(ctx, 11, oy, S, 3, 1); }
+    }
+    // Brilhinhos da aura
+    px(ctx, 1, 3, cor); px(ctx, 14, 5, cor); px(ctx, 13, 13, cor); px(ctx, 2, 12, cor);
+    return true;
+  }
   if (itemId === I.LIVRO_PORTAIS) {
     // Guia dos Portais: capa marrom de couro, páginas claras do lado,
     // portal verde/dourado e portal roxo desenhados na capa.
@@ -560,36 +689,26 @@ function desenharItemProprio(
     return true;
   }
   if (itemId === I.CRISTAL_BRASA_VIVA) {
-    // Cristal de Brasa Viva (po do minerio): cacho de cristais pontudos
-    // verde-azulados com nucleo amarelo de brasa, igual aos losangos do
-    // bloco do minerio. Antes eram barrinhas retangulares sobre uma base
-    // escura, que pareciam bugadas no inventario, na mao e dropado.
-    const cristal = (cx: number, topo: number, fundo: number, meiaLargura: number, nucleo: boolean) => {
-      for (let y = topo; y <= fundo; y++) {
-        const p = (y - topo) / Math.max(1, fundo - topo);
-        // Ponta em cima, mais largo no meio-alto e afinando ate a base.
-        const forma = p < 0.38 ? 0.25 + (p / 0.38) * 0.75 : 1 - ((p - 0.38) / 0.62) * 0.72;
-        const meia = Math.max(0.55, meiaLargura * forma);
-        const x0 = Math.round(cx - meia);
-        const x1 = Math.round(cx + meia);
-        for (let x = x0; x <= x1; x++) {
-          if (x < 0 || x > 15) continue;
-          const borda = x === x0 || x === x1 || y === topo || y === fundo;
-          let cor = borda ? '#083f3a' : x < cx ? '#5eead4' : x > cx ? '#0f766e' : '#14b8a6';
-          if (!borda && x === Math.round(cx) - 1) cor = '#99f6e4'; // faceta clara
-          if (nucleo && !borda && x === Math.round(cx) && y > topo + 2 && y < fundo - 1) {
-            cor = y % 2 === 0 ? '#facc15' : '#f59e0b'; // nucleo de brasa
-          }
-          px(ctx, x, y, cor);
-        }
-      }
-    };
-    cristal(4, 6, 14, 2.1, false); // cristalzinho da esquerda
-    cristal(12, 7, 14, 1.9, false); // cristalzinho da direita
-    cristal(8, 1, 15, 3.1, true); // cristal principal com nucleo
-    // Brilhinhos e graozinhos soltos do po, sem base escura.
-    px(ctx, 2, 3, '#fef08a'); px(ctx, 13, 2, '#ccfbf1'); px(ctx, 14, 10, '#facc15');
-    px(ctx, 1, 12, '#2dd4bf'); px(ctx, 6, 15, '#f59e0b'); px(ctx, 11, 15, '#2dd4bf');
+    // Po de Brasa Viva: MONTINHO de po igual ao po do Minecraft
+    // (pedido do Gilberto: o cacho de cristais parecia coroa).
+    // Monte baixo e arredondado verde-azulado com graozinhos e
+    // pontinhos de brasa amarela, sem nenhuma ponta.
+    bolinha(ctx, 7.5, 12.5, 6.8, 3.2, '#083f3a'); // sombra da base
+    bolinha(ctx, 7.5, 11.8, 6.2, 3.6, '#0f766e'); // corpo do monte
+    bolinha(ctx, 7.5, 10.6, 4.8, 3.2, '#14b8a6');
+    bolinha(ctx, 7.5, 9.2, 3.2, 2.4, '#2dd4bf'); // topo arredondado
+    bolinha(ctx, 6.4, 8.6, 1.8, 1.2, '#5eead4'); // luz no topo
+    // Graozinhos de po espalhados no monte e em volta
+    for (const [ox, oy, cor] of [
+      [3, 12, '#5eead4'], [5, 10, '#99f6e4'], [8, 9, '#ccfbf1'], [11, 11, '#5eead4'],
+      [12, 13, '#2dd4bf'], [2, 14, '#14b8a6'], [13, 14, '#0f766e'], [6, 13, '#5eead4'],
+      [9, 12, '#99f6e4'], [4, 14, '#2dd4bf'], [10, 14, '#5eead4'],
+    ] as [number, number, string][]) px(ctx, ox, oy, cor);
+    // Pontinhos de brasa amarela no meio do po
+    for (const [ox, oy] of [[6, 11], [9, 10], [7, 13], [11, 12], [5, 12]] as [number, number][]) {
+      px(ctx, ox, oy, '#facc15');
+    }
+    px(ctx, 8, 8, '#fef08a');
     return true;
   }
   if (itemId === B.PLACA_PRESSAO_MADEIRA || itemId === B.PLACA_PRESSAO_PEDRA) {
@@ -751,29 +870,40 @@ function desenharItemProprio(
     return true;
   }
   if (itemId === B.MESA_CONSTRUCAO) {
-    // Bancada de trabalho: tampo com grade 3x3, serrinha e pernas.
-    px(ctx, 1, 2, '#4a2c12', 14, 3);
-    px(ctx, 2, 3, '#d19a55', 12, 1);
-    px(ctx, 5, 2, '#5c381b', 1, 3); px(ctx, 10, 2, '#5c381b', 1, 3);
-    px(ctx, 2, 5, '#a8743a', 12, 6);
-    px(ctx, 3, 6, '#cbd5e1', 3, 4); // serrinha
-    px(ctx, 3, 9, '#64748b', 3, 1);
-    px(ctx, 10, 6, '#cbd5e1', 3, 2); // cabeça do martelo
-    px(ctx, 11, 8, '#8a5a2b', 1, 3); // cabo
-    px(ctx, 2, 11, '#6b4423', 2, 4); // perna esquerda
-    px(ctx, 12, 11, '#6b4423', 2, 4); // perna direita
-    px(ctx, 4, 13, '#5c381b', 8, 1); // travessa
+    // Mesa de Construcao (design da imagem): planta azul no tampo,
+    // rolo de planta, lampioes e placa com coroa dourada na frente.
+    px(ctx, 0, 3, '#f59e0b', 2, 3); px(ctx, 14, 3, '#f59e0b', 2, 3); // lampioes
+    px(ctx, 0, 2, '#292524', 2, 1); px(ctx, 14, 2, '#292524', 2, 1);
+    px(ctx, 1, 5, '#4a2c12', 14, 2); // tampo
+    px(ctx, 3, 3, '#2563eb', 10, 3); // planta azul aberta
+    px(ctx, 5, 4, '#eff6ff', 6, 1); px(ctx, 7, 3, '#eff6ff', 2, 1); // casinha na planta
+    px(ctx, 2, 2, '#3b82f6', 3, 3); px(ctx, 3, 3, '#dbeafe', 1, 1); // rolo de planta
+    px(ctx, 2, 7, '#a8743a', 12, 5); // corpo de madeira
+    px(ctx, 4, 8, '#5c381b', 8, 4); // placa
+    px(ctx, 6, 8, '#facc15', 1, 1); px(ctx, 8, 8, '#facc15', 1, 1); px(ctx, 10, 8, '#facc15', 1, 1);
+    px(ctx, 6, 9, '#facc15', 5, 1); // coroa
+    px(ctx, 5, 10, '#fbbf24', 7, 1); // nome dourado
+    px(ctx, 2, 12, '#6b4423', 2, 4); px(ctx, 12, 12, '#6b4423', 2, 4); // pernas
+    px(ctx, 4, 14, '#5c381b', 8, 1);
     return true;
   }
   if (itemId === B.MESA_ENCANTAMENTO) {
-    // Mesa de encantamento: base de basalto roxo, livro aberto dourado.
-    px(ctx, 1, 10, '#2e1065', 14, 4);
-    px(ctx, 2, 11, '#7c3aed', 12, 1);
-    px(ctx, 3, 14, '#1e1b4b', 2, 2); px(ctx, 11, 14, '#1e1b4b', 2, 2);
-    px(ctx, 2, 6, '#facc15', 12, 4); // livro
-    px(ctx, 3, 7, '#fffbeb', 4, 2); px(ctx, 9, 7, '#fffbeb', 4, 2);
-    px(ctx, 7, 6, '#b45309', 2, 4);
-    px(ctx, 4, 2, '#e9d5ff'); px(ctx, 11, 3, '#e9d5ff'); px(ctx, 8, 1, '#fde68a');
+    // Mesa de Encantamento (design da imagem): pedra roxa escura,
+    // filete dourado, gema roxa na frente e livro aberto brilhando.
+    bolinha(ctx, 7.5, 5, 7, 4.6, '#4c1d95'); // aura roxa
+    px(ctx, 1, 10, '#2e1065', 14, 5); // base de pedra roxa
+    px(ctx, 1, 10, '#f59e0b', 14, 1); // filete dourado
+    px(ctx, 2, 11, '#31215c', 12, 3);
+    px(ctx, 7, 11, '#a855f7', 2, 3); px(ctx, 6, 12, '#7c3aed', 4, 1); // gema
+    px(ctx, 7, 12, '#e9d5ff', 1, 1);
+    px(ctx, 3, 14, '#1e1033', 2, 2); px(ctx, 11, 14, '#1e1033', 2, 2);
+    // Livro aberto flutuando
+    px(ctx, 2, 5, '#92400e', 12, 4); // capa dourada
+    px(ctx, 3, 4, '#fef3c7', 4, 4); px(ctx, 9, 4, '#fef3c7', 4, 4); // paginas
+    px(ctx, 7, 4, '#b45309', 2, 5); // lombada
+    px(ctx, 4, 5, '#7c3aed', 2, 1); px(ctx, 10, 6, '#a855f7', 2, 1); // runas
+    px(ctx, 4, 1, '#e9d5ff'); px(ctx, 11, 2, '#e9d5ff'); px(ctx, 8, 0, '#fde68a');
+    px(ctx, 1, 7, '#c084fc'); px(ctx, 14, 6, '#c084fc');
     return true;
   }
   if (itemId === B.FURNACE) {
