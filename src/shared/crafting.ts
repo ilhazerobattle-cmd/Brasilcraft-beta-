@@ -1160,7 +1160,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-placa-pressao-madeira',
     name: 'Placa de Pressão de Madeira',
-    description: '2 tábuas fazem a placa. Coloque no chão e pise: ela liga o Fio de Brasa Viva, abre porta/portão perto e ativa pistão. Saiu de cima, desliga.',
+    description: '2 tábuas fazem a placa, igual à do Minecraft: detecta qualquer coisa em cima (você, animal, mob e até item dropado). Liga o Fio de Brasa Viva, abre porta/portão e ativa pistão. Saiu de cima, desliga.',
     category: 'especiais',
     ingredients: [{ blockId: BLOCK_IDS.WOOD_PLANKS, count: 2 }],
     outputBlockId: BLOCK_IDS.PLACA_PRESSAO_MADEIRA,
@@ -1170,7 +1170,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-placa-pressao-pedra',
     name: 'Placa de Pressão de Pedra',
-    description: '2 pedras fazem a placa de pedra, mais firme. Pise para ligar a energia da Brasa Viva; sair de cima desliga.',
+    description: '2 pedras fazem a placa de pedra, igual à do Minecraft: só detecta jogador e mob/animal (item dropado não liga). Pise para ligar a energia da Brasa Viva; sair de cima desliga.',
     category: 'especiais',
     ingredients: [{ blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 2 }],
     outputBlockId: BLOCK_IDS.PLACA_PRESSAO_PEDRA,

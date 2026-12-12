@@ -1245,39 +1245,38 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   // pedra escura quente. Bem diferente do redstone: nada de po
   // vermelho, e cristal vivo com nucleo amarelo de brasa.
   drawTile(ctx, TILE_INDEX.BRASA_VIVA_ORE, (x, y) => {
-    const cristal =
-      ((x >= 2 && x <= 4 && y >= 2 && y <= 6) ||
-        (x >= 10 && x <= 13 && y >= 3 && y <= 7) ||
-        (x >= 5 && x <= 8 && y >= 9 && y <= 13) ||
-        (x >= 11 && x <= 13 && y >= 10 && y <= 13)) &&
-      noiseByte(x + 31, y, 131) > 0.25;
-    if (cristal) {
-      const r = noiseByte(x, y, 132);
-      if (r > 0.82) return '#facc15';
-      if (r > 0.45) return '#5eead4';
-      return '#14b8a6';
+    // Cristais em losango bem desenhados (sem buraco aleatorio):
+    // borda verde-azulada, meio claro e nucleo amarelo de brasa.
+    const cristais: [number, number][] = [[3, 4], [11, 5], [6, 11], [13, 13]];
+    for (const [cx, cy] of cristais) {
+      const d = Math.abs(x - cx) + Math.abs(y - cy);
+      if (d === 0) return '#facc15';
+      if (d === 1) return '#5eead4';
+      if (d === 2) return '#14b8a6';
     }
+    // Pedra escura quente, mas legivel (antes era escura demais e
+    // os cristais sumiam — textura "bugada" relatada pelo Gilberto).
     const r = noiseByte(x, y, 133);
-    if (r > 0.85) return '#78716c';
-    if (r < 0.2) return '#292524';
-    return '#44403c';
+    if (r > 0.85) return '#857d70';
+    if (r < 0.2) return '#554e44';
+    return '#6a6357';
   });
-  // Placas de pressao: tampo com borda e desenho de pezinho no meio.
-  const desenharPlaca = (tile: number, base: string, clara: string, escura: string, seed: number) => {
-    drawTile(ctx, tile, (x, y) => {
-      if (x === 0 || x === 15 || y === 0 || y === 15) return escura;
-      if (x === 1 || x === 14 || y === 1 || y === 14) return clara;
-      const pezinho = (x >= 6 && x <= 9 && y >= 3 && y <= 8) ||
-        (x >= 5 && x <= 10 && y >= 10 && y <= 12);
-      if (pezinho) return escura;
-      const r = noiseByte(x, y, seed);
-      if (r > 0.88) return clara;
-      if (r < 0.14) return escura;
-      return base;
-    });
-  };
-  desenharPlaca(TILE_INDEX.PLACA_MADEIRA, '#b07a3f', '#c98d4e', '#5c381b', 134);
-  desenharPlaca(TILE_INDEX.PLACA_PEDRA, '#8b9096', '#a7adb3', '#4b4f55', 135);
+  // Placas de pressao iguais as do Minecraft: madeira clara em
+  // tabuas horizontais e pedra cinza lisa, sem desenho no meio.
+  drawTile(ctx, TILE_INDEX.PLACA_MADEIRA, (x, y) => {
+    if (y % 4 === 3) return '#8a6a3b'; // junta entre as tabuas
+    if ((x + Math.floor(y / 4) * 7) % 13 === 0) return '#8a6a3b';
+    const r = noiseByte(x, Math.floor(y / 2), 134);
+    if (r > 0.86) return '#d9b87c';
+    if (r < 0.16) return '#b08d55';
+    return '#c8a165';
+  });
+  drawTile(ctx, TILE_INDEX.PLACA_PEDRA, (x, y) => {
+    const r = noiseByte(x, y, 135);
+    if (r > 0.88) return '#9a9a9a';
+    if (r < 0.14) return '#6e6e6e';
+    return '#828282';
+  });
   // Fio de Brasa Viva: trilha de cristalzinhos no chao. Desligado e
   // verde escuro; ligado acende verde-azulado com nucleo amarelo.
   const desenharFio = (tile: number, ligado: boolean) => {

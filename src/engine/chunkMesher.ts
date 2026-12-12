@@ -556,20 +556,15 @@ function* buildChunkMeshSteps(
           continue;
         }
         if (ehPlacaPressao(blockId)) {
-          // Placa de pressao baixinha no chao; pisada desce um pouco
-          // e acende a borda com o tile do fio ligado por baixo.
+          // Placa de pressao igual a do Minecraft: fina (1/16 de
+          // bloco), ocupando quase o bloco inteiro (14/16), e
+          // afundando um pouquinho quando pisada. Sem brilho.
           const pisada = blockId === BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA ||
             blockId === BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA;
           const tile = placaPressaoBase(blockId) === BLOCK_IDS.PLACA_PRESSAO_PEDRA
             ? TILE_INDEX.PLACA_PEDRA : TILE_INDEX.PLACA_MADEIRA;
-          const altura = pisada ? 0.035 : 0.09;
-          if (pisada) {
-            empurrarCaixa(lx + 0.03, y, lz + 0.03, lx + 0.97, y + 0.02, lz + 0.97, {
-              top: TILE_INDEX.FIO_BRASA_LIGADO, bottom: TILE_INDEX.FIO_BRASA_LIGADO,
-              side: TILE_INDEX.FIO_BRASA_LIGADO,
-            }, { pularFaces: new Set([1]) });
-          }
-          empurrarCaixa(lx + 0.07, y, lz + 0.07, lx + 0.93, y + altura, lz + 0.93, {
+          const altura = pisada ? 0.03125 : 0.0625;
+          empurrarCaixa(lx + 0.0625, y, lz + 0.0625, lx + 0.9375, y + altura, lz + 0.9375, {
             top: tile, bottom: tile, side: tile,
           }, { pularFaces: new Set([1]) });
           continue;

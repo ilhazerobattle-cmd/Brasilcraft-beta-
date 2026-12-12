@@ -570,12 +570,18 @@ function desenharItemProprio(
     return true;
   }
   if (itemId === B.PLACA_PRESSAO_MADEIRA || itemId === B.PLACA_PRESSAO_PEDRA) {
-    // Placa de pressao vista de cima, com pezinho no meio.
+    // Placa de pressao igual a do Minecraft, vista de cima:
+    // madeira em tabuas horizontais / pedra cinza lisa.
     px(ctx, 1, 4, lo, 14, 9);
     px(ctx, 2, 5, main, 12, 7);
     px(ctx, 2, 5, hi, 12, 1);
-    px(ctx, 6, 6, lo, 4, 3); px(ctx, 5, 10, lo, 6, 1);
-    px(ctx, 2, 13, lo, 12, 1);
+    if (itemId === B.PLACA_PRESSAO_MADEIRA) {
+      px(ctx, 2, 7, lo, 12, 1); px(ctx, 2, 10, lo, 12, 1);
+      px(ctx, 5, 6, hi, 4, 1); px(ctx, 9, 9, hi, 3, 1);
+    } else {
+      px(ctx, 4, 7, hi, 2, 1); px(ctx, 10, 9, lo, 2, 1); px(ctx, 6, 10, hi, 2, 1);
+    }
+    px(ctx, 2, 12, lo, 12, 1);
     return true;
   }
   if (itemId === B.FIO_BRASA_VIVA) {
@@ -590,11 +596,15 @@ function desenharItemProprio(
   }
   if (itemId === B.PISTAO_N || itemId === B.PISTAO_GRUDENTO_N || itemId === B.BRASA_VIVA_ORE) {
     if (itemId === B.BRASA_VIVA_ORE) {
-      px(ctx, 1, 2, '#292524', 14, 12);
-      px(ctx, 2, 3, '#44403c', 12, 10);
+      px(ctx, 1, 2, '#4a453f', 14, 12);
+      px(ctx, 2, 3, '#6a6357', 12, 10);
+      px(ctx, 3, 4, '#7c766c', 3, 1); px(ctx, 10, 12, '#7c766c', 3, 1);
       for (const [ox, oy] of [[4,5],[10,4],[7,10],[12,11]] as [number,number][]) {
-        px(ctx, ox, oy, '#14b8a6', 3, 3);
+        // Losango de cristal: pontas, meio claro e nucleo de brasa.
+        px(ctx, ox + 1, oy, '#14b8a6');
+        px(ctx, ox, oy + 1, '#14b8a6', 3, 1);
         px(ctx, ox + 1, oy + 1, '#facc15');
+        px(ctx, ox + 1, oy + 2, '#5eead4');
       }
       return true;
     }

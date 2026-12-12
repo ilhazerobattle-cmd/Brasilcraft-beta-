@@ -8216,7 +8216,10 @@ export class BrasilWorldEngine {
     return `${x},${y},${z}`;
   }
 
-  private placaOcupada(x: number, y: number, z: number): boolean {
+  private placaOcupada(x: number, y: number, z: number, id: number): boolean {
+    // Igual ao Minecraft: placa de MADEIRA detecta qualquer coisa
+    // (jogador, animal, mob e item dropado); placa de PEDRA so
+    // jogador e mob/animal (item dropado nao liga).
     const emCima = (ex: number, ey: number, ez: number) =>
       Math.floor(ex) === x && Math.floor(ez) === z &&
       ey - y > -0.15 && ey - y < 0.65;
@@ -8229,6 +8232,14 @@ export class BrasilWorldEngine {
     }
     for (const m of this.mobs) {
       if (emCima(m.x, m.y, m.z)) return true;
+    }
+    if (placaPressaoBase(id) === BLOCK_IDS.PLACA_PRESSAO_MADEIRA) {
+      for (const ent of this.droppedItems.values()) {
+        const s = ent.state;
+        // Item dropado repousa em cima da celula da placa (~y+1.14).
+        if (Math.floor(s.x) === x && Math.floor(s.z) === z &&
+          s.y - y > -0.15 && s.y - y < 1.4) return true;
+      }
     }
     return false;
   }
@@ -8419,7 +8430,7 @@ export class BrasilWorldEngine {
     const placasAgora = new Set<string>();
     for (const c of componentes) {
       if (!ehPlacaPressao(c.id)) continue;
-      const ocupada = this.placaOcupada(c.x, c.y, c.z);
+      const ocupada = this.placaOcupada(c.x, c.y, c.z, c.id);
       const chave = this.chaveEnergia(c.x, c.y, c.z);
       if (ocupada) {
         fontes.push(c);

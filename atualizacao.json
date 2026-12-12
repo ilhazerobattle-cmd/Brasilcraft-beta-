@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121161,
-  "marca": "pistao-energia · 12/12",
+  "versionCode": 2026121162,
+  "marca": "placa-minecraft · 12/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "Placa de pressao de madeira e pedra, pistao e pistao grudento funcionando, e o minerio novo Brasa Viva bem fundo na caverna: cristal verde-azulado brilhante, bem diferente do redstone, com Fio de Brasa Viva ligando placa, porta, portao e pistao."
+  "novidades": "Placa de pressao igual a do Minecraft: fina ocupando quase o bloco inteiro, madeira clara em tabuas e pedra cinza lisa, afunda com clique ao pisar. Madeira detecta qualquer coisa (ate item dropado), pedra so jogador e mob. Textura do minerio de Brasa Viva arrumada: cristais verde-azulados com nucleo de brasa bem visiveis na pedra escura."
 }

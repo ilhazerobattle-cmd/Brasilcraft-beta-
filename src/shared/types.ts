@@ -2515,13 +2515,13 @@ Object.assign(BLOCK_DEFS, {
   [BLOCK_IDS.TABUA_ESCURA]: { id: BLOCK_IDS.TABUA_ESCURA, name: 'Tábuas Escuras', category: 'construcao', transparent: false, solid: true, previewColor: '#4a2c17', accentColor: '#2b180b' },
   [BLOCK_IDS.TABUA_CLARA]: { id: BLOCK_IDS.TABUA_CLARA, name: 'Tábuas Claras', category: 'construcao', transparent: false, solid: true, previewColor: '#e7c98a', accentColor: '#b98d4f' },
   [BLOCK_IDS.BLOCO_QUARTZO]: { id: BLOCK_IDS.BLOCO_QUARTZO, name: 'Bloco de Quartzo', category: 'construcao', transparent: false, solid: true, previewColor: '#f8fafc', accentColor: '#cbd5e1' },
-  [BLOCK_IDS.PLACA_PRESSAO_MADEIRA]: { id: BLOCK_IDS.PLACA_PRESSAO_MADEIRA, name: 'Placa de Pressão de Madeira', category: 'especial', transparent: true, solid: false, previewColor: '#b07a3f', accentColor: '#5c381b' },
-  [BLOCK_IDS.PLACA_PRESSAO_PEDRA]: { id: BLOCK_IDS.PLACA_PRESSAO_PEDRA, name: 'Placa de Pressão de Pedra', category: 'especial', transparent: true, solid: false, previewColor: '#8b9096', accentColor: '#4b4f55' },
-  [BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA]: { id: BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA, name: 'Placa de Pressão de Madeira', category: 'especial', transparent: true, solid: false, previewColor: '#8a5a2b', accentColor: '#2dd4bf' },
-  [BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA]: { id: BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA, name: 'Placa de Pressão de Pedra', category: 'especial', transparent: true, solid: false, previewColor: '#62676d', accentColor: '#2dd4bf' },
+  [BLOCK_IDS.PLACA_PRESSAO_MADEIRA]: { id: BLOCK_IDS.PLACA_PRESSAO_MADEIRA, name: 'Placa de Pressão de Madeira', category: 'especial', transparent: true, solid: false, previewColor: '#c8a165', accentColor: '#8a6a3b' },
+  [BLOCK_IDS.PLACA_PRESSAO_PEDRA]: { id: BLOCK_IDS.PLACA_PRESSAO_PEDRA, name: 'Placa de Pressão de Pedra', category: 'especial', transparent: true, solid: false, previewColor: '#828282', accentColor: '#5c5c5c' },
+  [BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA]: { id: BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA, name: 'Placa de Pressão de Madeira', category: 'especial', transparent: true, solid: false, previewColor: '#b08d55', accentColor: '#8a6a3b' },
+  [BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA]: { id: BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA, name: 'Placa de Pressão de Pedra', category: 'especial', transparent: true, solid: false, previewColor: '#6e6e6e', accentColor: '#5c5c5c' },
   [BLOCK_IDS.FIO_BRASA_VIVA]: { id: BLOCK_IDS.FIO_BRASA_VIVA, name: 'Fio de Brasa Viva', category: 'especial', transparent: true, solid: false, previewColor: '#0f766e', accentColor: '#134e4a' },
   [BLOCK_IDS.FIO_BRASA_VIVA_LIGADO]: { id: BLOCK_IDS.FIO_BRASA_VIVA_LIGADO, name: 'Fio de Brasa Viva', category: 'especial', transparent: true, solid: false, emissive: true, previewColor: '#2dd4bf', accentColor: '#facc15' },
-  [BLOCK_IDS.BRASA_VIVA_ORE]: { id: BLOCK_IDS.BRASA_VIVA_ORE, name: 'Minério de Brasa Viva', category: 'minerio', transparent: false, solid: true, emissive: true, previewColor: '#57534e', accentColor: '#2dd4bf' },
+  [BLOCK_IDS.BRASA_VIVA_ORE]: { id: BLOCK_IDS.BRASA_VIVA_ORE, name: 'Minério de Brasa Viva', category: 'minerio', transparent: false, solid: true, emissive: true, previewColor: '#6a6357', accentColor: '#14b8a6' },
 });
 for (let id = BLOCK_IDS.PISTAO_N; id <= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_O; id++) {
   const info = infoPistao(id);
