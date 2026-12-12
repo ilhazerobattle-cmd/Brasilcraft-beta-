@@ -982,6 +982,31 @@ export function GameModal({
                 <p className="mt-2 text-[11px] text-slate-400">
                   🟢 = você já tem os ingredientes. Funciona com toque, mouse e a setinha do controle Bluetooth.
                 </p>
+                {/* Fornalha: carne crua esquenta e vira comida boa */}
+                <div className="mt-3 rounded-xl border border-orange-400/30 bg-orange-950/30 p-3">
+                  <div className="text-xs font-bold text-orange-200">🔥 Na fornalha — esquenta a carne crua</div>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    Carne crua come com risco de passar mal. Põe na fornalha com carvão ou madeira e ela assa:
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {FURNACE_RECIPES.filter((rec) => {
+                      const busca = semAcento(buscaGuia.trim());
+                      if (!busca) return true;
+                      return semAcento(`${nomeItem(rec.inputId)} ${rec.label}`).includes(busca);
+                    }).map((rec) => (
+                      <span
+                        key={rec.inputId}
+                        className="flex items-center gap-1.5 rounded-lg border border-orange-400/25 bg-slate-950/70 px-2 py-1 text-[11px] font-semibold text-slate-200"
+                      >
+                        <ItemIcon itemId={rec.inputId} sizeClass="h-5 w-5" />
+                        {nomeItem(rec.inputId)}
+                        <ArrowRight className="h-3.5 w-3.5 text-orange-300" />
+                        <ItemIcon itemId={rec.outputId} sizeClass="h-5 w-5" />
+                        {rec.label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
               </div>
 
             </div>

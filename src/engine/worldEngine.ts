@@ -1678,8 +1678,11 @@ export class BrasilWorldEngine {
           if (this.modoSelecao === 'nenhum' && this.abrirBauNaTela(t.clientX, t.clientY)) return;
           if (this.modoSelecao === 'nenhum' && this.clicarCamaColocadaNaTela(t.clientX, t.clientY)) return;
           const alvo = this.pickCasaOuCama(t.clientX, t.clientY);
-          if (alvo) this.callbacks.onPickCasaOuCama?.(alvo);
-          else if (this.modoSelecao !== 'nenhum') this.callbacks.onPickCasaOuCama?.(null);
+          // Fora do modo mover (so dono, pelo painel), tocar no chao/
+          // casa NUNCA abre o mover casa - so a cama marca spawn.
+          if (alvo && (this.modoSelecao !== 'nenhum' || alvo.tipo === 'cama')) {
+            this.callbacks.onPickCasaOuCama?.(alvo);
+          } else if (this.modoSelecao !== 'nenhum') this.callbacks.onPickCasaOuCama?.(null);
         }
         break;
       }
@@ -2011,6 +2014,12 @@ export class BrasilWorldEngine {
         if (this.mousePreso || this.mouseFreeActive || nativo) this.placeBlockAtTarget();
         return;
       }
+      // Comida na mao: botao direito come primeiro (bau/fornalha
+      // mirados nao roubam mais o clique de comer).
+      if (this.hasFoodInHands() && !this.hasShieldEquipped()) {
+        this.eatHeldFood();
+        return;
+      }
       const bauKey = this.findTargetedBauKey();
       if (bauKey) {
         this.abrirBau(bauKey);
@@ -2028,8 +2037,6 @@ export class BrasilWorldEngine {
         this.callbacks.onOpenEncantamento?.();
       } else if (this.hasShieldEquipped()) {
         this.rightMouseDown = true;
-      } else if (this.hasFoodInHands()) {
-        this.eatHeldFood();
       } else if (this.mousePreso) {
         this.placeBlockAtTarget();
       }
@@ -2058,8 +2065,9 @@ export class BrasilWorldEngine {
         if (this.modoSelecao === 'nenhum' && this.abrirBauNaTela(e.clientX, e.clientY)) return;
         if (this.modoSelecao === 'nenhum' && this.clicarCamaColocadaNaTela(e.clientX, e.clientY)) return;
         const alvo = this.pickCasaOuCama(e.clientX, e.clientY);
-        if (alvo) this.callbacks.onPickCasaOuCama?.(alvo);
-        else if (this.modoSelecao !== 'nenhum') this.callbacks.onPickCasaOuCama?.(null);
+        if (alvo && (this.modoSelecao !== 'nenhum' || alvo.tipo === 'cama')) {
+          this.callbacks.onPickCasaOuCama?.(alvo);
+        } else if (this.modoSelecao !== 'nenhum') this.callbacks.onPickCasaOuCama?.(null);
       }
       if (!this.dragMoved && !this.mousePreso && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
         const mainInfoUp = getItemInfo(this.heldBlock);
@@ -3773,6 +3781,12 @@ export class BrasilWorldEngine {
       // ele coloca no chão mirado, mesmo com um baú do lado — antes
       // qualquer baú PERTO roubava o clique e abria no lugar de
       // colocar. Sem item de colocar, mirar no baú/fornalha abre.
+      // Comida na mao: tocar Colocar come (antes bau/fornalha
+      // mirados roubavam o toque e ele nao conseguia comer).
+      if (this.hasFoodInHands()) {
+        this.eatHeldFood();
+        return;
+      }
       if (this.temItemDeColocarNaMao()) {
         this.placeBlockAtTarget();
         return;
@@ -3789,8 +3803,6 @@ export class BrasilWorldEngine {
         this.callbacks.onOpenMesa?.();
       } else if (this.findTargetedEncantamentoKey()) {
         this.callbacks.onOpenEncantamento?.();
-      } else if (this.hasFoodInHands()) {
-        this.eatHeldFood();
       } else {
         this.placeBlockAtTarget();
       }
@@ -6075,12 +6087,29 @@ export class BrasilWorldEngine {
       return false;
     }
     if (!this.creativeMode && this.callbacks.onConsumeItem && !this.callbacks.onConsumeItem(food.id)) {
+      this.callbacks.onPlayerStatusMsg?.(`Você não tem ${food.name} no inventário para comer.`);
       return false;
     }
-    this.hunger = Math.min(this.maxHunger, this.hunger + (food.hungerRestore ?? 4));
+    const restaurou = food.hungerRestore ?? 4;
+    this.hunger = Math.min(this.maxHunger, this.hunger + restaurou);
     this.saturation = Math.min(this.hunger, this.saturation + (food.saturationRestore ?? 3));
+    this.hp = Math.min(this.maxHp, this.hp + Math.ceil(restaurou / 4));
     this.handSwing = 0.9;
     soundEngine.playEat();
+    // Carne/peixe cru: da para comer, mas com risco igual ao
+    // Minecraft - o certo e esquentar na fornalha.
+    const crua = ([
+      ITEM_IDS.RAW_MEAT, ITEM_IDS.RAW_FISH, ITEM_IDS.BIFE_CRU,
+      ITEM_IDS.PORCO_CRU, ITEM_IDS.FRANGO_CRU, ITEM_IDS.CARNEIRO_CRU,
+    ] as number[]).includes(food.id);
+    if (crua && Math.random() < 0.3) {
+      this.hunger = Math.max(0, this.hunger - 2);
+      this.callbacks.onPlayerStatusMsg?.(
+        `🤢 ${food.name} cru fez mal! Esquenta na fornalha para virar comida boa.`,
+      );
+    } else {
+      this.callbacks.onPlayerStatusMsg?.(`🍽️ Comeu ${food.name}: +${restaurou} de fome!`);
+    }
     this.pushHudSnapshot(true);
     return true;
   }
@@ -8899,6 +8928,10 @@ export class BrasilWorldEngine {
     if (this.padJust('menu')) {
       this.callbacks.onToggleMenu();
     }
+    // B do controle cancela o modo mover casa/cama na hora.
+    if (this.modoSelecao !== 'nenhum' && gp.buttons[1]?.pressed && !this.prevGpButtons[1]) {
+      this.callbacks.onFecharTela?.();
+    }
 
     if (!this.menuOpen && !this.chatFocused) {
       // Left Stick + D-pad
@@ -8966,7 +8999,8 @@ export class BrasilWorldEngine {
         if (this.padReleased('mine')) this.setMiningHeld(false);
         if (this.padReleased('place')) this.soltarArco();
         if (this.padJust('place')) {
-          if (this.arcoNaMao()) this.comecarPuxarArco();
+          if (this.hasFoodInHands() && !this.arcoNaMao()) this.eatHeldFood();
+          else if (this.arcoNaMao()) this.comecarPuxarArco();
           else if (this.tentarAbrirLivro()) { /* livro aberto */ }
           else if (this.temItemDeColocarNaMao()) this.placeBlockAtTarget();
           else {

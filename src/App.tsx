@@ -439,6 +439,7 @@ export default function App() {
   const [spawnNaCama, setSpawnNaCama] = useState<SpawnNaCama | null>(null);
   const modoMoverRef = useRef(modoMover);
   modoMoverRef.current = modoMover;
+  const cancelarMoverRef = useRef<(() => void) | null>(null);
   const alvoMoverRef = useRef(alvoMover);
   alvoMoverRef.current = alvoMover;
   const alvoOriginalRef = useRef(alvoOriginal);
@@ -941,6 +942,11 @@ export default function App() {
       onChatHistory: (msgs) => setChatMessages(msgs),
       onPlayerId: (id) => setLocalPlayerId(id),
       onFecharTela: () => {
+        // Botao B do controle: no modo mover, cancela ele primeiro.
+        if (modoMoverRef.current !== 'nenhum') {
+          cancelarMoverRef.current?.();
+          return;
+        }
         // Botao B do controle: fecha a tela aberta (igual voltar).
         setLivroPagina(null);
         setActiveBau(null);
@@ -1519,6 +1525,18 @@ export default function App() {
     sairModoMover();
     showToast('Cancelado — a casa/cama voltou para onde estava.');
   }, [motorBlocos, sairModoMover, showToast]);
+
+  cancelarMoverRef.current = cancelarModoMover;
+
+  // Esc cancela o modo mover casa/cama na hora.
+  useEffect(() => {
+    if (modoMover === 'nenhum') return;
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancelarModoMover();
+    };
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, [modoMover, cancelarModoMover]);
 
   /** O dono (ou qualquer jogador) tocou numa casa/cama no mundo. */
   const handlePickCasaOuCama = useCallback(
@@ -2850,8 +2868,8 @@ export default function App() {
           )}
 
           {modoMover !== 'nenhum' && (
-            <div className="pointer-events-auto flex flex-col items-center gap-1.5 rounded-xl border border-amber-400/60 bg-slate-950/95 px-3 py-2 shadow-2xl">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
+            <div className="pointer-events-auto flex flex-col items-center gap-1 rounded-lg border border-amber-400/50 bg-slate-950/90 px-2 py-1.5 shadow-xl">
+              <div className="flex items-center gap-1 text-[11px] font-bold text-amber-200">
                 <Move className="h-4 w-4 text-amber-400" />
                 <span>
                   {alvoMover
@@ -2871,7 +2889,7 @@ export default function App() {
                       onPointerUp={pararRepetirEmpurrar}
                       onPointerLeave={pararRepetirEmpurrar}
                       onContextMenu={(e) => e.preventDefault()}
-                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
+                      className="flex h-8 w-8 items-center justify-center rounded-md border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
                     >
                       <ArrowUp className="h-5 w-5" />
                     </button>
@@ -2882,7 +2900,7 @@ export default function App() {
                       onPointerUp={pararRepetirEmpurrar}
                       onPointerLeave={pararRepetirEmpurrar}
                       onContextMenu={(e) => e.preventDefault()}
-                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
+                      className="flex h-8 w-8 items-center justify-center rounded-md border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
                     >
                       <ArrowLeft className="h-5 w-5" />
                     </button>
@@ -2892,7 +2910,7 @@ export default function App() {
                       onPointerUp={pararRepetirEmpurrar}
                       onPointerLeave={pararRepetirEmpurrar}
                       onContextMenu={(e) => e.preventDefault()}
-                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
+                      className="flex h-8 w-8 items-center justify-center rounded-md border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
                     >
                       <ArrowDown className="h-5 w-5" />
                     </button>
@@ -2902,7 +2920,7 @@ export default function App() {
                       onPointerUp={pararRepetirEmpurrar}
                       onPointerLeave={pararRepetirEmpurrar}
                       onContextMenu={(e) => e.preventDefault()}
-                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
+                      className="flex h-8 w-8 items-center justify-center rounded-md border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
                     >
                       <ArrowRight className="h-5 w-5" />
                     </button>
@@ -2910,20 +2928,17 @@ export default function App() {
                   <div className="flex gap-2">
                     <button
                       onClick={confirmarModoMover}
-                      className="flex items-center gap-1 rounded-lg border border-emerald-400 bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+                      className="flex items-center gap-1 rounded-md border border-emerald-400 bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-500"
                     >
                       <Check className="h-4 w-4" /> Confirmar
                     </button>
                     <button
                       onClick={cancelarModoMover}
-                      className="flex items-center gap-1 rounded-lg border border-red-400/60 bg-red-600/80 px-4 py-2 text-xs font-bold text-white hover:bg-red-600"
+                      className="flex items-center gap-1 rounded-md border border-red-400/60 bg-red-600/80 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-red-600"
                     >
                       <X className="h-4 w-4" /> Cancelar
                     </button>
                   </div>
-                  <span className="text-[10px] text-slate-400">
-                    1 toque = 1 bloco · segurar anda mais · sem digitar número nenhum
-                  </span>
                 </>
               )}
               {!alvoMover && (
@@ -3019,7 +3034,7 @@ export default function App() {
             </button>
           )}
 
-          {!hud.inVehicle && (holdingFood || holdingPotion) && !creativeMode && (holdingPotion || hud.hunger < hud.maxHunger) && (
+          {!hud.inVehicle && (holdingFood || holdingPotion) && (
             <button
               onClick={() => engineRef.current?.eatHeldFood()}
               className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-orange-400/50 bg-orange-950/90 px-3 py-1 text-[11px] font-bold text-orange-200 hover:bg-orange-900"
@@ -3331,7 +3346,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">setinha-controle · 11/12</span>
+              Versão: <span className="text-[#55ffff]">comida-casa · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
