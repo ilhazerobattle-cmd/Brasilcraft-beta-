@@ -54,6 +54,8 @@ import {
   Lock,
 } from 'lucide-react';
 import { GameModal, type MenuTab } from './components/GameModal.tsx';
+import type { EstruturaPlanta } from './shared/construcoes.ts';
+import type { PreviaEstruturaInfo } from './engine/worldEngine.ts';
 import { LojaEmBreve } from './components/LojaEmBreve.tsx';
 import { PainelDono } from './components/PainelDono.tsx';
 import { PainelAmizade } from './components/PainelAmizade.tsx';
@@ -596,6 +598,10 @@ export default function App() {
   activeBauRef.current = activeBau;
   // Livro Guia dos Portais aberto (página atual da leitura).
   const [livroPagina, setLivroPagina] = useState<number | null>(null);
+  // Livro de Construção/Farms: prévia fantasma esperando confirmar.
+  const [previaEstrutura, setPreviaEstrutura] = useState<
+    { info: PreviaEstruturaInfo; estrutura: EstruturaPlanta } | null
+  >(null);
   // Tela de dormindo (cama a noite): escurece, dorme e acorda de manha.
   const [dormindo, setDormindo] = useState(false);
   const [hurtFlashVisible, setHurtFlashVisible] = useState(false);
@@ -1649,6 +1655,22 @@ export default function App() {
           showToast('📖 Você ganhou o Guia dos Portais e das Dimensões! Pega ele na mão e lê.');
         }
       } catch { /* storage cheio: segue sem o livro */ }
+      // Livro de Construção + Livro de Farms: todo mundo ganha os
+      // dois uma vez em cada mundo (inclusive mundo antigo salvo).
+      try {
+        const chaveLivros = `brasilcraft_livros_construcao_${world.id}`;
+        if (!localStorage.getItem(chaveLivros)) {
+          localStorage.setItem(chaveLivros, '1');
+          setInventory((prev) => ({
+            ...prev,
+            [ITEM_IDS.LIVRO_CONSTRUCAO]: (prev[ITEM_IDS.LIVRO_CONSTRUCAO] || 0) + 1,
+            [ITEM_IDS.LIVRO_FARMS]: (prev[ITEM_IDS.LIVRO_FARMS] || 0) + 1,
+          }));
+          ensureInHotbar(ITEM_IDS.LIVRO_CONSTRUCAO);
+          ensureInHotbar(ITEM_IDS.LIVRO_FARMS);
+          showToast('📕📗 Você ganhou o Livro de Construção e o Livro de Farms! Pega um na mão e abre.');
+        }
+      } catch { /* storage cheio: segue sem os livros */ }
       // /darouro: presentes de ouro guardados para este jogador entram agora.
       const ouroPresente = resgatarPresentesOuro(clean);
       if (ouroPresente > 0) {
@@ -2168,6 +2190,85 @@ export default function App() {
       return next;
     });
   }, []);
+
+  // --- Livro de Construção/Farms: prévia fantasma e construção ---
+  const handlePreviaEstrutura = useCallback(
+    (estrutura: EstruturaPlanta) => {
+      const info = engineRef.current?.mostrarPreviaEstrutura(estrutura);
+      if (!info) {
+        showToast('Não deu para mostrar a prévia agora. Sai do veículo e tenta de novo.');
+        return;
+      }
+      setPreviaEstrutura({ info, estrutura });
+      setMenuOpen(false);
+      engineRef.current?.setMenuOpen(false);
+      showToast(
+        `${estrutura.emoji} Prévia de ${estrutura.nome} na sua frente! ` +
+          'Confirma para construir ou cancela para escolher outro lugar.',
+      );
+    },
+    [showToast],
+  );
+
+  const handleCancelarPrevia = useCallback(() => {
+    engineRef.current?.cancelarPreviaEstrutura();
+    setPreviaEstrutura(null);
+    showToast('Prévia cancelada. Nenhum material foi gasto.');
+  }, [showToast]);
+
+  const handleConfirmarPrevia = useCallback(() => {
+    if (!previaEstrutura) return;
+    const { estrutura } = previaEstrutura;
+    if (!creativeRef.current) {
+      const faltando = estrutura.materiais.filter(
+        (m) => (inventoryRef.current[m.itemId] || 0) < m.quantidade,
+      );
+      if (faltando.length > 0) {
+        const lista = faltando
+          .slice(0, 3)
+          .map((m) => `${getItemInfo(m.itemId)?.name || 'item'} ${inventoryRef.current[m.itemId] || 0}/${m.quantidade}`)
+          .join(', ');
+        showToast(`Ainda falta material para ${estrutura.nome}: ${lista}. Junta tudo e confirma de novo.`);
+        return;
+      }
+      // Cobra tudo de uma vez (tudo-ou-nada). Balde de água volta vazio.
+      setInventory((prev) => {
+        const next = { ...prev };
+        for (const m of estrutura.materiais) {
+          next[m.itemId] = Math.max(0, (next[m.itemId] || 0) - m.quantidade);
+          if (m.itemId === ITEM_IDS.WATER_BUCKET) {
+            next[ITEM_IDS.BUCKET] = (next[ITEM_IDS.BUCKET] || 0) + m.quantidade;
+          }
+        }
+        return next;
+      });
+    }
+    if (engineRef.current?.confirmarPreviaEstrutura()) {
+      setPreviaEstrutura(null);
+    } else {
+      showToast('A prévia sumiu. Abre o livro e escolhe a estrutura de novo.');
+      setPreviaEstrutura(null);
+    }
+  }, [previaEstrutura, showToast]);
+
+  // Enter confirma a prévia, Esc cancela (no PC o mouse fica preso).
+  useEffect(() => {
+    if (!previaEstrutura) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Enter' || e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleConfirmarPrevia();
+      } else if (e.code === 'Escape' || e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleCancelarPrevia();
+      }
+    };
+    // Capture: o Enter da previa nao pode abrir o chat junto.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [previaEstrutura, handleConfirmarPrevia, handleCancelarPrevia]);
 
   const handleAssignHotbar = useCallback((slotIdx: number, itemId: number) => {
     setHotbar((prev) => {
@@ -3206,8 +3307,8 @@ export default function App() {
             <div className="mb-16 text-4xl font-black text-emerald-300">BrasilCraft</div>
             <div className="mb-10 text-xl">Você zerou o BrasilCraft!</div>
             <div className="mb-3 text-sm text-slate-400">Criado por</div>
-            <div className="mb-2 text-2xl font-bold">Gilberto — IIBERTOX</div>
-            <div className="mb-10 text-sm text-slate-400">© 2026 Gilberto — Brasilcraft criado por Gilberto. Todos os direitos reservados.</div>
+            <div className="mb-2 text-2xl font-bold">@IIBERTOX-YT</div>
+            <div className="mb-10 text-sm text-slate-400">Brasilcraft — criado por @IIBERTOX-YT — © 2026 @IIBERTOX-YT. Todos os direitos reservados.</div>
             <div className="mb-3 text-sm text-slate-400">Dimensões, portais e o Boitatá</div>
             <div className="mb-10 text-lg">Obrigado por explorar cada canto</div>
             <div className="mb-16 text-xl">Obrigado por jogar!</div>
@@ -3236,8 +3337,8 @@ export default function App() {
             </div>
             <div className="mb-2 text-2xl font-black">BrasilCraft</div>
             <div className="mb-1 text-sm text-slate-400">Criado por</div>
-            <div className="mb-1 text-xl font-bold">Gilberto — IIBERTOX</div>
-            <div className="mb-8 text-xs text-slate-400">© 2026 Gilberto. Brasilcraft é um jogo criado por Gilberto. Todos os direitos reservados.</div>
+            <div className="mb-1 text-xl font-bold">@IIBERTOX-YT</div>
+            <div className="mb-8 text-xs text-slate-400">Brasilcraft — criado por @IIBERTOX-YT — © 2026 @IIBERTOX-YT. Todos os direitos reservados.</div>
             <button
               onClick={() => setVictoryOpen(false)}
               className="rounded-lg border border-amber-400/60 bg-amber-500/20 px-6 py-2.5 text-sm font-bold text-amber-200 hover:bg-amber-500/30"
@@ -3867,6 +3968,47 @@ export default function App() {
               <BookOpen className="h-3.5 w-3.5 text-amber-400" />
               <span>📖 Ler o Guia dos Portais e das Dimensões</span>
             </button>
+          )}
+
+          {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_CONSTRUCAO || offhandItem === ITEM_IDS.LIVRO_CONSTRUCAO) && (
+            <button
+              onClick={() => openMenuTab('construcao')}
+              className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-amber-400" />
+              <span>📕 Abrir o Livro de Construção</span>
+            </button>
+          )}
+
+          {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_FARMS || offhandItem === ITEM_IDS.LIVRO_FARMS) && (
+            <button
+              onClick={() => openMenuTab('farms')}
+              className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-950/95 px-3 py-1.5 text-[11px] font-extrabold text-emerald-200 shadow-lg hover:bg-emerald-900"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
+              <span>📗 Abrir o Livro de Farms</span>
+            </button>
+          )}
+
+          {previaEstrutura && (
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-300/70 bg-slate-950/95 px-3 py-2 shadow-2xl">
+              <span className="text-xs font-extrabold text-amber-200">
+                {previaEstrutura.info.emoji} {previaEstrutura.info.nome} —{' '}
+                {previaEstrutura.info.largura}x{previaEstrutura.info.profundidade}
+              </span>
+              <button
+                onClick={handleConfirmarPrevia}
+                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-500"
+              >
+                ✅ Construir aqui (Enter)
+              </button>
+              <button
+                onClick={handleCancelarPrevia}
+                className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-red-600"
+              >
+                ❌ Cancelar (Esc)
+              </button>
+            </div>
           )}
 
           {!hud.inVehicle && (holdingFood || holdingPotion) && (
@@ -5024,6 +5166,7 @@ export default function App() {
         encantamentos={encantamentos}
         onFundirLivro={fundirLivro}
         onSairDoMundo={sairDoMundo}
+        onPreviaEstrutura={handlePreviaEstrutura}
       />
 
       {/* Loja "EM BREVE" — só abre pelo botão LOJA da tela inicial (lobby) */}

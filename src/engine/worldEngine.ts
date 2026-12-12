@@ -22,6 +22,8 @@ import {
   type ShipwreckChestLoot,
   type ShipwreckInfo,
   type SkinConfig,
+  ehTelhado,
+  telhadoNaDirecao,
   VEHICLE_CATALOG,
   type VehicleState,
   type VehicleType,
@@ -99,6 +101,23 @@ import { getBindings, type ControlAction } from './controls.ts';
 import { blocosDaCasa, CHAO_DA_VILA_Y, listarCasasDaVila, posicaoCama } from './dono.ts';
 import { buildServerWsUrl } from './serverUrl.ts';
 import { CeuBonito } from './ceu.ts';
+import {
+  transformarPlanta,
+  type BlocoPlanta,
+  type EstruturaPlanta,
+} from '../shared/construcoes.ts';
+
+export interface PreviaEstruturaInfo {
+  estruturaId: string;
+  nome: string;
+  emoji: string;
+  x: number;
+  y: number;
+  z: number;
+  largura: number;
+  profundidade: number;
+  altura: number;
+}
 
 export type TimePreset = 'auto' | 'amanhecer' | 'manha' | 'meio-dia' | 'tarde' | 'noite' | 'meia-noite';
 
@@ -732,6 +751,17 @@ export class BrasilWorldEngine {
   // (para crescer em etapas: broto -> planta -> pronta para colher).
   private plantacoes = new Map<string, { cropBlock: number; plantedAt: number }>();
   private plantacaoTimer = 0;
+  // Livro de Construcao/Farms: previa fantasma no terreno e fila de
+  // construcao em etapas (fatias por frame, sem congelar o celular).
+  private previaGrupo: THREE.Group | null = null;
+  private previaAtual: (PreviaEstruturaInfo & { blocos: BlocoPlanta[] }) | null = null;
+  private construcaoFila: {
+    nome: string;
+    emoji: string;
+    blocos: BlocoPlanta[];
+    indice: number;
+    aoTerminar?: () => void;
+  } | null = null;
   // Animais aquáticos (peixe, tartaruga, golfinho, tubarão, baleia, polvo,
   // arraia, caranguejo, camarão, peixe-boi, piranha, dourado, tucunaré,
   // cavalo-marinho e lula) — nadam na água, nunca andam na terra, com o
@@ -4720,6 +4750,187 @@ export class BrasilWorldEngine {
     }
   };
 
+  /**
+   * Livro de Construção/Farms: mostra a prévia fantasma da estrutura
+   * na frente do jogador, virada para ele (porta para o jogador).
+   * Não gasta material nenhum; confirmar é que constrói.
+   */
+  public mostrarPreviaEstrutura = (estrutura: EstruturaPlanta): PreviaEstruturaInfo | null => {
+    this.cancelarPreviaEstrutura();
+    if (this.morto || this.construcaoFila) return null;
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    // Rotação da planta: frente (porta) virada para o jogador.
+    const rotacao = Math.abs(fx) >= Math.abs(fz) ? (fx > 0 ? 3 : 1) : (fz > 0 ? 2 : 0);
+    const distancia = estrutura.profundidade / 2 + 5.5;
+    const centroX = this.pos.x + fx * distancia;
+    const centroZ = this.pos.z + fz * distancia;
+    const provisoria = transformarPlanta(estrutura, 0, 0, 0, rotacao);
+    const xs = provisoria.map((b) => b.x);
+    const zs = provisoria.map((b) => b.z);
+    const origemX = Math.round(centroX - (Math.min(...xs) + Math.max(...xs)) / 2);
+    const origemZ = Math.round(centroZ - (Math.min(...zs) + Math.max(...zs)) / 2);
+    // Altura pelo chão do centro e dos cantos (mediana, para não
+    // enterrar a casa num buraco nem flutuar num morro).
+    const amostras: number[] = [];
+    for (const [ax, az] of [
+      [centroX, centroZ],
+      [centroX - estrutura.largura / 3, centroZ - estrutura.profundidade / 3],
+      [centroX + estrutura.largura / 3, centroZ + estrutura.profundidade / 3],
+      [centroX - estrutura.largura / 3, centroZ + estrutura.profundidade / 3],
+      [centroX + estrutura.largura / 3, centroZ - estrutura.profundidade / 3],
+    ] as [number, number][]) {
+      amostras.push(this.getSurfaceY(ax, az));
+    }
+    amostras.sort((a, b) => a - b);
+    const origemY = Math.max(2, Math.min(WORLD_HEIGHT - estrutura.altura - 3, Math.round(amostras[2])));
+    const blocos = transformarPlanta(estrutura, origemX, origemY, origemZ, rotacao);
+
+    // Fantasma: caixinhas translúcidas na cor de cada bloco + moldura.
+    const grupo = new THREE.Group();
+    const solidos = blocos.filter((b) => b.bloco !== BLOCK_IDS.AIR);
+    const geo = new THREE.BoxGeometry(0.92, 0.92, 0.92);
+    const mat = new THREE.MeshBasicMaterial({
+      transparent: true, opacity: 0.3, depthWrite: false,
+    });
+    const inst = new THREE.InstancedMesh(geo, mat, solidos.length);
+    const matriz = new THREE.Matrix4();
+    const cor = new THREE.Color();
+    solidos.forEach((b, i) => {
+      matriz.makeTranslation(b.x + 0.5, b.y + 0.5, b.z + 0.5);
+      inst.setMatrixAt(i, matriz);
+      cor.set(BLOCK_DEFS[b.bloco]?.previewColor || '#facc15');
+      inst.setColorAt(i, cor);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    inst.frustumCulled = false;
+    grupo.add(inst);
+    const minX = Math.min(...blocos.map((b) => b.x));
+    const maxX = Math.max(...blocos.map((b) => b.x)) + 1;
+    const minY = Math.min(...blocos.map((b) => b.y));
+    const maxY = Math.max(...blocos.map((b) => b.y)) + 1;
+    const minZ = Math.min(...blocos.map((b) => b.z));
+    const maxZ = Math.max(...blocos.map((b) => b.z)) + 1;
+    const moldura = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(maxX - minX, maxY - minY, maxZ - minZ)),
+      new THREE.LineBasicMaterial({ color: 0xfacc15 }),
+    );
+    moldura.position.set((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
+    grupo.add(moldura);
+    this.scene.add(grupo);
+    this.previaGrupo = grupo;
+    this.previaAtual = {
+      estruturaId: estrutura.id,
+      nome: estrutura.nome,
+      emoji: estrutura.emoji,
+      x: Math.round(centroX),
+      y: origemY,
+      z: Math.round(centroZ),
+      largura: maxX - minX,
+      profundidade: maxZ - minZ,
+      altura: maxY - minY,
+      blocos,
+    };
+    const { blocos: _omitir, ...info } = this.previaAtual;
+    return info;
+  };
+
+  public cancelarPreviaEstrutura = (): void => {
+    if (this.previaGrupo) {
+      this.scene.remove(this.previaGrupo);
+      this.previaGrupo.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        mesh.geometry?.dispose?.();
+        const material = mesh.material as THREE.Material | undefined;
+        material?.dispose?.();
+      });
+      this.previaGrupo = null;
+    }
+    this.previaAtual = null;
+  };
+
+  public temPreviaEstrutura = (): boolean => this.previaAtual !== null;
+  public construindoEstrutura = (): boolean => this.construcaoFila !== null;
+
+  /**
+   * Confirma a prévia: constrói em etapas (fatias por frame, de baixo
+   * para cima) sem congelar. Quem chama já cobrou os materiais.
+   * Baú com conteúdo no caminho derruba os itens no chão, sem sumir.
+   */
+  public confirmarPreviaEstrutura = (aoTerminar?: () => void): boolean => {
+    if (!this.previaAtual || this.construcaoFila) return false;
+    const { nome, emoji, blocos } = this.previaAtual;
+    this.cancelarPreviaEstrutura();
+    // Fundação: fecha buraco embaixo do piso/cerca até 4 blocos para
+    // a construção não flutuar em terreno inclinado.
+    const extras: BlocoPlanta[] = [];
+    const colunas = new Set<string>();
+    const yMinimo = Math.min(...blocos.map((c) => c.y));
+    for (const b of blocos) {
+      if (b.y > yMinimo + 1) continue;
+      const chave = `${b.x},${b.z}`;
+      if (colunas.has(chave)) continue;
+      colunas.add(chave);
+      for (let dy = 2; dy <= 5; dy++) {
+        const y = b.y - dy;
+        if (y < 1) break;
+        const atual = this.getBlockAt(b.x, y, b.z);
+        if (atual === BLOCK_IDS.AIR || atual === BLOCK_IDS.WATER) {
+          extras.push({ x: b.x, y, z: b.z, bloco: BLOCK_IDS.PEDRA_QUEBRADA });
+        } else break;
+      }
+    }
+    const ordenados = [...extras, ...blocos].sort(
+      (a, b) => a.y - b.y || a.z - b.z || a.x - b.x,
+    );
+    this.construcaoFila = { nome, emoji, blocos: ordenados, indice: 0, aoTerminar };
+    this.callbacks.onPlayerStatusMsg?.(`${emoji} Construindo ${nome}...`);
+    return true;
+  };
+
+  /** Uma fatia da construção por frame (anti-congelamento). */
+  private atualizarConstrucaoEstrutura() {
+    const fila = this.construcaoFila;
+    if (!fila) return;
+    const fatia = fila.blocos.slice(fila.indice, fila.indice + 140);
+    fila.indice += fatia.length;
+    // Baú com itens no caminho: derruba o conteúdo antes de apagar.
+    for (const b of fatia) {
+      if (this.getBlockAt(b.x, b.y, b.z) === BLOCK_IDS.CHEST && b.bloco !== BLOCK_IDS.CHEST) {
+        const guardados = this.bausGuardados.get(this.bauKey(b.x, b.y, b.z));
+        if (guardados) {
+          for (const [id, qtd] of Object.entries(guardados)) {
+            if (qtd > 0) {
+              this.spawnDroppedItem(Number(id), qtd, b.x + 0.5, b.y + 0.8, b.z + 0.5, 0, 2, 0, true);
+            }
+          }
+          this.bausGuardados.delete(this.bauKey(b.x, b.y, b.z));
+          this.salvarBaus();
+        }
+      }
+      if (b.plantacao !== undefined && b.bloco === BLOCK_IDS.BROTO) {
+        this.plantacoes.set(`${b.x},${b.y},${b.z}`, {
+          cropBlock: b.plantacao,
+          plantedAt: Date.now(),
+        });
+      }
+    }
+    this.aplicarBlocosEmLote(fatia);
+    for (const b of fatia) {
+      this.sendWs({ type: 'block:set', x: b.x, y: b.y, z: b.z, blockId: b.bloco });
+    }
+    if (fatia.length > 0) soundEngine.playPlace();
+    if (fila.indice >= fila.blocos.length) {
+      this.salvarPlantacoes();
+      this.construcaoFila = null;
+      this.callbacks.onPlayerStatusMsg?.(
+        `${fila.emoji} ${fila.nome} pronta! Entra e aproveita.`,
+      );
+      fila.aoTerminar?.();
+    }
+  }
+
   /** Remove os mobs da noite num raio do jogador. Devolve quantos saíram. */
   public limparMobsPerto = (raio: number): number => {
     const r2 = raio * raio;
@@ -5804,6 +6015,9 @@ export class BrasilWorldEngine {
           this.spawnDroppedItem(ITEM_IDS.RAW_MEAT, 1, hitMob.x + 0.2, hitMob.y + 0.8, hitMob.z, 0.8, 3.4, 0.4, true);
         }
       }
+      if (hitMob.kind === 'spider' && Math.random() < 0.5) {
+        this.spawnDroppedItem(ITEM_IDS.OLHO_ARANHA, 1, hitMob.x - 0.2, hitMob.y + 0.9, hitMob.z, -0.6, 3.6, 0.2, true);
+      }
     }
   }
 
@@ -6267,6 +6481,11 @@ export class BrasilWorldEngine {
       if (madura) {
         this.spawnDroppedItem(cropColhida.foodId, cropColhida.foodCount, x + 0.5, y + 0.6, z + 0.5, 0.2, 2.4, 0.1, true);
         this.spawnDroppedItem(cropColhida.seedId, 1 + Math.floor(Math.random() * 2), x + 0.5, y + 0.8, z + 0.5, -0.2, 2.8, -0.1, true);
+        if (cropColhida.cropBlock === BLOCK_IDS.CROP_MILHO && Math.random() < 0.6) {
+          // Milho alto da farm de cana tambem rende cana-de-acucar
+          // (papel, acucar, bolo e biscoito no Guia de Craft).
+          this.spawnDroppedItem(ITEM_IDS.CANA_ACUCAR, 1, x + 0.5, y + 0.9, z + 0.5, 0.25, 2.6, -0.15, true);
+        }
         this.callbacks.onPlayerStatusMsg?.(
           `Colheu ${cropColhida.name} (x${cropColhida.foodCount}) + sementes para replantar!`,
         );
@@ -6332,6 +6551,11 @@ export class BrasilWorldEngine {
       if ((prevId === BLOCK_IDS.LEAVES_GREEN || prevId === BLOCK_IDS.LEAVES_IPE_YELLOW ||
            prevId === BLOCK_IDS.LEAVES_IPE_PURPLE) && Math.random() < 0.14) {
         this.spawnDroppedItem(ITEM_IDS.MUDA_PAU_BRASIL, 1, x + 0.5, y + 0.6, z + 0.5, 0.1, 0, 0.1, true);
+      }
+      if ((prevId === BLOCK_IDS.LEAVES_GREEN || prevId === BLOCK_IDS.LEAVES_IPE_YELLOW ||
+           prevId === BLOCK_IDS.LEAVES_IPE_PURPLE) && Math.random() < 0.08) {
+        // Maca cai da folha igual ao Minecraft (vira Maca Dourada com ouro).
+        this.spawnDroppedItem(ITEM_IDS.MACA, 1, x + 0.5, y + 0.6, z + 0.5, -0.1, 0, 0.15, true);
       }
       if ((prevId === BLOCK_IDS.LEAVES_GREEN || prevId === BLOCK_IDS.LOG_PALM) && Math.random() < 0.24) {
         this.spawnDroppedItem(ITEM_IDS.COCO_VERDE, 1, x + 0.5, y + 0.6, z + 0.5, 0.2, 0, -0.1, true);
@@ -6924,9 +7148,19 @@ export class BrasilWorldEngine {
 
     if (!this.callbacks.onBlockPlaced(placeId, source)) return;
 
-    this.setBlockLocal(tx, ty, tz, placeId);
+    // Sistema de teto de casa: a telha inclinada vira para onde o
+    // jogador esta olhando (parte alta na frente, agua escorrendo
+    // para tras). Quebrar qualquer variante devolve o item do material.
+    let blocoColocado = placeId;
+    if (ehTelhado(placeId)) {
+      const fx = -Math.sin(this.yaw);
+      const fz = -Math.cos(this.yaw);
+      const direcao = Math.abs(fx) >= Math.abs(fz) ? (fx > 0 ? 2 : 3) : (fz > 0 ? 1 : 0);
+      blocoColocado = telhadoNaDirecao(placeId, direcao);
+    }
+    this.setBlockLocal(tx, ty, tz, blocoColocado);
     soundEngine.playPlace();
-    this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: placeId });
+    this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: blocoColocado });
   }
 
   // --- Vehicles ---
@@ -8638,6 +8872,7 @@ export class BrasilWorldEngine {
       this.atualizarFluidos(dt);
       this.updateWorldProps(dt, elapsed);
       this.updatePlantacoes(dt);
+      this.atualizarConstrucaoEstrutura();
       this.updateNightMobs(dt, elapsed, daylight);
       this.updateFlechas(dt);
       this.updateDroppedItems(dt, elapsed);
@@ -8896,10 +9131,32 @@ export class BrasilWorldEngine {
       const activeCount = Math.floor((isStorm ? RAIN_COUNT : RAIN_COUNT * 0.55) * fatorChuva);
       this.rainLines.geometry.setDrawRange(0, activeCount * 2);
 
+      // Chuva nao atravessa teto (pedido do Gilberto): a gota que
+      // chega no topo de um bloco solido (telhado, laje, folha) volta
+      // para cima do telhado em vez de cair dentro da casa. Cache por
+      // coluna neste frame para nao pesar no celular.
+      const tetoColuna = new Map<string, number>();
+      const topoSolido = (gx: number, gz: number): number => {
+        const chave = `${gx},${gz}`;
+        const guardado = tetoColuna.get(chave);
+        if (guardado !== undefined) return guardado;
+        let topo = -Infinity;
+        const yTopo = Math.min(WORLD_HEIGHT - 2, Math.floor(cy) + 20);
+        const yBaixo = Math.max(1, Math.floor(cy) - 12);
+        for (let yy = yTopo; yy >= yBaixo; yy--) {
+          if (this.isSolidAt(gx, yy, gz)) { topo = yy + 1; break; }
+        }
+        tetoColuna.set(chave, topo);
+        return topo;
+      };
       for (let i = 0; i < activeCount; i++) {
         const base = i * 6;
         let rx = arr[base] + windX * dt;
         let ry = arr[base + 1] - fallSpeed * dt;
+        const topo = topoSolido(Math.floor(rx), Math.floor(arr[base + 2]));
+        if (Number.isFinite(topo) && ry < topo && topo > cy - 3) {
+          ry = topo + 5 + Math.random() * 7;
+        }
 
         if (ry < cy - 10) {
           ry = cy + 12 + Math.random() * 6;
@@ -9814,6 +10071,9 @@ export class BrasilWorldEngine {
               naLavaMob ? ITEM_IDS.COOKED_MEAT : ITEM_IDS.RAW_MEAT,
               1, m.x + 0.2, m.y + 0.8, m.z, 0.8, 3.4, 0.4, true,
             );
+          }
+          if (m.kind === 'spider' && Math.random() < 0.5) {
+            this.spawnDroppedItem(ITEM_IDS.OLHO_ARANHA, 1, m.x - 0.2, m.y + 0.9, m.z, -0.6, 3.6, 0.2, true);
           }
           continue;
         }

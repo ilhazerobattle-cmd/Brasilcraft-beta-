@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK_DEFS, BLOCK_IDS } from '../shared/types.ts';
+import { BLOCK_DEFS, BLOCK_IDS, direcaoTelhado, ehTelhado } from '../shared/types.ts';
 import { CHUNK_SIZE, WORLD_HEIGHT } from './noise.ts';
 import { getBlockFaceTile, getTileUVRect, TILE_INDEX, type WorldMaterials } from './textures.ts';
 
@@ -553,6 +553,41 @@ function* buildChunkMeshSteps(
             side: TILE_INDEX.MESA_SIDE,
             front: TILE_INDEX.MESA_FRONT,
           }, { pularFaces: new Set([1]) });
+          continue;
+        }
+        if (ehTelhado(blockId)) {
+          // Sistema de teto de casa: cunha inclinada de verdade.
+          // A parte alta fica na direcao do bloco e a agua escorre
+          // para o lado baixo. Fecha atras e nas laterais (triangulo)
+          // para nao ver buraco entre uma telha e outra.
+          const tile = getBlockFaceTile(blockId, 'top');
+          const dir = direcaoTelhado(blockId);
+          const x0 = lx; const x1 = lx + 1;
+          const y0 = y; const y1 = y + 1;
+          const z0 = lz; const z1 = lz + 1;
+          // Fundo da cunha.
+          empurrarQuad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], tile, 0.62, [0, -1, 0]);
+          if (dir === 0) { // alta para o norte (-z)
+            empurrarQuad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z0], [x0, y1, z0]], tile, 1, [0, 0.707, 0.707]);
+            empurrarQuad([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], tile, 0.76, [0, 0, -1]);
+            empurrarQuad([[x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z0]], tile, 0.82, [-1, 0, 0]);
+            empurrarQuad([[x1, y0, z0], [x1, y0, z1], [x1, y1, z0], [x1, y1, z0]], tile, 0.86, [1, 0, 0]);
+          } else if (dir === 1) { // alta para o sul (+z)
+            empurrarQuad([[x1, y0, z0], [x0, y0, z0], [x0, y1, z1], [x1, y1, z1]], tile, 1, [0, 0.707, -0.707]);
+            empurrarQuad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], tile, 0.9, [0, 0, 1]);
+            empurrarQuad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z1]], tile, 0.82, [-1, 0, 0]);
+            empurrarQuad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z1], [x1, y1, z1]], tile, 0.86, [1, 0, 0]);
+          } else if (dir === 2) { // alta para o leste (+x)
+            empurrarQuad([[x0, y0, z0], [x0, y0, z1], [x1, y1, z1], [x1, y1, z0]], tile, 1, [-0.707, 0.707, 0]);
+            empurrarQuad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], tile, 0.84, [1, 0, 0]);
+            empurrarQuad([[x1, y0, z0], [x0, y0, z0], [x1, y1, z0], [x1, y1, z0]], tile, 0.76, [0, 0, -1]);
+            empurrarQuad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x1, y1, z1]], tile, 0.9, [0, 0, 1]);
+          } else { // alta para o oeste (-x)
+            empurrarQuad([[x1, y0, z1], [x1, y0, z0], [x0, y1, z0], [x0, y1, z1]], tile, 1, [0.707, 0.707, 0]);
+            empurrarQuad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], tile, 0.78, [-1, 0, 0]);
+            empurrarQuad([[x0, y0, z0], [x1, y0, z0], [x0, y1, z0], [x0, y1, z0]], tile, 0.76, [0, 0, -1]);
+            empurrarQuad([[x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x0, y1, z1]], tile, 0.9, [0, 0, 1]);
+          }
           continue;
         }
         const isWater = blockId === BLOCK_IDS.WATER;

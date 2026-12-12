@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   Anchor,
   ArrowRight,
+  BookOpen,
+  Sprout,
   Car,
   CheckCircle2,
   Clock,
@@ -63,6 +65,11 @@ import {
   type WeatherKind,
 } from '../shared/types.ts';
 import { isSkinComprada } from '../engine/loja.ts';
+import {
+  estruturasDoLivro,
+  type EstruturaPlanta,
+  type LivroEstrutura,
+} from '../shared/construcoes.ts';
 import { ItemIcon } from './ItemIcon.tsx';
 import { SkinPreview } from './SkinPreview.tsx';
 import { ControlsPanel } from './ControlsPanel.tsx';
@@ -80,7 +87,9 @@ export type MenuTab =
   | 'amigos'
   | 'mundos'
   | 'configuracoes'
-  | 'encantamento';
+  | 'encantamento'
+  | 'construcao'
+  | 'farms';
 
 interface GameModalProps {
   open: boolean;
@@ -150,6 +159,8 @@ interface GameModalProps {
   onFundirLivro?: (equipId: number, tipo: string) => void;
   /** Sair do mundo e voltar ao lobby (Configurações limpas). */
   onSairDoMundo?: () => void;
+  /** Livro de Construção/Farms: ver a prévia fantasma no terreno. */
+  onPreviaEstrutura?: (estrutura: EstruturaPlanta) => void;
 }
 
 const VEHICLE_COLORS = ['#eab308', '#16a34a', '#0284c7', '#ea580c', '#dc2626', '#f8fafc', '#1e293b'];
@@ -227,6 +238,7 @@ export function GameModal({
   encantamentos = {},
   onFundirLivro,
   onSairDoMundo,
+  onPreviaEstrutura,
 }: GameModalProps) {
   const [tab, setTab] = useState<MenuTab>(initialTab);
   const [selectedColor, setSelectedColor] = useState('#eab308');
@@ -256,6 +268,7 @@ export function GameModal({
   const [equipEncanto, setEquipEncanto] = useState<number>(0);
   const [categoriaGuia, setCategoriaGuia] = useState<string>('todas');
   const [receitaGuiaId, setReceitaGuiaId] = useState<string>('rec-mesa-construcao');
+  const [estruturaId, setEstruturaId] = useState<string>('casa-medieval');
 
   useEffect(() => {
     if (open) {
@@ -281,6 +294,8 @@ export function GameModal({
     { id: 'mundos', label: 'Mundos', icon: Globe },
     { id: 'configuracoes', label: 'Configurações', icon: Settings },
     { id: 'encantamento', label: 'Encantamento', icon: Trophy },
+    { id: 'construcao', label: 'Livro de Construção', icon: BookOpen },
+    { id: 'farms', label: 'Livro de Farms', icon: Sprout },
   ];
 
   const allEquipableIds = [
@@ -636,6 +651,110 @@ export function GameModal({
     (getItemInfo(armor.leggings)?.defense || 0) +
     (getItemInfo(armor.boots)?.defense || 0) +
     (getItemInfo(offhandItem)?.kind === 'shield' ? getItemInfo(offhandItem)?.defense || 0 : 0);
+
+  // --- Livro de Construção + Livro de Farms ---
+  const renderLivroEstruturas = (livro: LivroEstrutura) => {
+    const lista = estruturasDoLivro(livro);
+    const escolhida = lista.find((e) => e.id === estruturaId) || lista[0];
+    const faltando = escolhida.materiais.filter(
+      (m) => !creativeMode && (inventory[m.itemId] || 0) < m.quantidade,
+    );
+    return (
+      <div className="space-y-4">
+        <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 p-3">
+          <div className="text-sm font-bold text-amber-200">
+            {livro === 'construcao' ? '📕 Livro de Construção' : '📗 Livro de Farms'}
+          </div>
+          <div className="mt-1 text-xs text-slate-300">
+            Escolhe uma estrutura, confere os materiais e toca em
+            <b> Ver prévia no terreno</b>. O fantasma aparece na sua frente:
+            anda até um lugar bom, olha para onde a porta deve ficar e
+            confirma para construir gastando os materiais
+            {creativeMode ? ' (no Criativo é grátis)' : ''}.
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {lista.map((e) => {
+            const ativa = e.id === escolhida.id;
+            const falta = e.materiais.some(
+              (m) => !creativeMode && (inventory[m.itemId] || 0) < m.quantidade,
+            );
+            return (
+              <button
+                key={e.id}
+                onClick={() => setEstruturaId(e.id)}
+                className={`rounded-lg border p-2.5 text-left transition-colors ${
+                  ativa
+                    ? 'border-amber-300 bg-amber-500/20'
+                    : 'border-white/10 bg-slate-950/70 hover:bg-white/5'
+                }`}
+              >
+                <div className="text-2xl">{e.emoji}</div>
+                <div className="mt-1 text-xs font-bold text-white">{e.nome}</div>
+                <div className="text-[11px] text-slate-400">
+                  {e.largura}x{e.profundidade} · altura {e.altura}
+                </div>
+                <div className={`text-[11px] font-semibold ${falta ? 'text-red-300' : 'text-emerald-300'}`}>
+                  {creativeMode ? 'Grátis no Criativo' : falta ? 'Falta material' : 'Tem tudo!'}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+        <div className="grid gap-3 rounded-lg border border-white/10 bg-slate-950/70 p-3 sm:grid-cols-2">
+          <div>
+            <div className="text-base font-bold text-white">
+              {escolhida.emoji} {escolhida.nome}
+            </div>
+            <p className="mt-1 text-xs text-slate-300">{escolhida.descricao}</p>
+            <div className="mt-2 text-[11px] font-semibold text-slate-400">
+              Prévia de cima (D = porta/portão, ^ = telhado, ~ = água, * = planta):
+            </div>
+            <pre className="mt-1 overflow-x-auto rounded bg-black/50 p-2 font-mono text-[11px] leading-tight text-amber-200">
+              {escolhida.previa.join('\n')}
+            </pre>
+          </div>
+          <div>
+            <div className="text-sm font-bold text-white">Materiais para construir</div>
+            <div className="mt-2 max-h-56 space-y-1 overflow-y-auto pr-1">
+              {escolhida.materiais.map((m) => {
+                const tem = inventory[m.itemId] || 0;
+                const ok = creativeMode || tem >= m.quantidade;
+                return (
+                  <div
+                    key={m.itemId}
+                    className={`flex items-center justify-between gap-2 rounded px-2 py-1 text-xs ${
+                      ok ? 'bg-emerald-500/10 text-emerald-200' : 'bg-red-500/10 text-red-200'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <ItemIcon itemId={m.itemId} sizeClass="h-5 w-5" />
+                      {nomeItem(m.itemId)}
+                    </span>
+                    <span className="font-bold">
+                      {creativeMode ? `x${m.quantidade}` : `${tem}/${m.quantidade}`}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <button
+              onClick={() => onPreviaEstrutura?.(escolhida)}
+              className="mt-3 w-full rounded-lg bg-emerald-600 px-3 py-2.5 text-sm font-bold text-white hover:bg-emerald-500"
+            >
+              👀 Ver prévia no terreno
+            </button>
+            {!creativeMode && faltando.length > 0 && (
+              <div className="mt-2 text-center text-[11px] text-red-300">
+                Ainda falta material — dá para ver a prévia, mas só constrói
+                quando tiver tudo (ou no Criativo).
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 p-2 sm:p-4">
@@ -1041,6 +1160,8 @@ export function GameModal({
             </div>
           )}
 
+          {tab === 'construcao' && renderLivroEstruturas('construcao')}
+          {tab === 'farms' && renderLivroEstruturas('farms')}
           {tab === 'encantamento' && (
             <div className="space-y-4">
               <div className="rounded-2xl border border-violet-400/40 bg-gradient-to-br from-violet-950/70 via-slate-950/85 to-amber-950/50 p-4 text-center">

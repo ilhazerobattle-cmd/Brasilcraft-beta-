@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK_IDS } from '../shared/types.ts';
+import { BLOCK_IDS, ehTelhado, telhadoBase } from '../shared/types.ts';
 
 // 16x16 grid of 16x16 pixel tiles = 256x256 texture atlas
 const TILE_PX = 16;
@@ -104,10 +104,35 @@ export const TILE_INDEX = {
   PEDRA_QUEBRADA: 82,
   PORTA_BAIXO: 83,
   PORTA_CIMA: 84,
+  // Sistema de teto de casa + blocos de construcao novos.
+  TELHADO_BARRO: 85,
+  TELHADO_MADEIRA: 86,
+  TELHADO_PEDRA: 87,
+  TELHADO_PALHA: 88,
+  TIJOLO_PEDRA: 89,
+  TABUA_ESCURA: 90,
+  TABUA_CLARA: 91,
+  BLOCO_QUARTZO: 92,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
+  if (ehTelhado(blockId)) {
+    switch (telhadoBase(blockId)) {
+      case BLOCK_IDS.TELHADO_BARRO_N: return TILE_INDEX.TELHADO_BARRO;
+      case BLOCK_IDS.TELHADO_MADEIRA_N: return TILE_INDEX.TELHADO_MADEIRA;
+      case BLOCK_IDS.TELHADO_PEDRA_N: return TILE_INDEX.TELHADO_PEDRA;
+      default: return TILE_INDEX.TELHADO_PALHA;
+    }
+  }
   switch (blockId) {
+    case BLOCK_IDS.TIJOLO_PEDRA:
+      return TILE_INDEX.TIJOLO_PEDRA;
+    case BLOCK_IDS.TABUA_ESCURA:
+      return TILE_INDEX.TABUA_ESCURA;
+    case BLOCK_IDS.TABUA_CLARA:
+      return TILE_INDEX.TABUA_CLARA;
+    case BLOCK_IDS.BLOCO_QUARTZO:
+      return TILE_INDEX.BLOCO_QUARTZO;
     case BLOCK_IDS.GRASS:
       if (faceDir === 'top') return TILE_INDEX.GRASS_TOP;
       if (faceDir === 'bottom') return TILE_INDEX.DIRT;
@@ -1123,6 +1148,71 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   for (const [tile, corComida, seed] of cropTiles) {
     desenharPlanta(tile, corComida, seed);
   }
+
+  // --- Sistema de teto de casa: 4 materiais, textura propria ---
+  // Fileiras de telha com sombra embaixo de cada fileira (a cunha do
+  // chunkMesher da a inclinacao; a textura da o desenho da telha).
+  const desenharTelhado = (
+    tile: number, base: string, clara: string, escura: string, junta: string, seed: number,
+  ) => {
+    drawTile(ctx, tile, (x, y) => {
+      const fileira = Math.floor(y / 4);
+      const desloc = fileira % 2 === 0 ? 0 : 2;
+      if (y % 4 === 3) return junta;
+      if ((x + desloc) % 4 === 3) return escura;
+      if (y % 4 === 0) return clara;
+      const r = noiseByte(x, y, seed);
+      if (r > 0.88) return clara;
+      if (r < 0.14) return escura;
+      return base;
+    });
+  };
+  desenharTelhado(TILE_INDEX.TELHADO_BARRO, '#b45309', '#d97706', '#92400e', '#7c2d12', 90);
+  desenharTelhado(TILE_INDEX.TELHADO_MADEIRA, '#8a5a2b', '#a9713a', '#6e451f', '#4a2c17', 91);
+  desenharTelhado(TILE_INDEX.TELHADO_PEDRA, '#64748b', '#94a3b8', '#475569', '#334155', 92);
+  // Palha: fios verticais amarelos com amarrado escuro.
+  drawTile(ctx, TILE_INDEX.TELHADO_PALHA, (x, y) => {
+    if (y % 5 === 4) return '#a16207';
+    const r = noiseByte(x, Math.floor(y / 3), 93);
+    if (x % 3 === 0) return '#ca8a04';
+    if (r > 0.8) return '#fde047';
+    if (r < 0.2) return '#eab308';
+    return '#facc15';
+  });
+  // Tijolos de pedra: fiadas desencontradas com argamassa.
+  drawTile(ctx, TILE_INDEX.TIJOLO_PEDRA, (x, y) => {
+    const fileira = Math.floor(y / 4);
+    const desloc = fileira % 2 === 0 ? 0 : 4;
+    if (y % 4 === 3 || (x + desloc) % 8 === 7) return '#4b4f55';
+    if (y % 4 === 0) return '#9aa0a6';
+    const r = noiseByte(x, y, 94);
+    if (r > 0.86) return '#8b9096';
+    if (r < 0.16) return '#62676d';
+    return '#7a7f85';
+  });
+  // Tabuas escura e clara: veios de madeira com junta entre tabuas.
+  const desenharTabua = (tile: number, base: string, clara: string, escura: string, seed: number) => {
+    drawTile(ctx, tile, (x, y) => {
+      if (y % 4 === 3) return escura;
+      if ((x + Math.floor(y / 4) * 5) % 11 === 0) return escura;
+      const r = noiseByte(x, Math.floor(y / 2), seed);
+      if (r > 0.84) return clara;
+      if (r < 0.18) return escura;
+      return base;
+    });
+  };
+  desenharTabua(TILE_INDEX.TABUA_ESCURA, '#4a2c17', '#5d3a1e', '#2b180b', 95);
+  desenharTabua(TILE_INDEX.TABUA_CLARA, '#e7c98a', '#f3ddab', '#b98d4f', 96);
+  // Bloco de quartzo: branco com coluna e capitel, desenho proprio.
+  drawTile(ctx, TILE_INDEX.BLOCO_QUARTZO, (x, y) => {
+    if (y <= 1 || y >= 14) return '#e2e8f0';
+    if (x <= 1 || x >= 14) return '#cbd5e1';
+    if (x === 7 || x === 8) return '#f1f5f9';
+    const r = noiseByte(x, y, 97);
+    if (r > 0.9) return '#ffffff';
+    if (r < 0.1) return '#e2e8f0';
+    return '#f8fafc';
+  });
 
   const atlasTexture = new THREE.CanvasTexture(canvas);
   atlasTexture.colorSpace = THREE.SRGBColorSpace;

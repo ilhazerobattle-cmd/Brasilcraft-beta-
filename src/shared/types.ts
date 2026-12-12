@@ -101,7 +101,53 @@ export const BLOCK_IDS = {
   PORTA_ABERTA_CIMA: 78,
   // Mesa de Fusao (bigorna): funde livro encantado no equipamento.
   MESA_FUSAO: 79,
+  // Sistema de teto de casa (pedido do Gilberto): telhado inclinado
+  // em 4 materiais x 4 direcoes. O item na mao e o primeiro de cada
+  // material; ao colocar, o motor troca para a variante virada para
+  // onde o jogador esta olhando. Quebrar devolve o item do material.
+  TELHADO_BARRO_N: 80,
+  TELHADO_BARRO_S: 81,
+  TELHADO_BARRO_L: 82,
+  TELHADO_BARRO_O: 83,
+  TELHADO_MADEIRA_N: 84,
+  TELHADO_MADEIRA_S: 85,
+  TELHADO_MADEIRA_L: 86,
+  TELHADO_MADEIRA_O: 87,
+  TELHADO_PEDRA_N: 88,
+  TELHADO_PEDRA_S: 89,
+  TELHADO_PEDRA_L: 90,
+  TELHADO_PEDRA_O: 91,
+  TELHADO_PALHA_N: 92,
+  TELHADO_PALHA_S: 93,
+  TELHADO_PALHA_L: 94,
+  TELHADO_PALHA_O: 95,
+  // Blocos de construcao estilo Minecraft que faltavam.
+  TIJOLO_PEDRA: 96,
+  TABUA_ESCURA: 97,
+  TABUA_CLARA: 98,
+  BLOCO_QUARTZO: 99,
 } as const;
+
+/** Direcao do telhado: 0 norte (-z), 1 sul (+z), 2 leste (+x), 3 oeste (-x).
+ *  A parte alta da cunha fica na direcao; a agua escorre para o lado baixo. */
+export const TELHADO_BASES = [
+  BLOCK_IDS.TELHADO_BARRO_N,
+  BLOCK_IDS.TELHADO_MADEIRA_N,
+  BLOCK_IDS.TELHADO_PEDRA_N,
+  BLOCK_IDS.TELHADO_PALHA_N,
+] as const;
+export function ehTelhado(id: number): boolean {
+  return id >= BLOCK_IDS.TELHADO_BARRO_N && id <= BLOCK_IDS.TELHADO_PALHA_O;
+}
+export function telhadoBase(id: number): number {
+  return ehTelhado(id) ? BLOCK_IDS.TELHADO_BARRO_N + Math.floor((id - BLOCK_IDS.TELHADO_BARRO_N) / 4) * 4 : id;
+}
+export function telhadoNaDirecao(baseOuVariante: number, direcao: number): number {
+  return telhadoBase(baseOuVariante) + ((direcao % 4) + 4) % 4;
+}
+export function direcaoTelhado(id: number): number {
+  return ehTelhado(id) ? (id - BLOCK_IDS.TELHADO_BARRO_N) % 4 : 0;
+}
 
 export type BlockId = (typeof BLOCK_IDS)[keyof typeof BLOCK_IDS];
 
@@ -293,6 +339,34 @@ export const ITEM_IDS = {
   LIVRO_IMPACTO: 254,
   LIVRO_JULGAMENTO: 255,
   LIVRO_RUINA_ARTROPODES: 256,
+  // Livros de construcao e de farms (pedido do Gilberto): todo mundo
+  // ganha os dois ao entrar no mundo e escolhe a estrutura para fazer.
+  LIVRO_CONSTRUCAO: 257,
+  LIVRO_FARMS: 258,
+  // Itens estilo Minecraft que faltavam (textura propria).
+  PAPEL: 259,
+  LIVRO_COMUM: 260,
+  CANA_ACUCAR: 261,
+  ACUCAR: 262,
+  ARGILA: 263,
+  TIJOLO_ITEM: 264,
+  TESOURA: 265,
+  ISQUEIRO: 266,
+  BUSSOLA: 267,
+  RELOGIO: 268,
+  MAPA_ITEM: 269,
+  MACA_DOURADA: 270,
+  BOLO: 271,
+  BISCOITO: 272,
+  TORTA_ABOBORA: 273,
+  ENSOPADO_COGUMELO: 274,
+  FRASCO_VIDRO: 275,
+  POLVORA: 276,
+  REDSTONE: 277,
+  OLHO_ARANHA: 278,
+  QUARTZO: 279,
+  PLACA_MADEIRA: 280,
+  MACA: 281,
 } as const;
 
 export type ItemKind =
@@ -1551,6 +1625,43 @@ ITEM_DEFS[ITEM_IDS.ENXADA] = {
   miningSpeed: 2.2, placeable: false, previewColor: '#a16207', accentColor: '#5c381b',
 };
 
+// Livros novos + itens estilo Minecraft que faltavam.
+const ITENS_NOVOS: [number, string, ItemKind, number, string, string, number?][] = [
+  [ITEM_IDS.LIVRO_CONSTRUCAO, 'Livro de Construção', 'material', 0, '#92400e', '#facc15'],
+  [ITEM_IDS.LIVRO_FARMS, 'Livro de Farms', 'material', 0, '#166534', '#facc15'],
+  [ITEM_IDS.PAPEL, 'Papel', 'material', 0, '#f8fafc', '#cbd5e1'],
+  [ITEM_IDS.LIVRO_COMUM, 'Livro', 'material', 0, '#7c2d12', '#facc15'],
+  [ITEM_IDS.CANA_ACUCAR, 'Cana-de-Açúcar', 'material', 0, '#65a30d', '#365314'],
+  [ITEM_IDS.ACUCAR, 'Açúcar', 'material', 0, '#ffffff', '#e2e8f0'],
+  [ITEM_IDS.ARGILA, 'Argila', 'material', 0, '#a8a29e', '#78716c'],
+  [ITEM_IDS.TIJOLO_ITEM, 'Tijolo', 'material', 0, '#b45309', '#7c2d12'],
+  [ITEM_IDS.TESOURA, 'Tesoura', 'shovel', 2, '#cbd5e1', '#64748b'],
+  [ITEM_IDS.ISQUEIRO, 'Isqueiro', 'material', 0, '#94a3b8', '#f97316'],
+  [ITEM_IDS.BUSSOLA, 'Bússola', 'material', 0, '#334155', '#ef4444'],
+  [ITEM_IDS.RELOGIO, 'Relógio', 'material', 0, '#facc15', '#92400e'],
+  [ITEM_IDS.MAPA_ITEM, 'Mapa', 'material', 0, '#fef3c7', '#65a30d'],
+  [ITEM_IDS.MACA_DOURADA, 'Maçã Dourada', 'food', 0, '#facc15', '#b45309', 8],
+  [ITEM_IDS.BOLO, 'Bolo', 'food', 0, '#f8fafc', '#dc2626', 10],
+  [ITEM_IDS.BISCOITO, 'Biscoito', 'food', 0, '#d6a35c', '#78350f', 3],
+  [ITEM_IDS.TORTA_ABOBORA, 'Torta de Abóbora', 'food', 0, '#ea580c', '#facc15', 8],
+  [ITEM_IDS.ENSOPADO_COGUMELO, 'Ensopado de Cogumelo', 'food', 0, '#b45309', '#dc2626', 7],
+  [ITEM_IDS.FRASCO_VIDRO, 'Frasco de Vidro', 'material', 0, '#bae6fd', '#38bdf8'],
+  [ITEM_IDS.POLVORA, 'Pólvora', 'material', 0, '#57534e', '#1c1917'],
+  [ITEM_IDS.REDSTONE, 'Pó de Redstone', 'material', 0, '#dc2626', '#7f1d1d'],
+  [ITEM_IDS.OLHO_ARANHA, 'Olho de Aranha', 'material', 0, '#7c2d12', '#ef4444'],
+  [ITEM_IDS.QUARTZO, 'Quartzo', 'material', 0, '#f8fafc', '#cbd5e1'],
+  [ITEM_IDS.PLACA_MADEIRA, 'Placa de Madeira', 'material', 0, '#b07a3f', '#5c381b'],
+  [ITEM_IDS.MACA, 'Maçã', 'food', 0, '#dc2626', '#65a30d', 4],
+];
+for (const [id, name, kind, tier, previewColor, accentColor, hungerRestore] of ITENS_NOVOS) {
+  ITEM_DEFS[id] = {
+    id, name, kind, tier, hungerRestore,
+    saturationRestore: hungerRestore ? hungerRestore * 1.2 : undefined,
+    miningSpeed: id === ITEM_IDS.TESOURA ? 5 : 1,
+    placeable: false, previewColor, accentColor,
+  };
+}
+
 for (const crop of CROPS) {
   ITEM_DEFS[crop.seedId] = {
     id: crop.seedId,
@@ -1664,7 +1775,20 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.PORTAO_ABERTO]: { hardness: 0.7, preferredTool: 'axe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.PORTAO },
   [BLOCK_IDS.TERRA_ARADA]: { hardness: 0.4, preferredTool: 'shovel', minPickaxeTier: 0, dropItemId: BLOCK_IDS.DIRT },
   [BLOCK_IDS.BROTO]: { hardness: 0.15, preferredTool: 'any', minPickaxeTier: 0 },
+  [BLOCK_IDS.TIJOLO_PEDRA]: { hardness: 1.7, preferredTool: 'pickaxe', minPickaxeTier: 1 },
+  [BLOCK_IDS.TABUA_ESCURA]: { hardness: 0.9, preferredTool: 'axe', minPickaxeTier: 0 },
+  [BLOCK_IDS.TABUA_CLARA]: { hardness: 0.9, preferredTool: 'axe', minPickaxeTier: 0 },
+  [BLOCK_IDS.BLOCO_QUARTZO]: { hardness: 1.5, preferredTool: 'pickaxe', minPickaxeTier: 1 },
 };
+for (let id = BLOCK_IDS.TELHADO_BARRO_N; id <= BLOCK_IDS.TELHADO_PALHA_O; id++) {
+  const material = Math.floor((id - BLOCK_IDS.TELHADO_BARRO_N) / 4);
+  BLOCK_MINING[id] = {
+    hardness: material === 3 ? 0.55 : material === 1 ? 0.85 : 1.25,
+    preferredTool: material === 1 || material === 3 ? 'axe' : 'pickaxe',
+    minPickaxeTier: 0,
+    dropItemId: telhadoBase(id),
+  };
+}
 for (const crop of CROPS) {
   BLOCK_MINING[crop.cropBlock] = { hardness: 0.35, preferredTool: 'any', minPickaxeTier: 0 };
 }
@@ -2282,6 +2406,30 @@ Object.assign(BLOCK_DEFS, {
   [BLOCK_IDS.PEDRA_QUEBRADA]: { id: BLOCK_IDS.PEDRA_QUEBRADA, name: 'Pedra', category: 'natural', transparent: false, solid: true, previewColor: '#7a7f85', accentColor: '#4b4f55' },
   [BLOCK_IDS.TEIA]: { id: BLOCK_IDS.TEIA, name: 'Teia de Aranha', category: 'natural', transparent: true, solid: false, previewColor: '#e2e8f0', accentColor: '#94a3b8' },
 });
+Object.assign(BLOCK_DEFS, {
+  [BLOCK_IDS.TIJOLO_PEDRA]: { id: BLOCK_IDS.TIJOLO_PEDRA, name: 'Tijolos de Pedra', category: 'construcao', transparent: false, solid: true, previewColor: '#7a7f85', accentColor: '#4b4f55' },
+  [BLOCK_IDS.TABUA_ESCURA]: { id: BLOCK_IDS.TABUA_ESCURA, name: 'Tábuas Escuras', category: 'construcao', transparent: false, solid: true, previewColor: '#4a2c17', accentColor: '#2b180b' },
+  [BLOCK_IDS.TABUA_CLARA]: { id: BLOCK_IDS.TABUA_CLARA, name: 'Tábuas Claras', category: 'construcao', transparent: false, solid: true, previewColor: '#e7c98a', accentColor: '#b98d4f' },
+  [BLOCK_IDS.BLOCO_QUARTZO]: { id: BLOCK_IDS.BLOCO_QUARTZO, name: 'Bloco de Quartzo', category: 'construcao', transparent: false, solid: true, previewColor: '#f8fafc', accentColor: '#cbd5e1' },
+});
+{
+  const telhados: [string, string, string][] = [
+    ['Telhado de Barro', '#b45309', '#7c2d12'],
+    ['Telhado de Madeira', '#8a5a2b', '#5c381b'],
+    ['Telhado de Pedra', '#64748b', '#334155'],
+    ['Telhado de Palha', '#eab308', '#a16207'],
+  ];
+  telhados.forEach(([name, previewColor, accentColor], material) => {
+    for (let direcao = 0; direcao < 4; direcao++) {
+      const id = BLOCK_IDS.TELHADO_BARRO_N + material * 4 + direcao;
+      BLOCK_DEFS[id] = {
+        id: id as BlockId, name, category: 'construcao',
+        // Cunhas vizinhas precisam desenhar as laterais de fechamento.
+        transparent: true, solid: true, previewColor, accentColor,
+      };
+    }
+  });
+}
 for (const crop of CROPS) {
   BLOCK_DEFS[crop.cropBlock] = {
     id: crop.cropBlock as BlockId,
@@ -2341,6 +2489,14 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.MESA_CONSTRUCAO,
   BLOCK_IDS.MESA_ENCANTAMENTO,
   BLOCK_IDS.GRILL,
+  BLOCK_IDS.TELHADO_BARRO_N,
+  BLOCK_IDS.TELHADO_MADEIRA_N,
+  BLOCK_IDS.TELHADO_PEDRA_N,
+  BLOCK_IDS.TELHADO_PALHA_N,
+  BLOCK_IDS.TIJOLO_PEDRA,
+  BLOCK_IDS.TABUA_ESCURA,
+  BLOCK_IDS.TABUA_CLARA,
+  BLOCK_IDS.BLOCO_QUARTZO,
 ];
 
 export type WeatherKind = 'sol' | 'chuva' | 'tempestade';

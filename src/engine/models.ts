@@ -688,6 +688,10 @@ export interface CharacterRig {
 
 export function createCharacterModel(name: string, skin: SkinConfig, showNameplate = true): CharacterRig {
   const group = new THREE.Group();
+  // Proporcao igual Minecraft: personagem com ~1,8 bloco de altura
+  // (o modelo cru tem ~1,91; olho fica em 1,62 no motor). Passa em
+  // porta de 2 blocos e teto de 3+ blocos fica bem acima da cabeca.
+  group.scale.setScalar(0.94);
 
   const skinMat = new THREE.MeshStandardMaterial({ color: skin.skinTone, roughness: 0.78 });
   const hairMat = new THREE.MeshStandardMaterial({ color: skin.hairColor, roughness: 0.85 });

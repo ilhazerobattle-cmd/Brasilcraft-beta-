@@ -376,6 +376,189 @@ function desenharItemProprio(
     px(ctx, 5, 11, accent, 7, 1); // faixa dourada do título
     return true;
   }
+  if (itemId === I.LIVRO_CONSTRUCAO || itemId === I.LIVRO_FARMS || itemId === I.LIVRO_COMUM) {
+    // Livros novos: capa propria com desenho na frente.
+    px(ctx, 3, 2, '#fef3c7', 10, 12);
+    px(ctx, 2, 1, main, 11, 13);
+    px(ctx, 2, 1, lo, 2, 13);
+    px(ctx, 12, 2, '#fef3c7', 1, 11);
+    if (itemId === I.LIVRO_CONSTRUCAO) {
+      // Casinha com telhado inclinado na capa.
+      px(ctx, 6, 3, '#b45309', 4, 2);
+      px(ctx, 5, 5, '#d97706', 6, 2);
+      px(ctx, 5, 7, '#fef3c7', 6, 5);
+      px(ctx, 7, 9, '#92400e', 2, 3);
+      px(ctx, 5, 8, '#38bdf8'); px(ctx, 10, 8, '#38bdf8');
+    } else if (itemId === I.LIVRO_FARMS) {
+      // Plantinha e cerca na capa.
+      px(ctx, 7, 4, '#65a30d', 2, 6);
+      px(ctx, 5, 4, '#84cc16', 2, 2); px(ctx, 9, 4, '#84cc16', 2, 2);
+      px(ctx, 7, 3, '#facc15', 2, 2);
+      px(ctx, 4, 11, '#b07a3f', 8, 1);
+      px(ctx, 4, 10, '#8a5a2b', 1, 3); px(ctx, 11, 10, '#8a5a2b', 1, 3);
+    } else {
+      px(ctx, 5, 5, accent, 6, 1);
+      px(ctx, 5, 8, '#fef3c7', 6, 1);
+      px(ctx, 5, 10, '#fef3c7', 4, 1);
+    }
+    px(ctx, 4, 13, accent, 8, 1);
+    return true;
+  }
+  if (itemId === I.PAPEL) {
+    px(ctx, 4, 1, '#f8fafc', 8, 14);
+    px(ctx, 4, 1, '#cbd5e1', 8, 1);
+    for (const oy of [4, 7, 10]) px(ctx, 6, oy, '#94a3b8', 5, 1);
+    px(ctx, 10, 12, '#e2e8f0', 2, 3);
+    return true;
+  }
+  if (itemId === I.CANA_ACUCAR) {
+    for (const ox of [4, 7, 10]) {
+      px(ctx, ox, 4, '#65a30d', 2, 11);
+      px(ctx, ox, 7, '#365314', 2, 1);
+      px(ctx, ox, 11, '#365314', 2, 1);
+    }
+    px(ctx, 3, 1, '#84cc16', 3, 3); px(ctx, 10, 1, '#84cc16', 3, 3);
+    return true;
+  }
+  if (itemId === I.ACUCAR || itemId === I.POLVORA || itemId === I.REDSTONE || itemId === I.ARGILA) {
+    bolinha(ctx, 7.5, 10, 5.5, 4, lo);
+    bolinha(ctx, 7.5, 9.5, 5, 3.6, main);
+    bolinha(ctx, 6, 7.5, 2.4, 1.6, hi);
+    for (const [ox, oy] of [[4, 11], [7, 12], [10, 11], [8, 9]] as [number, number][]) px(ctx, ox, oy, accent);
+    return true;
+  }
+  if (itemId === I.TIJOLO_ITEM) {
+    px(ctx, 2, 5, '#7c2d12', 12, 7);
+    px(ctx, 3, 6, '#b45309', 10, 5);
+    px(ctx, 3, 6, '#d97706', 10, 1);
+    px(ctx, 4, 9, '#92400e', 3, 1); px(ctx, 9, 8, '#92400e', 3, 1);
+    return true;
+  }
+  if (itemId === I.TESOURA) {
+    for (let i = 0; i <= 8; i++) { px(ctx, 3 + i, 12 - i, '#cbd5e1', 2, 1); px(ctx, 3 + i, 3 + i, '#94a3b8', 2, 1); }
+    bolinha(ctx, 3, 13, 2, 2, '#64748b'); bolinha(ctx, 3, 3, 2, 2, '#64748b');
+    px(ctx, 7, 7, '#334155', 2, 2);
+    return true;
+  }
+  if (itemId === I.ISQUEIRO) {
+    px(ctx, 5, 6, '#94a3b8', 6, 9);
+    px(ctx, 5, 6, '#cbd5e1', 6, 2);
+    px(ctx, 6, 3, '#64748b', 4, 3);
+    px(ctx, 7, 1, '#f97316', 2, 3); px(ctx, 7, 2, '#facc15', 1, 2);
+    px(ctx, 7, 10, '#334155', 2, 3);
+    return true;
+  }
+  if (itemId === I.BUSSOLA || itemId === I.RELOGIO) {
+    bolinha(ctx, 7.5, 8, 6, 6, lo);
+    bolinha(ctx, 7.5, 8, 5.2, 5.2, itemId === I.BUSSOLA ? '#f8fafc' : '#fef9c3');
+    if (itemId === I.BUSSOLA) {
+      px(ctx, 7, 3, '#dc2626', 2, 5); px(ctx, 7, 8, '#334155', 2, 5);
+      px(ctx, 3, 7, '#94a3b8', 2, 2); px(ctx, 11, 7, '#94a3b8', 2, 2);
+    } else {
+      px(ctx, 7, 4, '#92400e', 2, 4); px(ctx, 8, 7, '#92400e', 4, 2);
+      px(ctx, 7, 2, '#b45309', 2, 2);
+    }
+    px(ctx, 7, 7, '#facc15', 2, 2);
+    return true;
+  }
+  if (itemId === I.MAPA_ITEM) {
+    px(ctx, 1, 3, '#fef3c7', 14, 10);
+    px(ctx, 1, 3, '#d6a35c', 14, 1); px(ctx, 1, 12, '#d6a35c', 14, 1);
+    px(ctx, 5, 3, '#e7c98a', 1, 10); px(ctx, 10, 3, '#e7c98a', 1, 10);
+    px(ctx, 2, 8, '#38bdf8', 5, 2); px(ctx, 9, 5, '#65a30d', 4, 3);
+    px(ctx, 11, 9, '#dc2626', 2, 2);
+    return true;
+  }
+  if (itemId === I.MACA || itemId === I.MACA_DOURADA) {
+    bolinha(ctx, 7.5, 9, 5, 4.6, lo);
+    bolinha(ctx, 7.5, 8.5, 4.6, 4.2, main);
+    bolinha(ctx, 5.8, 6.5, 1.6, 2, hi);
+    px(ctx, 7, 2, '#78350f', 2, 3);
+    px(ctx, 9, 2, '#65a30d', 4, 2);
+    if (itemId === I.MACA_DOURADA) { px(ctx, 4, 5, '#fef08a'); px(ctx, 11, 10, '#fef08a'); }
+    return true;
+  }
+  if (itemId === I.BOLO) {
+    px(ctx, 2, 8, '#f8fafc', 12, 6);
+    px(ctx, 2, 8, '#dc2626', 12, 2);
+    px(ctx, 2, 12, '#d6a35c', 12, 2);
+    for (const ox of [4, 7, 10]) { px(ctx, ox, 5, '#dc2626', 2, 2); px(ctx, ox, 7, '#65a30d', 1, 1); }
+    return true;
+  }
+  if (itemId === I.BISCOITO) {
+    bolinha(ctx, 7.5, 8, 6, 5, lo);
+    bolinha(ctx, 7.5, 7.5, 5.5, 4.6, main);
+    for (const [ox, oy] of [[5, 6], [9, 5], [7, 9], [11, 8], [4, 10]] as [number, number][]) px(ctx, ox, oy, accent, 2, 2);
+    return true;
+  }
+  if (itemId === I.TORTA_ABOBORA) {
+    bolinha(ctx, 7.5, 9, 6.2, 4.2, '#b45309');
+    bolinha(ctx, 7.5, 8.5, 5.8, 3.8, '#ea580c');
+    bolinha(ctx, 7.5, 7.8, 3.4, 2, '#f97316');
+    px(ctx, 7, 6, '#f8fafc', 2, 2);
+    return true;
+  }
+  if (itemId === I.ENSOPADO_COGUMELO) {
+    px(ctx, 2, 8, '#92400e', 12, 5);
+    px(ctx, 3, 13, '#78350f', 10, 2);
+    bolinha(ctx, 7.5, 8, 5.8, 2.2, '#b45309');
+    px(ctx, 5, 6, '#dc2626', 3, 2); px(ctx, 9, 6, '#facc15', 3, 2);
+    px(ctx, 6, 3, '#e2e8f0', 1, 3); px(ctx, 10, 3, '#e2e8f0', 1, 3);
+    return true;
+  }
+  if (itemId === I.FRASCO_VIDRO) {
+    px(ctx, 6, 1, '#bae6fd', 4, 3);
+    px(ctx, 5, 4, '#bae6fd', 6, 10);
+    px(ctx, 6, 5, '#e0f2fe', 2, 8);
+    px(ctx, 5, 13, '#38bdf8', 6, 1);
+    return true;
+  }
+  if (itemId === I.OLHO_ARANHA) {
+    bolinha(ctx, 7.5, 8, 5.4, 5, '#7c2d12');
+    bolinha(ctx, 7.5, 8, 4.6, 4.2, '#991b1b');
+    bolinha(ctx, 7.5, 8, 2.2, 2.2, '#ef4444');
+    px(ctx, 6, 6, '#fecaca', 2, 2);
+    return true;
+  }
+  if (itemId === I.QUARTZO) {
+    px(ctx, 7, 1, '#ffffff', 3, 12);
+    px(ctx, 4, 5, '#e2e8f0', 3, 8);
+    px(ctx, 10, 7, '#cbd5e1', 3, 6);
+    px(ctx, 8, 3, '#f8fafc', 1, 8);
+    return true;
+  }
+  if (itemId === I.PLACA_MADEIRA) {
+    px(ctx, 2, 3, '#8a5a2b', 12, 7);
+    px(ctx, 3, 4, '#b07a3f', 10, 5);
+    px(ctx, 5, 6, '#5c381b', 6, 1); px(ctx, 5, 8, '#5c381b', 4, 1);
+    px(ctx, 7, 10, '#8a5a2b', 2, 5);
+    return true;
+  }
+  if (itemId >= B.TELHADO_BARRO_N && itemId <= B.TELHADO_PALHA_O) {
+    // Telha inclinada na mao: cunha com fileiras do material.
+    for (let y = 3; y <= 13; y++) {
+      const largura = Math.floor((y - 2) * 1.15);
+      px(ctx, 2, y, y % 3 === 0 ? lo : main, Math.min(12, largura), 1);
+    }
+    px(ctx, 2, 13, lo, 12, 2);
+    px(ctx, 12, 3, hi, 2, 3);
+    return true;
+  }
+  if (itemId === B.TIJOLO_PEDRA || itemId === B.TABUA_ESCURA || itemId === B.TABUA_CLARA || itemId === B.BLOCO_QUARTZO) {
+    px(ctx, 1, 2, lo, 14, 12);
+    px(ctx, 2, 3, main, 12, 10);
+    if (itemId === B.TIJOLO_PEDRA) {
+      for (const oy of [6, 10]) px(ctx, 2, oy, lo, 12, 1);
+      px(ctx, 7, 3, lo, 1, 3); px(ctx, 4, 7, lo, 1, 3); px(ctx, 10, 7, lo, 1, 3); px(ctx, 7, 11, lo, 1, 2);
+    } else if (itemId === B.BLOCO_QUARTZO) {
+      px(ctx, 2, 3, '#e2e8f0', 12, 2); px(ctx, 2, 11, '#e2e8f0', 12, 2);
+      px(ctx, 7, 5, hi, 2, 6);
+    } else {
+      for (const oy of [6, 9, 12]) px(ctx, 2, oy, lo, 12, 1);
+      px(ctx, 4, 4, hi, 5, 1); px(ctx, 8, 10, hi, 4, 1);
+    }
+    return true;
+  }
   if (itemId === I.ARCO) {
     // Arco: madeira curvada com corda e flecha encaixada.
     const arco: [number, number][] = [[6,1],[4,2],[3,4],[2,6],[2,9],[3,11],[4,13],[6,14]];
