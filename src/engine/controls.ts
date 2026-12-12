@@ -48,7 +48,7 @@ export const CONTROL_DEFS: ControlDef[] = [
   { id: 'interact', label: 'Entrar / Usar', kb: true, pad: true, keysDefault: ['KeyE'], padDefault: [2] },
   { id: 'place', label: 'Colocar bloco / Comer', kb: true, pad: true, keysDefault: ['KeyQ'], padDefault: [6] },
   { id: 'mine', label: 'Quebrar bloco', kb: false, pad: true, keysDefault: [], padDefault: [7] },
-  { id: 'swap', label: 'Trocar segunda mão (mão secundária)', kb: true, pad: true, keysDefault: ['KeyF'], padDefault: [14] },
+  { id: 'swap', label: 'Trocar segunda mão (aperte o analógico direito)', kb: true, pad: true, keysDefault: ['KeyF'], padDefault: [11] },
   { id: 'drop', label: 'Largar item', kb: true, pad: false, keysDefault: ['KeyG'], padDefault: [] },
   { id: 'horn', label: 'Buzina (veículo)', kb: true, pad: true, keysDefault: ['KeyB'], padDefault: [11] },
   { id: 'camera', label: 'Trocar câmera', kb: true, pad: true, keysDefault: ['KeyV'], padDefault: [3] },

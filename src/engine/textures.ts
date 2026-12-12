@@ -102,6 +102,8 @@ export const TILE_INDEX = {
   MESA_FRONT: 81,
   // Pedra quebrada (cobblestone): pedrinhas redondas com argamassa escura.
   PEDRA_QUEBRADA: 82,
+  PORTA_BAIXO: 83,
+  PORTA_CIMA: 84,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
@@ -116,6 +118,12 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.STONE;
     case BLOCK_IDS.PEDRA_QUEBRADA:
       return TILE_INDEX.PEDRA_QUEBRADA;
+    case BLOCK_IDS.PORTA:
+    case BLOCK_IDS.PORTA_ABERTA:
+      return TILE_INDEX.PORTA_BAIXO;
+    case BLOCK_IDS.PORTA_CIMA:
+    case BLOCK_IDS.PORTA_ABERTA_CIMA:
+      return TILE_INDEX.PORTA_CIMA;
     case BLOCK_IDS.SAND:
       return TILE_INDEX.SAND;
     case BLOCK_IDS.LOG_PAU_BRASIL:
@@ -453,6 +461,28 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (y < cy - 1 && r > 0.45) return '#9aa1a9';
     return base;
   });
+
+  // Porta de madeira com textura propria: tabuas verticais, moldura,
+  // janelinha em cima e macaneta dourada no meio (baixo).
+  const desenharPorta = (tile: number, cima: boolean) => {
+    drawTile(ctx, tile, (x, y) => {
+      if (x === 0 || x === 15 || y === 0 || y === 15) return '#5c381b'; // moldura
+      if (cima && x >= 4 && x <= 11 && y >= 3 && y <= 8) {
+        if (x === 7 || x === 8 || y === 5) return '#5c381b'; // cruz da janela
+        return '#bfe3f2'; // vidro da janelinha
+      }
+      if (!cima && x >= 12 && x <= 13 && y >= 2 && y <= 3) return '#facc15'; // macaneta
+      if (!cima && x === 11 && y === 2) return '#a16207';
+      const tabua = Math.floor(x / 4);
+      const r = noiseByte(x, y, 83 + tabua);
+      if (x % 4 === 0) return '#6b4423'; // junta entre tabuas
+      if (r > 0.85) return '#a97c50';
+      if (r < 0.18) return '#75502c';
+      return tabua % 2 ? '#8b5a2b' : '#96682f';
+    });
+  };
+  desenharPorta(TILE_INDEX.PORTA_BAIXO, false);
+  desenharPorta(TILE_INDEX.PORTA_CIMA, true);
 
   drawTile(ctx, TILE_INDEX.SAND, (x, y) => {
     const wave = Math.sin((x + y * 0.5) * 0.8) * 0.12;

@@ -175,6 +175,7 @@ export interface WorldCallbacks {
   onChatHistory: (msgs: ChatMessage[]) => void;
   onPlayerId: (id: string) => void;
   onToggleMenu: () => void;
+  onFecharTela?: () => void;
   onFocusChat: () => void;
   /** Coletou item do chao; devolve quantos couberam (pilha de 64). */
   onItemCollected: (itemId: number, count: number) => number;
@@ -726,6 +727,12 @@ export class BrasilWorldEngine {
   // (selecionar/marcar spawn) ou um arrastar (girar a câmera).
   private touchTapStart = { x: 0, y: 0, at: 0 };
   public menuOpen = false;
+  // Setinha do controle Bluetooth nas telas (inventario/mochila/
+  // grade/bau/configuracoes), igual ao Minecraft de console.
+  private telaAbertaControle = false;
+  private setinhaEl: HTMLDivElement | null = null;
+  private setinhaX = 0;
+  private setinhaY = 0;
   public chatFocused = false;
   private isTouch = false;
   // Detecção automática igual ao Minecraft: o último aparelho usado de
@@ -866,6 +873,18 @@ export class BrasilWorldEngine {
       this.fixarMouseAutomatico();
     }
     this.atualizarCursorMouse(true);
+  }
+
+  /** App avisa quando qualquer tela esta aberta (menu, bau, livro,
+   *  chat): a setinha do controle Bluetooth aparece para mexer nos
+   *  quadradinhos; fechou tudo, a setinha some. */
+  public setTelaAbertaControle(on: boolean) {
+    this.telaAbertaControle = on;
+    if (!on && this.setinhaEl) this.setinhaEl.style.display = 'none';
+    if (on && this.setinhaX === 0 && this.setinhaY === 0) {
+      this.setinhaX = window.innerWidth / 2;
+      this.setinhaY = window.innerHeight / 2;
+    }
   }
 
   /** Chat aberto solta o mouse; fechar refixa sozinho igual ao menu. */
@@ -5275,6 +5294,22 @@ export class BrasilWorldEngine {
       }
       // Portal antigo de 1 bloco: cai no caminho genérico e dropa ele.
     }
+    // Quebrar qualquer metade da porta tira as DUAS e dropa 1 porta.
+    if (prevId === BLOCK_IDS.PORTA || prevId === BLOCK_IDS.PORTA_CIMA ||
+        prevId === BLOCK_IDS.PORTA_ABERTA || prevId === BLOCK_IDS.PORTA_ABERTA_CIMA) {
+      const cima = prevId === BLOCK_IDS.PORTA_CIMA || prevId === BLOCK_IDS.PORTA_ABERTA_CIMA;
+      const yBaixo = cima ? y - 1 : y;
+      this.setBlockLocal(x, yBaixo, z, BLOCK_IDS.AIR);
+      this.setBlockLocal(x, yBaixo + 1, z, BLOCK_IDS.AIR);
+      soundEngine.playBreak();
+      this.addExhaustion(0.04);
+      this.spawnBlockDebris(x, y, z, BLOCK_IDS.PORTA, 10);
+      this.spawnDroppedItem(BLOCK_IDS.PORTA, 1, x + 0.5, yBaixo + 0.7, z + 0.5, 0, 1.6, 0, true);
+      this.sendWs({ type: 'block:set', x, y: yBaixo, z, blockId: BLOCK_IDS.AIR });
+      this.sendWs({ type: 'block:set', x, y: yBaixo + 1, z, blockId: BLOCK_IDS.AIR });
+      this.callbacks.onPlayerStatusMsg?.('🚪 Você quebrou a porta e pegou ela!');
+      return;
+    }
     // Quebrar qualquer metade da cama inteira tira as DUAS metades e
     // dropa UMA cama inteira (o item), igual ao Minecraft.
     if (prevId === BLOCK_IDS.BED || prevId === BLOCK_IDS.BED_CABECEIRA) {
@@ -5688,6 +5723,7 @@ export class BrasilWorldEngine {
     // Mirando numa cama colocada: usar = clicar nela (spawn/dormir) —
     // mas só sem item de colocar na mão; com fornalha/bloco na mão, o
     // clique coloca o bloco em vez de marcar spawn.
+    if (this.alternarPortaNaMira()) return;
     if (!this.temItemDeColocarNaMao() && this.camaColocadaNaMira()) return;
     this.handSwing = 1.0;
     if (!this.targetBlock) return;
@@ -5783,6 +5819,36 @@ export class BrasilWorldEngine {
       this.callbacks.onPlayerStatusMsg?.(
         '🛏️ Cama inteira colocada! Clica nela para marcar o spawn (à noite, dorme até de manhã).',
       );
+      return;
+    }
+
+    // Porta de madeira: coloca ocupando 2 blocos de altura, com
+    // chao embaixo e espaco livre em cima, igual ao Minecraft.
+    if (placeId === BLOCK_IDS.PORTA) {
+      const tx = this.targetBlock.x + this.targetBlock.nx;
+      const ty = this.targetBlock.y + this.targetBlock.ny;
+      const tz = this.targetBlock.z + this.targetBlock.nz;
+      const pbx = Math.floor(this.pos.x);
+      const pbz = Math.floor(this.pos.z);
+      const pby = Math.floor(this.pos.y);
+      const noJogador = tx === pbx && tz === pbz && (ty === pby || ty + 1 === pby || ty === pby + 1);
+      if (ty < 1 || ty + 1 >= WORLD_HEIGHT ||
+          this.getBlockAt(tx, ty, tz) !== BLOCK_IDS.AIR ||
+          this.getBlockAt(tx, ty + 1, tz) !== BLOCK_IDS.AIR ||
+          this.getBlockAt(tx, ty - 1, tz) === BLOCK_IDS.AIR ||
+          this.getBlockAt(tx, ty - 1, tz) === BLOCK_IDS.WATER || noJogador) {
+        this.callbacks.onPlayerStatusMsg?.(
+          '🚪 A porta precisa de 2 blocos livres um em cima do outro, com chão embaixo.',
+        );
+        return;
+      }
+      if (!this.callbacks.onBlockPlaced(placeId, source)) return;
+      this.setBlockLocal(tx, ty, tz, BLOCK_IDS.PORTA);
+      this.setBlockLocal(tx, ty + 1, tz, BLOCK_IDS.PORTA_CIMA);
+      soundEngine.playPlace();
+      this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: BLOCK_IDS.PORTA });
+      this.sendWs({ type: 'block:set', x: tx, y: ty + 1, z: tz, blockId: BLOCK_IDS.PORTA_CIMA });
+      this.callbacks.onPlayerStatusMsg?.('🚪 Porta colocada! E, botão direito ou toque abre e fecha.');
       return;
     }
 
@@ -6786,6 +6852,30 @@ export class BrasilWorldEngine {
     return false;
   }
 
+  /** Porta na mira: E, botao direito ou toque abre/fecha as duas
+   *  metades juntas. Fechada e solida (mob nao atravessa); aberta
+   *  deixa passar. */
+  private alternarPortaNaMira(): boolean {
+    if (!this.targetBlock) return false;
+    const { x, y, z } = this.targetBlock;
+    const b = this.getBlockAt(x, y, z);
+    const ehPorta = b === BLOCK_IDS.PORTA || b === BLOCK_IDS.PORTA_CIMA ||
+      b === BLOCK_IDS.PORTA_ABERTA || b === BLOCK_IDS.PORTA_ABERTA_CIMA;
+    if (!ehPorta) return false;
+    const cima = b === BLOCK_IDS.PORTA_CIMA || b === BLOCK_IDS.PORTA_ABERTA_CIMA;
+    const yBaixo = cima ? y - 1 : y;
+    const aberta = b === BLOCK_IDS.PORTA_ABERTA || b === BLOCK_IDS.PORTA_ABERTA_CIMA;
+    const novoBaixo = aberta ? BLOCK_IDS.PORTA : BLOCK_IDS.PORTA_ABERTA;
+    const novoCima = aberta ? BLOCK_IDS.PORTA_CIMA : BLOCK_IDS.PORTA_ABERTA_CIMA;
+    this.setBlockLocal(x, yBaixo, z, novoBaixo);
+    this.setBlockLocal(x, yBaixo + 1, z, novoCima);
+    soundEngine.playPlace();
+    this.callbacks.onPlayerStatusMsg?.(aberta ? '🚪 Porta fechada!' : '🚪 Porta aberta!');
+    this.sendWs({ type: 'block:set', x, y: yBaixo, z, blockId: novoBaixo });
+    this.sendWs({ type: 'block:set', x, y: yBaixo + 1, z, blockId: novoCima });
+    return true;
+  }
+
   private toggleVehicleInteraction() {
     if (this.activeVehicleId) {
       this.exitCurrentVehicle();
@@ -6809,6 +6899,7 @@ export class BrasilWorldEngine {
       this.pushHudSnapshot(true);
       return;
     }
+    if (this.alternarPortaNaMira()) return;
     if (this.camaColocadaNaMira()) return;
     if (this.interagirFarm()) return;
     const chest = this.findNearbyChest();
@@ -8779,7 +8870,7 @@ export class BrasilWorldEngine {
       if (this.padJust('hotbarPrev')) this.callbacks.onCycleHotbar?.(-1);
       if (this.padJust('hotbarNext')) this.callbacks.onCycleHotbar?.(1);
       if (this.padJust('unstuck')) this.unstuck();
-      // Controle Bluetooth: D-pad esquerda troca a segunda mao com a principal.
+      // Controle Bluetooth: apertar o analogico direito (R3) troca a segunda mao.
       if (this.padJust('swap') && !this.activeVehicleId) this.callbacks.onSwapOffhand();
 
       if (!this.activeVehicleId) {
@@ -8805,6 +8896,48 @@ export class BrasilWorldEngine {
       this.gpJump = false;
       this.gpDown = false;
       this.gpBoost = false;
+      // Setinha do controle nas telas, igual ao Minecraft de console:
+      // analogico esquerdo ou D-pad move, A confirma (pega/troca o
+      // item), B volta/fecha. So aparece com tela aberta.
+      if (this.menuOpen || this.telaAbertaControle) {
+        if (!this.setinhaEl) {
+          const el = document.createElement('div');
+          el.textContent = '➤';
+          el.style.cssText = 'position:fixed;z-index:99999;pointer-events:none;' +
+            'font-size:30px;color:#facc15;text-shadow:0 2px 4px #000;' +
+            'transform:rotate(135deg);display:none;';
+          document.body.appendChild(el);
+          this.setinhaEl = el;
+          this.setinhaX = window.innerWidth / 2;
+          this.setinhaY = window.innerHeight / 2;
+        }
+        const vel = 620 * dt;
+        let mx = dz(gp.axes[0] || 0);
+        let my = dz(gp.axes[1] || 0);
+        if (this.gpRaw[14]) mx -= 1;
+        if (this.gpRaw[15]) mx += 1;
+        if (this.gpRaw[12]) my -= 1;
+        if (this.gpRaw[13]) my += 1;
+        this.setinhaX = THREE.MathUtils.clamp(this.setinhaX + mx * vel, 4, window.innerWidth - 24);
+        this.setinhaY = THREE.MathUtils.clamp(this.setinhaY + my * vel, 4, window.innerHeight - 24);
+        this.setinhaEl.style.display = 'block';
+        this.setinhaEl.style.left = `${this.setinhaX}px`;
+        this.setinhaEl.style.top = `${this.setinhaY}px`;
+        const botaoA = gp.buttons[0]?.pressed && !this.prevGpButtons[0];
+        const botaoB = gp.buttons[1]?.pressed && !this.prevGpButtons[1];
+        if (botaoA) {
+          const alvo = document.elementFromPoint(this.setinhaX + 6, this.setinhaY + 6) as HTMLElement | null;
+          const clicavel = alvo?.closest('button, [role="button"], input, select, a') as HTMLElement | null;
+          (clicavel ?? alvo)?.click?.();
+          soundEngine.unlockAudio();
+        }
+        if (botaoB) {
+          if (this.callbacks.onFecharTela) this.callbacks.onFecharTela();
+          else if (this.menuOpen) this.callbacks.onToggleMenu();
+        }
+      } else if (this.setinhaEl) {
+        this.setinhaEl.style.display = 'none';
+      }
     }
 
     this.prevGpButtons = gp.buttons.map((b) => Boolean(b.pressed));

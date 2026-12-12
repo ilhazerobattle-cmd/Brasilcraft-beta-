@@ -92,6 +92,13 @@ export const BLOCK_IDS = {
   // Lisa da caverna/montanha dropa ela; coloca de volta e usa nas
   // receitas de pedra. Textura propria pixelada.
   PEDRA_QUEBRADA: 74,
+  // Porta de madeira igual ao Minecraft: ocupa 2 blocos de altura
+  // (baixo + cima), abre/fecha com E/direito/toque. Fechada e solida
+  // (mob nao atravessa); aberta nao tem colisao.
+  PORTA: 75,
+  PORTA_CIMA: 76,
+  PORTA_ABERTA: 77,
+  PORTA_ABERTA_CIMA: 78,
 } as const;
 
 export type BlockId = (typeof BLOCK_IDS)[keyof typeof BLOCK_IDS];
@@ -1452,6 +1459,10 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.CLAY_TILE]: { hardness: 1.35, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.STONE]: { hardness: 1.65, preferredTool: 'pickaxe', minPickaxeTier: 1, dropItemId: BLOCK_IDS.PEDRA_QUEBRADA },
   [BLOCK_IDS.PEDRA_QUEBRADA]: { hardness: 1.5, preferredTool: 'pickaxe', minPickaxeTier: 1 },
+  [BLOCK_IDS.PORTA]: { hardness: 0.9, preferredTool: 'axe', minPickaxeTier: 0 },
+  [BLOCK_IDS.PORTA_CIMA]: { hardness: 0.9, preferredTool: 'axe', minPickaxeTier: 0 },
+  [BLOCK_IDS.PORTA_ABERTA]: { hardness: 0.9, preferredTool: 'axe', minPickaxeTier: 0 },
+  [BLOCK_IDS.PORTA_ABERTA_CIMA]: { hardness: 0.9, preferredTool: 'axe', minPickaxeTier: 0 },
   [BLOCK_IDS.CALCADA]: { hardness: 1.6, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.ASPHALT]: { hardness: 1.8, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.COAL_ORE]: { hardness: 1.8, preferredTool: 'pickaxe', minPickaxeTier: 1, dropItemId: ITEM_IDS.COAL },
@@ -2077,6 +2088,10 @@ Object.assign(BLOCK_DEFS, {
   [BLOCK_IDS.TRILHO]: { id: BLOCK_IDS.TRILHO, name: 'Trilho de Mina', category: 'especial', transparent: true, solid: false, previewColor: '#94a3b8', accentColor: '#6b4423' },
   [BLOCK_IDS.CARRINHO_MINA]: { id: BLOCK_IDS.CARRINHO_MINA, name: 'Carrinho de Mina', category: 'especial', transparent: true, solid: true, previewColor: '#64748b', accentColor: '#334155' },
   [BLOCK_IDS.CARRINHO_BAU]: { id: BLOCK_IDS.CARRINHO_BAU, name: 'Carrinho de Mina com Baú', category: 'especial', transparent: true, solid: true, previewColor: '#92400e', accentColor: '#f59e0b' },
+  [BLOCK_IDS.PORTA]: { id: BLOCK_IDS.PORTA, name: 'Porta de Madeira', category: 'construcao', transparent: true, solid: true, previewColor: '#8b5a2b', accentColor: '#5c381b' },
+  [BLOCK_IDS.PORTA_CIMA]: { id: BLOCK_IDS.PORTA_CIMA, name: 'Porta de Madeira', category: 'construcao', transparent: true, solid: true, previewColor: '#8b5a2b', accentColor: '#5c381b' },
+  [BLOCK_IDS.PORTA_ABERTA]: { id: BLOCK_IDS.PORTA_ABERTA, name: 'Porta de Madeira', category: 'construcao', transparent: true, solid: false, previewColor: '#8b5a2b', accentColor: '#5c381b' },
+  [BLOCK_IDS.PORTA_ABERTA_CIMA]: { id: BLOCK_IDS.PORTA_ABERTA_CIMA, name: 'Porta de Madeira', category: 'construcao', transparent: true, solid: false, previewColor: '#8b5a2b', accentColor: '#5c381b' },
   [BLOCK_IDS.PEDRA_QUEBRADA]: { id: BLOCK_IDS.PEDRA_QUEBRADA, name: 'Pedra', category: 'natural', transparent: false, solid: true, previewColor: '#7a7f85', accentColor: '#4b4f55' },
   [BLOCK_IDS.TEIA]: { id: BLOCK_IDS.TEIA, name: 'Teia de Aranha', category: 'natural', transparent: true, solid: false, previewColor: '#e2e8f0', accentColor: '#94a3b8' },
 });
@@ -2097,6 +2112,7 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.DIRT,
   BLOCK_IDS.STONE,
   BLOCK_IDS.PEDRA_QUEBRADA,
+  BLOCK_IDS.PORTA,
   BLOCK_IDS.SAND,
   BLOCK_IDS.SNOW_PEAK,
   BLOCK_IDS.WOOD_PLANKS,

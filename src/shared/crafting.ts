@@ -913,6 +913,15 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 4,
   },
   {
+    id: 'rec-porta',
+    name: 'Porta de Madeira (x3)',
+    description: 'Porta igual ao Minecraft: 6 tábuas fazem 3 portas. Coloca ocupando 2 blocos de altura e abre/fecha com E, botão direito ou toque. Mob não atravessa porta fechada.',
+    category: 'materiais',
+    ingredients: [{ blockId: BLOCK_IDS.WOOD_PLANKS, count: 6 }],
+    outputBlockId: BLOCK_IDS.PORTA,
+    outputCount: 3,
+  },
+  {
     id: 'rec-portao',
     name: 'Portão da Farm',
     description: 'Portão do cercado: aperte E (Entrar/Usar) perto dele para abrir e fechar. Animal não passa pelo portão.',

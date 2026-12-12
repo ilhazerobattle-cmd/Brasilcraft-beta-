@@ -347,6 +347,26 @@ export function buildChunkMesh(
           }
           continue;
         }
+        if (blockId === BLOCK_IDS.PORTA || blockId === BLOCK_IDS.PORTA_CIMA ||
+            blockId === BLOCK_IDS.PORTA_ABERTA || blockId === BLOCK_IDS.PORTA_ABERTA_CIMA) {
+          // Porta de madeira: painel fino de 2 blocos de altura.
+          // Fechada tampa o vao; aberta gira e encosta na borda.
+          const cima = blockId === BLOCK_IDS.PORTA_CIMA || blockId === BLOCK_IDS.PORTA_ABERTA_CIMA;
+          const aberta = blockId === BLOCK_IDS.PORTA_ABERTA || blockId === BLOCK_IDS.PORTA_ABERTA_CIMA;
+          const tilePorta = cima ? TILE_INDEX.PORTA_CIMA : TILE_INDEX.PORTA_BAIXO;
+          const tilesPorta = { top: TILE_INDEX.WOOD_PLANKS, bottom: TILE_INDEX.WOOD_PLANKS, side: tilePorta, front: tilePorta };
+          const paredeX = !IS_TRANSPARENT[blocoVizinho(wx + 1, y, wz)] ||
+            !IS_TRANSPARENT[blocoVizinho(wx - 1, y, wz)];
+          if (aberta) {
+            if (paredeX) empurrarCaixa(lx + 0.02, y, lz + 0.06, lx + 0.16, y + 1, lz + 0.94, tilesPorta);
+            else empurrarCaixa(lx + 0.06, y, lz + 0.02, lx + 0.94, y + 1, lz + 0.16, tilesPorta);
+          } else if (paredeX) {
+            empurrarCaixa(lx + 0.02, y, lz + 0.42, lx + 0.98, y + 1, lz + 0.58, tilesPorta);
+          } else {
+            empurrarCaixa(lx + 0.42, y, lz + 0.02, lx + 0.58, y + 1, lz + 0.98, tilesPorta);
+          }
+          continue;
+        }
         if (blockId === BLOCK_IDS.BED || blockId === BLOCK_IDS.BED_CABECEIRA) {
           // Cama inteira 1x2 baixinha (0,5625 de altura): este bloco é
           // uma metade; a outra metade é o vizinho. A direção pé ->

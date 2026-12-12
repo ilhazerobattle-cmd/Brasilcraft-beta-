@@ -593,7 +593,10 @@ function stampHouse(
           continue;
         }
         if (dz === d - 1 && dx === Math.floor(w / 2) && (y === 0 || y === 1)) {
-          setLocal(blocks, cx, cz, hx + dx, baseY + y, hz + dz, BLOCK_IDS.AIR);
+          // Porta de verdade na entrada da casa (2 blocos de altura):
+          // abre/fecha com E, direito ou toque; mob nao atravessa.
+          setLocal(blocks, cx, cz, hx + dx, baseY + y, hz + dz,
+            y === 0 ? BLOCK_IDS.PORTA : BLOCK_IDS.PORTA_CIMA);
           continue;
         }
         if (y === 1 && (dx === 1 || dx === w - 2) && (dz === 0 || dz === d - 1)) {

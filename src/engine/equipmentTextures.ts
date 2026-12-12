@@ -598,6 +598,16 @@ function desenharItemProprio(
     px(ctx, 3, 14, '#8d482b', 10, 2);
     return true;
   }
+  if (itemId === B.PORTA) {
+    // Porta de madeira: tabuas verticais, janelinha e macaneta.
+    px(ctx, 3, 0, '#5c381b', 10, 16);
+    for (let t = 0; t < 3; t++) px(ctx, 4 + t * 3, 1, t % 2 ? '#8b5a2b' : '#96682f', 2, 14);
+    px(ctx, 5, 2, '#bfe3f2', 6, 4);
+    px(ctx, 7, 2, '#5c381b', 2, 4);
+    px(ctx, 5, 3, '#5c381b', 6, 1);
+    px(ctx, 10, 8, '#facc15', 2, 2); // macaneta dourada
+    return true;
+  }
   if (itemId === B.PEDRA_QUEBRADA) {
     // Pedra quebrada (cobblestone) com a propria textura pixelada:
     // pedrinhas arredondadas de varios tons com argamassa escura,
