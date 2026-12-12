@@ -160,6 +160,8 @@ export interface HudSnapshot {
   nearbyFurnaceKey: string | null;
   /** Mesa de Construção perto/mirada (abrir a grade 3x3). */
   nearbyMesaKey: string | null;
+  /** Mesa de Encantamento perto/mirada (abrir para encantar). */
+  nearbyEncantamentoKey: string | null;
   hurtFlashAt: number;
   questStage: number;
   questLabel: string;
@@ -207,6 +209,8 @@ export interface WorldCallbacks {
   onOpenFurnace?: (furnaceKey: string) => void;
   /** O jogador abriu a Mesa de Construção: grade 3x3 de montar receita. */
   onOpenMesa?: () => void;
+  /** O jogador abriu a Mesa de Encantamento. */
+  onOpenEncantamento?: () => void;
   /** O jogador usou o livro Guia dos Portais na mão: abrir a leitura. */
   onOpenBook?: () => void;
   onConsumeItem?: (itemId: number) => boolean;
@@ -751,6 +755,7 @@ export class BrasilWorldEngine {
   private ultimaTentativaFixarMouse = 0;
   private saidaMouseProgramaticaAte = 0;
   private cursorEscondidoAplicado = false;
+  private ultimoSinalMouseEm = 0;
   private mouseDiagTxt = 'aguardando sinal do mouse…';
   // Sensibilidade do mouse (multiplicador do jogador, salvo): o
   // Gilberto reclamou "visao girando pouco" - a base antiga
@@ -829,13 +834,55 @@ export class BrasilWorldEngine {
     if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto) return;
     if (!this.mouseDetectado && this.inputSource !== 'mouse' && this.inputSource !== 'teclado') return;
     this.mouseFixoDesejado = true;
+    // Visao ja gira no mouse livre (delta nativo/web) enquanto a
+    // captura nao pega, e o cursor some NA HORA, forcando reaplicar
+    // o icone invisivel: ao fechar Configuracoes/inventario o menu
+    // tinha devolvido o cursor e a flag antiga impedia reaplicar -
+    // era o "cursor continua aparecendo e nao deixa mexer a visao".
+    if (!this.mousePreso) this.mouseFreeActive = true;
+    this.atualizarCursorMouse(true);
     if (!this.mousePreso) this.requestPointerLock();
+    this.pushHudSnapshot(true);
+  }
+
+  /** App abre/fecha menu (Configuracoes, inventario, mesa, bau...):
+   *  abrir solta o mouse para clicar; fechar refixa sozinho, cursor
+   *  some e a visao volta a girar sem precisar clicar. */
+  public setMenuOpen(on: boolean) {
+    const mudou = this.menuOpen !== on;
+    this.menuOpen = on;
+    if (on) {
+      this.exitPointerLock();
+    } else if (mudou) {
+      this.fixarMouseAutomatico();
+    }
+    this.atualizarCursorMouse(true);
+  }
+
+  /** Chat aberto solta o mouse; fechar refixa sozinho igual ao menu. */
+  public setChatFocused(on: boolean) {
+    const mudou = this.chatFocused !== on;
+    this.chatFocused = on;
+    if (on) {
+      this.exitPointerLock();
+    } else if (mudou && !this.menuOpen) {
+      this.fixarMouseAutomatico();
+    }
+    this.atualizarCursorMouse(true);
   }
 
   /** No frame: se o Android ainda nao capturou, tenta de novo sozinho
    *  (a captura pode falhar se a janela nao tinha foco na hora). O
    *  mouse livre vira a visao enquanto isso, sem aviso preso. */
   private tentarFixarMouseNoFrame() {
+    // Vigia: jogando, sem tela aberta e com sinal de mouse recente,
+    // o desejo de fixar NUNCA pode ficar desligado (fechar tela por
+    // qualquer caminho religa sozinho no proximo frame).
+    if (!this.mouseFixoDesejado && this.enteredWorld && !this.menuOpen &&
+        !this.chatFocused && !this.morto && this.mouseDetectado &&
+        performance.now() - this.ultimoSinalMouseEm < 15000) {
+      this.fixarMouseAutomatico();
+    }
     if (!this.mouseFixoDesejado || this.mousePreso) return;
     if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto) return;
     if (this.inputSource === 'toque' || this.inputSource === 'controle') return;
@@ -865,11 +912,11 @@ export class BrasilWorldEngine {
   }
 
   /** Cursor some so jogando com mouse preso/livre; menu/chat/lobby mostram. */
-  private atualizarCursorMouse() {
+  private atualizarCursorMouse(force = false) {
     const esconder = Boolean(
       this.enteredWorld && !this.menuOpen && !this.chatFocused && !this.morto && this.mouseCaptured,
     );
-    if (esconder === this.cursorEscondidoAplicado) return;
+    if (!force && esconder === this.cursorEscondidoAplicado) return;
     this.cursorEscondidoAplicado = esconder;
     document.documentElement.classList.toggle('bc-mouse-sem-cursor', esconder);
     try { this.ponteAndroid()?.setCursorHidden(esconder); } catch { /* ponte antiga */ }
@@ -889,6 +936,7 @@ export class BrasilWorldEngine {
       const [fonte, ev, hov, bot, tent, udx, udy, sdk, foco, capturasOk, ultimaView, ultimoErro] = diagTxt.split(':');
       const totalEv = Number(ev) || 0;
       if (totalEv > this.mouseDiagEventos || capturadoTxt === '1') {
+        this.ultimoSinalMouseEm = performance.now();
         this.mouseDiagEventos = Math.max(this.mouseDiagEventos, totalEv);
         this.mouseDiagTxt =
           `ponte Android SIM · fonte ${fonte || '?'} · captura ${capturadoTxt === '1' ? 'SIM' : 'não'} · ` +
@@ -1641,6 +1689,7 @@ export class BrasilWorldEngine {
     if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
     if (performance.now() - this.lastTouchAt < 700) return;
     this.mouseWebEventos++;
+    this.ultimoSinalMouseEm = performance.now();
     this.mouseDetectado = true;
     this.setInputSource('mouse');
     // Com ponte Android, quem gira é o delta NATIVO (hover interceptado
@@ -1934,6 +1983,9 @@ export class BrasilWorldEngine {
       } else if (this.findTargetedMesaKey()) {
         this.exitPointerLock();
         this.callbacks.onOpenMesa?.();
+      } else if (this.findTargetedEncantamentoKey()) {
+        this.exitPointerLock();
+        this.callbacks.onOpenEncantamento?.();
       } else if (this.hasShieldEquipped()) {
         this.rightMouseDown = true;
       } else if (this.hasFoodInHands()) {
@@ -1989,7 +2041,7 @@ export class BrasilWorldEngine {
     this.setInputSource('teclado');
     const codigo = this.codigoTecla(e);
     if (this.chatFocused) {
-      if (codigo === 'Escape') this.chatFocused = false;
+      if (codigo === 'Escape') this.setChatFocused(false);
       return;
     }
 
@@ -3652,6 +3704,8 @@ export class BrasilWorldEngine {
         this.callbacks.onOpenFurnace?.(furnaceKey);
       } else if (this.findTargetedMesaKey()) {
         this.callbacks.onOpenMesa?.();
+      } else if (this.findTargetedEncantamentoKey()) {
+        this.callbacks.onOpenEncantamento?.();
       } else if (this.hasFoodInHands()) {
         this.eatHeldFood();
       } else {
@@ -5948,6 +6002,7 @@ export class BrasilWorldEngine {
       if (this.dimension !== 'overworld') this.enterDimension('overworld', Math.floor(this.pos.x), Math.floor(this.pos.z));
       this.teleportTo(DIM_SPAWN.overworld.x, DIM_SPAWN.overworld.z);
     }
+    this.fixarMouseAutomatico();
     this.fallPeakY = this.pos.y;
     this.pushHudSnapshot(true);
   }
@@ -6017,6 +6072,45 @@ export class BrasilWorldEngine {
       }
     }
     return null;
+  }
+
+  private findTargetedEncantamentoKey(): string | null {
+    if (this.targetBlock) {
+      const { x, y, z } = this.targetBlock;
+      if (this.getBlockAt(x, y, z) === BLOCK_IDS.MESA_ENCANTAMENTO) return `${x},${y},${z}`;
+    }
+    return null;
+  }
+
+  private findNearbyEncantamentoKey(): string | null {
+    const targeted = this.findTargetedEncantamentoKey();
+    if (targeted) return targeted;
+    const px = Math.floor(this.pos.x);
+    const py = Math.floor(this.pos.y);
+    const pz = Math.floor(this.pos.z);
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -1; dy <= 2; dy++) {
+        for (let dz = -2; dz <= 2; dz++) {
+          if (this.getBlockAt(px + dx, py + dy, pz + dz) === BLOCK_IDS.MESA_ENCANTAMENTO) {
+            return `${px + dx},${py + dy},${pz + dz}`;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /** Encantamento da Mesa de Encantamento: forca (dano dobrado) e
+   *  velocidade por 3 minutos + cura leve, igual ao espirito do
+   *  Minecraft. O custo (1 topazio) e cobrado pelo App. */
+  public aplicarEncantamento() {
+    const secs = 180;
+    this.potionForcaUntil = performance.now() + secs * 1000;
+    this.potionVelocidadeUntil = performance.now() + secs * 1000;
+    this.hp = Math.min(this.maxHp, this.hp + 4);
+    this.handSwing = 0.9;
+    this.callbacks.onPlayerStatusMsg?.('✨ Encantado! Dano dobrado e velocidade por 3 minutos!');
+    this.pushHudSnapshot(true);
   }
 
   /** Baú de madeira na mira (bloco alvo), se houver. */
@@ -6674,6 +6768,11 @@ export class BrasilWorldEngine {
     if (this.findNearbyMesaKey()) {
       this.exitPointerLock();
       this.callbacks.onOpenMesa?.();
+      return;
+    }
+    if (this.findNearbyEncantamentoKey()) {
+      this.exitPointerLock();
+      this.callbacks.onOpenEncantamento?.();
       return;
     }
     this.talkToNearbyNpc();
@@ -9620,6 +9719,7 @@ export class BrasilWorldEngine {
     const nearbyBauKey = inVehicle || nearbyVehicle || nearbyChest ? null : this.findNearbyBauKey();
     const nearbyFurnaceKey = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey ? null : this.findNearbyFurnaceKey();
     const nearbyMesaKey = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey || nearbyFurnaceKey ? null : this.findNearbyMesaKey();
+    const nearbyEncantamentoKey = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey || nearbyFurnaceKey || nearbyMesaKey ? null : this.findNearbyEncantamentoKey();
     const nearbyNpc = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey || nearbyFurnaceKey || nearbyMesaKey ? null : this.findNearbyNpc();
 
     const allPlayers: PlayerState[] = [
@@ -9702,6 +9802,7 @@ export class BrasilWorldEngine {
       nearbyBauKey,
       nearbyFurnaceKey,
       nearbyMesaKey,
+      nearbyEncantamentoKey,
       hurtFlashAt: this.hurtFlashAt,
       questStage: this.getQuestStage(),
       questLabel: this.getQuestLabel(),

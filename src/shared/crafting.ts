@@ -15,6 +15,11 @@ export interface CraftingRecipe {
   outputCount?: number;
   spawnVehicle?: VehicleType;
   specialEffect?: 'turbo_boots';
+  /** Forma na grade (igual Minecraft) para receitas com os mesmos
+   *  ingredientes de outra: linhas com digito = ingrediente (1..n),
+   *  '.' = vazio, 1 item por quadradinho. Sem forma, vale qualquer
+   *  posicao (so a quantidade conta). */
+  formaGrade?: string[];
 }
 
 // Empty starting inventory — gather wood, mine caves & craft armor/tools just like Minecraft!
@@ -59,6 +64,19 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputBlockId: BLOCK_IDS.MESA_CONSTRUCAO,
     outputCount: 1,
   },
+  {
+    id: 'rec-mesa-encantamento',
+    name: 'Mesa de Encantamento',
+    description: 'Na grade 3x3 da Mesa de Construção: 4 basaltos, 2 diamantes e 1 topázio. Coloque no mundo e abra para encantar (força e velocidade) gastando 1 topázio.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.BASALT, count: 4 },
+      { blockId: ITEM_IDS.DIAMOND, count: 2 },
+      { blockId: ITEM_IDS.TOPAZ, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.MESA_ENCANTAMENTO,
+    outputCount: 1,
+  },
 
   // --- Ferramentas & Armas (Madeira -> Pedra -> Ferro -> Ouro -> Diamante) ---
   {
@@ -72,6 +90,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ],
     outputBlockId: ITEM_IDS.WOOD_PICKAXE,
     outputCount: 1,
+    formaGrade: ['111', '.2.', '.2.'],
   },
   {
     id: 'rec-picareta-pedra',
@@ -142,6 +161,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ],
     outputBlockId: ITEM_IDS.WOOD_AXE,
     outputCount: 1,
+    formaGrade: ['11', '12', '.2'],
   },
   {
     id: 'rec-motosserra',
@@ -154,6 +174,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ],
     outputBlockId: ITEM_IDS.MOTOSSERRA,
     outputCount: 1,
+    formaGrade: ['11', '12', '2.'],
   },
   {
     id: 'rec-arco',
@@ -351,6 +372,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ],
     outputBlockId: ITEM_IDS.IRON_SHIELD,
     outputCount: 1,
+    formaGrade: ['21', '21', '2.'],
   },
   {
     id: 'rec-escudo-diamante',
@@ -387,6 +409,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ],
     outputBlockId: ITEM_IDS.WOOD_CHESTPLATE,
     outputCount: 1,
+    formaGrade: ['1.1', '121', '12.'],
   },
   {
     id: 'rec-botas',
@@ -510,6 +533,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ],
     outputBlockId: ITEM_IDS.WOOD_LEGGINGS,
     outputCount: 1,
+    formaGrade: ['111', '2.2', '1..'],
   },
   {
     id: 'rec-armadura-completa-diamante',
@@ -859,6 +883,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ],
     outputBlockId: ITEM_IDS.SEMENTE_MILHO,
     outputCount: 2,
+    formaGrade: ['1', '2'],
   },
   {
     id: 'rec-mandioca',
@@ -871,6 +896,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ],
     outputBlockId: ITEM_IDS.SEMENTE_MANDIOCA,
     outputCount: 2,
+    formaGrade: ['12'],
   },
 
   // --- Farm: cerca, portão, enxada e cama de lã ---

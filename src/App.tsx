@@ -379,6 +379,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   // Mesa de Construção aberta no mundo: grade 3x3 (sem mesa, 2x2).
   const [mesaAberta, setMesaAberta] = useState(false);
+  const [mesaEncantamentoAberta, setMesaEncantamentoAberta] = useState(false);
   const [lojaAberta, setLojaAberta] = useState(false);
   // Recarga via Pix (moedas de ouro) — abre pelo botão do lobby.
   const [recargaAberta, setRecargaAberta] = useState(false);
@@ -543,6 +544,7 @@ export default function App() {
     nearbyBauKey: null,
     nearbyFurnaceKey: null,
     nearbyMesaKey: null,
+    nearbyEncantamentoKey: null,
     hurtFlashAt: 0,
     questStage: 0,
     questLabel: 'Brasil Quest: entre na Dimensão Sombria',
@@ -900,14 +902,14 @@ export default function App() {
       onToggleMenu: () => {
         setMenuOpen((prev) => {
           const next = !prev;
-          engine.menuOpen = next;
+          engine.setMenuOpen(next);
           if (next) engine.exitPointerLock();
           return next;
         });
       },
       onFocusChat: () => {
         setChatOpen(true);
-        engine.chatFocused = true;
+        engine.setChatFocused(true);
         setTimeout(() => chatInputRef.current?.focus(), 20);
       },
       onItemCollected: (itemId, count) => {
@@ -1016,13 +1018,21 @@ export default function App() {
         setFurnace((prev) => ({ ...prev, key: furnaceKey }));
         setMenuDefaultTab('fornalha');
         setMenuOpen(true);
-        engine.menuOpen = true;
+        engine.setMenuOpen(true);
       },
       onOpenMesa: () => {
         setMesaAberta(true);
+        setMesaEncantamentoAberta(false);
         setMenuDefaultTab('crafting');
         setMenuOpen(true);
-        engine.menuOpen = true;
+        engine.setMenuOpen(true);
+      },
+      onOpenEncantamento: () => {
+        setMesaEncantamentoAberta(true);
+        setMesaAberta(false);
+        setMenuDefaultTab('encantamento');
+        setMenuOpen(true);
+        engine.setMenuOpen(true);
       },
       onBucketSwap: (fromId, toId, source) => {
         // Balde encheu/esvaziou: troca o item na mão e ajusta as contagens
@@ -1059,7 +1069,7 @@ export default function App() {
         return true;
       },
     });
-    engine.menuOpen = true;
+    engine.setMenuOpen(true);
     engineRef.current = engine;
 
     return () => {
@@ -1100,7 +1110,14 @@ export default function App() {
   // Voltou ao jogo (fechou menu/chat/bau/livro): o mouse refixa
   // sozinho na visao, sem precisar clicar na tela — igual Minecraft.
   useEffect(() => {
-    if (!entered || menuOpen || chatOpen || activeChest || activeBau || livroPagina !== null) return;
+    if (!entered) return;
+    if (menuOpen || chatOpen || activeChest || activeBau || livroPagina !== null) {
+      // Tela aberta (menu/configuracoes, chat, bau, livro): cursor
+      // aparece para clicar nos botoes.
+      engineRef.current?.exitPointerLock();
+      return;
+    }
+    // Voltou ao jogo: cursor some e a visao gira de novo na hora.
     engineRef.current?.fixarMouseAutomatico();
   }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina]);
 
@@ -1171,7 +1188,7 @@ export default function App() {
         engineRef.current.setMouseSensitivity(sensMouse);
         engineRef.current.setModoOtimizacao(modoOtimizacao);
         engineRef.current.setArmor(armor);
-        engineRef.current.menuOpen = false;
+        engineRef.current.setMenuOpen(false);
         engineRef.current.setEnteredWorld(true);
         engineRef.current.updateLocalLook(clean, skin);
         // Spawn marcado na cama: o jogador acorda na cama, não na Amazônia.
@@ -1235,10 +1252,11 @@ export default function App() {
 
   const openMenuTab = useCallback((tab: MenuTab) => {
     setMesaAberta(false);
+    setMesaEncantamentoAberta(false);
     setMenuDefaultTab(tab);
     setMenuOpen(true);
     if (engineRef.current) {
-      engineRef.current.menuOpen = true;
+      engineRef.current.setMenuOpen(true);
       engineRef.current.exitPointerLock();
     }
   }, []);
@@ -1248,7 +1266,7 @@ export default function App() {
     setMenuOpen(false);
     setMesaAberta(false);
     if (engineRef.current) {
-      engineRef.current.menuOpen = true;
+      engineRef.current.setMenuOpen(true);
       engineRef.current.setEnteredWorld(false);
     }
     setEntered(false);
@@ -1635,7 +1653,7 @@ export default function App() {
     setMenuOpen((prev) => {
       const next = !prev;
       if (engineRef.current) {
-        engineRef.current.menuOpen = next;
+        engineRef.current.setMenuOpen(next);
         if (next) engineRef.current.exitPointerLock();
       }
       return next;
@@ -1691,6 +1709,18 @@ export default function App() {
     },
     [ensureInHotbar, handleEquipArmor, handleEquipArmorSet, showToast],
   );
+
+  const handleEncantar = useCallback(() => {
+    if (!creativeRef.current) {
+      if ((inventoryRef.current[142] || 0) < 1) {
+        showToast('Precisa de 1 Topázio para encantar!');
+        return;
+      }
+      setInventory((prev) => ({ ...prev, 142: Math.max(0, (prev[142] || 0) - 1) }));
+    }
+    engineRef.current?.aplicarEncantamento();
+    showToast('✨ Encantado! Dano dobrado e velocidade por 3 minutos!');
+  }, [showToast]);
 
   const handleSpawnVehicle = useCallback((type: VehicleType, color: string) => {
     engineRef.current?.spawnVehicleAhead(type, color);
@@ -1824,7 +1854,7 @@ export default function App() {
     setChatDraft('');
     setChatOpen(false);
     if (engineRef.current) {
-      engineRef.current.chatFocused = false;
+      engineRef.current.setChatFocused(false);
     }
   };
 
@@ -2245,7 +2275,7 @@ export default function App() {
             <button
               onClick={() => {
                 engineRef.current?.prepararSaidaAposMorte();
-                if (engineRef.current) { engineRef.current.menuOpen = true; engineRef.current.setEnteredWorld(false); }
+                if (engineRef.current) { engineRef.current.setMenuOpen(true); engineRef.current.setEnteredWorld(false); }
                 setCausaMorte(null);
                 setMenuOpen(false);
                 setEntered(false);
@@ -2603,7 +2633,7 @@ export default function App() {
                 onChange={(e) => setChatDraft(e.target.value)}
                 onBlur={() => {
                   setChatOpen(false);
-                  if (engineRef.current) engineRef.current.chatFocused = false;
+                  if (engineRef.current) engineRef.current.setChatFocused(false);
                 }}
                 placeholder="Digite no chat..."
                 className="flex-1 rounded-lg border border-emerald-500/60 bg-slate-950/95 px-2.5 py-1.5 text-xs text-white outline-none"
@@ -2621,7 +2651,7 @@ export default function App() {
               onClick={() => {
                 setChatOpen(true);
                 if (engineRef.current) {
-                  engineRef.current.chatFocused = true;
+                  engineRef.current.setChatFocused(true);
                   engineRef.current.exitPointerLock();
                 }
                 setTimeout(() => chatInputRef.current?.focus(), 20);
@@ -2847,7 +2877,7 @@ export default function App() {
                 setMesaAberta(true);
                 setMenuDefaultTab('crafting');
                 setMenuOpen(true);
-                if (engineRef.current) engineRef.current.menuOpen = true;
+                if (engineRef.current) engineRef.current.setMenuOpen(true);
               }}
               className="pointer-events-auto flex items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3.5 py-1.5 text-xs font-bold text-amber-200 shadow-lg hover:bg-amber-900"
             >
@@ -2856,7 +2886,22 @@ export default function App() {
             </button>
           )}
 
-          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && !hud.nearbyFurnaceKey && !hud.nearbyMesaKey && hud.nearbyNpc && (
+          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && !hud.nearbyFurnaceKey && !hud.nearbyMesaKey && hud.nearbyEncantamentoKey && (
+            <button
+              onClick={() => {
+                setMesaEncantamentoAberta(true);
+                setMesaAberta(false);
+                setMenuDefaultTab('encantamento');
+                setMenuOpen(true);
+                if (engineRef.current) engineRef.current.setMenuOpen(true);
+              }}
+              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-violet-400/60 bg-violet-950/95 px-3.5 py-1.5 text-xs font-bold text-violet-200 shadow-lg hover:bg-violet-900"
+            >
+              <span>[E] Abrir Mesa de Encantamento ✨</span>
+            </button>
+          )}
+
+          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && !hud.nearbyFurnaceKey && !hud.nearbyMesaKey && !hud.nearbyEncantamentoKey && hud.nearbyNpc && (
             <button
               onClick={() => engineRef.current?.talkToNearbyNpc()}
               className="pointer-events-auto flex items-center gap-2 rounded-lg border border-emerald-400/50 bg-slate-950/92 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 shadow-lg hover:bg-slate-900"
@@ -3188,7 +3233,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">mouse-gira-bem · 11/12</span>
+              Versão: <span className="text-[#55ffff]">cursor-grade · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
@@ -4005,6 +4050,8 @@ export default function App() {
         onResetHudLayout={handleResetHudLayout}
         painelConfiguracoes={painelConfiguracoes}
         mesaConstrucao={mesaAberta}
+        mesaEncantamento={mesaEncantamentoAberta}
+        onEncantar={handleEncantar}
         onSairDoMundo={sairDoMundo}
       />
 

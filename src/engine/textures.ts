@@ -175,6 +175,10 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.CARRINHO;
     case BLOCK_IDS.TEIA:
       return TILE_INDEX.TEIA;
+    case BLOCK_IDS.MESA_ENCANTAMENTO:
+      if (faceDir === 'top') return TILE_INDEX.PORTAL_TO_SOMBRIA;
+      if (faceDir === 'bottom') return TILE_INDEX.BASALT;
+      return TILE_INDEX.AMETISTA_ORE;
     case BLOCK_IDS.MESA_CONSTRUCAO:
       if (faceDir === 'top') return TILE_INDEX.MESA_TOP;
       if (faceDir === 'bottom') return TILE_INDEX.WOOD_PLANKS;

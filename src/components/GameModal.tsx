@@ -69,7 +69,8 @@ export type MenuTab =
   | 'controles'
   | 'amigos'
   | 'mundos'
-  | 'configuracoes';
+  | 'configuracoes'
+  | 'encantamento';
 
 interface GameModalProps {
   open: boolean;
@@ -128,6 +129,10 @@ interface GameModalProps {
   painelConfiguracoes?: ReactNode;
   /** Mesa de Construção aberta no mundo: grade 3x3 (sem mesa, 2x2). */
   mesaConstrucao?: boolean;
+  /** Mesa de Encantamento aberta no mundo. */
+  mesaEncantamento?: boolean;
+  /** Encantar na mesa (custa 1 topazio, cobrado pelo App). */
+  onEncantar?: () => void;
   /** Sair do mundo e voltar ao lobby (Configurações limpas). */
   onSairDoMundo?: () => void;
 }
@@ -201,12 +206,11 @@ export function GameModal({
   onResetHudLayout,
   painelConfiguracoes,
   mesaConstrucao = false,
+  mesaEncantamento = false,
+  onEncantar,
   onSairDoMundo,
 }: GameModalProps) {
   const [tab, setTab] = useState<MenuTab>(initialTab);
-  const [craftFilter, setCraftFilter] = useState<
-    'all' | 'equipamentos' | 'armaduras' | 'materiais' | 'especiais' | 'veiculos'
-  >('all');
   const [selectedColor, setSelectedColor] = useState('#eab308');
   const [draftName, setDraftName] = useState(playerName);
 
@@ -221,11 +225,11 @@ export function GameModal({
 
   useEffect(() => {
     if (open) {
-      setTab(mesaConstrucao ? 'crafting' : initialTab);
+      setTab(mesaEncantamento ? 'encantamento' : mesaConstrucao ? 'crafting' : initialTab);
       setDraftName(playerName);
       setDraftSkin(skin);
     }
-  }, [open, initialTab, playerName, skin, mesaConstrucao]);
+  }, [open, initialTab, playerName, skin, mesaConstrucao, mesaEncantamento]);
 
   if (!open) return null;
 
@@ -240,6 +244,7 @@ export function GameModal({
     { id: 'amigos', label: 'Amigos', icon: Users },
     { id: 'mundos', label: 'Mundos', icon: Globe },
     { id: 'configuracoes', label: 'Configurações', icon: Settings },
+    { id: 'encantamento', label: 'Encantamento', icon: Trophy },
   ];
 
   const allEquipableIds = [
@@ -248,13 +253,6 @@ export function GameModal({
   ];
 
   const ownedIds = allEquipableIds.filter((id) => (inventory[id] || 0) > 0);
-  const visibleRecipes =
-    craftFilter === 'all'
-      ? CRAFTING_RECIPES
-      : CRAFTING_RECIPES.filter((r) => r.category === craftFilter);
-
-  const canCraft = (rec: CraftingRecipe) =>
-    rec.ingredients.every((ing) => (inventory[ing.blockId] || 0) >= ing.count);
 
   // --- Grade de montar receita ---
   const tamanhoGrade = mesaConstrucao ? 3 : 2;
@@ -270,11 +268,51 @@ export function GameModal({
       if (c) postos.set(c.id, (postos.get(c.id) || 0) + c.count);
     }
     if (postos.size === 0) return null;
+    // Forma desenhada na grade (1 item por quadradinho), recortada
+    // nas bordas - receitas com formaGrade (mesmos ingredientes de
+    // outra) so valem no formato certo, igual ao Minecraft.
+    const celulas: { r: number; c: number; id: number }[] = [];
+    let formaValida = true;
+    for (const idx of celulasGrade) {
+      const cel = grade[idx];
+      if (!cel) continue;
+      if (cel.count !== 1) formaValida = false;
+      celulas.push({ r: Math.floor(idx / 3), c: idx % 3, id: cel.id });
+    }
+    const desenhos: string[] = [];
+    if (formaValida && celulas.length) {
+      const r0 = Math.min(...celulas.map((x) => x.r));
+      const c0 = Math.min(...celulas.map((x) => x.c));
+      const r1 = Math.max(...celulas.map((x) => x.r));
+      const c1 = Math.max(...celulas.map((x) => x.c));
+      const montar = (espelhar: boolean) => {
+        const linhas: string[] = [];
+        for (let r = r0; r <= r1; r++) {
+          let linha = '';
+          for (let c = c0; c <= c1; c++) {
+            const cc = espelhar ? c0 + c1 - c : c;
+            const cel = celulas.find((x) => x.r === r && x.c === cc);
+            linha += cel ? `#${cel.id};` : '.';
+          }
+          linhas.push(linha);
+        }
+        return linhas.join('/');
+      };
+      desenhos.push(montar(false), montar(true));
+    }
+    const formaBate = (rec: CraftingRecipe) => {
+      if (!rec.formaGrade) return true;
+      const esperado = rec.formaGrade
+        .map((linha) => [...linha].map((ch) => (ch === '.' ? '.' : `#${rec.ingredients[Number(ch) - 1].blockId};`)).join(''))
+        .join('/');
+      return desenhos.includes(esperado);
+    };
     return (
       CRAFTING_RECIPES.find(
         (rec) =>
           rec.ingredients.length === postos.size &&
-          rec.ingredients.every((ing) => postos.get(ing.blockId) === ing.count),
+          rec.ingredients.every((ing) => postos.get(ing.blockId) === ing.count) &&
+          formaBate(rec),
       ) || null
     );
   })();
@@ -289,22 +327,6 @@ export function GameModal({
       }
       return next;
     });
-  };
-  const montarNaGrade = (rec: CraftingRecipe) => {
-    if (!canCraft(rec) && !creativeMode) return;
-    const next: ({ id: number; count: number } | null)[] = Array(9).fill(null);
-    // Ingrediente único (ex.: 4 madeiras = mesa): espalha 1 por quadradinho.
-    if (rec.ingredients.length === 1 && rec.ingredients[0].count <= celulasGrade.length) {
-      for (let i = 0; i < rec.ingredients[0].count; i++) {
-        next[celulasGrade[i]] = { id: rec.ingredients[0].blockId, count: 1 };
-      }
-    } else {
-      rec.ingredients.slice(0, celulasGrade.length).forEach((ing, i) => {
-        next[celulasGrade[i]] = { id: ing.blockId, count: ing.count };
-      });
-    }
-    setGrade(next);
-    setCraftMessage(`Receita montada na grade: ${rec.name} — toca no resultado para fabricar!`);
   };
   const fabricarDaGrade = () => {
     if (!receitaDaGrade) return;
@@ -506,175 +528,38 @@ export function GameModal({
                   )}
                   <p className="mt-1.5 text-[11px] text-slate-400">
                     Exemplo: põe <b className="text-amber-200">4 madeiras</b> na grade e sai a <b className="text-amber-200">Mesa de Construção</b>.
-                    Tocar num quadradinho com outro item selecionado tira 1 dele. As receitas prontas continuam aqui embaixo — o botão <b>Montar</b> põe a receita na grade sozinho.
+                    Tocar num quadradinho com outro item selecionado tira 1 dele. É só na grade, igual ao Minecraft — sem lista de receitas prontas. Receita com formato (picareta, machado, peitoral, calça) monta no desenho certo, 1 item por quadradinho.
                   </p>
                 </div>
               </div>
 
-              {/* Filter Tabs */}
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    ['all', 'Tudo'],
-                    ['equipamentos', 'Ferramentas & Armas'],
-                    ['armaduras', 'Armaduras & Escudos'],
-                    ['materiais', 'Madeiras & Blocos'],
-                    ['especiais', 'Especiais'],
-                    ['veiculos', 'Veículos'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    onClick={() => setCraftFilter(id)}
-                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap shrink-0 sm:px-3 sm:py-1.5 sm:text-xs ${
-                      craftFilter === id
-                        ? 'border-emerald-400 bg-emerald-600/25 text-emerald-200'
-                        : 'border-white/10 bg-slate-950 text-slate-300 hover:border-white/25'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+            </div>
+          )}
 
-              {/* Resource Strip */}
-              <div>
-                <div className="mb-1.5 text-xs font-semibold text-slate-300">Seu Inventário Atual</div>
-                {ownedIds.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-white/15 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
-                    Inventário vazio. Quebre árvores, terra ou minérios nas cavernas para coletar os drops no chão!
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-1.5">
-                    {ownedIds.map((id) => {
-                      const info = getItemInfo(id);
-                      if (!info) return null;
-                      return (
-                        <div
-                          key={id}
-                          className="flex items-center gap-1.5 rounded-md border border-white/10 bg-slate-950 px-2 py-1 text-xs"
-                        >
-                          <ItemIcon itemId={id} sizeClass="h-4 w-4" />
-                          <span className="text-slate-200">{info.name}</span>
-                          <span className="font-mono-hud font-bold text-emerald-400">
-                            {inventory[id] || 0}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Recipes Grid */}
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {visibleRecipes.map((rec) => {
-                  const craftable = canCraft(rec);
-                  const outInfo = rec.outputBlockId ? getItemInfo(rec.outputBlockId) : null;
-                  return (
-                    <div
-                      key={rec.id}
-                      className={`flex flex-col justify-between rounded-xl border p-3.5 ${
-                        craftable
-                          ? 'border-emerald-500/40 bg-slate-950/85'
-                          : 'border-white/10 bg-slate-950/50 opacity-85'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            {rec.outputBlockId ? (
-                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/10 bg-slate-900">
-                                <ItemIcon itemId={rec.outputBlockId} sizeClass="h-6 w-6" />
-                              </div>
-                            ) : (
-                              <Wrench className="h-4 w-4 text-amber-400" />
-                            )}
-                            <div>
-                              <h3 className="font-display text-sm font-bold text-white">{rec.name}</h3>
-                              {outInfo?.defense && (
-                                <span className="text-[10px] font-semibold text-sky-300">
-                                  +{outInfo.defense} Defesa
-                                </span>
-                              )}
-                              {outInfo?.damage && (
-                                <span className="text-[10px] font-semibold text-rose-300">
-                                  {outInfo.damage} Dano
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <span className="text-[10px] capitalize text-slate-400">{rec.category}</span>
-                        </div>
-                        <p className="mt-1.5 text-xs text-slate-400">{rec.description}</p>
-                        <div className="mt-2.5 flex flex-wrap gap-1.5">
-                          {rec.ingredients.map((ing) => {
-                            const info = getItemInfo(ing.blockId);
-                            const have = inventory[ing.blockId] || 0;
-                            const ok = have >= ing.count;
-                            return (
-                              <span
-                                key={ing.blockId}
-                                className={`flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] ${
-                                  ok
-                                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-                                    : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-                                }`}
-                              >
-                                <ItemIcon itemId={ing.blockId} sizeClass="h-3.5 w-3.5" />
-                                <span>
-                                  {info?.name || `#${ing.blockId}`} ({have}/{ing.count})
-                                </span>
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className="mt-3 flex justify-end gap-1.5 border-t border-white/10 pt-2.5">
-                        <button
-                          disabled={!craftable}
-                          onClick={() => montarNaGrade(rec)}
-                          title="Põe os ingredientes na grade de montar receita"
-                          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                            craftable
-                              ? 'border-amber-400/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/30'
-                              : 'cursor-not-allowed border-white/5 bg-slate-800 text-slate-500'
-                          }`}
-                        >
-                          Montar na grade
-                        </button>
-                        <button
-                          disabled={!craftable}
-                          onClick={() => {
-                            onCraft(rec);
-                            setCraftMessage(`Fabricado: ${rec.name}!`);
-                            if (rec.outputBlockId) {
-                              const info = getItemInfo(rec.outputBlockId);
-                              if (info?.armorSet) {
-                                onEquipArmorSet(rec.outputBlockId, true);
-                              } else if (info?.kind === 'armor' && info.armorSlot) {
-                                onEquipArmor(info.armorSlot, rec.outputBlockId);
-                              } else {
-                                onAssignHotbarSlot(activeSlot, rec.outputBlockId);
-                              }
-                            }
-                            if (rec.spawnVehicle) {
-                              onClose();
-                            }
-                          }}
-                          className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                            craftable
-                              ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                              : 'cursor-not-allowed bg-slate-800 text-slate-500'
-                          }`}
-                        >
-                          {rec.spawnVehicle ? 'Montar & Chamar' : 'Fabricar'}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+          {tab === 'encantamento' && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-violet-400/40 bg-gradient-to-br from-violet-950/70 via-slate-950/85 to-amber-950/50 p-4 text-center">
+                <div className="text-4xl">✨📖✨</div>
+                <h3 className="font-display mt-2 text-base font-bold text-white">Mesa de Encantamento</h3>
+                <p className="mx-auto mt-1 max-w-md text-xs text-slate-300">
+                  Encanta você igual ao espírito do Minecraft: <b className="text-violet-200">dano dobrado</b> e{' '}
+                  <b className="text-violet-200">velocidade</b> por 3 minutos, com cura leve. Custa{' '}
+                  <b className="text-amber-200">1 Topázio</b> (você tem {inventory[142] || 0}).
+                </p>
+                <button
+                  onClick={() => onEncantar?.()}
+                  disabled={!creativeMode && (inventory[142] || 0) < 1}
+                  className={`mt-3 rounded-xl px-5 py-2.5 text-sm font-black transition-all ${
+                    creativeMode || (inventory[142] || 0) >= 1
+                      ? 'bg-violet-600 text-white shadow-[0_0_18px_rgba(167,139,250,0.55)] hover:bg-violet-500'
+                      : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                  }`}
+                >
+                  ✨ Encantar (1 Topázio)
+                </button>
+                <p className="mt-2 text-[11px] text-slate-400">
+                  Sem mesa ainda? Faz na grade 3x3 da Mesa de Construção: 4 basaltos + 2 diamantes + 1 topázio.
+                </p>
               </div>
             </div>
           )}

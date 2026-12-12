@@ -501,6 +501,17 @@ function desenharItemProprio(
     px(ctx, 4, 13, '#5c381b', 8, 1); // travessa
     return true;
   }
+  if (itemId === B.MESA_ENCANTAMENTO) {
+    // Mesa de encantamento: base de basalto roxo, livro aberto dourado.
+    px(ctx, 1, 10, '#2e1065', 14, 4);
+    px(ctx, 2, 11, '#7c3aed', 12, 1);
+    px(ctx, 3, 14, '#1e1b4b', 2, 2); px(ctx, 11, 14, '#1e1b4b', 2, 2);
+    px(ctx, 2, 6, '#facc15', 12, 4); // livro
+    px(ctx, 3, 7, '#fffbeb', 4, 2); px(ctx, 9, 7, '#fffbeb', 4, 2);
+    px(ctx, 7, 6, '#b45309', 2, 4);
+    px(ctx, 4, 2, '#e9d5ff'); px(ctx, 11, 3, '#e9d5ff'); px(ctx, 8, 1, '#fde68a');
+    return true;
+  }
   if (itemId === B.FURNACE) {
     // Fornalha de pedra com boca de fogo acesa.
     px(ctx, 1, 1, '#3f454d', 14, 14);
