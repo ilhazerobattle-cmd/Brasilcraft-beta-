@@ -4649,30 +4649,161 @@ export class BrasilWorldEngine {
     return false;
   }
 
-  private tryEntityStepY(nx: number, nz: number, currentY: number, homeY: number, radius: number): number | null {
-    const centerY = this.getWalkableGroundY(nx, nz, currentY);
-    // Embaixo do nível do mar só barra quem está vindo da superfície
-    // (não entrar no mar); quem já está na caverna funda anda normal.
-    if (centerY <= WATER_LEVEL && currentY > WATER_LEVEL) return null;
-    if (Math.abs(centerY - currentY) > 1.05) return null;
-    if (Math.abs(centerY - homeY) > 1.55) return null;
+  /**
+   * Chão de verdade perto de refY, SEM o chão de reserva do
+   * getWalkableGroundY. Era esse reserva (base = nível do mar) que
+   * fazia o animal pisar num "chão invisível" na altura da água e
+   * andar sobre ela — e atravessar parede quando não achava chão.
+   * Sem chão sólido com 2 blocos livres perto, devolve null: o
+   * animal simplesmente não vai para lá.
+   */
+  private getWalkableGroundYStrict(x: number, z: number, refY: number): number | null {
+    const bx = Math.floor(x);
+    const bz = Math.floor(z);
+    const startY = Math.min(WORLD_HEIGHT - 3, Math.floor(refY + 0.95));
+    const endY = Math.max(1, Math.floor(refY - 2.6));
+    for (let y = startY; y >= endY; y--) {
+      if (this.isSolidAt(bx, y, bz) && !this.isSolidAt(bx, y + 1, bz) && !this.isSolidAt(bx, y + 2, bz)) {
+        return y + 1;
+      }
+    }
+    return null;
+  }
 
-    for (const ox of [-radius, radius]) {
-      for (const oz of [-radius, radius]) {
-        const sx = nx + ox;
-        const sz = nz + oz;
-        const bx = Math.floor(sx);
-        const bz = Math.floor(sz);
-        if (this.isSolidAt(bx, Math.floor(centerY), bz) || this.isSolidAt(bx, Math.floor(centerY + 1), bz)) {
-          return null;
+  /** Tem água nos pés/corpo neste ponto, com os pés na altura feetY? */
+  private aguaNosPes(x: number, feetY: number, z: number): boolean {
+    return (
+      this.getBlockAt(x, feetY + 0.35, z) === BLOCK_IDS.WATER ||
+      this.getBlockAt(x, feetY + 0.95, z) === BLOCK_IDS.WATER
+    );
+  }
+
+  /**
+   * Física do animal/mob/NPC ao dar um passo para (nx, nz): devolve a
+   * altura dos pés no destino, ou null se não pode ir — parede, cerca,
+   * portão, porta fechada, buraco fundo ou água (conforme o modo).
+   * Testa o centro, os cantos e as bordas do corpo: nada atravessa.
+   *
+   * modoAgua:
+   * - 'evitar' (padrão): animal de terra desvia da margem, nunca pisa
+   *   na água; se já estiver dentro, só anda para o raso/sair.
+   * - 'boiar': pato, capivara e jacaré boiam na superfície.
+   * - 'nadar': pet seguindo o dono, fugindo e mobs entram nadando,
+   *   com o corpo dentro da água (nunca em pé sobre ela).
+   */
+  private tryEntityStepY(
+    nx: number,
+    nz: number,
+    currentY: number,
+    homeY: number,
+    radius: number,
+    opts?: {
+      atualX?: number;
+      atualZ?: number;
+      modoAgua?: 'evitar' | 'boiar' | 'nadar';
+      segueAlvo?: boolean;
+    },
+  ): number | null {
+    const modoAgua = opts?.modoAgua ?? 'evitar';
+    const jaNaAgua =
+      opts?.atualX !== undefined && opts?.atualZ !== undefined
+        ? this.aguaNosPes(opts.atualX, currentY, opts.atualZ)
+        : currentY <= WATER_LEVEL + 0.5;
+    // Água funda não tem chão perto: quem boia/nada (ou já caiu na
+    // água) atravessa nadando na altura da superfície, com o corpo
+    // dentro da água — mas parede/cerca/porta continuam barrando.
+    const pesNaAgua = modoAgua === 'boiar' ? WATER_LEVEL + 0.45 : WATER_LEVEL + 0.2;
+    if (
+      (modoAgua !== 'evitar' || jaNaAgua) &&
+      (this.aguaNosPes(nx, pesNaAgua, nz) || this.aguaNosPes(nx, currentY, nz))
+    ) {
+      for (const ox of [-radius, 0, radius]) {
+        for (const oz of [-radius, 0, radius]) {
+          const bx = Math.floor(nx + ox);
+          const bz = Math.floor(nz + oz);
+          if (
+            this.isSolidAt(bx, Math.floor(pesNaAgua), bz) ||
+            this.isSolidAt(bx, Math.floor(pesNaAgua + 1), bz)
+          ) {
+            return null;
+          }
+          for (const by of [Math.floor(pesNaAgua), Math.floor(pesNaAgua + 1)]) {
+            const bloco = this.getBlockAt(bx, by, bz);
+            if (
+              bloco === BLOCK_IDS.CERCA ||
+              bloco === BLOCK_IDS.PORTAO ||
+              bloco === BLOCK_IDS.PORTAO_ABERTO ||
+              bloco === BLOCK_IDS.PORTA ||
+              bloco === BLOCK_IDS.PORTA_CIMA
+            ) {
+              return null;
+            }
+          }
         }
-        const cornerY = this.getWalkableGroundY(sx, sz, currentY);
-        if (Math.abs(cornerY - centerY) > 1.05) {
+      }
+      return pesNaAgua;
+    }
+
+    const centerY = this.getWalkableGroundYStrict(nx, nz, currentY);
+    if (centerY === null) return null;
+    if (Math.abs(centerY - currentY) > 1.05 && centerY > currentY) return null;
+    if (currentY - centerY > 1.65) return null;
+    if (!opts?.segueAlvo && Math.abs(centerY - homeY) > 1.55) return null;
+
+    const amostras: [number, number][] = [
+      [0, 0],
+      [-radius, -radius], [radius, -radius], [-radius, radius], [radius, radius],
+      [-radius, 0], [radius, 0], [0, -radius], [0, radius],
+    ];
+    let destinoNaAgua = false;
+    for (const [ox, oz] of amostras) {
+      const sx = nx + ox;
+      const sz = nz + oz;
+      const bx = Math.floor(sx);
+      const bz = Math.floor(sz);
+      // Corpo (pés e cabeça) livre de bloco sólido: parede, casa,
+      // baú, fornalha, mesa, cama — nada atravessa.
+      if (this.isSolidAt(bx, Math.floor(centerY), bz) || this.isSolidAt(bx, Math.floor(centerY + 1), bz)) {
+        return null;
+      }
+      // Cerca, portão e porta fechada barram mesmo não sendo cubo
+      // cheio (a cerca tem 1,5 de altura igual ao Minecraft) — e
+      // também não servem de degrau: pisar em cima deles não pode.
+      for (const by of [Math.floor(centerY - 1), Math.floor(centerY), Math.floor(centerY + 1)]) {
+        const bloco = this.getBlockAt(bx, by, bz);
+        if (
+          bloco === BLOCK_IDS.CERCA ||
+          bloco === BLOCK_IDS.PORTAO ||
+          bloco === BLOCK_IDS.PORTAO_ABERTO ||
+          bloco === BLOCK_IDS.PORTA ||
+          bloco === BLOCK_IDS.PORTA_CIMA
+        ) {
           return null;
         }
       }
+      const cornerY = this.getWalkableGroundYStrict(sx, sz, currentY);
+      if (cornerY === null || Math.abs(cornerY - centerY) > 1.05) {
+        return null;
+      }
+      if (this.aguaNosPes(sx, centerY, sz)) destinoNaAgua = true;
     }
-    return centerY;
+
+    if (!destinoNaAgua) return centerY;
+
+    // Destino com água nos pés: nunca ficar em pé sobre a superfície.
+    const modo = opts?.modoAgua ?? 'evitar';
+    if (modo === 'boiar') {
+      // Boiando: corpo meio dentro da água, cabeça para fora.
+      return Math.max(centerY, WATER_LEVEL + 0.45);
+    }
+    if (modo === 'nadar') {
+      // Nadando: pés bem abaixo da superfície, igual ao jogador.
+      return Math.max(centerY, WATER_LEVEL + 0.2);
+    }
+    // 'evitar': vindo da terra, não entra — desvia da margem. Quem já
+    // está dentro foi tratado no caminho de nadar lá em cima.
+    if (!jaNaAgua) return null;
+    return Math.max(centerY, WATER_LEVEL + 0.2);
   }
 
   private canBallOccupy(nx: number, nz: number, floorY: number): boolean {
@@ -8063,15 +8194,15 @@ export class BrasilWorldEngine {
           npc.yaw = Math.atan2(bx, bz);
           const nx = npc.x + (bx / db) * 2.8 * stepDt;
           const nz = npc.z + (bz / db) * 2.8 * stepDt;
-          const stepY = this.tryEntityStepY(nx, nz, npc.y, npc.homeY, 0.34);
+          const stepY = this.tryEntityStepY(nx, nz, npc.y, npc.homeY, 0.34, { atualX: npc.x, atualZ: npc.z });
           if (stepY !== null) {
             npc.x = nx;
             npc.z = nz;
             npc.y = stepY;
             walking = true;
           } else {
-            const slideX = this.tryEntityStepY(nx, npc.z, npc.y, npc.homeY, 0.34);
-            const slideZ = slideX === null ? this.tryEntityStepY(npc.x, nz, npc.y, npc.homeY, 0.34) : null;
+            const slideX = this.tryEntityStepY(nx, npc.z, npc.y, npc.homeY, 0.34, { atualX: npc.x, atualZ: npc.z });
+            const slideZ = slideX === null ? this.tryEntityStepY(npc.x, nz, npc.y, npc.homeY, 0.34, { atualX: npc.x, atualZ: npc.z }) : null;
             if (slideX !== null) {
               npc.x = nx;
               npc.y = slideX;
@@ -8099,7 +8230,7 @@ export class BrasilWorldEngine {
           npc.yaw = Math.atan2(dx, dz);
           const nx = npc.x + (dx / d) * 2.0 * stepDt;
           const nz = npc.z + (dz / d) * 2.0 * stepDt;
-          const stepY = this.tryEntityStepY(nx, nz, npc.y, npc.homeY, 0.34);
+          const stepY = this.tryEntityStepY(nx, nz, npc.y, npc.homeY, 0.34, { atualX: npc.x, atualZ: npc.z });
           if (stepY !== null) {
             npc.x = nx;
             npc.z = nz;
@@ -8115,7 +8246,7 @@ export class BrasilWorldEngine {
         }
       }
 
-      npc.y = this.getWalkableGroundY(npc.x, npc.z, npc.y);
+      npc.y = this.getWalkableGroundYStrict(npc.x, npc.z, npc.y) ?? npc.y;
       npc.rig.group.position.set(npc.x, npc.y, npc.z);
       npc.rig.group.rotation.y = npc.yaw;
       npc.rig.animate(elapsed, walking, false, false, false);
@@ -8134,7 +8265,7 @@ export class BrasilWorldEngine {
       const nextAngle = cap.angle + stepDt * 0.42 * cap.dir;
       const nx = cap.homeX + Math.cos(nextAngle) * 2.6;
       const nz = cap.homeZ + Math.sin(nextAngle * 0.85) * 2.2;
-      const stepY = this.tryEntityStepY(nx, nz, cap.y, cap.homeY, 0.32);
+      const stepY = this.tryEntityStepY(nx, nz, cap.y, cap.homeY, 0.32, { atualX: cap.x, atualZ: cap.z, modoAgua: 'boiar' });
       if (stepY !== null) {
         cap.angle = nextAngle;
         cap.yaw = Math.atan2(nx - cap.x, nz - cap.z);
@@ -8165,7 +8296,7 @@ export class BrasilWorldEngine {
       const nextAngle = jac.angle + stepDt * 0.42 * 0.5 * jac.dir;
       const nx = jac.homeX + Math.cos(nextAngle) * 3.2;
       const nz = jac.homeZ + Math.sin(nextAngle * 0.85) * 2.6;
-      const stepY = this.tryEntityStepY(nx, nz, jac.y, jac.homeY, 0.32);
+      const stepY = this.tryEntityStepY(nx, nz, jac.y, jac.homeY, 0.32, { atualX: jac.x, atualZ: jac.z, modoAgua: 'boiar' });
       if (stepY !== null) {
         jac.angle = nextAngle;
         jac.yaw = Math.atan2(nx - jac.x, nz - jac.z);
@@ -8302,22 +8433,45 @@ export class BrasilWorldEngine {
         const nx = an.x + (dx / dl) * velocidade * stepDt;
         const nz = an.z + (dz / dl) * velocidade * stepDt;
         const raioAnimal = ANIMAL_TAMANHO[an.kind].raio;
-        const stepY = this.tryEntityStepY(nx, nz, an.y, an.homeY, raioAnimal);
-        // Cerca e portão (aberto ou fechado) barram o animal — testa o
-        // centro e a frente do corpo (animal grande não atravessa).
+        // Física: pato boia, pet/fugindo nada atrás, o resto desvia
+        // da margem. Parede/cerca/porta barram; encostado, desliza
+        // pelo eixo livre em vez de atravessar ou ficar preso.
+        const modoAgua = an.kind === 'pato' ? 'boiar' as const
+          : ehPetDomado || an.fleeTimer > 0 ? 'nadar' as const
+          : 'evitar' as const;
+        const optsPasso = { atualX: an.x, atualZ: an.z, modoAgua, segueAlvo: true };
         const barrado = this.animalBarradoPorCerca(nx, nz, an.y, dx / dl, dz / dl, raioAnimal);
-        if (stepY !== null && !barrado) {
+        const stepY = barrado ? null : this.tryEntityStepY(nx, nz, an.y, an.homeY, raioAnimal, optsPasso);
+        if (stepY !== null) {
           an.yaw = Math.atan2(nx - an.x, nz - an.z);
           an.x = nx;
           an.z = nz;
           an.y = stepY;
+        } else if (!barrado) {
+          const slideX = this.tryEntityStepY(nx, an.z, an.y, an.homeY, raioAnimal, optsPasso);
+          if (slideX !== null && Math.abs(nx - an.x) > 0.0001) {
+            an.yaw = Math.atan2(nx - an.x, 0);
+            an.x = nx;
+            an.y = slideX;
+          } else {
+            const slideZ = this.tryEntityStepY(an.x, nz, an.y, an.homeY, raioAnimal, optsPasso);
+            if (slideZ !== null && Math.abs(nz - an.z) > 0.0001) {
+              an.yaw = Math.atan2(0, nz - an.z);
+              an.z = nz;
+              an.y = slideZ;
+            }
+          }
         }
       } else if (!ehPetDomado) {
         const nextAngle = an.angle + stepDt * behavior.speed * an.dir;
         const nx = an.homeX + Math.cos(nextAngle) * behavior.radius;
         const nz = an.homeZ + Math.sin(nextAngle * 0.85) * (behavior.radius * 0.85);
         const raioAnimal = ANIMAL_TAMANHO[an.kind].raio;
-        const stepY = this.tryEntityStepY(nx, nz, an.y, an.homeY, raioAnimal);
+        const stepY = this.tryEntityStepY(nx, nz, an.y, an.homeY, raioAnimal, {
+          atualX: an.x,
+          atualZ: an.z,
+          modoAgua: an.kind === 'pato' ? 'boiar' : 'evitar',
+        });
         const dlPasseio = Math.max(0.05, Math.hypot(nx - an.x, nz - an.z));
         const barrado = this.animalBarradoPorCerca(
           nx, nz, an.y, (nx - an.x) / dlPasseio, (nz - an.z) / dlPasseio, raioAnimal,
@@ -8872,7 +9026,7 @@ export class BrasilWorldEngine {
       const yAntes = m.y;
       const xAntes = m.x;
       const zAntes = m.z;
-      const stepY = this.tryEntityStepY(nx, nz, m.y, m.y, 0.34);
+      const stepY = this.tryEntityStepY(nx, nz, m.y, m.y, 0.34, { atualX: m.x, atualZ: m.z, modoAgua: 'nadar', segueAlvo: true });
       let moveu = false;
       if (stepY !== null) {
         m.x = nx;
@@ -8880,13 +9034,13 @@ export class BrasilWorldEngine {
         m.y = stepY;
         moveu = true;
       } else {
-        const sx = this.tryEntityStepY(nx, m.z, m.y, m.y, 0.34);
+        const sx = this.tryEntityStepY(nx, m.z, m.y, m.y, 0.34, { atualX: m.x, atualZ: m.z, modoAgua: 'nadar', segueAlvo: true });
         if (sx !== null) {
           m.x = nx;
           m.y = sx;
           moveu = true;
         } else {
-          const sz = this.tryEntityStepY(m.x, nz, m.y, m.y, 0.34);
+          const sz = this.tryEntityStepY(m.x, nz, m.y, m.y, 0.34, { atualX: m.x, atualZ: m.z, modoAgua: 'nadar', segueAlvo: true });
           if (sz !== null) {
             m.z = nz;
             m.y = sz;
@@ -8921,7 +9075,7 @@ export class BrasilWorldEngine {
           } else if (!moveu) {
             // Chegou no topo da parede: passa para cima dela em vez
             // de ficar pendurada na beirada.
-            const chaoFrente = this.getWalkableGroundY(frenteX, frenteZ, m.y + 1.2);
+            const chaoFrente = this.getWalkableGroundYStrict(frenteX, frenteZ, m.y + 1.2) ?? -999;
             const espacoCabeca =
               !this.isSolidAt(Math.floor(frenteX), Math.floor(chaoFrente + 1), Math.floor(frenteZ));
             if (espacoCabeca && chaoFrente >= m.y - 1.05 && chaoFrente <= m.y + 1.65) {
@@ -8934,7 +9088,7 @@ export class BrasilWorldEngine {
         } else if (!moveu || m.y > yAntes + 0.55) {
           // Degrau de 1 bloco no caminho: pula para cima dele em vez
           // de ficar preso encostado na terra.
-          const chaoFrente = this.getWalkableGroundY(frenteX, frenteZ, m.y + 1.2);
+          const chaoFrente = this.getWalkableGroundYStrict(frenteX, frenteZ, m.y + 1.2) ?? -999;
           const espacoCabeca =
             !this.isSolidAt(Math.floor(frenteX), Math.floor(chaoFrente + 1), Math.floor(frenteZ));
           const apoioNaFrente = this.isSolidAt(
