@@ -629,6 +629,57 @@ class SoundEngine {
     osc.stop(now + 0.08);
   }
 
+  /** Clique da placa de pressao da Brasa Viva (pisou/saiu). */
+  public playPlacaPressao(ligando = true) {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(ligando ? 620 : 420, now);
+    osc.frequency.exponentialRampToValueAtTime(ligando ? 880 : 300, now + 0.05);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.07);
+  }
+
+  /** Pistao esticando/recolhendo: empurrao mecanico com cristal. */
+  public playPistao(esticando = true) {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(esticando ? 90 : 150, now);
+    osc.frequency.linearRampToValueAtTime(esticando ? 170 : 75, now + 0.16);
+    filter.type = 'lowpass';
+    filter.frequency.value = 700;
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.21);
+    // Tinido do cristal de Brasa Viva no fim do movimento.
+    const sino = ctx.createOscillator();
+    const sinoGain = ctx.createGain();
+    sino.type = 'sine';
+    sino.frequency.setValueAtTime(esticando ? 1320 : 990, now + 0.13);
+    sinoGain.gain.setValueAtTime(0.045, now + 0.13);
+    sinoGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    sino.connect(sinoGain);
+    sinoGain.connect(ctx.destination);
+    sino.start(now + 0.13);
+    sino.stop(now + 0.29);
+  }
+
   public playCraft() {
     const ctx = this.ensureCtx();
     if (!ctx) return;

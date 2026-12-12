@@ -24,6 +24,16 @@ import {
   type SkinConfig,
   ehTelhado,
   telhadoNaDirecao,
+  cabecaPistao,
+  ehCabecaPistao,
+  ehComponenteEnergia,
+  ehFioBrasaViva,
+  ehPistao,
+  ehPlacaPressao,
+  infoPistao,
+  pistaoNaDirecao,
+  placaPressaoBase,
+  placaPressaoPisada,
   VEHICLE_CATALOG,
   type VehicleState,
   type VehicleType,
@@ -367,7 +377,7 @@ interface ChunkFilaItem {
   etapa: number;
   builder: ChunkMeshBuilder | null;
   genBuilder: ChunkGenBuilder | null;
-  dadosProntos: Uint8Array | null;
+  dadosProntos: Uint16Array | null;
 }
 
 // Dano por segundo enquanto o mob queima ao sol
@@ -455,7 +465,7 @@ export class BrasilWorldEngine {
   private distanciaCulling = 64;
   private configRender: ConfigRenderizacao = { ...CONFIG_RENDER_PADRAO };
   private ultimoFrameMs = 0;
-  private chunkData = new Map<string, Uint8Array>();
+  private chunkData = new Map<string, Uint16Array>();
   private chunkMeshes = new Map<string, ChunkMeshGroup>();
   // Fila de chunks em fatias (anti-congelamento): gerar dados e
   // montar a malha sao etapas separadas, cada frame gasta so o
@@ -473,6 +483,19 @@ export class BrasilWorldEngine {
   private editsPorChunk = new Map<string, Map<string, number>>();
   private dimension: DimensionId = 'overworld';
   private blockEditsByDim = new Map<DimensionId, Map<string, number>>();
+  // Energia da Brasa Viva: componentes colocados (placa, fio, pistao,
+  // cabeca) indexados pela posicao, para o circuito nao varrer o
+  // mundo. Porta/portao abertos pela energia ficam marcados para
+  // fechar sozinhos quando a placa desliga (porta manual nao fecha).
+  private componentesEnergia = new Map<string, { x: number; y: number; z: number; id: number }>();
+  private portasEnergia = new Set<string>();
+  private energiaTimer = 0;
+  private placasAtivas = new Set<string>();
+  private animacoesPistao: {
+    chave: string; x: number; y: number; z: number; direcao: number;
+    grudento: boolean; esticando: boolean; t: number; group: THREE.Group;
+    puxar?: { x: number; y: number; z: number; id: number } | null;
+  }[] = [];
   // --- Física de fluidos igual ao Minecraft (água escorrendo) ---
   // Só as células ESCORRIDAS têm registro aqui: nível 1..7 (quanto maior,
   // mais longe da fonte e mais baixinha a superfície) e se está caindo
@@ -3612,6 +3635,11 @@ export class BrasilWorldEngine {
     this.remeshQueue.clear();
     this.blockEdits.clear();
     this.editsPorChunk.clear();
+    this.componentesEnergia.clear();
+    this.portasEnergia.clear();
+    this.placasAtivas.clear();
+    for (const a of this.animacoesPistao) this.scene.remove(a.group);
+    this.animacoesPistao = [];
     // Estado velho de outra sessão/dimensão não pode voltar: sem isto,
     // edições/fluidos guardados por dimensão sobreviviam à troca de mundo.
     this.blockEditsByDim.clear();
@@ -4458,6 +4486,12 @@ export class BrasilWorldEngine {
   /** Registra edicao de bloco mantendo o indice por chunk. */
   private registrarEdicao(key: string, blockId: number) {
     this.blockEdits.set(key, blockId);
+    if (ehComponenteEnergia(blockId)) {
+      const [ex, ey, ez] = key.split(',').map(Number);
+      this.componentesEnergia.set(key, { x: ex, y: ey, z: ez, id: blockId });
+    } else {
+      this.componentesEnergia.delete(key);
+    }
     const [ex, , ez] = key.split(',').map(Number);
     const ck = this.chunkKey(Math.floor(ex / CHUNK_SIZE), Math.floor(ez / CHUNK_SIZE));
     let doChunk = this.editsPorChunk.get(ck);
@@ -4471,6 +4505,9 @@ export class BrasilWorldEngine {
   /** Reconstroi o indice a partir do mapa atual (carga/troca de dimensao). */
   private reindexarEdicoes() {
     this.editsPorChunk.clear();
+    this.componentesEnergia.clear();
+    this.portasEnergia.clear();
+    this.placasAtivas.clear();
     for (const [k, v] of this.blockEdits.entries()) {
       const [ex, , ez] = k.split(',').map(Number);
       const ck = this.chunkKey(Math.floor(ex / CHUNK_SIZE), Math.floor(ez / CHUNK_SIZE));
@@ -4480,10 +4517,14 @@ export class BrasilWorldEngine {
         this.editsPorChunk.set(ck, doChunk);
       }
       doChunk.set(k, v);
+      if (ehComponenteEnergia(v)) {
+        const [ex, ey, ez] = k.split(',').map(Number);
+        this.componentesEnergia.set(k, { x: ex, y: ey, z: ez, id: v });
+      }
     }
   }
 
-  private ensureChunkData(cx: number, cz: number): Uint8Array {
+  private ensureChunkData(cx: number, cz: number): Uint16Array {
     const key = this.chunkKey(cx, cz);
     let data = this.chunkData.get(key);
     if (!data) {
@@ -4494,7 +4535,7 @@ export class BrasilWorldEngine {
   }
 
   /** Aplica edicoes salvas + limpeza da caverna seca e guarda no cache. */
-  private finalizarChunkData(cx: number, cz: number, data: Uint8Array) {
+  private finalizarChunkData(cx: number, cz: number, data: Uint16Array) {
     const key = this.chunkKey(cx, cz);
     {
       const startX = cx * CHUNK_SIZE;
@@ -6439,6 +6480,58 @@ export class BrasilWorldEngine {
       }
       return;
     }
+    // Pistao/cabeca: quebrar qualquer parte tira o conjunto inteiro
+    // e dropa 1 pistao (nunca duplica cabeca + base).
+    if (ehPistao(prevId) || ehCabecaPistao(prevId)) {
+      const dirs: [number, number][] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+      let baseX = x, baseY = y, baseZ = z;
+      let grudento = infoPistao(prevId)?.grudento ??
+        prevId >= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N;
+      if (ehCabecaPistao(prevId)) {
+        const direcao = (prevId - BLOCK_IDS.CABECA_PISTAO_N) % 4;
+        const [dx, dz] = dirs[direcao];
+        baseX = x - dx; baseZ = z - dz;
+        const baseId = this.getBlockAt(baseX, baseY, baseZ);
+        if (!ehPistao(baseId)) { baseX = x; baseZ = z; }
+        else grudento = infoPistao(baseId)!.grudento;
+      }
+      const infoBase = infoPistao(this.getBlockAt(baseX, baseY, baseZ));
+      // Apaga cabeca e base (a animacao em curso some junto).
+      this.animacoesPistao = this.animacoesPistao.filter((a) => {
+        if (a.x === baseX && a.y === baseY && a.z === baseZ) {
+          this.scene.remove(a.group);
+          return false;
+        }
+        return true;
+      });
+      if (infoBase?.esticado) {
+        const [dx, dz] = dirs[infoBase.direcao];
+        const hx = baseX + dx, hz = baseZ + dz;
+        if (ehCabecaPistao(this.getBlockAt(hx, baseY, hz))) {
+          this.setBlockLocal(hx, baseY, hz, BLOCK_IDS.AIR);
+          this.sendWs({ type: 'block:set', x: hx, y: baseY, z: hz, blockId: BLOCK_IDS.AIR });
+        }
+      }
+      if (ehCabecaPistao(prevId)) {
+        this.setBlockLocal(x, y, z, BLOCK_IDS.AIR);
+        this.sendWs({ type: 'block:set', x, y, z, blockId: BLOCK_IDS.AIR });
+      }
+      this.setBlockLocal(baseX, baseY, baseZ, BLOCK_IDS.AIR);
+      this.sendWs({ type: 'block:set', x: baseX, y: baseY, z: baseZ, blockId: BLOCK_IDS.AIR });
+      soundEngine.playBreak();
+      this.addExhaustion(0.04);
+      this.spawnBlockDebris(x, y, z, prevId, 10);
+      this.spawnDroppedItem(
+        grudento ? BLOCK_IDS.PISTAO_GRUDENTO_N : BLOCK_IDS.PISTAO_N,
+        1, x + 0.5, y + 0.6, z + 0.5, 0, 1.6, 0, true,
+      );
+      this.callbacks.onPlayerStatusMsg?.(
+        grudento ? '🟢 Você quebrou o Pistão Grudento e pegou ele!'
+          : '🟫 Você quebrou o pistão e pegou ele!',
+      );
+      this.energiaTimer = Math.min(this.energiaTimer, 0.02);
+      return;
+    }
     // Quebrar um baú de madeira derruba tudo que estava guardado nele.
     if (prevId === BLOCK_IDS.CHEST || prevId === BLOCK_IDS.CARRINHO_BAU) {
       const key = this.bauKey(x, y, z);
@@ -6522,9 +6615,12 @@ export class BrasilWorldEngine {
       const toqueSuave = this.temEncantamento(this.heldBlock, 'toque_suave');
       const dropItem = toqueSuave ? prevId : (spec?.dropItemId ?? prevId);
       const ehMinerio = Boolean(spec?.dropItemId && spec.dropItemId !== prevId);
-      const qtdDropBloco = ehMinerio && nvFortuna > 0 && !toqueSuave
-        ? 1 + Math.floor(Math.random() * (nvFortuna + 1))
-        : 1;
+      const qtdDropBloco = prevId === BLOCK_IDS.BRASA_VIVA_ORE && !toqueSuave
+        ? 2 + Math.floor(Math.random() * 3) +
+          (nvFortuna > 0 ? Math.floor(Math.random() * (nvFortuna + 1)) : 0)
+        : ehMinerio && nvFortuna > 0 && !toqueSuave
+          ? 1 + Math.floor(Math.random() * (nvFortuna + 1))
+          : 1;
       if (ehMinerio) this.aplicarRemendo();
       this.spawnDroppedItem(
         dropItem,
@@ -7097,6 +7193,39 @@ export class BrasilWorldEngine {
       return;
     }
 
+    // Placa de pressao e Fio de Brasa Viva: vao no chao (topo do
+    // bloco) e o fio tambem vai na parede (lateral do bloco).
+    if (ehPlacaPressao(placeId) || placeId === BLOCK_IDS.FIO_BRASA_VIVA) {
+      const tx = this.targetBlock.x + this.targetBlock.nx;
+      const ty = this.targetBlock.y + this.targetBlock.ny;
+      const tz = this.targetBlock.z + this.targetBlock.nz;
+      const noChao = this.targetBlock.ny === 1 &&
+        BLOCK_DEFS[this.getBlockAt(tx, ty - 1, tz)]?.solid;
+      const naParede = placeId === BLOCK_IDS.FIO_BRASA_VIVA &&
+        (this.targetBlock.nx !== 0 || this.targetBlock.nz !== 0) &&
+        BLOCK_DEFS[this.getBlockAt(this.targetBlock.x, this.targetBlock.y, this.targetBlock.z)]?.solid;
+      if (ty < 1 || ty >= WORLD_HEIGHT - 1 || (!noChao && !naParede) ||
+          this.getBlockAt(tx, ty, tz) !== BLOCK_IDS.AIR) {
+        this.callbacks.onPlayerStatusMsg?.(
+          ehPlacaPressao(placeId)
+            ? '🦶 A placa de pressão vai no chão: mira no topo de um bloco com espaço livre em cima.'
+            : '✨ O Fio de Brasa Viva vai no chão ou na parede: mira no topo ou na lateral de um bloco.',
+        );
+        return;
+      }
+      if (!this.callbacks.onBlockPlaced(placeId, source)) return;
+      this.setBlockLocal(tx, ty, tz, placeId);
+      soundEngine.playPlace();
+      this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: placeId });
+      this.callbacks.onPlayerStatusMsg?.(
+        ehPlacaPressao(placeId)
+          ? '🦶 Placa colocada! Pise nela para ligar a energia da Brasa Viva.'
+          : '✨ Fio de Brasa Viva colocado! Ligue a placa até a porta ou o pistão.',
+      );
+      this.energiaTimer = Math.min(this.energiaTimer, 0.02);
+      return;
+    }
+
     let tx = this.targetBlock.x + this.targetBlock.nx;
     let ty = this.targetBlock.y + this.targetBlock.ny;
     let tz = this.targetBlock.z + this.targetBlock.nz;
@@ -7152,6 +7281,15 @@ export class BrasilWorldEngine {
     // jogador esta olhando (parte alta na frente, agua escorrendo
     // para tras). Quebrar qualquer variante devolve o item do material.
     let blocoColocado = placeId;
+    if (ehPistao(placeId)) {
+      // Pistao empurra para onde o jogador esta olhando.
+      const fx = -Math.sin(this.yaw);
+      const fz = -Math.cos(this.yaw);
+      const direcao = Math.abs(fx) >= Math.abs(fz) ? (fx > 0 ? 2 : 3) : (fz > 0 ? 1 : 0);
+      blocoColocado = pistaoNaDirecao(
+        placeId === BLOCK_IDS.PISTAO_GRUDENTO_N, false, direcao,
+      );
+    }
     if (ehTelhado(placeId)) {
       const fx = -Math.sin(this.yaw);
       const fz = -Math.cos(this.yaw);
@@ -7161,6 +7299,14 @@ export class BrasilWorldEngine {
     this.setBlockLocal(tx, ty, tz, blocoColocado);
     soundEngine.playPlace();
     this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: blocoColocado });
+    if (ehPistao(blocoColocado)) {
+      this.callbacks.onPlayerStatusMsg?.(
+        infoPistao(blocoColocado)?.grudento
+          ? '🟢 Pistão Grudento colocado, empurrando para onde você olha! Ligue com placa + Fio de Brasa Viva.'
+          : '🟫 Pistão colocado, empurrando para onde você olha! Ligue com placa + Fio de Brasa Viva.',
+      );
+      this.energiaTimer = Math.min(this.energiaTimer, 0.02);
+    }
   }
 
   // --- Vehicles ---
@@ -8059,6 +8205,330 @@ export class BrasilWorldEngine {
    * alimenta o animal perto com a comida certa na mão (ele passa a
    * morar ali — é assim que fica dentro do cercado).
    */
+  // -------------------------------------------------------------------
+  // Energia da Brasa Viva (pedido do Gilberto): placa de pressao liga
+  // o Fio de Brasa Viva (cristal verde-azulado, bem diferente do
+  // redstone), a energia anda pelo fio no chao/parede e abre porta e
+  // portao e ativa pistao e pistao grudento. Saiu da placa, desliga
+  // tudo: fio apaga, porta fecha, pistao recolhe (grudento puxa).
+  // -------------------------------------------------------------------
+  private chaveEnergia(x: number, y: number, z: number): string {
+    return `${x},${y},${z}`;
+  }
+
+  private placaOcupada(x: number, y: number, z: number): boolean {
+    const emCima = (ex: number, ey: number, ez: number) =>
+      Math.floor(ex) === x && Math.floor(ez) === z &&
+      ey - y > -0.15 && ey - y < 0.65;
+    if (!this.morto && emCima(this.pos.x, this.pos.y, this.pos.z)) return true;
+    for (const p of this.remotePlayers.values()) {
+      if (emCima(p.x, p.y, p.z)) return true;
+    }
+    for (const an of this.animals) {
+      if (Math.hypot(an.x - (x + 0.5), an.z - (z + 0.5)) < 28 && emCima(an.x, an.y, an.z)) return true;
+    }
+    for (const m of this.mobs) {
+      if (emCima(m.x, m.y, m.z)) return true;
+    }
+    return false;
+  }
+
+  private definirBlocoEnergia(x: number, y: number, z: number, id: number) {
+    if (this.getBlockAt(x, y, z) === id) return;
+    this.setBlockLocal(x, y, z, id);
+    this.sendWs({ type: 'block:set', x, y, z, blockId: id });
+  }
+
+  private blocoEmpurravel(id: number): boolean {
+    if (id === BLOCK_IDS.AIR || id === BLOCK_IDS.WATER) return true;
+    if (ehCabecaPistao(id)) return false;
+    const info = infoPistao(id);
+    if (info?.esticado) return false;
+    const imoveis = new Set<number>([
+      BLOCK_IDS.LAVA, BLOCK_IDS.ALTAR_FINAL, BLOCK_IDS.ALTAR_TESOURO,
+      BLOCK_IDS.PORTAL_TO_OVERWORLD, BLOCK_IDS.PORTAL_TO_TESOURO,
+      BLOCK_IDS.PORTAL_TO_SOMBRIA, BLOCK_IDS.MOLDURA_RETORNO,
+      BLOCK_IDS.MOLDURA_TESOURO, BLOCK_IDS.MOLDURA_SOMBRIA,
+      BLOCK_IDS.BED, BLOCK_IDS.BED_CABECEIRA, BLOCK_IDS.CHEST,
+      BLOCK_IDS.FURNACE, BLOCK_IDS.GRILL, BLOCK_IDS.MESA_CONSTRUCAO,
+      BLOCK_IDS.MESA_ENCANTAMENTO, BLOCK_IDS.MESA_FUSAO,
+      BLOCK_IDS.PORTA, BLOCK_IDS.PORTA_CIMA, BLOCK_IDS.PORTA_ABERTA,
+      BLOCK_IDS.PORTA_ABERTA_CIMA, BLOCK_IDS.TOMBSTONE,
+      BLOCK_IDS.CARRINHO_MINA, BLOCK_IDS.CARRINHO_BAU,
+    ]);
+    return !imoveis.has(id);
+  }
+
+  private grupoAnimacaoPistao(grudento: boolean): THREE.Group {
+    const group = new THREE.Group();
+    const matCabeca = new THREE.MeshStandardMaterial({
+      color: grudento ? 0x65a30d : 0xb07a3f, roughness: 0.8,
+    });
+    const matBraco = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45, metalness: 0.5 });
+    const cabeca = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), matCabeca);
+    const braco = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), matBraco);
+    cabeca.name = 'cabeca';
+    braco.name = 'braco';
+    group.add(braco);
+    group.add(cabeca);
+    return group;
+  }
+
+  private posicionarAnimacaoPistao(a: (typeof this.animacoesPistao)[number]) {
+    const dirs: [number, number][] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+    const [dx, dz] = dirs[a.direcao];
+    const avanco = a.esticando ? a.t : 1 - a.t;
+    const cabeca = a.group.getObjectByName('cabeca') as THREE.Mesh;
+    const braco = a.group.getObjectByName('braco') as THREE.Mesh;
+    // Cabeca sai da frente da base e anda 1 bloco ate a celula da frente.
+    const cx = a.x + 0.5 + dx * (0.61 + avanco * 0.78);
+    const cz = a.z + 0.5 + dz * (0.61 + avanco * 0.78);
+    cabeca.position.set(cx, a.y + 0.5, cz);
+    cabeca.scale.set(dx !== 0 ? 0.22 : 1, 1, dz !== 0 ? 0.22 : 1);
+    const comprimento = 0.28 + avanco * 0.78;
+    braco.position.set(
+      a.x + 0.5 + dx * (0.36 + comprimento / 2),
+      a.y + 0.5,
+      a.z + 0.5 + dz * (0.36 + comprimento / 2),
+    );
+    braco.scale.set(dx !== 0 ? comprimento : 0.32, 0.32, dz !== 0 ? comprimento : 0.32);
+  }
+
+  private esticarPistao(x: number, y: number, z: number, id: number): boolean {
+    const info = infoPistao(id);
+    if (!info || info.esticado) return false;
+    const dirs: [number, number][] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+    const [dx, dz] = dirs[info.direcao];
+    // Fileira de blocos na frente: empurra ate 8, igual ao Minecraft.
+    const fileira: { x: number; y: number; z: number; id: number }[] = [];
+    let cx = x + dx;
+    let cz = z + dz;
+    for (let i = 0; i < 9; i++) {
+      const b = this.getBlockAt(cx, y, cz);
+      if (b === BLOCK_IDS.AIR || b === BLOCK_IDS.WATER) break;
+      if (!this.blocoEmpurravel(b) || fileira.length >= 8) return false;
+      fileira.push({ x: cx, y, z: cz, id: b });
+      cx += dx;
+      cz += dz;
+    }
+    if (this.getBlockAt(cx, y, cz) !== BLOCK_IDS.AIR &&
+        this.getBlockAt(cx, y, cz) !== BLOCK_IDS.WATER) return false;
+    // Move de tras para frente para nao sobrescrever ninguem.
+    for (let i = fileira.length - 1; i >= 0; i--) {
+      const b = fileira[i];
+      this.definirBlocoEnergia(b.x + dx, b.y, b.z + dz, b.id);
+    }
+    // A celula da frente fica livre para a cabeca entrar no fim da
+    // animacao (sem isto o bloco empurrado ficava duplicado).
+    this.definirBlocoEnergia(x + dx, y, z + dz, BLOCK_IDS.AIR);
+    this.definirBlocoEnergia(
+      x, y, z, pistaoNaDirecao(info.grudento, true, info.direcao),
+    );
+    const group = this.grupoAnimacaoPistao(info.grudento);
+    const anim = {
+      chave: this.chaveEnergia(x, y, z), x, y, z, direcao: info.direcao,
+      grudento: info.grudento, esticando: true, t: 0, group, puxar: null,
+    };
+    this.posicionarAnimacaoPistao(anim);
+    this.scene.add(group);
+    this.animacoesPistao.push(anim);
+    soundEngine.playPistao(true);
+    this.spawnBlockDebris(x + dx, y, z + dz, BLOCK_IDS.FIO_BRASA_VIVA_LIGADO, 6);
+    return true;
+  }
+
+  private recolherPistao(x: number, y: number, z: number, id: number) {
+    const info = infoPistao(id);
+    if (!info || !info.esticado) return;
+    const dirs: [number, number][] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+    const [dx, dz] = dirs[info.direcao];
+    const hx = x + dx;
+    const hz = z + dz;
+    if (ehCabecaPistao(this.getBlockAt(hx, y, hz))) {
+      this.definirBlocoEnergia(hx, y, hz, BLOCK_IDS.AIR);
+    }
+    this.definirBlocoEnergia(
+      x, y, z, pistaoNaDirecao(info.grudento, false, info.direcao),
+    );
+    // Grudento: o bloco colado na cabeca volta junto.
+    let puxar: { x: number; y: number; z: number; id: number } | null = null;
+    if (info.grudento) {
+      const bx = hx + dx;
+      const bz = hz + dz;
+      const b = this.getBlockAt(bx, y, bz);
+      if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER && this.blocoEmpurravel(b)) {
+        puxar = { x: bx, y, z: bz, id: b };
+      }
+    }
+    const group = this.grupoAnimacaoPistao(info.grudento);
+    const anim = {
+      chave: this.chaveEnergia(x, y, z), x, y, z, direcao: info.direcao,
+      grudento: info.grudento, esticando: false, t: 0, group, puxar,
+    };
+    this.posicionarAnimacaoPistao(anim);
+    this.scene.add(group);
+    this.animacoesPistao.push(anim);
+    soundEngine.playPistao(false);
+  }
+
+  private atualizarAnimacoesPistao(dt: number) {
+    if (this.animacoesPistao.length === 0) return;
+    const dirs: [number, number][] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+    for (const a of [...this.animacoesPistao]) {
+      a.t = Math.min(1, a.t + dt / 0.16);
+      this.posicionarAnimacaoPistao(a);
+      if (a.t < 1) continue;
+      this.scene.remove(a.group);
+      this.animacoesPistao = this.animacoesPistao.filter((o) => o !== a);
+      const [dx, dz] = dirs[a.direcao];
+      const hx = a.x + dx;
+      const hz = a.z + dz;
+      const baseId = this.getBlockAt(a.x, a.y, a.z);
+      if (a.esticando) {
+        // Cabeca de verdade entra na celula da frente no fim da animacao.
+        if (infoPistao(baseId)?.esticado &&
+            this.getBlockAt(hx, a.y, hz) === BLOCK_IDS.AIR) {
+          this.definirBlocoEnergia(hx, a.y, hz, cabecaPistao(a.grudento, a.direcao));
+        }
+      } else if (a.puxar) {
+        // O bloco puxado pelo grudento ocupa o lugar da cabeca.
+        if (this.getBlockAt(a.puxar.x, a.puxar.y, a.puxar.z) === a.puxar.id &&
+            this.getBlockAt(hx, a.y, hz) === BLOCK_IDS.AIR) {
+          this.definirBlocoEnergia(a.puxar.x, a.puxar.y, a.puxar.z, BLOCK_IDS.AIR);
+          this.definirBlocoEnergia(hx, a.y, hz, a.puxar.id);
+        }
+      }
+      this.energiaTimer = Math.min(this.energiaTimer, 0.02);
+    }
+  }
+
+  private atualizarEnergiaBrasaViva(dt: number) {
+    this.atualizarAnimacoesPistao(dt);
+    this.energiaTimer -= dt;
+    if (this.energiaTimer > 0) return;
+    this.energiaTimer = 0.08;
+    if (this.componentesEnergia.size === 0 && this.portasEnergia.size === 0) return;
+
+    const perto = (x: number, y: number, z: number) =>
+      Math.hypot(x - this.pos.x, z - this.pos.z) <= 44 && Math.abs(y - this.pos.y) <= 24;
+    const componentes = [...this.componentesEnergia.values()]
+      .filter((c) => perto(c.x, c.y, c.z) && this.getBlockAt(c.x, c.y, c.z) === c.id);
+
+    // 1) Placas pisadas sao a fonte da energia.
+    const fontes: { x: number; y: number; z: number }[] = [];
+    const placasAgora = new Set<string>();
+    for (const c of componentes) {
+      if (!ehPlacaPressao(c.id)) continue;
+      const ocupada = this.placaOcupada(c.x, c.y, c.z);
+      const chave = this.chaveEnergia(c.x, c.y, c.z);
+      if (ocupada) {
+        fontes.push(c);
+        placasAgora.add(chave);
+        if (!this.placasAtivas.has(chave)) soundEngine.playPlacaPressao(true);
+        this.definirBlocoEnergia(c.x, c.y, c.z, placaPressaoPisada(c.id));
+      } else {
+        if (this.placasAtivas.has(chave)) soundEngine.playPlacaPressao(false);
+        this.definirBlocoEnergia(c.x, c.y, c.z, placaPressaoBase(c.id));
+      }
+    }
+    this.placasAtivas = placasAgora;
+
+    // 2) A energia anda pelo fio (chao e parede), ate 24 fios.
+    const energizados = new Set<string>();
+    const fila: { x: number; y: number; z: number; dist: number }[] = [];
+    for (const f of fontes) {
+      energizados.add(this.chaveEnergia(f.x, f.y, f.z));
+      fila.push({ ...f, dist: 0 });
+    }
+    const vizinhos: [number, number, number][] = [
+      [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
+      // Degrau: fio do chao sobe para o fio da parede e vice-versa.
+      [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1],
+      [1, -1, 0], [-1, -1, 0], [0, -1, 1], [0, -1, -1],
+    ];
+    while (fila.length > 0) {
+      const atual = fila.shift()!;
+      if (atual.dist >= 24) continue;
+      for (const [dx, dy, dz] of vizinhos) {
+        const nx = atual.x + dx;
+        const ny = atual.y + dy;
+        const nz = atual.z + dz;
+        const chave = this.chaveEnergia(nx, ny, nz);
+        if (energizados.has(chave)) continue;
+        if (!ehFioBrasaViva(this.getBlockAt(nx, ny, nz))) continue;
+        energizados.add(chave);
+        fila.push({ x: nx, y: ny, z: nz, dist: atual.dist + 1 });
+      }
+    }
+    // Fio energizado acende; sem energia, apaga.
+    for (const c of componentes) {
+      if (!ehFioBrasaViva(c.id)) continue;
+      const ligado = energizados.has(this.chaveEnergia(c.x, c.y, c.z));
+      this.definirBlocoEnergia(
+        c.x, c.y, c.z,
+        ligado ? BLOCK_IDS.FIO_BRASA_VIVA_LIGADO : BLOCK_IDS.FIO_BRASA_VIVA,
+      );
+    }
+
+    const vizinhoEnergizado = (x: number, y: number, z: number) =>
+      vizinhos.slice(0, 6).some(([dx, dy, dz]) =>
+        energizados.has(this.chaveEnergia(x + dx, y + dy, z + dz)));
+
+    // 3) Porta e portao encostados na energia abrem; desligou, fecham.
+    const portasDesejadas = new Set<string>();
+    for (const chave of energizados) {
+      const [ex, ey, ez] = chave.split(',').map(Number);
+      for (const [dx, dy, dz] of vizinhos.slice(0, 6)) {
+        const x = ex + dx;
+        const y = ey + dy;
+        const z = ez + dz;
+        const b = this.getBlockAt(x, y, z);
+        if (b === BLOCK_IDS.PORTAO || b === BLOCK_IDS.PORTAO_ABERTO) {
+          portasDesejadas.add(`portao:${this.chaveEnergia(x, y, z)}`);
+          if (b === BLOCK_IDS.PORTAO) {
+            this.definirBlocoEnergia(x, y, z, BLOCK_IDS.PORTAO_ABERTO);
+            soundEngine.playPlacaPressao(true);
+          }
+        }
+        if (b === BLOCK_IDS.PORTA || b === BLOCK_IDS.PORTA_CIMA ||
+            b === BLOCK_IDS.PORTA_ABERTA || b === BLOCK_IDS.PORTA_ABERTA_CIMA) {
+          const cima = b === BLOCK_IDS.PORTA_CIMA || b === BLOCK_IDS.PORTA_ABERTA_CIMA;
+          const yBaixo = cima ? y - 1 : y;
+          portasDesejadas.add(`porta:${this.chaveEnergia(x, yBaixo, z)}`);
+          if (this.getBlockAt(x, yBaixo, z) === BLOCK_IDS.PORTA) {
+            this.definirBlocoEnergia(x, yBaixo, z, BLOCK_IDS.PORTA_ABERTA);
+            this.definirBlocoEnergia(x, yBaixo + 1, z, BLOCK_IDS.PORTA_ABERTA_CIMA);
+            soundEngine.playPlacaPressao(true);
+          }
+        }
+      }
+    }
+    for (const chave of [...this.portasEnergia]) {
+      if (portasDesejadas.has(chave)) continue;
+      const [tipo, pos] = chave.split(/:(.+)/);
+      const [x, y, z] = pos.split(',').map(Number);
+      if (tipo === 'portao' && this.getBlockAt(x, y, z) === BLOCK_IDS.PORTAO_ABERTO) {
+        this.definirBlocoEnergia(x, y, z, BLOCK_IDS.PORTAO);
+      }
+      if (tipo === 'porta' && this.getBlockAt(x, y, z) === BLOCK_IDS.PORTA_ABERTA) {
+        this.definirBlocoEnergia(x, y, z, BLOCK_IDS.PORTA);
+        this.definirBlocoEnergia(x, y + 1, z, BLOCK_IDS.PORTA_CIMA);
+      }
+    }
+    this.portasEnergia = portasDesejadas;
+
+    // 4) Pistao encostado na energia estica; sem energia, recolhe.
+    const animando = new Set(this.animacoesPistao.map((a) => a.chave));
+    for (const c of componentes) {
+      const info = infoPistao(c.id);
+      if (!info) continue;
+      if (animando.has(this.chaveEnergia(c.x, c.y, c.z))) continue;
+      const ligado = vizinhoEnergizado(c.x, c.y, c.z);
+      if (ligado && !info.esticado) this.esticarPistao(c.x, c.y, c.z, c.id);
+      else if (!ligado && info.esticado) this.recolherPistao(c.x, c.y, c.z, c.id);
+    }
+  }
+
   private interagirFarm(): boolean {
     // Montado: E desce antes de qualquer outra coisa.
     if (this.montadoEm) {
@@ -8872,6 +9342,7 @@ export class BrasilWorldEngine {
       this.atualizarFluidos(dt);
       this.updateWorldProps(dt, elapsed);
       this.updatePlantacoes(dt);
+      this.atualizarEnergiaBrasaViva(dt);
       this.atualizarConstrucaoEstrutura();
       this.updateNightMobs(dt, elapsed, daylight);
       this.updateFlechas(dt);

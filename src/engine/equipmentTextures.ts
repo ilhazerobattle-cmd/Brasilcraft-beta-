@@ -559,6 +559,54 @@ function desenharItemProprio(
     }
     return true;
   }
+  if (itemId === I.CRISTAL_BRASA_VIVA) {
+    // Cristal de Brasa Viva: pontas verde-azuladas com nucleo de brasa.
+    px(ctx, 7, 1, '#5eead4', 3, 12);
+    px(ctx, 8, 3, '#facc15', 1, 7);
+    px(ctx, 4, 5, '#14b8a6', 3, 8);
+    px(ctx, 10, 7, '#0f766e', 3, 6);
+    px(ctx, 5, 6, '#99f6e4', 1, 5);
+    px(ctx, 3, 13, '#134e4a', 10, 2);
+    return true;
+  }
+  if (itemId === B.PLACA_PRESSAO_MADEIRA || itemId === B.PLACA_PRESSAO_PEDRA) {
+    // Placa de pressao vista de cima, com pezinho no meio.
+    px(ctx, 1, 4, lo, 14, 9);
+    px(ctx, 2, 5, main, 12, 7);
+    px(ctx, 2, 5, hi, 12, 1);
+    px(ctx, 6, 6, lo, 4, 3); px(ctx, 5, 10, lo, 6, 1);
+    px(ctx, 2, 13, lo, 12, 1);
+    return true;
+  }
+  if (itemId === B.FIO_BRASA_VIVA) {
+    // Fio de Brasa Viva: trilha de cristalzinhos em cruz.
+    px(ctx, 6, 1, '#0f766e', 4, 14);
+    px(ctx, 1, 6, '#0f766e', 14, 4);
+    for (const [ox, oy] of [[7,2],[7,6],[7,11],[2,7],[11,7]] as [number,number][]) {
+      px(ctx, ox, oy, '#2dd4bf', 2, 2);
+    }
+    px(ctx, 7, 7, '#facc15', 2, 2);
+    return true;
+  }
+  if (itemId === B.PISTAO_N || itemId === B.PISTAO_GRUDENTO_N || itemId === B.BRASA_VIVA_ORE) {
+    if (itemId === B.BRASA_VIVA_ORE) {
+      px(ctx, 1, 2, '#292524', 14, 12);
+      px(ctx, 2, 3, '#44403c', 12, 10);
+      for (const [ox, oy] of [[4,5],[10,4],[7,10],[12,11]] as [number,number][]) {
+        px(ctx, ox, oy, '#14b8a6', 3, 3);
+        px(ctx, ox + 1, oy + 1, '#facc15');
+      }
+      return true;
+    }
+    // Pistao de frente: caixa de pedra, cinta de ferro, frente do material.
+    px(ctx, 1, 2, '#4b4f55', 14, 12);
+    px(ctx, 2, 3, '#7a7f85', 12, 10);
+    px(ctx, 2, 3, '#8a5a2b', 12, 2);
+    px(ctx, 4, 6, lo, 8, 6);
+    px(ctx, 5, 7, main, 6, 4);
+    px(ctx, 7, 8, '#2dd4bf', 2, 2);
+    return true;
+  }
   if (itemId === I.ARCO) {
     // Arco: madeira curvada com corda e flecha encaixada.
     const arco: [number, number][] = [[6,1],[4,2],[3,4],[2,6],[2,9],[3,11],[4,13],[6,14]];

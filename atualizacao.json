@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121160,
-  "marca": "livro-construcao · 12/12",
+  "versionCode": 2026121161,
+  "marca": "pistao-energia · 12/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "Livro de Construcao com casas simples, medievais, torre, castelo, casa na arvore e celeiro; Livro de Farms com plantacao, animais, cana e milho, arvores, galinheiro e abobora com melancia; sistema de teto inclinado de barro, madeira, pedra e palha; itens novos estilo Minecraft com textura propria."
+  "novidades": "Placa de pressao de madeira e pedra, pistao e pistao grudento funcionando, e o minerio novo Brasa Viva bem fundo na caverna: cristal verde-azulado brilhante, bem diferente do redstone, com Fio de Brasa Viva ligando placa, porta, portao e pistao."
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK_IDS, ehTelhado, telhadoBase } from '../shared/types.ts';
+import { BLOCK_IDS, ehCabecaPistao, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhado, infoPistao, placaPressaoBase, telhadoBase } from '../shared/types.ts';
 
 // 16x16 grid of 16x16 pixel tiles = 256x256 texture atlas
 const TILE_PX = 16;
@@ -113,9 +113,36 @@ export const TILE_INDEX = {
   TABUA_ESCURA: 90,
   TABUA_CLARA: 91,
   BLOCO_QUARTZO: 92,
+  // Energia da Brasa Viva + placa de pressao + pistao/grudento.
+  PLACA_MADEIRA: 93,
+  PLACA_PEDRA: 94,
+  FIO_BRASA: 95,
+  FIO_BRASA_LIGADO: 96,
+  BRASA_VIVA_ORE: 97,
+  PISTAO_LADO: 98,
+  PISTAO_FRENTE: 99,
+  PISTAO_GRUDENTO_FRENTE: 100,
+  PISTAO_BRACO: 101,
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
+  if (ehPlacaPressao(blockId)) {
+    return placaPressaoBase(blockId) === BLOCK_IDS.PLACA_PRESSAO_PEDRA
+      ? TILE_INDEX.PLACA_PEDRA : TILE_INDEX.PLACA_MADEIRA;
+  }
+  if (ehFioBrasaViva(blockId)) {
+    return blockId === BLOCK_IDS.FIO_BRASA_VIVA_LIGADO
+      ? TILE_INDEX.FIO_BRASA_LIGADO : TILE_INDEX.FIO_BRASA;
+  }
+  if (blockId === BLOCK_IDS.BRASA_VIVA_ORE) return TILE_INDEX.BRASA_VIVA_ORE;
+  if (ehPistao(blockId) || ehCabecaPistao(blockId)) {
+    const grudento = infoPistao(blockId)?.grudento ??
+      blockId >= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N;
+    if (faceDir === 'side') {
+      return grudento ? TILE_INDEX.PISTAO_GRUDENTO_FRENTE : TILE_INDEX.PISTAO_FRENTE;
+    }
+    return TILE_INDEX.PISTAO_LADO;
+  }
   if (ehTelhado(blockId)) {
     switch (telhadoBase(blockId)) {
       case BLOCK_IDS.TELHADO_BARRO_N: return TILE_INDEX.TELHADO_BARRO;
@@ -1212,6 +1239,95 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (r > 0.9) return '#ffffff';
     if (r < 0.1) return '#e2e8f0';
     return '#f8fafc';
+  });
+
+  // --- Energia da Brasa Viva: cristal verde-azulado brilhando em
+  // pedra escura quente. Bem diferente do redstone: nada de po
+  // vermelho, e cristal vivo com nucleo amarelo de brasa.
+  drawTile(ctx, TILE_INDEX.BRASA_VIVA_ORE, (x, y) => {
+    const cristal =
+      ((x >= 2 && x <= 4 && y >= 2 && y <= 6) ||
+        (x >= 10 && x <= 13 && y >= 3 && y <= 7) ||
+        (x >= 5 && x <= 8 && y >= 9 && y <= 13) ||
+        (x >= 11 && x <= 13 && y >= 10 && y <= 13)) &&
+      noiseByte(x + 31, y, 131) > 0.25;
+    if (cristal) {
+      const r = noiseByte(x, y, 132);
+      if (r > 0.82) return '#facc15';
+      if (r > 0.45) return '#5eead4';
+      return '#14b8a6';
+    }
+    const r = noiseByte(x, y, 133);
+    if (r > 0.85) return '#78716c';
+    if (r < 0.2) return '#292524';
+    return '#44403c';
+  });
+  // Placas de pressao: tampo com borda e desenho de pezinho no meio.
+  const desenharPlaca = (tile: number, base: string, clara: string, escura: string, seed: number) => {
+    drawTile(ctx, tile, (x, y) => {
+      if (x === 0 || x === 15 || y === 0 || y === 15) return escura;
+      if (x === 1 || x === 14 || y === 1 || y === 14) return clara;
+      const pezinho = (x >= 6 && x <= 9 && y >= 3 && y <= 8) ||
+        (x >= 5 && x <= 10 && y >= 10 && y <= 12);
+      if (pezinho) return escura;
+      const r = noiseByte(x, y, seed);
+      if (r > 0.88) return clara;
+      if (r < 0.14) return escura;
+      return base;
+    });
+  };
+  desenharPlaca(TILE_INDEX.PLACA_MADEIRA, '#b07a3f', '#c98d4e', '#5c381b', 134);
+  desenharPlaca(TILE_INDEX.PLACA_PEDRA, '#8b9096', '#a7adb3', '#4b4f55', 135);
+  // Fio de Brasa Viva: trilha de cristalzinhos no chao. Desligado e
+  // verde escuro; ligado acende verde-azulado com nucleo amarelo.
+  const desenharFio = (tile: number, ligado: boolean) => {
+    drawTile(ctx, tile, (x, y) => {
+      const trilha = (x >= 6 && x <= 9) || (y >= 6 && y <= 9);
+      const cristalzinho = trilha && ((x + y) % 3 !== 0);
+      if (cristalzinho) {
+        if (!ligado) return noiseByte(x, y, 136) > 0.5 ? '#0f766e' : '#115e59';
+        const r = noiseByte(x, y, 137);
+        if (r > 0.8) return '#facc15';
+        if (r > 0.4) return '#5eead4';
+        return '#2dd4bf';
+      }
+      if (trilha) return ligado ? '#134e4a' : '#292524';
+      return 'rgba(0,0,0,0)';
+    });
+  };
+  desenharFio(TILE_INDEX.FIO_BRASA, false);
+  desenharFio(TILE_INDEX.FIO_BRASA_LIGADO, true);
+  // Pistao: caixa de pedra/madeira com cinta de ferro e cristal de
+  // Brasa Viva no lado; frente de madeira, grudento verde de grude.
+  drawTile(ctx, TILE_INDEX.PISTAO_LADO, (x, y) => {
+    if (y <= 2) return '#8a5a2b';
+    if (y === 3 || y === 12) return '#64748b';
+    if (x >= 6 && x <= 9 && y >= 6 && y <= 9) {
+      return noiseByte(x, y, 138) > 0.55 ? '#5eead4' : '#14b8a6';
+    }
+    if (x === 0 || x === 15 || y === 15) return '#4b4f55';
+    const r = noiseByte(x, y, 139);
+    if (r > 0.86) return '#9aa0a6';
+    if (r < 0.16) return '#62676d';
+    return '#7a7f85';
+  });
+  const desenharFrentePistao = (tile: number, base: string, clara: string, escura: string, seed: number) => {
+    drawTile(ctx, tile, (x, y) => {
+      if (x <= 1 || x >= 14 || y <= 1 || y >= 14) return escura;
+      if (x === 2 || x === 13 || y === 2 || y === 13) return clara;
+      if (x >= 6 && x <= 9 && y >= 6 && y <= 9) return escura;
+      const r = noiseByte(x, y, seed);
+      if (r > 0.86) return clara;
+      if (r < 0.16) return escura;
+      return base;
+    });
+  };
+  desenharFrentePistao(TILE_INDEX.PISTAO_FRENTE, '#b07a3f', '#c98d4e', '#5c381b', 140);
+  desenharFrentePistao(TILE_INDEX.PISTAO_GRUDENTO_FRENTE, '#65a30d', '#84cc16', '#365314', 141);
+  drawTile(ctx, TILE_INDEX.PISTAO_BRACO, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#475569';
+    if (x >= 6 && x <= 9) return '#cbd5e1';
+    return noiseByte(x, y, 142) > 0.5 ? '#94a3b8' : '#7d8aa0';
   });
 
   const atlasTexture = new THREE.CanvasTexture(canvas);

@@ -126,6 +126,42 @@ export const BLOCK_IDS = {
   TABUA_ESCURA: 97,
   TABUA_CLARA: 98,
   BLOCO_QUARTZO: 99,
+  // Energia da Brasa Viva (pedido do Gilberto): placa de pressao,
+  // fio de energia, minerio novo bem diferente do redstone, pistao
+  // e pistao grudento. IDs acima dos itens: o chunk guarda bloco em
+  // 16 bits (Uint16Array), entao nao colide com item nenhum.
+  // Direcoes do pistao: 0 norte (-z), 1 sul (+z), 2 leste (+x), 3 oeste (-x).
+  PLACA_PRESSAO_MADEIRA: 282,
+  PLACA_PRESSAO_PEDRA: 283,
+  PLACA_PRESSAO_MADEIRA_PISADA: 312,
+  PLACA_PRESSAO_PEDRA_PISADA: 313,
+  FIO_BRASA_VIVA: 284,
+  FIO_BRASA_VIVA_LIGADO: 285,
+  BRASA_VIVA_ORE: 286,
+  PISTAO_N: 287,
+  PISTAO_S: 288,
+  PISTAO_L: 289,
+  PISTAO_O: 290,
+  PISTAO_ESTICADO_N: 291,
+  PISTAO_ESTICADO_S: 292,
+  PISTAO_ESTICADO_L: 293,
+  PISTAO_ESTICADO_O: 294,
+  PISTAO_GRUDENTO_N: 295,
+  PISTAO_GRUDENTO_S: 296,
+  PISTAO_GRUDENTO_L: 297,
+  PISTAO_GRUDENTO_O: 298,
+  PISTAO_GRUDENTO_ESTICADO_N: 299,
+  PISTAO_GRUDENTO_ESTICADO_S: 300,
+  PISTAO_GRUDENTO_ESTICADO_L: 301,
+  PISTAO_GRUDENTO_ESTICADO_O: 302,
+  CABECA_PISTAO_N: 303,
+  CABECA_PISTAO_S: 304,
+  CABECA_PISTAO_L: 305,
+  CABECA_PISTAO_O: 306,
+  CABECA_PISTAO_GRUDENTO_N: 307,
+  CABECA_PISTAO_GRUDENTO_S: 308,
+  CABECA_PISTAO_GRUDENTO_L: 309,
+  CABECA_PISTAO_GRUDENTO_O: 310,
 } as const;
 
 /** Direcao do telhado: 0 norte (-z), 1 sul (+z), 2 leste (+x), 3 oeste (-x).
@@ -147,6 +183,54 @@ export function telhadoNaDirecao(baseOuVariante: number, direcao: number): numbe
 }
 export function direcaoTelhado(id: number): number {
   return ehTelhado(id) ? (id - BLOCK_IDS.TELHADO_BARRO_N) % 4 : 0;
+}
+
+export function ehPlacaPressao(id: number): boolean {
+  return id === BLOCK_IDS.PLACA_PRESSAO_MADEIRA || id === BLOCK_IDS.PLACA_PRESSAO_PEDRA ||
+    id === BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA || id === BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA;
+}
+export function placaPressaoBase(id: number): number {
+  if (id === BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA) return BLOCK_IDS.PLACA_PRESSAO_MADEIRA;
+  if (id === BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA) return BLOCK_IDS.PLACA_PRESSAO_PEDRA;
+  return id;
+}
+export function placaPressaoPisada(id: number): number {
+  return placaPressaoBase(id) === BLOCK_IDS.PLACA_PRESSAO_PEDRA
+    ? BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA
+    : BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA;
+}
+export function ehFioBrasaViva(id: number): boolean {
+  return id === BLOCK_IDS.FIO_BRASA_VIVA || id === BLOCK_IDS.FIO_BRASA_VIVA_LIGADO;
+}
+export interface InfoPistao { grudento: boolean; esticado: boolean; direcao: number; base: number }
+export function infoPistao(id: number): InfoPistao | null {
+  if (id >= BLOCK_IDS.PISTAO_N && id <= BLOCK_IDS.PISTAO_GRUDENTO_ESTICADO_O) {
+    const faixa = Math.floor((id - BLOCK_IDS.PISTAO_N) / 4);
+    return {
+      grudento: faixa >= 2,
+      esticado: faixa % 2 === 1,
+      direcao: (id - BLOCK_IDS.PISTAO_N) % 4,
+      base: faixa >= 2 ? BLOCK_IDS.PISTAO_GRUDENTO_N : BLOCK_IDS.PISTAO_N,
+    };
+  }
+  return null;
+}
+export function ehPistao(id: number): boolean { return infoPistao(id) !== null; }
+export function pistaoNaDirecao(grudento: boolean, esticado: boolean, direcao: number): number {
+  const base = grudento
+    ? (esticado ? BLOCK_IDS.PISTAO_GRUDENTO_ESTICADO_N : BLOCK_IDS.PISTAO_GRUDENTO_N)
+    : (esticado ? BLOCK_IDS.PISTAO_ESTICADO_N : BLOCK_IDS.PISTAO_N);
+  return base + ((direcao % 4) + 4) % 4;
+}
+export function ehCabecaPistao(id: number): boolean {
+  return id >= BLOCK_IDS.CABECA_PISTAO_N && id <= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_O;
+}
+export function cabecaPistao(grudento: boolean, direcao: number): number {
+  return (grudento ? BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N : BLOCK_IDS.CABECA_PISTAO_N) +
+    ((direcao % 4) + 4) % 4;
+}
+export function ehComponenteEnergia(id: number): boolean {
+  return ehPlacaPressao(id) || ehFioBrasaViva(id) || ehPistao(id) || ehCabecaPistao(id);
 }
 
 export type BlockId = (typeof BLOCK_IDS)[keyof typeof BLOCK_IDS];
@@ -367,6 +451,9 @@ export const ITEM_IDS = {
   QUARTZO: 279,
   PLACA_MADEIRA: 280,
   MACA: 281,
+  // Cristal do minerio de energia proprio do Brasilcraft: verde-azulado
+  // brilhante, nada de po vermelho igual ao redstone.
+  CRISTAL_BRASA_VIVA: 311,
 } as const;
 
 export type ItemKind =
@@ -1652,6 +1739,7 @@ const ITENS_NOVOS: [number, string, ItemKind, number, string, string, number?][]
   [ITEM_IDS.QUARTZO, 'Quartzo', 'material', 0, '#f8fafc', '#cbd5e1'],
   [ITEM_IDS.PLACA_MADEIRA, 'Placa de Madeira', 'material', 0, '#b07a3f', '#5c381b'],
   [ITEM_IDS.MACA, 'Maçã', 'food', 0, '#dc2626', '#65a30d', 4],
+  [ITEM_IDS.CRISTAL_BRASA_VIVA, 'Cristal de Brasa Viva', 'material', 0, '#2dd4bf', '#facc15'],
 ];
 for (const [id, name, kind, tier, previewColor, accentColor, hungerRestore] of ITENS_NOVOS) {
   ITEM_DEFS[id] = {
@@ -1779,6 +1867,14 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.TABUA_ESCURA]: { hardness: 0.9, preferredTool: 'axe', minPickaxeTier: 0 },
   [BLOCK_IDS.TABUA_CLARA]: { hardness: 0.9, preferredTool: 'axe', minPickaxeTier: 0 },
   [BLOCK_IDS.BLOCO_QUARTZO]: { hardness: 1.5, preferredTool: 'pickaxe', minPickaxeTier: 1 },
+  [BLOCK_IDS.PLACA_PRESSAO_MADEIRA]: { hardness: 0.35, preferredTool: 'axe', minPickaxeTier: 0 },
+  [BLOCK_IDS.PLACA_PRESSAO_PEDRA]: { hardness: 0.55, preferredTool: 'pickaxe', minPickaxeTier: 0 },
+  [BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA]: { hardness: 0.35, preferredTool: 'axe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.PLACA_PRESSAO_MADEIRA },
+  [BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA]: { hardness: 0.55, preferredTool: 'pickaxe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.PLACA_PRESSAO_PEDRA },
+  [BLOCK_IDS.FIO_BRASA_VIVA]: { hardness: 0.15, preferredTool: 'any', minPickaxeTier: 0 },
+  [BLOCK_IDS.FIO_BRASA_VIVA_LIGADO]: { hardness: 0.15, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.FIO_BRASA_VIVA },
+  // Brasa Viva: bem fundo na caverna, so com picareta de ferro ou melhor.
+  [BLOCK_IDS.BRASA_VIVA_ORE]: { hardness: 2.7, preferredTool: 'pickaxe', minPickaxeTier: 3, dropItemId: ITEM_IDS.CRISTAL_BRASA_VIVA },
 };
 for (let id = BLOCK_IDS.TELHADO_BARRO_N; id <= BLOCK_IDS.TELHADO_PALHA_O; id++) {
   const material = Math.floor((id - BLOCK_IDS.TELHADO_BARRO_N) / 4);
@@ -1787,6 +1883,14 @@ for (let id = BLOCK_IDS.TELHADO_BARRO_N; id <= BLOCK_IDS.TELHADO_PALHA_O; id++) 
     preferredTool: material === 1 || material === 3 ? 'axe' : 'pickaxe',
     minPickaxeTier: 0,
     dropItemId: telhadoBase(id),
+  };
+}
+for (let id = BLOCK_IDS.PISTAO_N; id <= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_O; id++) {
+  const info = infoPistao(id);
+  BLOCK_MINING[id] = {
+    hardness: 1.1, preferredTool: 'axe', minPickaxeTier: 0,
+    dropItemId: info ? info.base : (id >= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N
+      ? BLOCK_IDS.PISTAO_GRUDENTO_N : BLOCK_IDS.PISTAO_N),
   };
 }
 for (const crop of CROPS) {
@@ -2411,7 +2515,25 @@ Object.assign(BLOCK_DEFS, {
   [BLOCK_IDS.TABUA_ESCURA]: { id: BLOCK_IDS.TABUA_ESCURA, name: 'Tábuas Escuras', category: 'construcao', transparent: false, solid: true, previewColor: '#4a2c17', accentColor: '#2b180b' },
   [BLOCK_IDS.TABUA_CLARA]: { id: BLOCK_IDS.TABUA_CLARA, name: 'Tábuas Claras', category: 'construcao', transparent: false, solid: true, previewColor: '#e7c98a', accentColor: '#b98d4f' },
   [BLOCK_IDS.BLOCO_QUARTZO]: { id: BLOCK_IDS.BLOCO_QUARTZO, name: 'Bloco de Quartzo', category: 'construcao', transparent: false, solid: true, previewColor: '#f8fafc', accentColor: '#cbd5e1' },
+  [BLOCK_IDS.PLACA_PRESSAO_MADEIRA]: { id: BLOCK_IDS.PLACA_PRESSAO_MADEIRA, name: 'Placa de Pressão de Madeira', category: 'especial', transparent: true, solid: false, previewColor: '#b07a3f', accentColor: '#5c381b' },
+  [BLOCK_IDS.PLACA_PRESSAO_PEDRA]: { id: BLOCK_IDS.PLACA_PRESSAO_PEDRA, name: 'Placa de Pressão de Pedra', category: 'especial', transparent: true, solid: false, previewColor: '#8b9096', accentColor: '#4b4f55' },
+  [BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA]: { id: BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA, name: 'Placa de Pressão de Madeira', category: 'especial', transparent: true, solid: false, previewColor: '#8a5a2b', accentColor: '#2dd4bf' },
+  [BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA]: { id: BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA, name: 'Placa de Pressão de Pedra', category: 'especial', transparent: true, solid: false, previewColor: '#62676d', accentColor: '#2dd4bf' },
+  [BLOCK_IDS.FIO_BRASA_VIVA]: { id: BLOCK_IDS.FIO_BRASA_VIVA, name: 'Fio de Brasa Viva', category: 'especial', transparent: true, solid: false, previewColor: '#0f766e', accentColor: '#134e4a' },
+  [BLOCK_IDS.FIO_BRASA_VIVA_LIGADO]: { id: BLOCK_IDS.FIO_BRASA_VIVA_LIGADO, name: 'Fio de Brasa Viva', category: 'especial', transparent: true, solid: false, emissive: true, previewColor: '#2dd4bf', accentColor: '#facc15' },
+  [BLOCK_IDS.BRASA_VIVA_ORE]: { id: BLOCK_IDS.BRASA_VIVA_ORE, name: 'Minério de Brasa Viva', category: 'minerio', transparent: false, solid: true, emissive: true, previewColor: '#57534e', accentColor: '#2dd4bf' },
 });
+for (let id = BLOCK_IDS.PISTAO_N; id <= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_O; id++) {
+  const info = infoPistao(id);
+  const grudento = info ? info.grudento : id >= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N;
+  BLOCK_DEFS[id] = {
+    id: id as BlockId,
+    name: grudento ? 'Pistão Grudento' : 'Pistão',
+    category: 'especial', transparent: true, solid: true,
+    previewColor: grudento ? '#65a30d' : '#b07a3f',
+    accentColor: grudento ? '#365314' : '#64748b',
+  };
+}
 {
   const telhados: [string, string, string][] = [
     ['Telhado de Barro', '#b45309', '#7c2d12'],
@@ -2497,6 +2619,12 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.TABUA_ESCURA,
   BLOCK_IDS.TABUA_CLARA,
   BLOCK_IDS.BLOCO_QUARTZO,
+  BLOCK_IDS.PLACA_PRESSAO_MADEIRA,
+  BLOCK_IDS.PLACA_PRESSAO_PEDRA,
+  BLOCK_IDS.FIO_BRASA_VIVA,
+  BLOCK_IDS.PISTAO_N,
+  BLOCK_IDS.PISTAO_GRUDENTO_N,
+  BLOCK_IDS.BRASA_VIVA_ORE,
 ];
 
 export type WeatherKind = 'sol' | 'chuva' | 'tempestade';

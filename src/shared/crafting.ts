@@ -1156,6 +1156,66 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 1,
   },
 
+  // --- Energia da Brasa Viva: placa, fio, pistao e grudento ---
+  {
+    id: 'rec-placa-pressao-madeira',
+    name: 'Placa de Pressão de Madeira',
+    description: '2 tábuas fazem a placa. Coloque no chão e pise: ela liga o Fio de Brasa Viva, abre porta/portão perto e ativa pistão. Saiu de cima, desliga.',
+    category: 'especiais',
+    ingredients: [{ blockId: BLOCK_IDS.WOOD_PLANKS, count: 2 }],
+    outputBlockId: BLOCK_IDS.PLACA_PRESSAO_MADEIRA,
+    outputCount: 1,
+    formaGrade: ['11'],
+  },
+  {
+    id: 'rec-placa-pressao-pedra',
+    name: 'Placa de Pressão de Pedra',
+    description: '2 pedras fazem a placa de pedra, mais firme. Pise para ligar a energia da Brasa Viva; sair de cima desliga.',
+    category: 'especiais',
+    ingredients: [{ blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 2 }],
+    outputBlockId: BLOCK_IDS.PLACA_PRESSAO_PEDRA,
+    outputCount: 1,
+    formaGrade: ['11'],
+  },
+  {
+    id: 'rec-fio-brasa-viva',
+    name: 'Fio de Brasa Viva (x4)',
+    description: '1 Cristal de Brasa Viva (minério bem fundo na caverna) vira 4 fios. Coloque no chão ou na parede ligando a placa até a porta ou o pistão: ligado, o fio acende verde-azulado com brasa amarela.',
+    category: 'especiais',
+    ingredients: [{ blockId: ITEM_IDS.CRISTAL_BRASA_VIVA, count: 1 }],
+    outputBlockId: BLOCK_IDS.FIO_BRASA_VIVA,
+    outputCount: 4,
+  },
+  {
+    id: 'rec-pistao',
+    name: 'Pistão',
+    description: 'Na grade 3x3: 3 tábuas em cima, pedra dos lados, 1 barra de ferro e 1 Cristal de Brasa Viva no meio. Coloque olhando para onde ele deve empurrar; ligando a energia, ele estica e empurra os blocos da frente.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 3 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 4 },
+      { blockId: ITEM_IDS.IRON_INGOT, count: 1 },
+      { blockId: ITEM_IDS.CRISTAL_BRASA_VIVA, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.PISTAO_N,
+    outputCount: 1,
+    formaGrade: ['111', '234', '222'],
+  },
+  {
+    id: 'rec-pistao-grudento',
+    name: 'Pistão Grudento',
+    description: 'Pistão com grude de teia e argila na frente: empurra o bloco e, quando a energia desliga, PUXA o bloco de volta junto.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.PISTAO_N, count: 1 },
+      { blockId: ITEM_IDS.STRING, count: 1 },
+      { blockId: ITEM_IDS.ARGILA, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.PISTAO_GRUDENTO_N,
+    outputCount: 1,
+    formaGrade: ['2', '3', '1'],
+  },
+
   // --- Itens estilo Minecraft que faltavam ---
   {
     id: 'rec-papel',

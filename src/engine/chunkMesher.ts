@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK_DEFS, BLOCK_IDS, direcaoTelhado, ehTelhado } from '../shared/types.ts';
+import { BLOCK_DEFS, BLOCK_IDS, direcaoTelhado, ehCabecaPistao, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhado, infoPistao, placaPressaoBase } from '../shared/types.ts';
 import { CHUNK_SIZE, WORLD_HEIGHT } from './noise.ts';
 import { getBlockFaceTile, getTileUVRect, TILE_INDEX, type WorldMaterials } from './textures.ts';
 
@@ -50,12 +50,12 @@ const FACES: FaceDef[] = [
 ];
 
 // Precomputed flat lookup tables for ultra-fast chunk meshing
-const IS_TRANSPARENT = new Uint8Array(256);
-const UV_TABLE = new Float32Array(256 * 3 * 4); // [blockId * 12 + faceKindIdx * 4]
+const IS_TRANSPARENT = new Uint16Array(1024);
+const UV_TABLE = new Float32Array(1024 * 3 * 4); // [blockId * 12 + faceKindIdx * 4]
 const FACE_KIND_IDX: Record<'top' | 'bottom' | 'side', number> = { top: 0, bottom: 1, side: 2 };
 
 IS_TRANSPARENT[0] = 1;
-for (let id = 1; id < 256; id++) {
+for (let id = 1; id < 1024; id++) {
   const def = BLOCK_DEFS[id];
   if (!def || def.transparent) IS_TRANSPARENT[id] = 1;
   if (def && id !== BLOCK_IDS.AIR && id !== BLOCK_IDS.WATER && id !== BLOCK_IDS.GLASS) {
@@ -85,7 +85,7 @@ export interface ChunkMeshGroup {
 export function buildChunkMesh(
   cx: number,
   cz: number,
-  chunkBlocks: Uint8Array,
+  chunkBlocks: Uint16Array,
   getBlockAtWorld: (wx: number, wy: number, wz: number) => number,
   materials: WorldMaterials,
   getFluidLevel?: (wx: number, wy: number, wz: number, blockId: number) => number,
@@ -111,7 +111,7 @@ export interface ChunkMeshBuilder {
 export function createChunkMeshBuilder(
   cx: number,
   cz: number,
-  chunkBlocks: Uint8Array,
+  chunkBlocks: Uint16Array,
   getBlockAtWorld: (wx: number, wy: number, wz: number) => number,
   materials: WorldMaterials,
   // Nível do fluido escorrendo (física igual ao Minecraft): 0 = fonte,
@@ -142,7 +142,7 @@ export function createChunkMeshBuilder(
 function* buildChunkMeshSteps(
   cx: number,
   cz: number,
-  chunkBlocks: Uint8Array,
+  chunkBlocks: Uint16Array,
   getBlockAtWorld: (wx: number, wy: number, wz: number) => number,
   materials: WorldMaterials,
   getFluidLevel?: (wx: number, wy: number, wz: number, blockId: number) => number,
@@ -553,6 +553,124 @@ function* buildChunkMeshSteps(
             side: TILE_INDEX.MESA_SIDE,
             front: TILE_INDEX.MESA_FRONT,
           }, { pularFaces: new Set([1]) });
+          continue;
+        }
+        if (ehPlacaPressao(blockId)) {
+          // Placa de pressao baixinha no chao; pisada desce um pouco
+          // e acende a borda com o tile do fio ligado por baixo.
+          const pisada = blockId === BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA ||
+            blockId === BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA;
+          const tile = placaPressaoBase(blockId) === BLOCK_IDS.PLACA_PRESSAO_PEDRA
+            ? TILE_INDEX.PLACA_PEDRA : TILE_INDEX.PLACA_MADEIRA;
+          const altura = pisada ? 0.035 : 0.09;
+          if (pisada) {
+            empurrarCaixa(lx + 0.03, y, lz + 0.03, lx + 0.97, y + 0.02, lz + 0.97, {
+              top: TILE_INDEX.FIO_BRASA_LIGADO, bottom: TILE_INDEX.FIO_BRASA_LIGADO,
+              side: TILE_INDEX.FIO_BRASA_LIGADO,
+            }, { pularFaces: new Set([1]) });
+          }
+          empurrarCaixa(lx + 0.07, y, lz + 0.07, lx + 0.93, y + altura, lz + 0.93, {
+            top: tile, bottom: tile, side: tile,
+          }, { pularFaces: new Set([1]) });
+          continue;
+        }
+        if (ehFioBrasaViva(blockId)) {
+          // Fio de Brasa Viva: trilha de cristalzinhos ligando nos
+          // vizinhos (placa, fio, pistao, porta, portao). No chao e
+          // baixinho; sem chao embaixo e com parede do lado, vira
+          // painel na parede, para o circuito subir a parede.
+          const tile = blockId === BLOCK_IDS.FIO_BRASA_VIVA_LIGADO
+            ? TILE_INDEX.FIO_BRASA_LIGADO : TILE_INDEX.FIO_BRASA;
+          const tiles = { top: tile, bottom: tile, side: tile };
+          const ligaCom = (v: number) => ehFioBrasaViva(v) || ehPlacaPressao(v) ||
+            ehPistao(v) || v === BLOCK_IDS.PORTA || v === BLOCK_IDS.PORTA_ABERTA ||
+            v === BLOCK_IDS.PORTAO || v === BLOCK_IDS.PORTAO_ABERTO;
+          const dirs: [number, number][] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+          const ligacoes = dirs.map(([dx, dz]) => ligaCom(blocoVizinho(wx + dx, y, wz + dz)));
+          const chaoEmbaixo = IS_TRANSPARENT[blocoVizinho(wx, y - 1, wz)] === 0;
+          // Parede vizinha: fio encosta nela (painel vertical).
+          let parede = -1;
+          if (!chaoEmbaixo) {
+            for (let i = 0; i < 4; i++) {
+              const [dx, dz] = dirs[i];
+              if (IS_TRANSPARENT[blocoVizinho(wx + dx, y, wz + dz)] === 0) { parede = i; break; }
+            }
+          }
+          if (parede >= 0) {
+            const [dx, dz] = dirs[parede];
+            // Painel fino encostado na parede, com cruz de cristal.
+            if (dx === 1) empurrarCaixa(lx + 0.9, y + 0.06, lz + 0.06, lx + 1, y + 0.94, lz + 0.94, tiles);
+            else if (dx === -1) empurrarCaixa(lx, y + 0.06, lz + 0.06, lx + 0.1, y + 0.94, lz + 0.94, tiles);
+            else if (dz === 1) empurrarCaixa(lx + 0.06, y + 0.06, lz + 0.9, lx + 0.94, y + 0.94, lz + 1, tiles);
+            else empurrarCaixa(lx + 0.06, y + 0.06, lz, lx + 0.94, y + 0.94, lz + 0.1, tiles);
+          } else {
+            // Centro + bracos ate as bordas ligadas (isolado: cruz cheia).
+            const alguma = ligacoes.some(Boolean);
+            empurrarCaixa(lx + 0.34, y + 0.01, lz + 0.34, lx + 0.66, y + 0.07, lz + 0.66, tiles, { pularFaces: new Set([1]) });
+            dirs.forEach(([dx, dz], i) => {
+              if (alguma && !ligacoes[i]) return;
+              if (dx === 1) empurrarCaixa(lx + 0.5, y + 0.01, lz + 0.38, lx + 1, y + 0.07, lz + 0.62, tiles, { pularFaces: new Set([1]) });
+              else if (dx === -1) empurrarCaixa(lx, y + 0.01, lz + 0.38, lx + 0.5, y + 0.07, lz + 0.62, tiles, { pularFaces: new Set([1]) });
+              else if (dz === 1) empurrarCaixa(lx + 0.38, y + 0.01, lz + 0.5, lx + 0.62, y + 0.07, lz + 1, tiles, { pularFaces: new Set([1]) });
+              else empurrarCaixa(lx + 0.38, y + 0.01, lz, lx + 0.62, y + 0.07, lz + 0.5, tiles, { pularFaces: new Set([1]) });
+            });
+            // Sobe para o fio da parede de cima, se houver.
+            if (ehFioBrasaViva(blocoVizinho(wx, y + 1, wz))) {
+              empurrarCaixa(lx + 0.38, y + 0.05, lz + 0.38, lx + 0.62, y + 1, lz + 0.62, tiles);
+            }
+          }
+          continue;
+        }
+        if (ehPistao(blockId) || ehCabecaPistao(blockId)) {
+          // Pistao: caixa com frente na direcao dele. Recolhido e o
+          // bloco inteiro; esticado a caixa encurta e o braco de
+          // ferro sai ate a cabeca, que mora na celula da frente.
+          const info = infoPistao(blockId);
+          const grudento = info ? info.grudento : blockId >= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N;
+          const direcao = info ? info.direcao : (blockId - BLOCK_IDS.CABECA_PISTAO_N) % 4;
+          const tileFrente = grudento ? TILE_INDEX.PISTAO_GRUDENTO_FRENTE : TILE_INDEX.PISTAO_FRENTE;
+          const tilesLado = { top: TILE_INDEX.PISTAO_LADO, bottom: TILE_INDEX.PISTAO_LADO, side: TILE_INDEX.PISTAO_LADO };
+          const tilesFrente = { top: tileFrente, bottom: tileFrente, side: tileFrente };
+          const tilesBraco = { top: TILE_INDEX.PISTAO_BRACO, bottom: TILE_INDEX.PISTAO_BRACO, side: TILE_INDEX.PISTAO_BRACO };
+          // Caixa recortada: [x0,y0,z0,x1,y1,z1] conforme a direcao
+          // (0 norte -z, 1 sul +z, 2 leste +x, 3 oeste -x) e quanto
+          // da frente foi cortado (0 = inteiro, 0.28 = esticado).
+          const caixaDirecao = (corteFrente: number, margem = 0): [number, number, number, number, number, number] => {
+            let x0 = lx + margem, x1 = lx + 1 - margem;
+            let z0 = lz + margem, z1 = lz + 1 - margem;
+            if (direcao === 0) z0 = lz + corteFrente;
+            else if (direcao === 1) z1 = lz + 1 - corteFrente;
+            else if (direcao === 2) x1 = lx + 1 - corteFrente;
+            else x0 = lx + corteFrente;
+            return [x0, y + margem, z0, x1, y + 1 - margem, z1];
+          };
+          const frenteFina = (espessura: number): [number, number, number, number, number, number] => {
+            // Painel da frente encostado na borda da direcao.
+            if (direcao === 0) return [lx, y, lz, lx + 1, y + 1, lz + espessura];
+            if (direcao === 1) return [lx, y, lz + 1 - espessura, lx + 1, y + 1, lz + 1];
+            if (direcao === 2) return [lx + 1 - espessura, y, lz, lx + 1, y + 1, lz + 1];
+            return [lx, y, lz, lx + espessura, y + 1, lz + 1];
+          };
+          if (!info) {
+            // Cabeca: painel na ponta + braco ligando de volta ao pistao.
+            const [hx0, hy0, hz0, hx1, hy1, hz1] = frenteFina(0.22);
+            empurrarCaixa(hx0, hy0, hz0, hx1, hy1, hz1, tilesFrente);
+            const braco = caixaDirecao(0.22, 0.34);
+            empurrarCaixa(braco[0], braco[1], braco[2], braco[3], braco[4], braco[5], tilesBraco);
+          } else if (info.esticado) {
+            const [bx0, by0, bz0, bx1, by1, bz1] = caixaDirecao(0.28);
+            empurrarCaixa(bx0, by0, bz0, bx1, by1, bz1, tilesLado);
+            const braco = caixaDirecao(0, 0.34);
+            // Braco so no trecho que saiu da caixa.
+            if (direcao === 0) empurrarCaixa(braco[0], braco[1], lz, braco[3], braco[4], lz + 0.28, tilesBraco);
+            else if (direcao === 1) empurrarCaixa(braco[0], braco[1], lz + 0.72, braco[3], braco[4], lz + 1, tilesBraco);
+            else if (direcao === 2) empurrarCaixa(lx + 0.72, braco[1], braco[2], lx + 1, braco[4], braco[5], tilesBraco);
+            else empurrarCaixa(lx, braco[1], braco[2], lx + 0.28, braco[4], braco[5], tilesBraco);
+          } else {
+            empurrarCaixa(lx, y, lz, lx + 1, y + 1, lz + 1, tilesLado);
+            const [fx0, fy0, fz0, fx1, fy1, fz1] = frenteFina(0.06);
+            empurrarCaixa(fx0, fy0, fz0, fx1, fy1, fz1, tilesFrente);
+          }
           continue;
         }
         if (ehTelhado(blockId)) {

@@ -471,7 +471,7 @@ function isProtectedFromCaves(wx: number, wz: number): boolean {
 }
 
 function setLocal(
-  blocks: Uint8Array,
+  blocks: Uint16Array,
   cx: number,
   cz: number,
   wx: number,
@@ -491,7 +491,7 @@ function setLocal(
 }
 
 function stampTree(
-  blocks: Uint8Array,
+  blocks: Uint16Array,
   cx: number,
   cz: number,
   tx: number,
@@ -610,7 +610,7 @@ function stampTree(
 }
 
 function stampHouse(
-  blocks: Uint8Array,
+  blocks: Uint16Array,
   cx: number,
   cz: number,
   hx: number,
@@ -749,7 +749,7 @@ export function blocosMuralhaVila(): BlocoMuralha[] {
   return blocos;
 }
 
-function stampMuralhaVila(blocks: Uint8Array, cx: number, cz: number) {
+function stampMuralhaVila(blocks: Uint16Array, cx: number, cz: number) {
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
   const { xMin, xMax, zMin, zMax } = VILA_PROTEGIDA;
@@ -761,7 +761,7 @@ function stampMuralhaVila(blocks: Uint8Array, cx: number, cz: number) {
 
 // Cemitério subterrâneo: sala escavada DEBAIXO da superfície (y 4..8), nunca na terra.
 // Retângulo x -54..-42, z -54..-42, com poço de entrada 2x2 em (-48,-54).
-function stampCemiterioSubterraneo(blocks: Uint8Array, cx: number, cz: number) {
+function stampCemiterioSubterraneo(blocks: Uint16Array, cx: number, cz: number) {
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
   // Só trabalha nos chunks que tocam o retângulo do cemitério
@@ -812,7 +812,7 @@ function stampCemiterioSubterraneo(blocks: Uint8Array, cx: number, cz: number) {
 // (id 39) com 1 bloco, alternados por fileira, com canais de WATER a cada
 // 4 fileiras, cerca de madeira na borda e um caminho de terra ligando a
 // praça (z 18) até a plantação (z 24).
-function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
+function stampPlantacao(blocks: Uint16Array, cx: number, cz: number) {
   const CROP_MILHO = 38 as BlockId;
   // Todas as comidas plantáveis, uma por fileira: milho, mandioca,
   // trigo, cenoura, batata, abóbora, melancia, feijão, arroz e tomate.
@@ -926,7 +926,7 @@ function stampPlantacao(blocks: Uint8Array, cx: number, cz: number) {
 // z 24..38), com cerca, portão na parede leste (virado para a
 // plantação), cocho de água, lampião e caminho de terra até a
 // plantação. Os animais da farm moram dentro (ver animais.ts).
-function stampFarm(blocks: Uint8Array, cx: number, cz: number) {
+function stampFarm(blocks: Uint16Array, cx: number, cz: number) {
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
   const H = BASE_GROUND_Y;
@@ -1085,6 +1085,9 @@ export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId)
     else if (sorteio < 0.81) { tipo = BLOCK_IDS.CITRINO_ORE; raio = 1.22; }
     else if (sorteio < 0.88) { tipo = BLOCK_IDS.QUARTZO_ROSA_ORE; raio = 1.22; }
     else if (sorteio < 0.94) { tipo = BLOCK_IDS.AMETISTA_ORE; raio = 1.22; }
+    // Brasa Viva: o minerio de energia do Brasilcraft, bem fundo e
+    // espalhado igual aos outros veios (nada de aglomerado).
+    else if (sorteio < 0.975) { tipo = BLOCK_IDS.BRASA_VIVA_ORE; raio = 1.3; }
     else { tipo = BLOCK_IDS.TURMALINA_ORE; raio = 1.22; }
   }
   // Esmeralda só na Amazônia e na Serra; fora daí o veio vira ferro.
@@ -1099,7 +1102,7 @@ export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId)
   return tipo;
 }
 
-export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
+export function generateChunkVoxels(cx: number, cz: number): Uint16Array {
   const gen = generateChunkVoxelsSteps(cx, cz);
   let passo = gen.next();
   while (!passo.done) passo = gen.next();
@@ -1114,7 +1117,7 @@ export function generateChunkVoxels(cx: number, cz: number): Uint8Array {
  */
 export interface ChunkGenBuilder {
   step: (maxMs: number) => boolean;
-  result: Uint8Array | null;
+  result: Uint16Array | null;
 }
 
 export function createChunkGenBuilder(cx: number, cz: number, dim: DimensionId): ChunkGenBuilder {
@@ -1137,8 +1140,8 @@ export function createChunkGenBuilder(cx: number, cz: number, dim: DimensionId):
   return builder;
 }
 
-function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint8Array, void> {
-  const blocks = new Uint8Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);
+function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint16Array, void> {
+  const blocks = new Uint16Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
 
@@ -1308,7 +1311,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       BLOCK_IDS.IRON_ORE, BLOCK_IDS.GOLD_ORE, BLOCK_IDS.DIAMOND_ORE,
       BLOCK_IDS.EMERALD_ORE, BLOCK_IDS.TOPAZ_ORE, BLOCK_IDS.AMETISTA_ORE,
       BLOCK_IDS.TURMALINA_ORE, BLOCK_IDS.AGUA_MARINHA_ORE,
-      BLOCK_IDS.OPALA_ORE, BLOCK_IDS.CITRINO_ORE, BLOCK_IDS.QUARTZO_ROSA_ORE,
+      BLOCK_IDS.OPALA_ORE, BLOCK_IDS.CITRINO_ORE, BLOCK_IDS.QUARTZO_ROSA_ORE, BLOCK_IDS.BRASA_VIVA_ORE,
     ]);
     const solido = (b: number) => b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER && b !== BLOCK_IDS.LAVA;
     const dirs6: [number, number, number][] = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
@@ -1412,7 +1415,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       BLOCK_IDS.IRON_ORE, BLOCK_IDS.GOLD_ORE, BLOCK_IDS.DIAMOND_ORE,
       BLOCK_IDS.EMERALD_ORE, BLOCK_IDS.TOPAZ_ORE, BLOCK_IDS.AMETISTA_ORE,
       BLOCK_IDS.TURMALINA_ORE, BLOCK_IDS.AGUA_MARINHA_ORE,
-      BLOCK_IDS.OPALA_ORE, BLOCK_IDS.CITRINO_ORE, BLOCK_IDS.QUARTZO_ROSA_ORE,
+      BLOCK_IDS.OPALA_ORE, BLOCK_IDS.CITRINO_ORE, BLOCK_IDS.QUARTZO_ROSA_ORE, BLOCK_IDS.BRASA_VIVA_ORE,
     ]);
     const solido = (b: number) => b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER && b !== BLOCK_IDS.LAVA;
     const dirs6: [number, number, number][] = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
@@ -1838,7 +1841,7 @@ function xIslandGrass(wx: number, _wz: number, h: number): boolean {
 // cada celula de 56x56 blocos, fora de vila/cemiterio/mina/vulcao/
 // praia/pantanal e longe do spawn, para nao furar construcao nem
 // inundar de agua (caverna seca continua valendo).
-function stampDescidaGigante(blocks: Uint8Array, cx: number, cz: number) {
+function stampDescidaGigante(blocks: Uint16Array, cx: number, cz: number) {
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
   const CEL = 56;
@@ -1923,7 +1926,7 @@ function stampDescidaGigante(blocks: Uint8Array, cx: number, cz: number) {
 
 export const MINA_ABANDONADA = { x0: -64, x1: -36, z0: 44, z1: 60, yChao: 4, yTet: 6 };
 
-function stampMinaAbandonada(blocks: Uint8Array, cx: number, cz: number) {
+function stampMinaAbandonada(blocks: Uint16Array, cx: number, cz: number) {
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
   const inRange = (wx: number, wz: number) =>
@@ -2103,16 +2106,16 @@ export const PORTAL_TARGETS: Record<number, DimensionId> = {
   [BLOCK_IDS.PORTAL_TO_SOMBRIA]: 'sombria',
 };
 
-export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId): Uint8Array {
+export function generateDimensionChunk(cx: number, cz: number, dim: DimensionId): Uint16Array {
   const gen = generateDimensionChunkSteps(cx, cz, dim);
   let passo = gen.next();
   while (!passo.done) passo = gen.next();
   return passo.value;
 }
 
-function* generateDimensionChunkSteps(cx: number, cz: number, dim: DimensionId): Generator<void, Uint8Array, void> {
+function* generateDimensionChunkSteps(cx: number, cz: number, dim: DimensionId): Generator<void, Uint16Array, void> {
   if (dim === 'overworld') return yield* generateChunkVoxelsSteps(cx, cz);
-  const blocks = new Uint8Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);
+  const blocks = new Uint16Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
   const put = (lx: number, y: number, lz: number, block: number) => {
