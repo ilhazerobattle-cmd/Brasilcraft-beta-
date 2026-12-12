@@ -105,6 +105,12 @@ import { LobbyRoom } from './components/LobbyRoom.tsx';
 import { buildLobbyWsUrl } from './engine/serverUrl.ts';
 import { claimNick } from './engine/lobbyClient.ts';
 import { getDeviceToken, loadLockedNick, type LockedNick, saveLockedNick } from './engine/nick.ts';
+import {
+  VERSAO_ATUAL_MARCA,
+  baixarEInstalarAtualizacao,
+  verificarAtualizacao,
+  type EstadoAtualizacao,
+} from './engine/atualizacao.ts';
 
 const CAMERA_NAMES: Record<CameraMode, string> = { first: '1ª pessoa', second: '2ª pessoa', third: '3ª pessoa' };
 const CAMERA_SHORT: Record<CameraMode, string> = { first: '1ª', second: '2ª', third: '3ª' };
@@ -347,6 +353,27 @@ export default function App() {
   const chatInputRef = useRef<HTMLInputElement | null>(null);
 
   const [entered, setEntered] = useState(false);
+  // Atualização automática: confere sozinho ao abrir e de tempos em
+  // tempos, no lobby e na partida, sem sair do jogo. Sem internet,
+  // simplesmente não avisa e não trava nada.
+  const [estadoAtualizacao, setEstadoAtualizacao] = useState<EstadoAtualizacao>({ tipo: 'verificando' });
+  const [avisoAtualizacaoFechado, setAvisoAtualizacaoFechado] = useState(false);
+  const [baixandoAtualizacao, setBaixandoAtualizacao] = useState(false);
+  const conferirAtualizacao = useCallback(async () => {
+    const estado = await verificarAtualizacao();
+    setEstadoAtualizacao(estado);
+    if (estado.tipo === 'nova') setAvisoAtualizacaoFechado(false);
+  }, []);
+  useEffect(() => {
+    void conferirAtualizacao();
+    const id = window.setInterval(() => void conferirAtualizacao(), 5 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, [conferirAtualizacao]);
+  const atualizarAgora = () => {
+    if (estadoAtualizacao.tipo !== 'nova') return;
+    setBaixandoAtualizacao(true);
+    baixarEInstalarAtualizacao(estadoAtualizacao.info.apkUrl);
+  };
   const [lobbyView, setLobbyView] = useState<'home' | 'worlds' | 'skin' | 'settings'>('home');
   const [lockedNick, setLockedNick] = useState<LockedNick | null>(loadLockedNick);
   const [playerName, setPlayerName] = useState(() => loadLockedNick()?.nick ?? 'Brasuca10');
@@ -2039,6 +2066,43 @@ export default function App() {
   // aplica na hora e fica salvo neste aparelho.
   const painelConfiguracoes = (
   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    {/* Atualização automática — o jogo confere sozinho, sem sair dele */}
+    <div className="rounded-xl border-2 border-cyan-400/60 bg-slate-950/80 p-3 sm:col-span-2">
+      <div className="text-sm font-extrabold text-white">🔄 Atualização automática</div>
+      <p className="mt-0.5 text-[11px] text-slate-400">
+        Versão atual: <b className="text-cyan-200">{VERSAO_ATUAL_MARCA}</b>. O jogo confere
+        sozinho se saiu versão nova, no lobby e na partida — sem sair do jogo
+        para procurar no GitHub.
+      </p>
+      {estadoAtualizacao.tipo === 'nova' ? (
+        <>
+          <p className="mt-1 text-[12px] font-bold text-emerald-200">
+            ✨ Nova versão disponível: {estadoAtualizacao.info.marca}
+            {estadoAtualizacao.info.novidades ? ` — ${estadoAtualizacao.info.novidades}` : ''}
+          </p>
+          <button
+            onClick={atualizarAgora}
+            className="mt-2 w-full rounded-lg border border-emerald-300 bg-emerald-600 px-3 py-2 text-sm font-extrabold text-white"
+          >
+            {baixandoAtualizacao ? '⬇️ Baixando… o Android vai pedir um toque para instalar por cima' : '⬇️ Atualizar agora (instala por cima, o mundo fica)'}
+          </button>
+        </>
+      ) : (
+        <p className="mt-1 text-[12px] font-semibold text-slate-200">
+          {estadoAtualizacao.tipo === 'atualizado'
+            ? '✅ Você está na versão mais nova.'
+            : estadoAtualizacao.tipo === 'verificando'
+              ? 'Conferindo se tem versão nova…'
+              : 'Sem internet agora — quando conectar, o jogo confere sozinho.'}
+        </p>
+      )}
+      <button
+        onClick={() => void conferirAtualizacao()}
+        className="mt-2 rounded-lg border border-white/15 bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-cyan-100"
+      >
+        Conferir agora
+      </button>
+    </div>
     {/* Modo de Otimização — bem visível, no topo das Configurações */}
     <div className="rounded-xl border-2 border-emerald-400/60 bg-slate-950/80 p-3 sm:col-span-2">
       <div className="text-sm font-extrabold text-white">🚀 Modo de Otimização</div>
@@ -2350,6 +2414,33 @@ export default function App() {
 
   return (
     <div className="relative h-[100dvh] w-screen overflow-hidden bg-slate-950">
+      {/* Aviso de nova versão — aparece no lobby e na partida */}
+      {estadoAtualizacao.tipo === 'nova' && !avisoAtualizacaoFechado && (
+        <div className="fixed left-1/2 top-3 z-[150] w-[min(92vw,430px)] -translate-x-1/2 rounded-2xl border-2 border-emerald-300 bg-slate-950/95 p-3 text-center shadow-2xl">
+          <div className="text-base font-black text-white">✨ Nova versão disponível!</div>
+          <div className="mt-0.5 text-[12px] font-semibold text-emerald-200">
+            {estadoAtualizacao.info.marca}
+            {estadoAtualizacao.info.novidades ? ` — ${estadoAtualizacao.info.novidades}` : ''}
+          </div>
+          <div className="mt-2 flex gap-2">
+            <button
+              onClick={atualizarAgora}
+              className="flex-1 rounded-lg border border-emerald-300 bg-emerald-600 px-3 py-2 text-sm font-extrabold text-white active:scale-95"
+            >
+              {baixandoAtualizacao ? '⬇️ Baixando…' : '⬇️ Atualizar agora'}
+            </button>
+            <button
+              onClick={() => setAvisoAtualizacaoFechado(true)}
+              className="rounded-lg border border-white/20 bg-slate-900 px-3 py-2 text-sm font-bold text-slate-200 active:scale-95"
+            >
+              Depois
+            </button>
+          </div>
+          <div className="mt-1 text-[10px] text-slate-400">
+            Instala por cima e o mundo salvo fica. O Android pede um toque para confirmar.
+          </div>
+        </div>
+      )}
       {/* Dedicated WebGL Mount Container */}
       <div ref={mountRef} className="fixed inset-0 z-0" />
 
@@ -3346,7 +3437,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">comida-casa · 11/12</span>
+              Versão: <span className="text-[#55ffff]">{VERSAO_ATUAL_MARCA}</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}

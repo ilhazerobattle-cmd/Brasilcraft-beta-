@@ -3,6 +3,13 @@ package com.brasilcraft.app;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.net.Uri;
+import java.io.File;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -96,6 +103,52 @@ public class MainActivity extends Activity {
                 + ":" + diagCapturasOk + ":" + diagUltimaView + ":" + diagUltimoErro;
         }
 
+
+        /** Atualizacao automatica: baixa o APK novo pelo DownloadManager
+         *  e, quando terminar, abre o instalador do Android para
+         *  instalar POR CIMA (o mundo salvo fica). O Android ainda pede
+         *  um toque de confirmacao - isso nenhum app pula. */
+        @JavascriptInterface
+        public boolean baixarEInstalarApk(String url) {
+            if (url == null || !url.startsWith("https://")) return false;
+            try {
+                final File destino = new File(getExternalFilesDir(null), "brasilcraft-atualizacao.apk");
+                if (destino.exists()) destino.delete();
+                DownloadManager.Request pedido = new DownloadManager.Request(Uri.parse(url));
+                pedido.setTitle("BrasilCraft - atualizacao");
+                pedido.setDescription("Baixando a versao nova do jogo");
+                pedido.setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                pedido.setDestinationUri(Uri.fromFile(destino));
+                pedido.setMimeType("application/vnd.android.package-archive");
+                final DownloadManager dm =
+                    (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                final long idDownload = dm.enqueue(pedido);
+                BroadcastReceiver receptor = new BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context contexto, Intent intent) {
+                        long id = intent.getLongExtra(
+                            DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                        if (id != idDownload) return;
+                        try { unregisterReceiver(this); } catch (Exception ignored) {}
+                        abrirInstalador(dm, idDownload);
+                    }
+                };
+                if (Build.VERSION.SDK_INT >= 33) {
+                    registerReceiver(receptor,
+                        new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+                        Context.RECEIVER_EXPORTED);
+                } else {
+                    registerReceiver(receptor,
+                        new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
+                }
+                return true;
+            } catch (Exception e) {
+                diagUltimoErro = e.getClass().getSimpleName();
+                return false;
+            }
+        }
+
         @JavascriptInterface
         public void setCursorHidden(boolean on) {
             cursorEscondido = on;
@@ -130,6 +183,22 @@ public class MainActivity extends Activity {
     /** Pede a captura com foco garantido; chamado ao entrar no mundo,
      *  a cada hover/botao do mouse e quando a janela volta o foco -
      *  requestPointerCapture sem foco falha em silencio. */
+    /** Abre o instalador do Android com o APK baixado (instala por cima).
+     *  Usa a Uri do proprio DownloadManager - sem depender de biblioteca. */
+    private void abrirInstalador(DownloadManager dm, long idDownload) {
+        try {
+            Uri uri = dm.getUriForDownloadedFile(idDownload);
+            if (uri == null) return;
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            diagUltimoErro = e.getClass().getSimpleName();
+        }
+    }
+
     private String focoTxt() {
         boolean janela = hasWindowFocus();
         boolean view = webView != null && webView.isFocused();
