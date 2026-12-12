@@ -825,15 +825,28 @@ function* buildChunkMeshSteps(
           const tileBorda = TELHADO_TILES.borda[info.material];
           const tileCumeeira = TELHADO_TILES.cumeeira[info.material];
           const espessura = [0.5, 0.48, 0.52, 0.6][info.material];
+          // Perfis [baixo, alto] com o topo ALINHADO (1.06) em todas
+          // as inclinacoes: a fileira de cima comeca exatamente onde
+          // a de baixo termina (y+1 + 0.06 = 1.06), entao suave ->
+          // 45 -> ingreme le como um plano continuo com a inclinacao
+          // mudando, sem degrau. Antes cada inclinacao tinha um topo
+          // diferente e as camadas empilhadas viravam piramide.
           const perfis: Record<number, [number, number][]> = {
-            [TELHADO_PECA.RETA]: [[0.28, 0.78], [0.12, 1.12], [-0.02, 1.38]],
-            [TELHADO_PECA.CANTO_EXTERNO]: [[0.28, 0.78], [0.12, 1.12], [-0.02, 1.38]],
-            [TELHADO_PECA.CANTO_INTERNO]: [[0.28, 0.78], [0.12, 1.12], [-0.02, 1.38]],
-            [TELHADO_PECA.BEIRAL]: [[0.02, 0.52], [0.08, 0.78], [0.16, 1.08]],
-            [TELHADO_PECA.CUMEEIRA]: [[0.30, 0.82], [0.18, 1.18], [0.08, 1.48]],
-            [TELHADO_PECA.TOPO_PLANO]: [[0.72, 0.72], [0.78, 0.78], [0.84, 0.84]],
+            // Reta suave e meia altura com paridade (ver dyParidade):
+            // fileiras alternam +0/+0.5 e a inclinacao de 0.5 por
+            // bloco le continua, sem laje flutuando.
+            [TELHADO_PECA.RETA]: [[0.06, 0.56], [0.06, 1.06], [-0.19, 1.06]],
+            [TELHADO_PECA.CANTO_EXTERNO]: [[0.56, 1.06], [0.06, 1.06], [-0.19, 1.06]],
+            [TELHADO_PECA.CANTO_INTERNO]: [[0.56, 1.06], [0.06, 1.06], [-0.19, 1.06]],
+            [TELHADO_PECA.BEIRAL]: [[0.56, 1.06], [0.06, 1.06], [-0.19, 1.06]],
+            [TELHADO_PECA.CUMEEIRA]: [[0.06, 0.52], [0.06, 0.72], [0.06, 0.88]],
+            [TELHADO_PECA.TOPO_PLANO]: [[0.16, 0.16], [0.16, 0.16], [0.16, 0.16]],
           };
           const [baixo, alto] = perfis[info.peca][info.inclinacao];
+          const coordInclinacao = info.direcao === 0 || info.direcao === 1 ? wz : wx;
+          const dyParidade = info.peca === TELHADO_PECA.RETA && info.inclinacao === 0
+            ? (((coordInclinacao % 2) + 2) % 2) * 0.5
+            : 0;
           // t = 0 no lado baixo (beiral), 1 no lado alto/cumeeira.
           const tEm = (x: number, z: number): number => {
             if (info.peca === TELHADO_PECA.CANTO_EXTERNO ||
@@ -860,11 +873,12 @@ function* buildChunkMeshSteps(
           };
           const alturaEm = (x: number, z: number): number => {
             const t = tEm(x, z);
-            let h = baixo + (alto - baixo) * t;
-            // Fileiras de telha em relevo (degrauzinho a cada fileira).
+            let h = baixo + (alto - baixo) * t + dyParidade;
+            // Fileiras de telha em relevo bem sutil (relevo forte
+            // marcava faixas horizontais e lia como degrau).
             if (info.peca !== TELHADO_PECA.TOPO_PLANO && t < 0.999) {
               const fileiras = info.peca === TELHADO_PECA.CUMEEIRA ? 2 : 3;
-              h += 0.045 * (1 - ((t * fileiras) % 1));
+              h += 0.018 * (1 - ((t * fileiras) % 1));
             }
             if (info.peca === TELHADO_PECA.CANTO_EXTERNO) {
               // Rolo grosso na quina diagonal.
@@ -873,7 +887,7 @@ function* buildChunkMeshSteps(
               const a = altoX ? x : 1 - x;
               const b = altoZ ? z : 1 - z;
               const perto = Math.max(0, 1 - Math.abs(a - b) / 0.2);
-              h += 0.06 * perto * t;
+              h += 0.04 * perto * t;
             }
             if (info.peca === TELHADO_PECA.CANTO_INTERNO) {
               // Calha do vale um pouco mais funda na diagonal.
@@ -885,9 +899,9 @@ function* buildChunkMeshSteps(
               h -= 0.05 * perto;
             }
             if (info.peca === TELHADO_PECA.TOPO_PLANO) {
-              // Borda levantada em volta do topo plano.
+              // Borda levantada discreta em volta do topo plano.
               const distBorda = Math.min(x, 1 - x, z, 1 - z);
-              if (distBorda < 0.18) h += 0.13 * (1 - distBorda / 0.18);
+              if (distBorda < 0.18) h += 0.07 * (1 - distBorda / 0.18);
             }
             return h;
           };

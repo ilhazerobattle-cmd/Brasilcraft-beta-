@@ -3777,7 +3777,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🏠 Versão telhado-hytale: telhado novo grosso estilo Hytale (barro, madeira, pedra e palha), canto automático ao colocar, R gira, Y troca a inclinação e o Montador de Telhado monta o telhado inteiro da casa num clique com prévia fantasma.',
+        : '🏠 Versão telhado-hytale-2: telhado estilo Hytale arrumado, sem cara de pirâmide — duas águas em camadas com inclinação contínua, beiral com sombra e Montador montando a casa inteira num clique com prévia fantasma.',
     );
     this.pushHudSnapshot(true);
   }
@@ -4908,7 +4908,7 @@ export class BrasilWorldEngine {
       this.telhadoInclinacao = (this.telhadoInclinacao + 1) % 3;
       this.callbacks.onPlayerStatusMsg?.(
         `📐 Inclinação do telhado: ${TELHADO_INCLINACOES[this.telhadoInclinacao]}. ` +
-        'Suave no beiral + 45° no meio + íngreme em cima = camadas estilo Hytale.',
+        'Camadas Hytale: suave só no beiral, 45° no meio e íngreme só no remate da cumeeira.',
       );
     } else if (acao === 'material') {
       this.telhadoMaterialMontador = (this.telhadoMaterialMontador + 1) % 4;

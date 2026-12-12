@@ -1722,9 +1722,11 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
       const fileira = Math.floor(y / 4);
       const larguraTelha = material === 2 ? 8 : 4;
       const desloc = fileira % 2 === 0 ? 0 : larguraTelha / 2;
-      if (y % 4 === 3) return junta; // sombra grossa da fileira
+      // Sombra da fileira suave: junta grossa marcava faixas
+      // horizontais e o telhado lia como degraus empilhados.
+      if (y % 4 === 3) return escura;
       if ((x + desloc) % larguraTelha === larguraTelha - 1) return escura;
-      if (y % 4 === 0) return clara; // brilho do topo da telha
+      if (y % 4 === 0 && noiseByte(x, fileira, 205 + material) > 0.35) return clara;
       if (material === 1 && x % 4 === 1) return escura; // veio da madeira
       const r = noiseByte(Math.floor(x / 2), y, 200 + material * 7 + fileira);
       if (r > 0.86) return clara;

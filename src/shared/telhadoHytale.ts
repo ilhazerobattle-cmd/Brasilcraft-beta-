@@ -160,32 +160,58 @@ export interface GerarTelhadoOpcoes {
   inclinacao: number;
   /** Eixo da cumeeira nas duas aguas: 0 norte-sul, 1 leste-oeste. */
   eixoCumeeira?: number;
-  /** Camadas Hytale tambem nas duas aguas (beiral suave + 45 + ingreme). */
+  /** Camadas estilo Hytale (beiral suave + 45 + remate ingreme). */
   camadas?: boolean;
 }
 
 function inclinacaoDaCamada(
-  camada: number, op: GerarTelhadoOpcoes, topo: boolean,
+  camada: number, camadaMax: number, op: GerarTelhadoOpcoes, topo: boolean,
 ): number {
   if (op.estilo === 'camadas' || op.camadas) {
-    if (topo) return 2;
+    // Perfil concavo igual as casas do Hytale: flare suave so na
+    // fileira do beiral, 45 graus como inclinacao principal de
+    // corrida longa e ingreme SO como remate curto perto da
+    // cumeeira em telhado grande. Empilhar as 3 inclinacoes em
+    // casa pequena lia como piramide de degraus.
     if (camada === 0) return 0;
-    if (camada === 1) return 1;
-    return 2;
+    if (topo) return camadaMax >= 3 ? 2 : 1;
+    if (camadaMax >= 4 && camada >= camadaMax - 1) return 2;
+    return 1;
   }
+  // Quatro aguas padrao: flare suave no beiral e plano continuo
+  // de 45 graus ate a cumeeira (sem degrau entre fileiras).
+  if (op.estilo === 'quatro' && op.inclinacao === 1 && camada === 0) return 0;
   return op.inclinacao;
 }
 
-function yDaCamada(camada: number, op: GerarTelhadoOpcoes): number {
-  if (op.estilo === 'camadas' || op.camadas) return op.baseY + camada;
-  if (op.inclinacao === 0) return op.baseY + Math.floor(camada / 2);
+/**
+ * Y da fileira. Inclinacao suave continua: a peca reta suave tem
+ * paridade de meia altura no mesher (alterna +0/+0.5 por fileira),
+ * entao o y compensa a paridade da coordenada e a superficie sobe
+ * 0.5 por bloco sem degrau nem laje flutuando.
+ */
+function yDaCamada(
+  camada: number, op: GerarTelhadoOpcoes, coordInclinacao = 0,
+): number {
+  const camadas = op.estilo === 'camadas' || op.camadas;
+  if (!camadas && op.inclinacao === 0 && camada >= 1) {
+    const off = (((coordInclinacao % 2) + 2) % 2) * 0.5;
+    return Math.round(op.baseY + 1.06 + (camada - 1) * 0.5 - 0.06 - off);
+  }
   return op.baseY + camada;
+}
+
+/** Y da cumeeira/topo quando a inclinacao principal e suave. */
+function yTopoSuave(camadaMax: number, baseY: number): number {
+  return Math.round(baseY + 1.0 + (camadaMax - 1) * 0.5);
 }
 
 /**
  * Telhado inteiro de uma casa retangular, com beiral de 1 bloco.
- * Quatro aguas/camadas: quinas com canto externo e cumeeira/topo
- * plano no meio. Duas aguas: aguas retas e cumeeira no eixo.
+ * Duas aguas e Camadas Hytale: aguas retas com cumeeira no eixo
+ * (Camadas = perfil concavo suave -> 45 -> remate ingreme, igual
+ * as casas do Hytale; quatro aguas empilhado lia como piramide).
+ * Quatro aguas: quinas com canto externo e cumeeira/topo plano.
  */
 export function gerarTelhadoRetangulo(op: GerarTelhadoOpcoes): BlocoTelhado[] {
   const ex0 = op.minX - 1;
@@ -199,7 +225,7 @@ export function gerarTelhadoRetangulo(op: GerarTelhadoOpcoes): BlocoTelhado[] {
     blocos.push({ x, y, z, bloco: telhadoNovoId(op.material, peca, inc, dir) });
   };
 
-  if (op.estilo === 'duas') {
+  if (op.estilo === 'duas' || op.estilo === 'camadas') {
     const eixoNS = (op.eixoCumeeira ?? (profundidade >= largura ? 0 : 1)) === 0;
     const atravessa = eixoNS ? largura : profundidade;
     const camadaMax = Math.floor((atravessa - 1) / 2);
@@ -209,13 +235,14 @@ export function gerarTelhadoRetangulo(op: GerarTelhadoOpcoes): BlocoTelhado[] {
           ? Math.min(x - ex0, ex1 - x)
           : Math.min(z - ez0, ez1 - z);
         const camada = Math.min(dist, camadaMax);
-        const y = yDaCamada(camada, op);
         const topo = dist >= camadaMax;
-        const inc = inclinacaoDaCamada(camada, op, topo);
+        const inc = inclinacaoDaCamada(camada, camadaMax, op, topo);
+        const suavePrincipal = op.estilo === 'duas' && op.inclinacao === 0;
+        const y = topo && atravessa % 2 === 1 && suavePrincipal
+          ? yTopoSuave(camadaMax, op.baseY)
+          : yDaCamada(camada, op, eixoNS ? x : z);
         if (topo && atravessa % 2 === 1) {
           por(x, y, z, TELHADO_PECA.CUMEEIRA, inc, eixoNS ? 0 : 1);
-        } else if (topo && (op.camadas)) {
-          por(x, y, z, TELHADO_PECA.TOPO_PLANO, inc, 0);
         } else {
           // Lado baixo e o beiral; o resto sobe para o centro.
           const metadeBaixa = eixoNS ? x - ex0 <= ex1 - x : z - ez0 <= ez1 - z;
@@ -227,16 +254,20 @@ export function gerarTelhadoRetangulo(op: GerarTelhadoOpcoes): BlocoTelhado[] {
     return blocos;
   }
 
-  // Quatro aguas (e camadas): cada camada encolhe 1 bloco por lado.
+  // Quatro aguas: cada camada encolhe 1 bloco por lado, plano
+  // continuo ate a cumeeira longa (casa retangular) ou topo baixo.
   const camadaMax = Math.floor((Math.min(largura, profundidade) - 1) / 2);
   for (let z = ez0; z <= ez1; z++) {
     for (let x = ex0; x <= ex1; x++) {
       const dx = Math.min(x - ex0, ex1 - x);
       const dz = Math.min(z - ez0, ez1 - z);
       const camada = Math.min(dx, dz, camadaMax);
-      const y = yDaCamada(camada, op);
       const topo = Math.min(dx, dz) >= camadaMax;
-      const inc = inclinacaoDaCamada(camada, op, topo);
+      const inc = inclinacaoDaCamada(camada, camadaMax, op, topo);
+      const suavePrincipal = op.inclinacao === 0 && !op.camadas;
+      const y = topo && suavePrincipal
+        ? yTopoSuave(camadaMax, op.baseY)
+        : yDaCamada(camada, op, dx < dz ? x : z);
       if (topo) {
         const restoL = largura - camadaMax * 2;
         const restoP = profundidade - camadaMax * 2;
@@ -246,8 +277,6 @@ export function gerarTelhadoRetangulo(op: GerarTelhadoOpcoes): BlocoTelhado[] {
           por(x, y, z, TELHADO_PECA.CUMEEIRA, inc, 0);
         } else if (restoP === 1) {
           por(x, y, z, TELHADO_PECA.CUMEEIRA, inc, 1);
-        } else if (op.estilo === 'camadas') {
-          por(x, y, z, TELHADO_PECA.TOPO_PLANO, inc, 0);
         } else if (restoL === 2) {
           por(x, y, z, TELHADO_PECA.RETA, inc, x === ex0 + camadaMax ? 2 : 3);
         } else {
@@ -288,8 +317,15 @@ export function gerarTelhadoUmaAgua(op: {
         : op.direcao === 0 ? ez1 - z
         : op.direcao === 2 ? x - ex0
         : ex1 - x;
-      const y = op.baseY + Math.floor(camada / 2);
-      const inc = camada === 0 ? 0 : camada < 3 ? 1 : 2;
+      // Uma agua suave continua: y compensa a paridade de meia
+      // altura da peca reta suave e a superficie sobe 0.5 por
+      // bloco sem degrau (antes virava lajes flutuando).
+      const coord = op.direcao === 0 || op.direcao === 1 ? z : x;
+      const off = (((coord % 2) + 2) % 2) * 0.5;
+      const y = camada === 0
+        ? op.baseY
+        : Math.round(op.baseY + 1.06 + (camada - 1) * 0.5 - 0.06 - off);
+      const inc = 0;
       const peca = camada === 0 ? TELHADO_PECA.BEIRAL : TELHADO_PECA.RETA;
       blocos.push({
         x, y, z,

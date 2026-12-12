@@ -144,7 +144,7 @@ class Planta {
   ) {
     for (const b of gerarTelhadoRetangulo({
       minX: 0, maxX: largura - 1, minZ: 0, maxZ: profundidade - 1,
-      baseY: yBase, material, estilo: 'camadas', inclinacao: 1,
+      baseY: yBase, material, estilo: 'quatro', inclinacao: 1, camadas: true,
     })) {
       this.set(b.x, b.y, b.z, b.bloco);
     }
@@ -165,6 +165,14 @@ class Planta {
       for (let z = 0; z < profundidade; z++) {
         const camada = Math.floor((z + 1) / 2);
         for (let y = yBase; y < yBase + camada; y++) this.set(x, y, z, parede);
+      }
+    }
+    // Parede do fundo fechada ate embaixo da parte alta do telhado
+    // (sem isso fica um vao aberto e o telhado parece flutuando).
+    const alturaFundo = Math.ceil(0.96 + profundidade / 2);
+    for (let x = 0; x < largura; x++) {
+      for (let y = yBase; y < yBase + alturaFundo; y++) {
+        this.set(x, y, profundidade - 1, parede);
       }
     }
   }
@@ -459,7 +467,7 @@ function castelo(): EstruturaPlanta {
     // Telhadinho novo de quatro águas em cada torrezinha.
     for (const b of gerarTelhadoRetangulo({
       minX: cx, maxX: cx + 2, minZ: cz, maxZ: cz + 2,
-      baseY: 10, material: 2, estilo: 'camadas', inclinacao: 1,
+      baseY: 10, material: 2, estilo: 'quatro', inclinacao: 1, camadas: true,
     })) {
       if (b.x === cx + 1 && b.z === cz + 1 && b.y === 10) continue;
       p.set(b.x, b.y, b.z, b.bloco);
