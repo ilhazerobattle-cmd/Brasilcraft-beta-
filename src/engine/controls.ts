@@ -35,7 +35,7 @@ export interface ControlDef {
 
 // Padrão do controle (Gamepad API): A pular, B agachar, X usar, Y câmera,
 // LB/RB trocar slot, LT colocar, RT quebrar, Select destravar, Start menu,
-// L3 correr, R3 buzina. Cada botão aparece em UMA ação só — se dois
+// L3 correr, R3 buzina, D-pad esquerda trocar segunda mão. Cada botão aparece em UMA ação só — se dois
 // compartilharem o mesmo botão, um aperto dispara as duas ações.
 export const CONTROL_DEFS: ControlDef[] = [
   { id: 'forward', label: 'Andar para frente', kb: true, pad: false, keysDefault: ['KeyW', 'ArrowUp'], padDefault: [] },
@@ -48,7 +48,7 @@ export const CONTROL_DEFS: ControlDef[] = [
   { id: 'interact', label: 'Entrar / Usar', kb: true, pad: true, keysDefault: ['KeyE'], padDefault: [2] },
   { id: 'place', label: 'Colocar bloco / Comer', kb: true, pad: true, keysDefault: ['KeyQ'], padDefault: [6] },
   { id: 'mine', label: 'Quebrar bloco', kb: false, pad: true, keysDefault: [], padDefault: [7] },
-  { id: 'swap', label: 'Trocar mão secundária', kb: true, pad: false, keysDefault: ['KeyF'], padDefault: [] },
+  { id: 'swap', label: 'Trocar segunda mão (mão secundária)', kb: true, pad: true, keysDefault: ['KeyF'], padDefault: [14] },
   { id: 'drop', label: 'Largar item', kb: true, pad: false, keysDefault: ['KeyG'], padDefault: [] },
   { id: 'horn', label: 'Buzina (veículo)', kb: true, pad: true, keysDefault: ['KeyB'], padDefault: [11] },
   { id: 'camera', label: 'Trocar câmera', kb: true, pad: true, keysDefault: ['KeyV'], padDefault: [3] },

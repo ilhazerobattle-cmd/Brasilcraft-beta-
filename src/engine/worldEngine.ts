@@ -321,7 +321,9 @@ const MOB_BURN_DPS = 2.2;
 // Duração de um dia completo (dia + noite) em segundos reais.
 // 1200 s = 20 min, igual à escala do Minecraft: cada hora do relógio dura 50 s.
 // Dia e noite seguem as horas reais (nascer do sol às 6h, pôr do sol às 18h).
-const DAY_CYCLE_SEC = 1200;
+// Ciclo dia/noite bem mais devagar (pedido do Gilberto: nao ficar de
+// noite rapido): 30 minutos por dia inteiro, noite demora a chegar.
+const DAY_CYCLE_SEC = 1800;
 
 function createCrackTextures(): THREE.CanvasTexture[] {
   const stages: THREE.CanvasTexture[] = [];
@@ -441,7 +443,7 @@ export class BrasilWorldEngine {
   // Weather, Time & Lightning
   private weather: WeatherKind = 'sol';
   public autoWeather = true;
-  private offlineWeatherTimer = 72;
+  private offlineWeatherTimer = 420;
   public autoTime = true;
   public manualTimeOfDay = 0.5;
   private offlineStartMs = Date.now();
@@ -2185,7 +2187,7 @@ export class BrasilWorldEngine {
 
   public setAutoWeather(enabled: boolean) {
     this.autoWeather = enabled;
-    this.offlineWeatherTimer = 65;
+    this.offlineWeatherTimer = 420;
   }
 
   public setTimeConfig(preset: TimePreset) {
@@ -7182,10 +7184,23 @@ export class BrasilWorldEngine {
       if (this.playMode === 'offline' && this.autoWeather && !this.menuOpen) {
         this.offlineWeatherTimer -= dt;
         if (this.offlineWeatherTimer <= 0) {
-          const cycle: WeatherKind[] = ['sol', 'chuva', 'tempestade', 'sol'];
-          const nextW = cycle[(cycle.indexOf(this.weather) + 1) % cycle.length];
-          this.setWeather(nextW, false);
-          this.offlineWeatherTimer = nextW === 'sol' ? 75 : 42;
+          // Chuva bem rara (pedido do Gilberto: nao chover toda hora):
+          // sol longo de 7-12 min, so 25% de chance de chover depois;
+          // chuva curta e tempestade rarissima.
+          if (this.weather === 'sol') {
+            if (Math.random() < 0.25) {
+              this.setWeather('chuva', false);
+              this.offlineWeatherTimer = 60 + Math.random() * 40;
+            } else {
+              this.offlineWeatherTimer = 420 + Math.random() * 300;
+            }
+          } else if (this.weather === 'chuva' && Math.random() < 0.2) {
+            this.setWeather('tempestade', false);
+            this.offlineWeatherTimer = 35 + Math.random() * 25;
+          } else {
+            this.setWeather('sol', false);
+            this.offlineWeatherTimer = 420 + Math.random() * 300;
+          }
         }
       }
 
@@ -8764,6 +8779,8 @@ export class BrasilWorldEngine {
       if (this.padJust('hotbarPrev')) this.callbacks.onCycleHotbar?.(-1);
       if (this.padJust('hotbarNext')) this.callbacks.onCycleHotbar?.(1);
       if (this.padJust('unstuck')) this.unstuck();
+      // Controle Bluetooth: D-pad esquerda troca a segunda mao com a principal.
+      if (this.padJust('swap') && !this.activeVehicleId) this.callbacks.onSwapOffhand();
 
       if (!this.activeVehicleId) {
         if (this.padJust('mine')) this.setMiningHeld(true);
