@@ -52,6 +52,13 @@ public class MainActivity extends Activity {
     private volatile int diagUltimoDx = 0;
     private volatile int diagUltimoDy = 0;
     private volatile String diagUltimaFonte = "nenhuma";
+    // Print do Gilberto (21:19): detector ve o mouse, captura NAO pega
+    // no Moto G9. Diagnostico completo para o proximo print fechar:
+    // quantas vezes pegou, em qual view tentou, foco e ultimo erro.
+    private volatile long diagCapturasOk = 0;
+    private volatile long diagCapturasPerdidas = 0;
+    private volatile String diagUltimaView = "nenhuma";
+    private volatile String diagUltimoErro = "nenhum";
 
     public class MouseBridge {
         @JavascriptInterface
@@ -63,7 +70,7 @@ public class MainActivity extends Activity {
                 if (on) {
                     tentarCapturarMouse();
                 } else {
-                    webView.releasePointerCapture();
+                    liberarCapturaMouse();
                 }
                 aplicarCursorNativo();
             });
@@ -76,7 +83,9 @@ public class MainActivity extends Activity {
             return diagUltimaFonte + ":" + diagEventosMouse + ":" + diagHoverMouse
                 + ":" + diagBotoesMouse + ":" + diagTentativasCaptura
                 + ":" + diagUltimoDx + ":" + diagUltimoDy
-                + ":" + (mouseCapturado ? "1" : "0");
+                + ":" + (mouseCapturado ? "1" : "0")
+                + ":" + Build.VERSION.SDK_INT + ":" + focoTxt()
+                + ":" + diagCapturasOk + ":" + diagUltimaView + ":" + diagUltimoErro;
         }
 
         @JavascriptInterface
@@ -95,7 +104,9 @@ public class MainActivity extends Activity {
                     + mouseEventos.toString()
                     + "#" + diagUltimaFonte + ":" + diagEventosMouse + ":" + diagHoverMouse
                     + ":" + diagBotoesMouse + ":" + diagTentativasCaptura
-                    + ":" + diagUltimoDx + ":" + diagUltimoDy;
+                    + ":" + diagUltimoDx + ":" + diagUltimoDy
+                    + ":" + Build.VERSION.SDK_INT + ":" + focoTxt()
+                    + ":" + diagCapturasOk + ":" + diagUltimaView + ":" + diagUltimoErro;
                 mouseDxAcumulado = 0;
                 mouseDyAcumulado = 0;
                 mouseEventos.setLength(0);
@@ -107,14 +118,52 @@ public class MainActivity extends Activity {
     /** Pede a captura com foco garantido; chamado ao entrar no mundo,
      *  a cada hover/botao do mouse e quando a janela volta o foco -
      *  requestPointerCapture sem foco falha em silencio. */
+    private String focoTxt() {
+        boolean janela = hasWindowFocus();
+        boolean view = webView != null && webView.isFocused();
+        return (janela ? "janela" : "sem-janela") + "+" + (view ? "view" : "sem-view");
+    }
+
+    private void liberarCapturaMouse() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        try { if (webView != null) webView.releasePointerCapture(); } catch (Exception ignored) {}
+        try { getWindow().getDecorView().releasePointerCapture(); } catch (Exception ignored) {}
+    }
+
+    /** Captura de verdade: foco na view E na janela, tenta no WebView
+     *  e, se em 350 ms nao pegar, tenta na decorView (em alguns
+     *  aparelhos o WebView filho nunca recebe a captura). O listener
+     *  de movimento capturado esta nas duas views. */
     private void tentarCapturarMouse() {
         if (webView == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         if (mouseCapturado || !desejoCaptura) return;
         diagTentativasCaptura++;
-        webView.setFocusable(true);
-        webView.setFocusableInTouchMode(true);
-        webView.requestFocus();
-        webView.requestPointerCapture();
+        try {
+            webView.setFocusable(true);
+            webView.setFocusableInTouchMode(true);
+            boolean foco = webView.requestFocus();
+            diagUltimaView = "webview" + (foco ? "" : "-semfoco");
+            webView.requestPointerCapture();
+        } catch (Exception e) {
+            diagUltimoErro = e.getClass().getSimpleName();
+        }
+        aplicarCursorNativo();
+        webView.postDelayed(() -> {
+            if (!desejoCaptura || mouseCapturado) return;
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+            diagTentativasCaptura++;
+            try {
+                View decor = getWindow().getDecorView();
+                decor.setFocusable(true);
+                decor.setFocusableInTouchMode(true);
+                boolean foco = decor.requestFocus();
+                diagUltimaView = "decor" + (foco ? "" : "-semfoco");
+                decor.requestPointerCapture();
+            } catch (Exception e) {
+                diagUltimoErro = e.getClass().getSimpleName();
+            }
+            aplicarCursorNativo();
+        }, 350);
     }
 
     private boolean ehMouse(MotionEvent e) {
@@ -218,11 +267,14 @@ public class MainActivity extends Activity {
 
     private void aplicarCursorNativo() {
         if (webView == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return;
-        if (mouseCapturado || cursorEscondido) {
-            webView.setPointerIcon(PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL));
-        } else {
-            webView.setPointerIcon(null);
-        }
+        // Dentro do mundo (desejo de captura) o cursor some MESMO se a
+        // captura nunca pegar: icone nulo no WebView e na decorView.
+        // No menu/lobby desejo=false e o cursor volta para os botoes.
+        boolean esconder = mouseCapturado || cursorEscondido || desejoCaptura;
+        PointerIcon icone = esconder
+            ? PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL) : null;
+        webView.setPointerIcon(icone);
+        try { getWindow().getDecorView().setPointerIcon(icone); } catch (Exception ignored) {}
     }
 
     private int botaoWeb(int botaoAndroid) {
@@ -266,7 +318,7 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new MouseBridge(), "BrasilcraftAndroid");
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            webView.setOnCapturedPointerListener((view, event) -> {
+            View.OnCapturedPointerListener listenerCapturado = (view, event) -> {
                 synchronized (mouseEventos) {
                     // So o movimento relativo: usar getX/getY como
                     // delta quando o relativo vem zerado fazia a
@@ -297,7 +349,9 @@ public class MainActivity extends Activity {
                     }
                 }
                 return true;
-            });
+            };
+            webView.setOnCapturedPointerListener(listenerCapturado);
+            getWindow().getDecorView().setOnCapturedPointerListener(listenerCapturado);
         }
 
         webView.setWebViewClient(new WebViewClient() {
@@ -326,6 +380,8 @@ public class MainActivity extends Activity {
     @Override
     public void onPointerCaptureChanged(boolean hasCapture) {
         super.onPointerCaptureChanged(hasCapture);
+        if (hasCapture && !mouseCapturado) diagCapturasOk++;
+        if (!hasCapture && mouseCapturado) diagCapturasPerdidas++;
         mouseCapturado = hasCapture;
         synchronized (mouseEventos) {
             mouseDxAcumulado = 0;
@@ -336,11 +392,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (desejoCaptura) tentarCapturarMouse();
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
-        if (webView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            webView.releasePointerCapture();
-        }
+        liberarCapturaMouse();
         mouseCapturado = false;
         cursorEscondido = false;
         aplicarCursorNativo();
@@ -352,8 +412,8 @@ public class MainActivity extends Activity {
         if (hasFocus) {
             hideSystemUI();
             if (desejoCaptura) tentarCapturarMouse();
-        } else if (webView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            webView.releasePointerCapture();
+        } else {
+            liberarCapturaMouse();
         }
     }
 

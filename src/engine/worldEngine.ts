@@ -753,6 +753,7 @@ export class BrasilWorldEngine {
   private cursorEscondidoAplicado = false;
   private mouseDiagTxt = 'aguardando sinal do mouse…';
   private mouseDiagEventos = 0;
+  private mouseWebEventos = 0;
   private alvoBar: { name: string; hp: number; maxHp: number; ate: number } | null = null;
   private frameMsEma = 16;
   private framesLentosSeguidos = 0;
@@ -775,9 +776,13 @@ export class BrasilWorldEngine {
     getMouseDiag?: () => string;
   } | null {
     const ponte = (window as unknown as { BrasilcraftAndroid?: unknown }).BrasilcraftAndroid;
-    if (!ponte || typeof ponte !== 'object') return null;
+    if (!ponte || (typeof ponte !== 'object' && typeof ponte !== 'function')) return null;
     const p = ponte as Record<string, unknown>;
-    if (typeof p.setMouseCapture !== 'function' || typeof p.consumeMouseDelta !== 'function') return null;
+    // Print do Gilberto (21:19) provou: o diagnostico caiu no formato
+    // de reserva, ou seja esta checagem rejeitava a ponte no WebView
+    // dele. Metodo de objeto Java injetado nem sempre tem
+    // typeof 'function' - basta existir; a chamada vai em try/catch.
+    if (p.setMouseCapture == null || p.consumeMouseDelta == null) return null;
     return ponte as {
       setMouseCapture: (on: boolean) => boolean;
       setCursorHidden: (on: boolean) => void;
@@ -862,13 +867,14 @@ export class BrasilWorldEngine {
     const [eventosTxt = '', diagTxt = ''] = restoTxt.split('#');
     // Diagnóstico do detector: qualquer evento nativo = mouse existe.
     if (diagTxt) {
-      const [fonte, ev, hov, bot, tent, udx, udy] = diagTxt.split(':');
+      const [fonte, ev, hov, bot, tent, udx, udy, sdk, foco, capturasOk, ultimaView, ultimoErro] = diagTxt.split(':');
       const totalEv = Number(ev) || 0;
-      if (totalEv > this.mouseDiagEventos) {
-        this.mouseDiagEventos = totalEv;
+      if (totalEv > this.mouseDiagEventos || capturadoTxt === '1') {
+        this.mouseDiagEventos = Math.max(this.mouseDiagEventos, totalEv);
         this.mouseDiagTxt =
-          `fonte ${fonte || '?'} · captura ${capturadoTxt === '1' ? 'SIM' : 'não'} · ` +
-          `eventos ${ev} (hover ${hov}, botões ${bot}) · tentativas ${tent} · último Δ ${udx},${udy}`;
+          `ponte Android SIM · fonte ${fonte || '?'} · captura ${capturadoTxt === '1' ? 'SIM' : 'não'} · ` +
+          `eventos ${ev} (hover ${hov}, botões ${bot}) · tentativas ${tent} · pegou ${capturasOk ?? '?'}x · ` +
+          `último Δ ${udx},${udy} · Android ${sdk ?? '?'} · foco ${foco ?? '?'} · view ${ultimaView ?? '?'} · erro ${ultimoErro || 'nenhum'}`;
         if (!this.mouseDetectado) {
           this.mouseDetectado = true;
           this.setInputSource('mouse');
@@ -1610,6 +1616,7 @@ export class BrasilWorldEngine {
   private onPointerMoveDetect = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
     if (performance.now() - this.lastTouchAt < 700) return;
+    this.mouseWebEventos++;
     this.mouseDetectado = true;
     this.setInputSource('mouse');
     // Com ponte Android, quem gira é o delta NATIVO (hover interceptado
@@ -1763,10 +1770,11 @@ export class BrasilWorldEngine {
     this.saidaMouseProgramaticaAte = performance.now() + 600;
     this.nativeMouseWanted = false;
     this.mouseFreeActive = false;
-    if (this.nativeMouseCaptured) {
-      try { this.ponteAndroid()?.setMouseCapture(false); } catch { /* sem ponte */ }
-      this.nativeMouseCaptured = false;
-    }
+    // Avisa o nativo SEMPRE (mesmo sem captura ter pegado): senao o
+    // desejo de captura fica ligado no menu e ele tenta capturar com
+    // o menu aberto, cursor brigando com os botoes.
+    try { this.ponteAndroid()?.setMouseCapture(false); } catch { /* sem ponte */ }
+    this.nativeMouseCaptured = false;
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock();
     }
@@ -9640,8 +9648,10 @@ export class BrasilWorldEngine {
       gamepadName: this.gamepadName,
       inputSource: this.inputSource,
       mouseDiag: this.ponteAndroid()
-        ? this.mouseDiagTxt
-        : `fonte ${this.inputSource} · captura ${this.pointerLocked ? 'SIM (pointer lock)' : 'não'} · mouse ${this.mouseDetectado ? 'detectado' : 'não detectado'}`,
+        ? (this.mouseDiagEventos > 0 || this.nativeMouseCaptured
+            ? this.mouseDiagTxt
+            : `ponte Android SIM · aguardando evento nativo do mouse · captura ${this.nativeMouseCaptured ? 'SIM' : 'não'} · eventos web ${this.mouseWebEventos}`)
+        : `ponte Android NÃO encontrada · fonte ${this.inputSource} · captura ${this.pointerLocked ? 'SIM (pointer lock)' : 'não'} · mouse ${this.mouseDetectado ? 'detectado' : 'não detectado'} · eventos web ${this.mouseWebEventos}`,
       alvoBar: this.alvoBar && performance.now() < this.alvoBar.ate && this.alvoBar.hp > 0
         ? { name: this.alvoBar.name, hp: Math.max(0, Math.ceil(this.alvoBar.hp)), maxHp: this.alvoBar.maxHp }
         : null,
