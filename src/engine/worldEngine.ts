@@ -6295,9 +6295,10 @@ export class BrasilWorldEngine {
   private findTargetedFurnaceKey(): string | null {
     if (this.targetBlock) {
       const { x, y, z } = this.targetBlock;
-      if (this.getBlockAt(x, y, z) === BLOCK_IDS.FURNACE) {
-        return `${x},${y},${z}`;
-      }
+      const bloco = this.getBlockAt(x, y, z);
+      if (bloco === BLOCK_IDS.FURNACE) return `${x},${y},${z}`;
+      // Churrasqueira tambem abre (assa comida; minerio e na fornalha).
+      if (bloco === BLOCK_IDS.GRILL) return `grill:${x},${y},${z}`;
     }
     return null;
   }
@@ -6311,8 +6312,12 @@ export class BrasilWorldEngine {
     for (let dx = -2; dx <= 2; dx++) {
       for (let dy = -1; dy <= 2; dy++) {
         for (let dz = -2; dz <= 2; dz++) {
-          if (this.getBlockAt(px + dx, py + dy, pz + dz) === BLOCK_IDS.FURNACE) {
+          const blocoPerto = this.getBlockAt(px + dx, py + dy, pz + dz);
+          if (blocoPerto === BLOCK_IDS.FURNACE) {
             return `${px + dx},${py + dy},${pz + dz}`;
+          }
+          if (blocoPerto === BLOCK_IDS.GRILL) {
+            return `grill:${px + dx},${py + dy},${pz + dz}`;
           }
         }
       }

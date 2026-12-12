@@ -1,1 +1,6 @@
-{"versionCode": 2026121148, "marca": "minimapa-pequeno · 12/12", "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip", "novidades": "Minimapa pequeno no celular sem atrapalhar arrastar a visao, minerios espalhados, durabilidade igual Minecraft, muda que vira arvore e Atualizar dentro do jogo sem 404."}
+{
+  "versionCode": 2026121149,
+  "marca": "fornalha-medieval · 12/12",
+  "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
+  "novidades": "Fornalha classica medieval potente com fogo forte, minerios fundindo na fornalha, comida assando na fornalha e na churrasqueira, minimapa pequeno, minerios espalhados, durabilidade, mudas que viram arvore, chuva rara, nicks sem repetir e Atualizar dentro do jogo sem 404."
+}

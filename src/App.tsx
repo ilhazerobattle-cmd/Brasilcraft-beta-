@@ -1847,6 +1847,15 @@ export default function App() {
 
   const handleFurnaceAddInput = useCallback(
     (itemId: number, count = 1) => {
+      // Churrasqueira assa comida; minerio funde na fornalha.
+      if (furnace.key.startsWith('grill:')) {
+        const comidaCrua = [ITEM_IDS.RAW_FISH, ITEM_IDS.RAW_MEAT, ITEM_IDS.BIFE_CRU,
+          ITEM_IDS.PORCO_CRU, ITEM_IDS.FRANGO_CRU, ITEM_IDS.CARNEIRO_CRU, ITEM_IDS.BATATA];
+        if (!comidaCrua.includes(itemId as never)) {
+          showToast('🍖 Na churrasqueira só assa comida! Minério funde na fornalha.');
+          return;
+        }
+      }
       if (!creativeRef.current) {
         const have = inventoryRef.current[itemId] || 0;
         if (have < count) return;
@@ -1871,7 +1880,7 @@ export default function App() {
         inputCount: prev.inputCount + count,
       }));
     },
-    [furnace.inputCount, furnace.inputItem, showToast],
+    [furnace.inputCount, furnace.inputItem, furnace.key, showToast],
   );
 
   const handleFurnaceAddFuel = useCallback(

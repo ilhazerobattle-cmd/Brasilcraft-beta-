@@ -1001,9 +1001,9 @@ export function GameModal({
                 </p>
                 {/* Fornalha: carne crua esquenta e vira comida boa */}
                 <div className="mt-3 rounded-xl border border-orange-400/30 bg-orange-950/30 p-3">
-                  <div className="text-xs font-bold text-orange-200">🔥 Na fornalha — esquenta a carne crua</div>
+                  <div className="text-xs font-bold text-orange-200">🔥 Na fornalha — funde minério e assa comida</div>
                   <p className="mt-0.5 text-[11px] text-slate-400">
-                    Carne crua come com risco de passar mal. Põe na fornalha com carvão ou madeira e ela assa:
+                    Põe na fornalha com carvão ou madeira: minério vira barra/gema e comida crua assa. Comida também assa na churrasqueira 🍖:
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {FURNACE_RECIPES.filter((rec) => {

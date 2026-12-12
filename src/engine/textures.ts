@@ -828,36 +828,53 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (r < 0.2) return '#5b626b';
     return '#767e88';
   };
+  // Fornalha classica potente / forno medieval (escolha do Gilberto,
+  // referencias 1, 2 e 4): pedra cinza em blocos grandes, boca em
+  // arco com fogo forte subindo, brasa viva, cinta de ferro com
+  // rebite e fuligem em cima do arco. Textura propria, sem copiar
+  // textura de ninguem. Boca SO na frente.
   drawTile(ctx, TILE_INDEX.FURNACE_FRONT, (x, y) => {
-    // Boca da fornalha: arco de pedra escura, fundo preto e brasa
-    // acesa embaixo com grade de ferro na frente.
-    const naBoca = x >= 4 && x <= 11 && y >= 5 && y <= 12;
+    if (y === 1) return (x === 2 || x === 7 || x === 8 || x === 13) ? '#9aa3ad' : '#2b2f36';
+    if (y === 0) return '#3f454d';
+    const meiaLargura = y <= 5 ? 3 : y === 6 ? 4 : 5;
+    const naBoca = y >= 4 && y <= 13 && Math.abs(x - 7.5) <= meiaLargura - 0.5;
+    const bordaArco = y >= 3 && y <= 13 && Math.abs(x - 7.5) <= meiaLargura + 0.5 && !naBoca;
+    if (bordaArco) return (x + y) % 2 === 0 ? '#4b5158' : '#5b626b';
     if (naBoca) {
-      const bordaBoca = x === 4 || x === 11 || y === 5 || y === 12;
-      if (bordaBoca) return '#2b2f36';
-      if (x === 6 || x === 9) return '#1c1f24'; // grade de ferro
-      if (y >= 10) {
-        // Brasa viva: amarelo no centro, laranja e vermelho nas bordas.
-        const centro = Math.abs(x - 7.5) + Math.abs(y - 11) * 1.4;
-        if (centro < 1.8) return '#fef08a';
-        if (centro < 3.2) return noiseByte(x, y, 28) > 0.45 ? '#facc15' : '#f97316';
-        return noiseByte(x, y, 29) > 0.5 ? '#ea580c' : '#b91c1c';
+      if (x === 5 || x === 10) return '#1c1f24'; // grade de ferro
+      if (y >= 11) {
+        const centro = Math.abs(x - 7.5);
+        if (centro < 1.6) return '#fff7cc';
+        if (centro < 3) return noiseByte(x, y, 28) > 0.4 ? '#fde047' : '#f97316';
+        return noiseByte(x, y, 29) > 0.5 ? '#ea580c' : '#991b1b';
       }
-      if (y === 9 && x >= 6 && x <= 9) return '#7c2d12'; // calor subindo
-      return '#111318';
+      const chama = (x === 7 || x === 8) ? 5 : (x === 6 || x === 9) ? 7 : 9;
+      if (y >= chama) {
+        if (x === 7 || x === 8) return y <= 7 ? '#f97316' : '#facc15';
+        return noiseByte(x, y, 33) > 0.45 ? '#ea580c' : '#b91c1c';
+      }
+      if (y === 4 && (x === 7 || x === 8)) return '#7c2d12';
+      return '#0d0f12';
     }
-    // Soleira de pedra embaixo da boca.
-    if (y === 13 && x >= 3 && x <= 12) return '#4b5158';
+    if (y >= 2 && y <= 3 && x >= 5 && x <= 10 && noiseByte(x, y, 34) > 0.35) return '#23262c';
+    if (y === 14 && x >= 2 && x <= 13) return '#4b5158';
+    if (y === 15) return '#33383f';
     return pedraFornalha(x, y, 28);
   });
   drawTile(ctx, TILE_INDEX.FURNACE_TOP, (x, y) => {
-    // Chaminézinha escura no meio do topo, com fuligem em volta.
     const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
-    if (d <= 2) return d <= 1 ? '#17191d' : '#2b2f36';
-    if (d <= 3.5 && noiseByte(x, y, 31) > 0.45) return '#454b53';
+    if (d <= 1.5) return '#0d0f12';
+    if (d <= 2.5) return '#2b2f36';
+    if (d <= 3.5) return (x + y) % 2 === 0 ? '#4b5158' : '#5b626b';
+    if (d <= 4.5 && noiseByte(x, y, 31) > 0.5) return '#3a3f46';
     return pedraFornalha(x, y, 29);
   });
-  drawTile(ctx, TILE_INDEX.FURNACE_SIDE, (x, y) => pedraFornalha(x, y, 30));
+  drawTile(ctx, TILE_INDEX.FURNACE_SIDE, (x, y) => {
+    if (y === 1) return (x === 2 || x === 7 || x === 8 || x === 13) ? '#9aa3ad' : '#2b2f36';
+    if (y === 0) return '#3f454d';
+    if (y === 15) return '#33383f';
+    return pedraFornalha(x, y, 30);
+  });
 
   // Cama inteira (1x2, igual ao Minecraft): o topo do pé é coberta
   // vermelha com a madeira do pé na ponta; o topo da cabeceira tem o
