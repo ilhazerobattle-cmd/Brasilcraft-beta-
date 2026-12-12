@@ -2673,6 +2673,44 @@ export default function App() {
         </div>
       )}
 
+      {/* Ponto de indicação do amigo (pedido do Gilberto): setinha na
+          borda da tela apontando para cada jogador online, com nome e
+          distância em blocos. Offline/sem amigo, não mostra nada. */}
+      {entered && !menuOpen && hud.worldMode === 'online' && hud.connected &&
+        hud.players
+          .filter((pl) => pl.id !== localPlayerId)
+          .map((amigo) => {
+            const dx = amigo.x - hud.x;
+            const dz = amigo.z - hud.z;
+            const dy = amigo.y - hud.y;
+            const distancia = Math.round(Math.hypot(dx, dy, dz));
+            // Frente do jogador: (-sin yaw, -cos yaw); direita: (cos yaw, -sin yaw).
+            const frente = dx * -Math.sin(hud.yaw) + dz * -Math.cos(hud.yaw);
+            const direita = dx * Math.cos(hud.yaw) + dz * -Math.sin(hud.yaw);
+            const angulo = Math.atan2(direita, frente);
+            const esquerdaPct = 50 + 43 * Math.sin(angulo);
+            const topoPct = 50 - 39 * Math.cos(angulo);
+            const altura = dy > 3 ? ' ⬆' : dy < -3 ? ' ⬇' : '';
+            return (
+              <div
+                key={amigo.id}
+                data-amigo-ponto={amigo.name}
+                className="pointer-events-none fixed z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+                style={{ left: `${esquerdaPct}%`, top: `${topoPct}%` }}
+              >
+                <div
+                  className="text-xl font-black leading-none text-emerald-300 [text-shadow:0_1px_3px_rgba(0,0,0,0.9)]"
+                  style={{ transform: `rotate(${(angulo * 180) / Math.PI}deg)` }}
+                >
+                  ▲
+                </div>
+                <div className="mt-0.5 whitespace-nowrap rounded-full border border-emerald-300/70 bg-slate-950/85 px-2 py-0.5 text-[11px] font-extrabold text-white shadow-xl">
+                  🟢 {amigo.name} · {distancia} blocos{altura}
+                </div>
+              </div>
+            );
+          })}
+
       {/* Center Crosshair */}
       {entered && !menuOpen && !chatOpen && !hud.inVehicle && (
         <div className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center">

@@ -2581,16 +2581,32 @@ export class BrasilWorldEngine {
     if (this.playMode !== 'offline') return;
     if (this.offlineSaveTimer) clearTimeout(this.offlineSaveTimer);
     this.offlineSaveTimer = window.setTimeout(() => {
+      // Salva TODAS as edições: antes cortava nas primeiras 8.000 e
+      // bloco colocado depois disso (baú, fornalha, mesa...) não
+      // salvava e sumia ao reabrir o mundo (bug do Gilberto).
+      const chave = `brasilcraft_edits_${this.worldId}`;
       try {
         const obj: Record<string, number> = {};
-        let count = 0;
-        for (const [k, v] of this.blockEdits.entries()) {
-          obj[k] = v;
-          if (++count > 8000) break;
-        }
-        localStorage.setItem(`brasilcraft_edits_${this.worldId}`, JSON.stringify(obj));
+        for (const [k, v] of this.blockEdits.entries()) obj[k] = v;
+        localStorage.setItem(chave, JSON.stringify(obj));
       } catch {
-        // Storage full fallback
+        // Sem espaço: guarda os blocos especiais e as edições mais
+        // recentes, que são as que ele acabou de colocar.
+        try {
+          const especiais = new Set<number>([
+            BLOCK_IDS.CHEST, BLOCK_IDS.FURNACE, BLOCK_IDS.GRILL,
+            BLOCK_IDS.MESA_CONSTRUCAO, BLOCK_IDS.MESA_ENCANTAMENTO,
+            BLOCK_IDS.BED, BLOCK_IDS.BED_CABECEIRA, BLOCK_IDS.PORTA,
+            BLOCK_IDS.PORTA_CIMA,
+          ]);
+          const entradas = [...this.blockEdits.entries()];
+          const obj: Record<string, number> = {};
+          for (const [k, v] of entradas) if (especiais.has(v)) obj[k] = v;
+          for (const [k, v] of entradas.slice(-20000)) obj[k] = v;
+          localStorage.setItem(chave, JSON.stringify(obj));
+        } catch {
+          // Storage cheio de verdade: segue o jogo sem salvar.
+        }
       }
     }, 600);
   }
@@ -4296,22 +4312,7 @@ export class BrasilWorldEngine {
       if (this.fluidCells.delete(`${bx},${by},${bz}`)) this.salvarFluidos();
     }
     this.blockEdits.set(`${bx},${by},${bz}`, blockId);
-    if (this.playMode === 'offline') {
-      if (this.offlineSaveTimer) clearTimeout(this.offlineSaveTimer);
-      this.offlineSaveTimer = window.setTimeout(() => {
-        try {
-          const obj: Record<string, number> = {};
-          let count = 0;
-          for (const [k, v] of this.blockEdits.entries()) {
-            obj[k] = v;
-            if (++count > 8000) break;
-          }
-          localStorage.setItem(`brasilcraft_edits_${this.worldId}`, JSON.stringify(obj));
-        } catch {
-          // Storage full fallback
-        }
-      }, 600);
-    }
+    this.agendarSalvarEdicoes();
 
     const cx = Math.floor(bx / CHUNK_SIZE);
     const cz = Math.floor(bz / CHUNK_SIZE);
@@ -4411,22 +4412,7 @@ export class BrasilWorldEngine {
       if (lz === 0) chunks.add(this.chunkKey(cx, cz - 1));
       if (lz === CHUNK_SIZE - 1) chunks.add(this.chunkKey(cx, cz + 1));
     }
-    if (this.playMode === 'offline') {
-      if (this.offlineSaveTimer) clearTimeout(this.offlineSaveTimer);
-      this.offlineSaveTimer = window.setTimeout(() => {
-        try {
-          const obj: Record<string, number> = {};
-          let count = 0;
-          for (const [k, v] of this.blockEdits.entries()) {
-            obj[k] = v;
-            if (++count > 8000) break;
-          }
-          localStorage.setItem(`brasilcraft_edits_${this.worldId}`, JSON.stringify(obj));
-        } catch {
-          // Storage full fallback
-        }
-      }, 600);
-    }
+    this.agendarSalvarEdicoes();
     for (const key of chunks) {
       const [cx, cz] = key.split(',').map(Number);
       this.rebuildChunkMesh(cx, cz);

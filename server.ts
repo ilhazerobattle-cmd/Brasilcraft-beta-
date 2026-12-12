@@ -377,7 +377,7 @@ wss.on('connection', (ws) => {
       const edit: BlockEdit = { x: bx, y: by, z: bz, blockId: msg.blockId };
       blockEdits.set(key, edit);
       // Cap total stored edits to prevent unbounded memory in long runs
-      if (blockEdits.size > 20000) {
+      if (blockEdits.size > 100000) {
         const firstKey = blockEdits.keys().next().value;
         if (firstKey) blockEdits.delete(firstKey);
       }

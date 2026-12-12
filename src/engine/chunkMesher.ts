@@ -673,6 +673,10 @@ export function buildChunkMesh(
     geo.computeBoundingSphere();
 
     opaqueMesh = new THREE.Mesh(geo, materials.opaqueMaterial);
+    // Sem corte de frustum: no aparelho do Gilberto o chunk inteiro
+    // (com baú/fornalha/mesa recém-colocados) sumia da tela. São
+    // poucos chunks ao redor, o custo é desprezível.
+    opaqueMesh.frustumCulled = false;
     opaqueMesh.castShadow = true;
     opaqueMesh.receiveShadow = true;
     group.add(opaqueMesh);
@@ -688,6 +692,7 @@ export function buildChunkMesh(
     geo.computeBoundingSphere();
 
     waterMesh = new THREE.Mesh(geo, materials.waterMaterial);
+    waterMesh.frustumCulled = false;
     waterMesh.receiveShadow = true;
     waterMesh.renderOrder = 2;
     group.add(waterMesh);
@@ -702,6 +707,7 @@ export function buildChunkMesh(
     geo.computeBoundingSphere();
 
     flowWaterMesh = new THREE.Mesh(geo, materials.waterFlowMaterial);
+    flowWaterMesh.frustumCulled = false;
     flowWaterMesh.receiveShadow = true;
     flowWaterMesh.renderOrder = 2;
     group.add(flowWaterMesh);
@@ -732,6 +738,7 @@ export function buildChunkMesh(
     geo.computeBoundingSphere();
 
     glassMesh = new THREE.Mesh(geo, materials.glassMaterial);
+    glassMesh.frustumCulled = false;
     glassMesh.renderOrder = 3;
     group.add(glassMesh);
   }
