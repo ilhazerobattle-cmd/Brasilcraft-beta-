@@ -752,6 +752,25 @@ export class BrasilWorldEngine {
   private saidaMouseProgramaticaAte = 0;
   private cursorEscondidoAplicado = false;
   private mouseDiagTxt = 'aguardando sinal do mouse…';
+  // Sensibilidade do mouse (multiplicador do jogador, salvo): o
+  // Gilberto reclamou "visao girando pouco" - a base antiga
+  // (0,003 rad/px = ~2.094 px para a volta completa) era lenta para
+  // o delta em pixels de tela do mouse Bluetooth. Base nova
+  // 0,0058 rad/px = ~1.083 px/volta e ~491 px do chao ao ceu.
+  private mouseSensMult = (() => {
+    try {
+      const v = Number(localStorage.getItem('brasilcraft-mouse-sens'));
+      return Number.isFinite(v) && v >= 0.4 && v <= 2.5 ? v : 1;
+    } catch { return 1; }
+  })();
+  private ultimoGiroGraus = 0;
+
+  public setMouseSensitivity(mult: number) {
+    this.mouseSensMult = THREE.MathUtils.clamp(mult || 1, 0.4, 2.5);
+    try { localStorage.setItem('brasilcraft-mouse-sens', String(this.mouseSensMult)); } catch { /* sem storage */ }
+  }
+  public getMouseSensitivity() { return this.mouseSensMult; }
+  private sensMouse() { return 0.0058 * this.mouseSensMult; }
   private mouseDiagEventos = 0;
   private mouseWebEventos = 0;
   private alvoBar: { name: string; hp: number; maxHp: number; ate: number } | null = null;
@@ -874,7 +893,7 @@ export class BrasilWorldEngine {
         this.mouseDiagTxt =
           `ponte Android SIM · fonte ${fonte || '?'} · captura ${capturadoTxt === '1' ? 'SIM' : 'não'} · ` +
           `eventos ${ev} (hover ${hov}, botões ${bot}) · tentativas ${tent} · pegou ${capturasOk ?? '?'}x · ` +
-          `último Δ ${udx},${udy} · Android ${sdk ?? '?'} · foco ${foco ?? '?'} · view ${ultimaView ?? '?'} · erro ${ultimoErro || 'nenhum'}`;
+          `último Δ ${udx},${udy} · giro ${this.ultimoGiroGraus.toFixed(1)}° · sensibilidade ${Math.round(this.mouseSensMult * 100)}% · Android ${sdk ?? '?'} · foco ${foco ?? '?'} · view ${ultimaView ?? '?'} · erro ${ultimoErro || 'nenhum'}`;
         if (!this.mouseDetectado) {
           this.mouseDetectado = true;
           this.setInputSource('mouse');
@@ -909,17 +928,22 @@ export class BrasilWorldEngine {
     // ainda gira a visão e esquerdo/direito ainda quebram/colocam.
     // Clamp alto: com lag o delta acumula entre frames e o clamp antigo
     // (220) comia o giro — a visao parecia travada/lenta.
-    const dx = THREE.MathUtils.clamp(Number(dxTxt) || 0, -900, 900);
-    const dy = THREE.MathUtils.clamp(Number(dyTxt) || 0, -900, 900);
-    if ((dx || dy) && (capturado || this.mouseFixoDesejado)) {
+    const dx = THREE.MathUtils.clamp(Number(dxTxt) || 0, -1600, 1600);
+    const dy = THREE.MathUtils.clamp(Number(dyTxt) || 0, -1600, 1600);
+    if (dx || dy) {
+      // Delta que chegou NUNCA e descartado: se o desejo de fixar
+      // ainda nao estava ligado, liga agora e gira com este mesmo
+      // delta (antes ele era consumido e jogado fora).
+      if (!this.mouseFixoDesejado) this.fixarMouseAutomatico();
       if (!capturado && !this.mouseFreeActive) {
         this.mouseFreeActive = true;
         this.atualizarCursorMouse();
         this.pushHudSnapshot(true);
       }
-      const sens = 0.003;
+      const sens = this.sensMouse();
       this.yaw -= dx * sens;
       this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sens, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
+      this.ultimoGiroGraus = Math.hypot(dx, dy) * sens * 180 / Math.PI;
     }
     for (const ev of eventosTxt.split(';')) {
       if (!ev) continue;
@@ -1649,7 +1673,7 @@ export class BrasilWorldEngine {
       this.atualizarCursorMouse();
       this.pushHudSnapshot(true);
     }
-    const sens = 0.003;
+    const sens = this.sensMouse();
     this.yaw -= dx * sens;
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sens, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
   };
@@ -1814,7 +1838,7 @@ export class BrasilWorldEngine {
     this.setInputSource('mouse');
     if (this.menuOpen || this.chatFocused) return;
     if (this.ponteAndroid()) return; // delta vem do nativo, sem duplicar
-    const sens = 0.003;
+    const sens = this.sensMouse();
     if (this.pointerLocked) {
       // Delta limitado: sem pulo de visão quando o navegador manda um
       // movementX gigante ao prender/soltar o mouse. Sem movementX

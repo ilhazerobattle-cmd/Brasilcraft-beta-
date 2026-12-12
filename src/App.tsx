@@ -469,6 +469,14 @@ export default function App() {
   const [musicaOn, setMusicaOn] = useState(() => isMusicaLigada());
   const [volMusica, setVolMusica] = useState(() => getVolumeMusica());
   const [volAmbiente, setVolAmbiente] = useState(() => soundEngine.getVolumeAmbiente());
+  // Sensibilidade do mouse (pedido: "visao girando pouco"): slider nas
+  // Configuracoes, salvo no aparelho e aplicado no motor na hora.
+  const [sensMouse, setSensMouse] = useState(() => {
+    try {
+      const v = Number(localStorage.getItem('brasilcraft-mouse-sens'));
+      return Number.isFinite(v) && v >= 0.4 && v <= 2.5 ? v : 1;
+    } catch { return 1; }
+  });
   useEffect(() => {
     if (!entered) iniciarMusicaLobby();
   }, [entered]);
@@ -1160,6 +1168,7 @@ export default function App() {
         engineRef.current.setTimeConfig(timePreset);
         engineRef.current.setAutoWeather(autoWeather);
         engineRef.current.setConfigRenderizacao(configRender);
+        engineRef.current.setMouseSensitivity(sensMouse);
         engineRef.current.setModoOtimizacao(modoOtimizacao);
         engineRef.current.setArmor(armor);
         engineRef.current.menuOpen = false;
@@ -2168,6 +2177,23 @@ export default function App() {
           Touch: {touchHudMode === 'auto' ? 'Auto' : touchHudMode === 'on' ? 'On' : 'Off'}
         </button>
       </div>
+      <label className="mt-2 flex w-full items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+        🖱️ Sensibilidade do mouse: {Math.round(sensMouse * 100)}%
+        <input
+          type="range"
+          min={0.4}
+          max={2.5}
+          step={0.1}
+          value={sensMouse}
+          aria-label="Sensibilidade do mouse"
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            setSensMouse(v);
+            engineRef.current?.setMouseSensitivity(v);
+          }}
+          className="min-w-0 flex-1 accent-sky-500"
+        />
+      </label>
       <div className="mt-2 rounded-lg border border-sky-400/30 bg-sky-950/60 px-2 py-1.5 text-[11px] leading-snug text-sky-100">
         🖱️ <b>Diagnóstico do mouse:</b> {hud.mouseDiag}
         <div className="text-sky-300/80">Se o mouse não girar a visão, manda um print desta caixinha.</div>
@@ -3162,7 +3188,7 @@ export default function App() {
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
             </span>
             <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">captura-mouse · 11/12</span>
+              Versão: <span className="text-[#55ffff]">mouse-gira-bem · 11/12</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}

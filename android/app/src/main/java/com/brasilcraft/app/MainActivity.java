@@ -8,6 +8,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.MotionEvent;
+import android.graphics.Bitmap;
 import android.view.PointerIcon;
 import android.view.View;
 import android.view.WindowManager;
@@ -58,6 +59,13 @@ public class MainActivity extends Activity {
     private volatile long diagCapturasOk = 0;
     private volatile long diagCapturasPerdidas = 0;
     private volatile String diagUltimaView = "nenhuma";
+    // Cursor invisivel de verdade: icone customizado de bitmap
+    // transparente. O TYPE_NULL do sistema nao escondeu no Moto G9
+    // do Gilberto ("cursor continua aparecendo") e o WebView ainda
+    // sobrescreve o icone a cada hover conforme o CSS - por isso
+    // reaplicamos a CADA evento de mouse dentro do mundo.
+    private PointerIcon iconeCursorInvisivel = null;
+    private long ultimaTentativaCapturaMs = 0;
     private volatile String diagUltimoErro = "nenhum";
 
     public class MouseBridge {
@@ -98,17 +106,21 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String consumeMouseDelta() {
             synchronized (mouseEventos) {
+                long inteiroDx = Math.round(mouseDxAcumulado);
+                long inteiroDy = Math.round(mouseDyAcumulado);
                 String r = (mouseCapturado ? "1" : "0") + ","
-                    + Math.round(mouseDxAcumulado) + ","
-                    + Math.round(mouseDyAcumulado) + ","
+                    + inteiroDx + ","
+                    + inteiroDy + ","
                     + mouseEventos.toString()
                     + "#" + diagUltimaFonte + ":" + diagEventosMouse + ":" + diagHoverMouse
                     + ":" + diagBotoesMouse + ":" + diagTentativasCaptura
                     + ":" + diagUltimoDx + ":" + diagUltimoDy
                     + ":" + Build.VERSION.SDK_INT + ":" + focoTxt()
                     + ":" + diagCapturasOk + ":" + diagUltimaView + ":" + diagUltimoErro;
-                mouseDxAcumulado = 0;
-                mouseDyAcumulado = 0;
+                // Resto fracionario fica para o proximo frame: movimento
+                // devagarinho nao some no arredondamento.
+                mouseDxAcumulado -= inteiroDx;
+                mouseDyAcumulado -= inteiroDy;
                 mouseEventos.setLength(0);
                 return r;
             }
@@ -137,6 +149,13 @@ public class MainActivity extends Activity {
     private void tentarCapturarMouse() {
         if (webView == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         if (mouseCapturado || !desejoCaptura) return;
+        // Freio: antes CADA hover chamava aqui e postava outra
+        // tentativa na decorView 350 ms depois - centenas de pedidos
+        // e trocas de foco por segundo, engasgando o giro. No maximo
+        // uma tentativa a cada 700 ms.
+        long agora = android.os.SystemClock.uptimeMillis();
+        if (agora - ultimaTentativaCapturaMs < 700) return;
+        ultimaTentativaCapturaMs = agora;
         diagTentativasCaptura++;
         try {
             webView.setFocusable(true);
@@ -184,16 +203,35 @@ public class MainActivity extends Activity {
         if (acao == MotionEvent.ACTION_HOVER_MOVE || acao == MotionEvent.ACTION_MOVE) {
             diagHoverMouse++;
             if (ultimoMouseX >= 0) {
-                float dx = x - ultimoMouseX;
-                float dy = y - ultimoMouseY;
-                // Salto gigante = cursor recentralizou/teleportou: ignora.
-                if (Math.abs(dx) <= 400 && Math.abs(dy) <= 400 && (dx != 0 || dy != 0)) {
-                    synchronized (mouseEventos) {
-                        mouseDxAcumulado += dx;
-                        mouseDyAcumulado += dy;
+                // Soma TODOS os pontos do historico do evento, segmento
+                // a segmento: movimento rapido entre frames nao se
+                // perde nem e descartado pelo anti-salto (o teto de
+                // 400 vale por segmento, nao pelo total do frame).
+                float px = ultimoMouseX;
+                float py = ultimoMouseY;
+                float somaDx = 0;
+                float somaDy = 0;
+                int hist = e.getHistorySize();
+                for (int i = 0; i <= hist; i++) {
+                    float hx = i < hist ? e.getHistoricalX(i) : x;
+                    float hy = i < hist ? e.getHistoricalY(i) : y;
+                    float dx = hx - px;
+                    float dy = hy - py;
+                    // Salto gigante = cursor recentralizou/teleportou: ignora o segmento.
+                    if (Math.abs(dx) <= 400 && Math.abs(dy) <= 400) {
+                        somaDx += dx;
+                        somaDy += dy;
                     }
-                    diagUltimoDx = Math.round(dx);
-                    diagUltimoDy = Math.round(dy);
+                    px = hx;
+                    py = hy;
+                }
+                if (somaDx != 0 || somaDy != 0) {
+                    synchronized (mouseEventos) {
+                        mouseDxAcumulado += somaDx;
+                        mouseDyAcumulado += somaDy;
+                    }
+                    diagUltimoDx = Math.round(somaDx);
+                    diagUltimoDy = Math.round(somaDy);
                 }
             }
             ultimoMouseX = x;
@@ -220,8 +258,12 @@ public class MainActivity extends Activity {
             ultimoMouseY = y;
         }
         // Qualquer sinal do mouse com desejo de captura: tenta fixar
-        // de novo na hora (hover e o gesto que faltava).
-        if (desejoCaptura && !mouseCapturado) tentarCapturarMouse();
+        // de novo (com freio de 700 ms) e REAPLICA o cursor invisivel,
+        // porque o WebView sobrescreve o icone a cada hover.
+        if (desejoCaptura) {
+            aplicarCursorNativo();
+            if (!mouseCapturado) tentarCapturarMouse();
+        }
     }
 
     @Override
@@ -268,13 +310,30 @@ public class MainActivity extends Activity {
     private void aplicarCursorNativo() {
         if (webView == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return;
         // Dentro do mundo (desejo de captura) o cursor some MESMO se a
-        // captura nunca pegar: icone nulo no WebView e na decorView.
-        // No menu/lobby desejo=false e o cursor volta para os botoes.
+        // captura nunca pegar. Icone customizado transparente (o
+        // TYPE_NULL nao escondeu no aparelho dele), aplicado no
+        // WebView, na decorView e na content view, e reaplicado a
+        // cada evento de mouse porque o WebView sobrescreve o icone
+        // conforme o CSS a cada hover. Menu/lobby: cursor volta.
         boolean esconder = mouseCapturado || cursorEscondido || desejoCaptura;
-        PointerIcon icone = esconder
-            ? PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL) : null;
-        webView.setPointerIcon(icone);
+        PointerIcon icone = null;
+        if (esconder) {
+            if (iconeCursorInvisivel == null) {
+                try {
+                    Bitmap transparente = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+                    iconeCursorInvisivel = PointerIcon.create(transparente, 0, 0);
+                } catch (Exception ignored) {
+                    iconeCursorInvisivel = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL);
+                }
+            }
+            icone = iconeCursorInvisivel;
+        }
+        try { webView.setPointerIcon(icone); } catch (Exception ignored) {}
         try { getWindow().getDecorView().setPointerIcon(icone); } catch (Exception ignored) {}
+        try {
+            View conteudo = findViewById(android.R.id.content);
+            if (conteudo != null) conteudo.setPointerIcon(icone);
+        } catch (Exception ignored) {}
     }
 
     private int botaoWeb(int botaoAndroid) {
