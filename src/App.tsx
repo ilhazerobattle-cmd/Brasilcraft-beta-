@@ -774,6 +774,7 @@ export default function App() {
   // viaja pelo chat do servidor com prefixo especial e o jogo
   // intercepta sem mostrar. Prazo de 60 s para aceitar/recusar.
   const [pedidoTp, setPedidoTp] = useState<{ deNome: string; expiraEm: number } | null>(null);
+  const [mapaAberto, setMapaAberto] = useState(false);
   const pedidoTpRef = useRef<{ deNome: string; expiraEm: number } | null>(null);
   pedidoTpRef.current = pedidoTp;
   const aguardandoTpRef = useRef<{ alvoNome: string; expiraEm: number } | null>(null);
@@ -2085,9 +2086,14 @@ export default function App() {
           responderPedidoTp(false);
         } else {
           const outros = hud.players.filter((pl) => pl.id !== localPlayerId);
-          const alvo = outros.find(
-            (pl) => pl.name.toLowerCase() === comandoTp.alvo.toLowerCase(),
-          );
+          // Nome exato, ou parcial unico (/tp @Mar acha a Maria).
+          const buscaTp = comandoTp.alvo.toLowerCase();
+          const alvo =
+            outros.find((pl) => pl.name.toLowerCase() === buscaTp) ||
+            (() => {
+              const parciais = outros.filter((pl) => pl.name.toLowerCase().startsWith(buscaTp));
+              return parciais.length === 1 ? parciais[0] : undefined;
+            })();
           if (!hud.connected || hud.worldMode !== 'online' || outros.length === 0) {
             const aviso =
               '🌀 Teleporte só funciona no modo online com outro jogador no mundo. Entra em Jogar Online com alguém para usar /tpa.';
@@ -3008,7 +3014,8 @@ export default function App() {
                 )}
               </button>
             </div>
-            <div className={showTouchHud ? 'hidden' : 'hidden sm:block'}>
+            {/* Minimapa medio, tambem no celular: tocar abre o mapa grande */}
+            <div data-minimapa="1">
               <Minimap
                 playerX={hud.x}
                 playerZ={hud.z}
@@ -3017,8 +3024,41 @@ export default function App() {
                 vehicles={hud.vehicles}
                 localPlayerId={localPlayerId}
                 collectedTrophies={hud.collectedTrophies}
+                tamanho={showTouchHud ? 104 : 128}
+                onClick={() => setMapaAberto(true)}
               />
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mapa grande (tocar no minimapa abre; tocar fora ou Fechar volta) */}
+      {entered && mapaAberto && (
+        <div
+          className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 p-3"
+          onClick={() => setMapaAberto(false)}
+          data-mapa-grande="1"
+        >
+          <div className="flex flex-col items-center gap-2" onClick={(e) => e.stopPropagation()}>
+            <div className="text-sm font-extrabold text-white">🗺️ Mapa — você, amigos, vila e norte</div>
+            <Minimap
+              playerX={hud.x}
+              playerZ={hud.z}
+              playerYaw={hud.yaw}
+              players={hud.players}
+              vehicles={hud.vehicles}
+              localPlayerId={localPlayerId}
+              collectedTrophies={hud.collectedTrophies}
+              tamanho={340}
+              alcance={260}
+              onClick={() => setMapaAberto(false)}
+            />
+            <button
+              onClick={() => setMapaAberto(false)}
+              className="rounded-lg border border-white/20 bg-slate-900 px-4 py-2 text-sm font-bold text-white"
+            >
+              Fechar mapa
+            </button>
           </div>
         </div>
       )}

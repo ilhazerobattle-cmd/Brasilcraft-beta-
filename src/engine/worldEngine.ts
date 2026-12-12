@@ -316,6 +316,8 @@ interface FlechaEntity {
   vx: number; vy: number; vz: number;
   life: number;
   stuck: boolean;
+  /** Flecha que bateu no escudo levantado: cai sem acertar o jogador. */
+  bloqueada?: boolean;
 }
 
 // Dano por segundo enquanto o mob queima ao sol
@@ -1050,6 +1052,7 @@ export class BrasilWorldEngine {
   private gpJump = false;
   private gpDown = false;
   private gpBoost = false;
+  private gpShieldHeld = false;
   private prevGpButtons: boolean[] = [];
   private gpRaw: boolean[] = [];
   private touchAct: Partial<Record<ControlAction, boolean>> = {};
@@ -6035,6 +6038,18 @@ export class BrasilWorldEngine {
     return off?.kind === 'shield' || main?.kind === 'shield';
   }
 
+  /** Escudo levantado so bloqueia o que vem DE FRENTE, igual ao
+   *  Minecraft: flecha/pancada pelas costas passa direto. (dx,dz) e a
+   *  direcao do jogador ate quem atacou. */
+  private escudoBloqueiaDeFrente(dx: number, dz: number): boolean {
+    if (!this.shieldBlocking) return false;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.001) return true;
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    return (fx * dx + fz * dz) / len > 0.1;
+  }
+
   public hasFoodInHands(): boolean {
     const main = getItemInfo(this.heldBlock);
     const off = getItemInfo(this.offhandItem);
@@ -7338,7 +7353,7 @@ export class BrasilWorldEngine {
         !this.chatFocused &&
         !this.activeVehicleId &&
         this.hasShieldEquipped() &&
-        (this.rightMouseDown || this.touchShieldHeld);
+        (this.rightMouseDown || this.touchShieldHeld || this.gpShieldHeld);
 
       if (this.activeVehicleId) {
         this.updateActiveVehicle(dt, elapsed);
@@ -8405,21 +8420,23 @@ export class BrasilWorldEngine {
             this.flechas.splice(i, 1);
             removeu = true;
           }
-        } else if (!this.activeVehicleId && !this.creativeMode && !this.morto && f.life > 0.08) {
+        } else if (!f.bloqueada && !this.activeVehicleId && !this.creativeMode && !this.morto && f.life > 0.08) {
           const dh = Math.hypot(this.pos.x - f.x, this.pos.z - f.z);
           if (dh < 0.5 && f.y > this.pos.y - 0.1 && f.y < this.pos.y + 1.9) {
             const rawDmg = 4;
-            if (this.shieldBlocking) {
+            // Escudo levantado e flecha vindo de frente: bate no
+            // escudo, faz o som de bloqueio, cai no chao e NAO da
+            // dano nenhum, igual ao Minecraft.
+            if (this.escudoBloqueiaDeFrente(-f.vx, -f.vz)) {
               soundEngine.playShieldBlock();
-              const blockedDmg = Math.max(0, Math.floor(rawDmg * 0.2));
-              if (blockedDmg > 0 && this.damageCooldown <= 0) {
-                this.damageCooldown = 0.5;
-                this.ultimoAgressorId = f.donoId ?? null;
-                this.ultimoAgressorAte = performance.now() + 20000;
-                this.applyPlayerDamage(blockedDmg, 'Um esqueleto arqueiro derrotou você com uma flecha! 🏹');
-              } else {
-                this.pushHudSnapshot(true);
-              }
+              f.bloqueada = true;
+              f.vx = -f.vx * 0.22;
+              f.vz = -f.vz * 0.22;
+              f.vy = 1.1;
+              f.life = 0;
+              this.callbacks.onPlayerStatusMsg?.('🛡️ Flecha bloqueada pelo escudo!');
+              this.pushHudSnapshot(true);
+              break;
             } else if (this.damageCooldown <= 0) {
               this.damageCooldown = 0.5;
               const def = this.getTotalDefense();
@@ -8780,7 +8797,7 @@ export class BrasilWorldEngine {
         this.ultimoAgressorId = m.id;
         this.ultimoAgressorAte = performance.now() + 20000;
         const rawDmg = m.kind === 'finalboss' ? 12 : m.kind === 'goldboss' ? 9 : m.kind === 'boss' ? 7 : m.kind === 'zombie' ? 3 : 2;
-        if (this.shieldBlocking) {
+        if (this.escudoBloqueiaDeFrente(m.x - this.pos.x, m.z - this.pos.z)) {
           const blockedDmg = Math.max(0, Math.floor(rawDmg * 0.2));
           soundEngine.playShieldBlock();
           const pushX = m.x - this.pos.x;
@@ -8814,7 +8831,11 @@ export class BrasilWorldEngine {
 
       m.rig.group.position.set(m.x, m.y + puloOffset, m.z);
       m.rig.group.rotation.y = m.yaw;
-      m.rig.animate(elapsed, walking, nowMs < m.hitFlashUntil, m.kind === 'skeleton' ? (m.aimBlend ?? 0) : 0);
+      // Otimizacao sem enfeiar: mob longe nao anima todo frame
+      // (ninguem ve o detalhe), perto anima normal.
+      if (Math.hypot(this.pos.x - m.x, this.pos.z - m.z) < 56 || this.frameContador % 6 === 0) {
+        m.rig.animate(elapsed, walking, nowMs < m.hitFlashUntil, m.kind === 'skeleton' ? (m.aimBlend ?? 0) : 0);
+      }
     }
   }
 
@@ -8996,8 +9017,13 @@ export class BrasilWorldEngine {
         if (this.padJust('mine')) this.setMiningHeld(true);
         if (this.padReleased('mine')) this.setMiningHeld(false);
         if (this.padReleased('place')) this.soltarArco();
+        // Controle: segurar o botao de colocar/usar com escudo na mao
+        // levanta o escudo para defender das flechas, igual ao botao
+        // direito do mouse. Arco na mao continua puxando a flecha.
+        this.gpShieldHeld = this.padHeld('place') && this.hasShieldEquipped() && !this.arcoNaMao();
         if (this.padJust('place')) {
-          if (this.hasFoodInHands() && !this.arcoNaMao()) this.eatHeldFood();
+          if (this.hasShieldEquipped() && !this.arcoNaMao()) { /* escudo levantado segurando */ }
+          else if (this.hasFoodInHands() && !this.arcoNaMao()) this.eatHeldFood();
           else if (this.arcoNaMao()) this.comecarPuxarArco();
           else if (this.tentarAbrirLivro()) { /* livro aberto */ }
           else if (this.temItemDeColocarNaMao()) this.placeBlockAtTarget();
@@ -9016,6 +9042,7 @@ export class BrasilWorldEngine {
       this.gpJump = false;
       this.gpDown = false;
       this.gpBoost = false;
+      this.gpShieldHeld = false;
       // Setinha do controle nas telas, igual ao Minecraft de console:
       // analogico esquerdo ou D-pad move, A confirma (pega/troca o
       // item), B volta/fecha. So aparece com tela aberta.
@@ -9616,6 +9643,7 @@ export class BrasilWorldEngine {
         this.montadoEm && this.montariaControlada
           ? { speed: speedXZ, airborne: !this.onGround, turn: this.montariaTurnRate }
           : null,
+        this.shieldBlocking,
       );
     }
   }

@@ -31,12 +31,13 @@ export function interpretarComandoTp(txt: string): ComandoTp | null {
   if (!baixo.startsWith('/')) return null;
   const partes = limpo.split(/\s+/);
   const cmd = partes[0].toLowerCase();
-  const alvo = (partes[1] || '').replace(/^@/, '').trim();
+  // Aceita /tp @Maria, /tp @ Maria e /tp Maria (com e sem @).
+  const alvo = partes.slice(1).join(' ').replace(/^@\s*/, '').trim();
   if (cmd === '/tpaccept' || cmd === '/tpaceitar' || cmd === '/aceitar') return { tipo: 'aceitar' };
   if (cmd === '/tpdeny' || cmd === '/tprecusar' || cmd === '/recusar') return { tipo: 'recusar' };
   if (cmd === '/ajuda' || cmd === '/help' || cmd === '/comandos') return { tipo: 'ajuda' };
   if (cmd === '/tp') {
-    if (!alvo) return { tipo: 'erro', erro: 'Uso: /tp <usuário> — exemplo: /tp Maria' };
+    if (!alvo) return { tipo: 'erro', erro: 'Uso: /tp @<usuário> — exemplo: /tp @Maria (teleporta você até ele)' };
     return { tipo: 'tp', alvo };
   }
   if (cmd === '/tpa') {
@@ -48,7 +49,7 @@ export function interpretarComandoTp(txt: string): ComandoTp | null {
 
 export const AJUDA_COMANDOS = [
   '📜 Comandos: /tpa <usuário> pede teleporte · /tpaccept aceita · /tpdeny recusa',
-  '/tp <usuário> — dono teleporta direto; jogador comum manda pedido',
+  '/tp @<usuário> — teleporta você até o amigo (dono direto; jogador comum manda pedido). Aceita com/sem @ e nome parcial: /tp @Mar',
   '/darouro <nome> <quantidade> — só o dono dá moedas de ouro',
 ];
 

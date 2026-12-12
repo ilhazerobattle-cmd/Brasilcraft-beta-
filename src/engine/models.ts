@@ -518,14 +518,19 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
   } else if (info.kind === 'shield') {
     const shieldTex = createArmorPlateTexture(info.previewColor, info.accentColor, 'chest');
     const shieldMat = new THREE.MeshStandardMaterial({ map: shieldTex, roughness, metalness });
-    const board = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.055), shieldMat);
-    board.position.set(0, 0.12, 0);
-    const rimTop = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.055, 0.07), accentMat);
-    rimTop.position.set(0, 0.32, 0);
-    const rimBot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.055, 0.07), accentMat);
-    rimBot.position.set(0, -0.08, 0);
-    const boss = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.085), accentMat);
-    boss.position.set(0, 0.14, 0.015);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.6, 0.055), shieldMat);
+    board.position.set(0, 0.14, 0);
+    const rimTop = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.06, 0.07), accentMat);
+    rimTop.position.set(0, 0.42, 0);
+    const rimBot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.07), accentMat);
+    rimBot.position.set(0, -0.14, 0);
+    const rimL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.6, 0.07), accentMat);
+    rimL.position.set(-0.21, 0.14, 0);
+    const rimR = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.6, 0.07), accentMat);
+    rimR.position.set(0.21, 0.14, 0);
+    const boss = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.09), accentMat);
+    boss.position.set(0, 0.16, 0.015);
+    g.add(rimL, rimR);
     g.add(board, rimTop, rimBot, boss);
   } else if (itemId === ITEM_IDS.STICK) {
     const stick = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.34, 0.055), handleMat);
@@ -678,7 +683,7 @@ export interface CharacterRig {
   setHeldBlock: (itemId: number) => void;
   setOffhandItem: (itemId: number) => void;
   setArmor: (armor?: ArmorLoadout) => void;
-  animate: (time: number, walking: boolean, swimming: boolean, sitting: boolean, mining?: boolean, crouching?: boolean, riding?: { speed: number; airborne: boolean; turn: number } | null) => void;
+  animate: (time: number, walking: boolean, swimming: boolean, sitting: boolean, mining?: boolean, crouching?: boolean, riding?: { speed: number; airborne: boolean; turn: number } | null, blocking?: boolean) => void;
 }
 
 export function createCharacterModel(name: string, skin: SkinConfig, showNameplate = true): CharacterRig {
@@ -1143,7 +1148,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       }
     },
     setArmor: rebuildArmor,
-    animate: (time: number, walking: boolean, swimming: boolean, sitting: boolean, mining = false, crouching = false, riding: { speed: number; airborne: boolean; turn: number } | null = null) => {
+    animate: (time: number, walking: boolean, swimming: boolean, sitting: boolean, mining = false, crouching = false, riding: { speed: number; airborne: boolean; turn: number } | null = null, blocking = false) => {
       const dt =
         lastAnimateTime === null || time < lastAnimateTime
           ? 1 / 60
@@ -1197,6 +1202,12 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       if (mining && !swimming) {
         rightArm.rotation.x = -0.95 - Math.abs(Math.sin(time * 18)) * 0.85;
         rightArm.rotation.z = 0.15;
+      }
+      // Escudo levantado: braco esquerdo sobe na frente do corpo,
+      // segurando o escudo virado para quem ataca (3a pessoa).
+      if (blocking && !swimming) {
+        leftArm.rotation.x = -1.15;
+        leftArm.rotation.z = -0.18;
       }
 
       // Pose de agachar igual ao Minecraft (sneak): o quadril desce,

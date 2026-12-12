@@ -352,14 +352,15 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-escudo',
     name: 'Escudo Colonial',
-    description: 'Equipe na mão esquerda para bloquear ataques noturnos.',
+    description: 'Segura o botão direito/Colocar para levantar e bloquear flechas de frente, igual ao Minecraft.',
     category: 'armaduras',
     ingredients: [
-      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 4 },
-      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 2 },
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 6 },
+      { blockId: ITEM_IDS.IRON_INGOT, count: 1 },
     ],
     outputBlockId: ITEM_IDS.SHIELD,
     outputCount: 1,
+    formaGrade: ['121', '111', '.1.'],
   },
   {
     id: 'rec-escudo-ferro',
@@ -377,7 +378,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-escudo-diamante',
     name: 'Escudo de Diamante',
-    description: 'Escudo lendário de diamante com emblema esmeralda.',
+    description: 'Escudo lendário de diamante com emblema esmeralda. Levanta para bloquear flechas.',
     category: 'armaduras',
     ingredients: [
       { blockId: ITEM_IDS.IRON_INGOT, count: 2 },
@@ -385,6 +386,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ],
     outputBlockId: ITEM_IDS.DIAMOND_SHIELD,
     outputCount: 1,
+    formaGrade: ['21', '21', '2.'],
   },
   {
     id: 'rec-capacete',

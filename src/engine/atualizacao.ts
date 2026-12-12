@@ -13,8 +13,8 @@
 // atualizar o atualizacao.json na raiz do repositório com o mesmo
 // versionCode/marca. O workflow publica o APK na release "atualizacao".
 
-export const VERSAO_ATUAL_CODIGO = 2026121145;
-export const VERSAO_ATUAL_MARCA = 'amigo-ponto · 12/12';
+export const VERSAO_ATUAL_CODIGO = 2026121146;
+export const VERSAO_ATUAL_MARCA = 'escudo-flecha · 12/12';
 
 const URL_VERSAO =
   'https://raw.githubusercontent.com/ilhazerobattle-cmd/Brasilcraft-beta-/main/atualizacao.json';
