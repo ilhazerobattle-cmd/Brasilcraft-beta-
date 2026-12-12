@@ -40,6 +40,46 @@ function bolinha(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: numb
   }
 }
 
+// Montinho piramidal pixelado (formato da imagem do po do Minecraft
+// que o Gilberto mandou): pico estreito no topo descendo em degraus
+// ate a base larga, luz de um lado, sombra escura do outro e embaixo.
+// Vale para o po/drop de TODOS os minerios, cada um na sua cor.
+const MAPA_MONTINHO = [
+  '................',
+  '................',
+  '................',
+  '.......hl.......',
+  '......hlms......',
+  '.....hmlmms.....',
+  '....hmlhymss....',
+  '...hlmsllmssd...',
+  '..hsmlyhmmssdd..',
+  '..lmsmmmysmsdd..',
+  '..lmlymmmsdsdd..',
+  '...lmmmlmsmsd...',
+  '....ssdsdddd....',
+  '......dddd......',
+  '................',
+  '................',
+];
+
+function desenharMontinho(ctx: CanvasRenderingContext2D, cores: Record<string, string>) {
+  MAPA_MONTINHO.forEach((linha, oy) => {
+    [...linha].forEach((c, ox) => { if (cores[c]) px(ctx, ox, oy, cores[c]); });
+  });
+}
+
+function coresMontinho(main: string, accent: string): Record<string, string> {
+  return {
+    d: shadeColor(main, 0.32),
+    s: shadeColor(main, 0.55),
+    m: main,
+    l: shadeColor(main, 1.25),
+    h: shadeColor(main, 1.55),
+    y: accent,
+  };
+}
+
 function desenharItemProprio(
   ctx: CanvasRenderingContext2D,
   itemId: number,
@@ -263,18 +303,10 @@ function desenharItemProprio(
   }
 
   // ---------- Gemas, plantas das dimensões e chaves ----------
-  const gemas: number[] = [I.DIAMOND, I.EMERALD, I.TOPAZ, I.AMETISTA, I.TURMALINA, I.AGUA_MARINHA, I.OPALA, I.CITRINO, I.QUARTZO_ROSA];
+  const gemas: number[] = [I.DIAMOND, I.EMERALD, I.TOPAZ, I.AMETISTA, I.TURMALINA, I.AGUA_MARINHA, I.OPALA, I.CITRINO, I.QUARTZO_ROSA, I.QUARTZO];
   if (gemas.includes(itemId)) {
-    // Cristal lapidado da cor da gema, com brilho.
-    px(ctx, 6, 2, hi, 4, 2);
-    px(ctx, 4, 4, main, 8, 4);
-    px(ctx, 5, 8, main, 6, 3);
-    px(ctx, 6, 11, lo, 4, 2);
-    px(ctx, 7, 13, lo, 2, 1);
-    px(ctx, 5, 5, '#ffffff', 2, 3);
-    px(ctx, 9, 4, accent, 2, 6);
-    px(ctx, 2, 3, '#ffffff');
-    px(ctx, 13, 6, '#ffffff');
+    // Drop da gema em montinho piramidal pixelado, na cor dela.
+    desenharMontinho(ctx, coresMontinho(main, accent));
     return true;
   }
   if (itemId === I.ERVA_DOURADA || itemId === I.FLOR_SOMBRIA) {
@@ -649,13 +681,6 @@ function desenharItemProprio(
     px(ctx, 6, 6, '#fecaca', 2, 2);
     return true;
   }
-  if (itemId === I.QUARTZO) {
-    px(ctx, 7, 1, '#ffffff', 3, 12);
-    px(ctx, 4, 5, '#e2e8f0', 3, 8);
-    px(ctx, 10, 7, '#cbd5e1', 3, 6);
-    px(ctx, 8, 3, '#f8fafc', 1, 8);
-    return true;
-  }
   if (itemId === I.PLACA_MADEIRA) {
     px(ctx, 2, 3, '#8a5a2b', 12, 7);
     px(ctx, 3, 4, '#b07a3f', 10, 5);
@@ -689,36 +714,23 @@ function desenharItemProprio(
     return true;
   }
   if (itemId === I.CRISTAL_BRASA_VIVA) {
-    // Po de Brasa Viva no formato da imagem que o Gilberto mandou
-    // (montinho piramidal do po do Minecraft): pico estreito no
-    // topo descendo em degraus ate a base larga, luz no lado
-    // esquerdo/centro, sombra escura no lado direito e embaixo.
-    // Mesma silhueta da referencia, nas cores da Brasa Viva
-    // (verde-azulado com brasas amarelas) para nao virar redstone.
-    const mapa = [
-      '................',
-      '................',
-      '................',
-      '.......hl.......',
-      '......hlms......',
-      '.....hmlmms.....',
-      '....hmlhymss....',
-      '...hlmsllmssd...',
-      '..hsmlyhmmssdd..',
-      '..lmsmmmysmsdd..',
-      '..lmlymmmsdsdd..',
-      '...lmmmlmsmsd...',
-      '....ssdsdddd....',
-      '......dddd......',
-      '................',
-      '................',
-    ];
-    const cores: Record<string, string> = {
+    // Po de Brasa Viva: montinho piramidal verde-azulado com brasas amarelas.
+    desenharMontinho(ctx, {
       d: '#03211f', s: '#065f57', m: '#0d9488', l: '#2dd4bf', h: '#a7f3ea', y: '#facc15',
-    };
-    mapa.forEach((linha, oy) => {
-      [...linha].forEach((c, ox) => { if (cores[c]) px(ctx, ox, oy, cores[c]); });
     });
+    return true;
+  }
+  if (itemId === I.COAL) {
+    // Carvao em montinho piramidal de cinzas escuras com brilho.
+    desenharMontinho(ctx, {
+      d: '#09090b', s: '#27272a', m: '#3f3f46', l: '#52525b', h: '#a1a1aa', y: '#71717a',
+    });
+    return true;
+  }
+  if (itemId === I.IRON_INGOT || itemId === I.GOLD_INGOT || itemId === I.REDSTONE || itemId === I.POLVORA) {
+    // Barra de ferro/ouro e pos (redstone/polvora) no mesmo montinho,
+    // cada um na sua cor.
+    desenharMontinho(ctx, coresMontinho(main, accent));
     return true;
   }
   if (itemId === B.PLACA_PRESSAO_MADEIRA || itemId === B.PLACA_PRESSAO_PEDRA) {
@@ -1245,19 +1257,8 @@ function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
     for (let i = 3; i <= 12; i++) {
       px(ctx, i, 15 - i, wood, 2, 2);
     }
-  } else if (itemId === ITEM_IDS.COAL) {
-    px(ctx, 4, 4, '#18181b', 8, 8);
-    px(ctx, 5, 3, '#3f3f46', 6, 7);
-    px(ctx, 6, 5, '#52525b', 2, 2);
-  } else if (itemId === ITEM_IDS.IRON_INGOT || itemId === ITEM_IDS.GOLD_INGOT) {
-    px(ctx, 3, 6, lo, 10, 6);
-    px(ctx, 4, 5, main, 8, 5);
-    px(ctx, 5, 5, hi, 6, 2);
-  } else if (itemId === ITEM_IDS.DIAMOND || itemId === ITEM_IDS.EMERALD) {
-    px(ctx, 5, 2, accent, 6, 12);
-    px(ctx, 3, 4, main, 10, 8);
-    px(ctx, 5, 4, hi, 5, 5);
-    px(ctx, 6, 5, '#ffffff', 2, 2);
+  } else if (itemId === ITEM_IDS.COAL || itemId === ITEM_IDS.IRON_INGOT || itemId === ITEM_IDS.GOLD_INGOT || itemId === ITEM_IDS.DIAMOND || itemId === ITEM_IDS.EMERALD) {
+    desenharMontinho(ctx, coresMontinho(main, accent));
   } else if (itemId === ITEM_IDS.BONE) {
     px(ctx, 3, 10, accent, 3, 3);
     px(ctx, 10, 3, accent, 3, 3);
