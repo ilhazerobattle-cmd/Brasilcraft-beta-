@@ -38,7 +38,9 @@ import {
   createCharacterModel,
   createDroppedItemMesh,
   createFirstPersonHand,
+  BOITATA_ESCALA,
   createNightMobModel,
+  REI_BOITATA_ESCALA,
   createShipwreckModel,
   createSoccerBallModel,
   createToucanModel,
@@ -4219,11 +4221,11 @@ export class BrasilWorldEngine {
 
   private spawnBossIfNeeded() {
     if (this.bossDefeated || this.mobs.some((m) => m.kind === 'boss')) return;
-    const x = 12.5;
+    const x = 16.5;
     const y = 23;
     const z = 0.5;
     const rig = createNightMobModel('boss');
-    rig.group.scale.setScalar(2.4);
+    rig.group.scale.setScalar(BOITATA_ESCALA);
     rig.group.position.set(x, y, z);
     this.scene.add(rig.group);
     this.mobs.push({
@@ -4319,7 +4321,7 @@ export class BrasilWorldEngine {
     for (const m of this.mobs) {
       const info = nomes[m.kind];
       if (!info || m.hp <= 0) continue;
-      if (Math.hypot(this.pos.x - m.x, this.pos.z - m.z) > 30) continue;
+      if (Math.hypot(this.pos.x - m.x, this.pos.z - m.z) > 44) continue;
       return { name: info.name, hp: Math.max(0, Math.ceil(m.hp)), maxHp: m.maxHp, color: info.color };
     }
     return null;
@@ -4379,7 +4381,7 @@ export class BrasilWorldEngine {
     const y = 23;
     const z = 0.5;
     const rig = createNightMobModel('finalboss');
-    rig.group.scale.setScalar(3.2);
+    rig.group.scale.setScalar(REI_BOITATA_ESCALA);
     rig.group.position.set(x, y, z);
     this.scene.add(rig.group);
     this.mobs.push({
@@ -5594,6 +5596,48 @@ export class BrasilWorldEngine {
     this.handSwing = 0.8;
   }
 
+  /**
+   * Ponto mais perto do corpo gigante do Boitatá/Rei (cabeça, pescoço
+   * e segmentos até a cauda) para um ponto do mundo. Sem isso, espada
+   * e flecha só acertavam o centro e o chefão gigante parecia
+   * intocável. Devolve a distância até a superfície do corpo e o
+   * ponto mais perto (para a mira).
+   */
+  private pontoCorpoBoitata(
+    mob: NightMobEntity,
+    px: number,
+    py: number,
+    pz: number,
+  ): { distSuperficie: number; x: number; y: number; z: number } {
+    const escala = mob.kind === 'finalboss' ? REI_BOITATA_ESCALA : BOITATA_ESCALA;
+    const sin = Math.sin(mob.yaw);
+    const cos = Math.cos(mob.yaw);
+    // Amostras no espaço do modelo: [y, z, raio] da cabeça à cauda.
+    const amostras: Array<[number, number, number]> = [
+      [1.24, 0.55, 0.3],
+      [1.04, 0.48, 0.24],
+      [0.82, 0.42, 0.26],
+      [0.58, 0.34, 0.28],
+      [0.36, 0.26, 0.3],
+    ];
+    for (let i = 0; i < 13; i++) {
+      const t = i / 12;
+      const raio = 0.3 * (1 - t * 0.72);
+      amostras.push([raio * 0.88, 0.1 - i * 0.235, raio]);
+    }
+    let melhor = { distSuperficie: Number.POSITIVE_INFINITY, x: mob.x, y: mob.y, z: mob.z };
+    for (const [ly, lz, lraio] of amostras) {
+      const wx = mob.x + lz * escala * sin;
+      const wy = mob.y + ly * escala;
+      const wz = mob.z + lz * escala * cos;
+      const dist = Math.hypot(px - wx, py - wy, pz - wz) - lraio * escala;
+      if (dist < melhor.distSuperficie) {
+        melhor = { distSuperficie: dist, x: wx, y: wy, z: wz };
+      }
+    }
+    return melhor;
+  }
+
   private tryAttackMob(): boolean {
     if (this.activeVehicleId || this.attackCooldown > 0) return false;
     const eyeX = this.pos.x;
@@ -5607,6 +5651,22 @@ export class BrasilWorldEngine {
     let hitMob: NightMobEntity | null = null;
     let bestDist = 3.9;
     for (const mob of this.mobs) {
+      if (mob.kind === 'boss' || mob.kind === 'finalboss') {
+        // Chefão gigante: vale acertar cabeça, pescoço ou qualquer
+        // parte do corpo comprido, não só o centro.
+        const ponto = this.pontoCorpoBoitata(mob, eyeX, eyeY, eyeZ);
+        if (ponto.distSuperficie > 3.6) continue;
+        const mx = ponto.x - eyeX;
+        const my = ponto.y - eyeY;
+        const mz = ponto.z - eyeZ;
+        const d = Math.max(0.1, Math.hypot(mx, my, mz));
+        const dot = (mx * fx + my * fy + mz * fz) / d;
+        if (dot > 0.45 && ponto.distSuperficie < bestDist) {
+          bestDist = ponto.distSuperficie;
+          hitMob = mob;
+        }
+        continue;
+      }
       const mx = mob.x - eyeX;
       const my = mob.y + 0.9 - eyeY;
       const mz = mob.z - eyeZ;
@@ -5701,7 +5761,10 @@ export class BrasilWorldEngine {
     const kx = hitMob.x - this.pos.x;
     const kz = hitMob.z - this.pos.z;
     const klen = Math.max(0.1, Math.hypot(kx, kz));
-    const kbForce = (isCrit ? 9.2 : 6.6) + kbExtra;
+    // Chefão gigante quase não sai do lugar com empurrão (senão era
+    // jogado para dentro da parede da arena).
+    const pesoBoss = hitMob.kind === 'finalboss' ? 0.1 : hitMob.kind === 'boss' ? 0.22 : hitMob.kind === 'goldboss' ? 0.4 : 1;
+    const kbForce = ((isCrit ? 9.2 : 6.6) + kbExtra) * pesoBoss;
     hitMob.vx = (kx / klen) * kbForce;
     hitMob.vz = (kz / klen) * kbForce;
 
@@ -9552,7 +9615,10 @@ export class BrasilWorldEngine {
           let acertou = false;
           for (const mob of this.mobs) {
             const dh = Math.hypot(mob.x - f.x, mob.z - f.z);
-            if (dh < 0.65 && f.y > mob.y - 0.1 && f.y < mob.y + 2.1) {
+            const acertouGigante =
+              (mob.kind === 'boss' || mob.kind === 'finalboss') &&
+              this.pontoCorpoBoitata(mob, f.x, f.y, f.z).distSuperficie < 0.2;
+            if (acertouGigante || (dh < 0.65 && f.y > mob.y - 0.1 && f.y < mob.y + 2.1)) {
               soundEngine.playArrowHit();
               if (f.fogo) this.incendiarMob(mob, 5);
               this.aplicarDanoMob(mob, f.dano ?? 5, false, f.impacto || 0);
@@ -9838,12 +9904,15 @@ export class BrasilWorldEngine {
         }
         const alvoMira = esqueletoMirando && temVisao ? Math.min(1, 0.35 + ((m.drawTimer ?? 0) / 0.85) * 0.65) : 0;
         m.aimBlend = (m.aimBlend ?? 0) + (alvoMira - (m.aimBlend ?? 0)) * Math.min(1, stepDt * 7);
-      } else if (!this.activeVehicleId && distPlayer < 22) {
+      } else if (!this.activeVehicleId && distPlayer < (m.kind === 'boss' || m.kind === 'finalboss' ? 34 : 22)) {
         const dx = this.pos.x - m.x;
         const dz = this.pos.z - m.z;
         m.yaw = Math.atan2(dx, dz);
-        if (distPlayer > 1.35) {
-          const speed = m.kind === 'spider' ? 3.8 : m.kind === 'boss' ? 2.2 : m.kind === 'finalboss' ? 3.4 : m.kind === 'goldboss' ? 2.8 : 2.9;
+        // Chefão gigante para com a cabeça perto do jogador, sem
+        // enfiar o corpo inteiro em cima dele.
+        const distanciaParada = m.kind === 'finalboss' ? 8.4 : m.kind === 'boss' ? 5.0 : 1.35;
+        if (distPlayer > distanciaParada) {
+          const speed = m.kind === 'spider' ? 3.8 : m.kind === 'boss' ? 2.7 : m.kind === 'finalboss' ? 3.6 : m.kind === 'goldboss' ? 2.8 : 2.9;
           moveX += (dx / Math.max(0.1, distPlayer)) * speed * stepDt;
           moveZ += (dz / Math.max(0.1, distPlayer)) * speed * stepDt;
           walking = true;
@@ -9871,7 +9940,10 @@ export class BrasilWorldEngine {
       const yAntes = m.y;
       const xAntes = m.x;
       const zAntes = m.z;
-      const stepY = this.tryEntityStepY(nx, nz, m.y, m.y, 0.34, { atualX: m.x, atualZ: m.z, modoAgua: 'nadar', segueAlvo: true });
+      // Raio de colisão do tamanho do corpo: o gigante não atravessa
+      // parede nem fica preso no chão da arena.
+      const raioMob = m.kind === 'finalboss' ? 2.3 : m.kind === 'boss' ? 1.35 : 0.34;
+      const stepY = this.tryEntityStepY(nx, nz, m.y, m.y, raioMob, { atualX: m.x, atualZ: m.z, modoAgua: 'nadar', segueAlvo: true });
       let moveu = false;
       if (stepY !== null) {
         m.x = nx;
@@ -9879,13 +9951,13 @@ export class BrasilWorldEngine {
         m.y = stepY;
         moveu = true;
       } else {
-        const sx = this.tryEntityStepY(nx, m.z, m.y, m.y, 0.34, { atualX: m.x, atualZ: m.z, modoAgua: 'nadar', segueAlvo: true });
+        const sx = this.tryEntityStepY(nx, m.z, m.y, m.y, raioMob, { atualX: m.x, atualZ: m.z, modoAgua: 'nadar', segueAlvo: true });
         if (sx !== null) {
           m.x = nx;
           m.y = sx;
           moveu = true;
         } else {
-          const sz = this.tryEntityStepY(m.x, nz, m.y, m.y, 0.34, { atualX: m.x, atualZ: m.z, modoAgua: 'nadar', segueAlvo: true });
+          const sz = this.tryEntityStepY(m.x, nz, m.y, m.y, raioMob, { atualX: m.x, atualZ: m.z, modoAgua: 'nadar', segueAlvo: true });
           if (sz !== null) {
             m.z = nz;
             m.y = sz;
@@ -9958,6 +10030,14 @@ export class BrasilWorldEngine {
           if (moveu && m.y > yAntes + 0.55 && m.puloT === undefined) m.puloT = 0;
         }
       }
+      // Chefão gigante fica dentro da arena da Dimensão Sombria: o
+      // centro é travado para a cauda comprida não entrar na parede.
+      if (this.dimension === 'sombria' && (m.kind === 'boss' || m.kind === 'finalboss')) {
+        const limiteCentro = m.kind === 'finalboss' ? 11 : 19;
+        m.x = Math.max(-limiteCentro, Math.min(limiteCentro, m.x));
+        m.z = Math.max(-limiteCentro, Math.min(limiteCentro, m.z));
+        if (m.y < 22.5) m.y = 23;
+      }
       // Arco do pulo (so visual: a logica usa o y do chao).
       let puloOffset = 0;
       if (m.puloT !== undefined) {
@@ -9970,7 +10050,7 @@ export class BrasilWorldEngine {
       }
 
       // Melee attack against player (mitigated by Shield Blocking + equipped Armor)
-      if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 2.6 : m.kind === 'finalboss' || m.kind === 'goldboss' ? 3.4 : 1.65) && Math.abs(this.pos.y - m.y) < 2.6 && m.attackCd <= 0 && this.damageCooldown <= 0) {
+      if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 7.0 : m.kind === 'finalboss' ? 11.0 : m.kind === 'goldboss' ? 3.4 : 1.65) && Math.abs(this.pos.y - m.y) < (m.kind === 'finalboss' ? 9 : m.kind === 'boss' ? 6 : 2.6) && m.attackCd <= 0 && this.damageCooldown <= 0) {
         m.attackCd = 1.25;
         this.damageCooldown = 0.65;
         this.ultimoAgressorId = m.id;

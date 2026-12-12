@@ -2914,6 +2914,15 @@ export function createAquaticModel(kind: AquaticKind): {
 
 export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss' | 'goldboss';
 
+// Tamanho dos chefões serpente (pedido do Gilberto: bem maior, e o Rei
+// de 500 de vida BEM maior que o Boitatá comum). O modelo tem ~3,9
+// unidades de comprimento e ~1,9 de altura, então:
+// Boitatá 4.8 = ~19 blocos de comprimento e ~9 de altura;
+// Rei 8.4 = ~33 blocos de comprimento e ~16 de altura (coroa/chamas).
+// O motor usa as mesmas escalas na colisão, no alcance e na hitbox.
+export const BOITATA_ESCALA = 4.8;
+export const REI_BOITATA_ESCALA = 8.4;
+
 export interface NightMobRig {
   group: THREE.Group;
   kind: NightMobKind;

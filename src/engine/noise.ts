@@ -2187,13 +2187,15 @@ function* generateDimensionChunkSteps(cx: number, cz: number, dim: DimensionId):
         }
         if (wx === -3 && wz === 0) put(lx, 31, lz, BLOCK_IDS.ALTAR_TESOURO);
       } else {
-        // Arena fechada com piso acima da água; o Boitatá fica lá dentro
+        // Arena fechada gigante (65x65, muralha alta): o Boitatá
+        // gigante e o Rei Boitatá bem maior precisam de espaço para
+        // serpenteando lutar sem travar nas paredes.
         const ring = Math.max(Math.abs(wx), Math.abs(wz));
-        if (ring <= 20) {
+        if (ring <= 32) {
           for (let y = 1; y <= 21; y++) put(lx, y, lz, BLOCK_IDS.STONE);
           put(lx, 22, lz, BLOCK_IDS.ASPHALT);
-        } else if (ring <= 22) {
-          for (let y = 1; y <= 30; y++) put(lx, y, lz, BLOCK_IDS.STONE);
+        } else if (ring <= 34) {
+          for (let y = 1; y <= 46; y++) put(lx, y, lz, BLOCK_IDS.STONE);
         }
         // Saída verde bonitinha com moldura 4x5 (miolo 2x3 em
         // x -19..-18, y 24..26), na beira da arena como antes.
@@ -2210,9 +2212,9 @@ function* generateDimensionChunkSteps(cx: number, cz: number, dim: DimensionId):
         if (wx === 0 && (wz === 12 || wz === 16)) put(lx, 23, lz, BLOCK_IDS.LANTERN);
         // Flora da Dimensão Sombria: cogumelo gigante roxo, Flor da Sombra
         // (Poção de Cura) e Cogumelo Sombrio (Poção de Velocidade).
-        if (ring <= 19 && ring >= 2 && !(wz === 0 && wx >= -20 && wx <= -17)) {
+        if (ring <= 31 && ring >= 2 && !(wz === 0 && wx >= -20 && wx <= -17)) {
           const fr = hash2D(wx * 23 + 11, wz * 29 + 4);
-          if (fr > 0.95) {
+          if (fr > 0.95 && ring >= 26) {
             put(lx, 23, lz, BLOCK_IDS.LOG_PALM);
             put(lx, 24, lz, BLOCK_IDS.LOG_PALM);
             for (let dx = -1; dx <= 1; dx++) {
