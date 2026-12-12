@@ -87,6 +87,20 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 1,
   },
 
+  {
+    id: 'rec-mesa-fusao',
+    name: 'Mesa de Fusão',
+    description: 'Bigorna para fundir livro encantado no equipamento: na grade 3x3, 3 barras de ferro em cima e 2 pedras quebradas embaixo. Coloque no mundo, abra e escolha o equipamento e o livro.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.IRON_INGOT, count: 3 },
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 2 },
+    ],
+    outputBlockId: BLOCK_IDS.MESA_FUSAO,
+    outputCount: 1,
+    formaGrade: ['111', '.2.', '.2.'],
+  },
+
   // --- Ferramentas & Armas (Madeira -> Pedra -> Ferro -> Ouro -> Diamante) ---
   {
     id: 'rec-picareta-madeira',

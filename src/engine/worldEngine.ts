@@ -215,6 +215,10 @@ export interface WorldCallbacks {
   onOpenMesa?: () => void;
   /** O jogador abriu a Mesa de Encantamento. */
   onOpenEncantamento?: () => void;
+  /** O jogador abriu a Mesa de Fusão (bigorna de livro encantado). */
+  onOpenFusao?: () => void;
+  /** O jogador abriu o caixãozinho da morte para pegar os itens. */
+  onAbrirCaixao?: (caixaoId: string) => void;
   /** O jogador usou o livro Guia dos Portais na mão: abrir a leitura. */
   onOpenBook?: () => void;
   onConsumeItem?: (itemId: number) => boolean;
@@ -440,6 +444,11 @@ export class BrasilWorldEngine {
   private altarCooldown = 0;
   private potionForcaUntil = 0;
   private potionVelocidadeUntil = 0;
+  // Encantamentos fundidos nos equipamentos (livro + Mesa de Fusão):
+  // itemId -> tipos ('dano' | 'protecao' | 'velocidade' | 'durabilidade').
+  private encantamentos: Record<number, string[]> = {};
+  // Caixõezinhos da morte visíveis no mundo (conteúdo fica no App/save).
+  private caixoesVisuais: { id: string; x: number; y: number; z: number; dimension: string; group: THREE.Group }[] = [];
   private lastCenterCx = 9999;
   private lastCenterCz = 9999;
 
@@ -2040,6 +2049,9 @@ export class BrasilWorldEngine {
       } else if (this.findTargetedEncantamentoKey()) {
         this.exitPointerLock();
         this.callbacks.onOpenEncantamento?.();
+      } else if (this.findTargetedFusaoKey()) {
+        this.exitPointerLock();
+        this.callbacks.onOpenFusao?.();
       } else if (this.hasShieldEquipped()) {
         this.rightMouseDown = true;
       } else if (this.mousePreso) {
@@ -2959,6 +2971,9 @@ export class BrasilWorldEngine {
     for (const id of [this.armor.helmet, this.armor.chestplate, this.armor.leggings, this.armor.boots]) {
       const info = getItemInfo(id);
       if (info?.defense) def += info.defense;
+    }
+    for (const id of [this.armor.helmet, this.armor.chestplate, this.armor.leggings, this.armor.boots]) {
+      if (this.temEncantamento(id, 'protecao')) def += 2;
     }
     const offInfo = getItemInfo(this.offhandItem);
     if (offInfo?.kind === 'shield' && offInfo.defense) def += offInfo.defense;
@@ -5028,6 +5043,7 @@ export class BrasilWorldEngine {
     const tool = getItemInfo(this.heldBlock);
     let dmg = tool?.damage ?? 2;
     // Poção de Força: dano dobrado enquanto durar o efeito
+    if (this.temEncantamento(this.heldBlock, 'dano')) dmg += 3;
     if (performance.now() < this.potionForcaUntil) dmg = Math.round(dmg * 2);
     const isCrit = !this.onGround && this.vel.y < -0.35 && this.pos.y >= WATER_LEVEL - 0.1;
     if (isCrit) {
@@ -5121,6 +5137,7 @@ export class BrasilWorldEngine {
     this.addExhaustion(0.1);
     const tool = getItemInfo(this.heldBlock);
     let dmg = danoFixo ?? tool?.damage ?? 2;
+    if (this.temEncantamento(this.heldBlock, 'dano')) dmg += 3;
     if (performance.now() < this.potionForcaUntil) dmg = Math.round(dmg * 2);
     soundEngine.playHitMob();
     an.hp -= dmg;
@@ -5381,6 +5398,7 @@ export class BrasilWorldEngine {
   /** Gasta 1 de durabilidade (igual ao Minecraft); criativo não gasta. */
   private gastarDurabilidade(itemId: number) {
     if (this.creativeMode || !itemId) return;
+    if (this.temEncantamento(itemId, 'durabilidade') && Math.random() < 0.5) return;
     this.callbacks.onDurabilidade?.(itemId);
   }
 
@@ -6510,6 +6528,32 @@ export class BrasilWorldEngine {
     return null;
   }
 
+  private findTargetedFusaoKey(): string | null {
+    if (this.targetBlock) {
+      const { x, y, z } = this.targetBlock;
+      if (this.getBlockAt(x, y, z) === BLOCK_IDS.MESA_FUSAO) return `${x},${y},${z}`;
+    }
+    return null;
+  }
+
+  private findNearbyFusaoKey(): string | null {
+    const targeted = this.findTargetedFusaoKey();
+    if (targeted) return targeted;
+    const px = Math.floor(this.pos.x);
+    const py = Math.floor(this.pos.y);
+    const pz = Math.floor(this.pos.z);
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dy = -1; dy <= 2; dy++) {
+        for (let dz = -3; dz <= 3; dz++) {
+          if (this.getBlockAt(px + dx, py + dy, pz + dz) === BLOCK_IDS.MESA_FUSAO) {
+            return `${px + dx},${py + dy},${pz + dz}`;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   /** Encantamento da Mesa de Encantamento: forca (dano dobrado) e
    *  velocidade por 3 minutos + cura leve, igual ao espirito do
    *  Minecraft. O custo (1 topazio) e cobrado pelo App. */
@@ -6521,6 +6565,74 @@ export class BrasilWorldEngine {
     this.handSwing = 0.9;
     this.callbacks.onPlayerStatusMsg?.('✨ Encantado! Dano dobrado e velocidade por 3 minutos!');
     this.pushHudSnapshot(true);
+  }
+
+  /** Encantamentos atuais dos equipamentos (vem do App/save). */
+  public setEncantamentos(map: Record<number, string[]>) {
+    this.encantamentos = { ...map };
+  }
+
+  private temEncantamento(itemId: number, tipo: string): boolean {
+    return Boolean(itemId && this.encantamentos[itemId]?.includes(tipo));
+  }
+
+  /** Posição/vida/fome atuais para o salvamento automático. */
+  public dadosParaSalvar() {
+    return {
+      x: this.pos.x, y: this.pos.y, z: this.pos.z,
+      yaw: this.yaw, pitch: this.pitch,
+      hp: this.hp, hunger: this.hunger, dimension: this.dimension,
+    };
+  }
+
+  /** Volta para onde estava (save) com vida/fome salvas. */
+  public restaurarDoSave(d: { x: number; y: number; z: number; yaw?: number; pitch?: number; hp?: number; hunger?: number; dimension?: string }) {
+    if (d.dimension && d.dimension !== this.dimension) {
+      this.enterDimension(d.dimension as DimensionId, Math.floor(d.x), Math.floor(d.z));
+    }
+    this.pos.set(d.x, d.y, d.z);
+    if (typeof d.yaw === 'number') this.yaw = d.yaw;
+    if (typeof d.pitch === 'number') this.pitch = d.pitch;
+    if (typeof d.hp === 'number' && d.hp > 0) this.hp = Math.min(this.maxHp, d.hp);
+    if (typeof d.hunger === 'number') this.hunger = Math.max(0, Math.min(this.maxHunger, d.hunger));
+    this.vel.set(0, 0, 0);
+    this.fallPeakY = this.pos.y;
+    this.pushHudSnapshot(true);
+  }
+
+  /** Mostra os caixõezinhos da morte no mundo (modelo próprio). */
+  public mostrarCaixoes(lista: { id: string; x: number; y: number; z: number; dimension: string }[]) {
+    for (const c of this.caixoesVisuais) this.scene.remove(c.group);
+    this.caixoesVisuais = [];
+    for (const c of lista) {
+      if (c.dimension !== this.dimension) continue;
+      const group = new THREE.Group();
+      const madeira = new THREE.MeshStandardMaterial({ color: '#5c3a21' });
+      const madeiraClara = new THREE.MeshStandardMaterial({ color: '#8a5a33' });
+      const caixa = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.42, 0.55), madeira);
+      caixa.position.y = 0.21;
+      const tampa = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.14, 0.6), madeiraClara);
+      tampa.position.y = 0.49;
+      const cruzV = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.34, 0.05),
+        new THREE.MeshStandardMaterial({ color: '#f8fafc', emissive: '#334155' }));
+      cruzV.position.set(0, 0.72, 0);
+      const cruzH = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.09, 0.05), cruzV.material);
+      cruzH.position.set(0, 0.76, 0);
+      group.add(caixa, tampa, cruzV, cruzH);
+      group.position.set(c.x, c.y, c.z);
+      this.scene.add(group);
+      this.caixoesVisuais.push({ ...c, group });
+    }
+  }
+
+  /** Caixãozinho perto do jogador (para abrir com E/toque). */
+  private caixaoPerto(): string | null {
+    for (const c of this.caixoesVisuais) {
+      if (Math.hypot(this.pos.x - c.x, this.pos.z - c.z) < 2.6 && Math.abs(this.pos.y - c.y) < 2.6) {
+        return c.id;
+      }
+    }
+    return null;
   }
 
   /** Baú de madeira na mira (bloco alvo), se houver. */
@@ -7269,6 +7381,17 @@ export class BrasilWorldEngine {
     if (this.findNearbyEncantamentoKey()) {
       this.exitPointerLock();
       this.callbacks.onOpenEncantamento?.();
+      return;
+    }
+    if (this.findNearbyFusaoKey()) {
+      this.exitPointerLock();
+      this.callbacks.onOpenFusao?.();
+      return;
+    }
+    const caixaoId = this.caixaoPerto();
+    if (caixaoId) {
+      this.exitPointerLock();
+      this.callbacks.onAbrirCaixao?.(caixaoId);
       return;
     }
     this.talkToNearbyNpc();
@@ -9734,8 +9857,9 @@ export class BrasilWorldEngine {
       : inWater ? (sprinting ? 7.2 : 5.2)
       : sprinting ? 10.6 : 7.0;
     const potionSpeedMult = performance.now() < this.potionVelocidadeUntil ? 1.5 : 1;
+    const encantoVelMult = this.temEncantamento(this.armor.boots, 'velocidade') || this.temEncantamento(this.heldBlock, 'velocidade') ? 1.25 : 1;
     // Agachado anda devagarinho (pontezinha com calma), igual Minecraft.
-    const maxSpeed = (boosted ? baseSpd * 1.45 : baseSpd) * bootsBonus * potionSpeedMult * (this.agachado ? 0.34 : 1);
+    const maxSpeed = (boosted ? baseSpd * 1.45 : baseSpd) * bootsBonus * potionSpeedMult * encantoVelMult * (this.agachado ? 0.34 : 1);
 
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);

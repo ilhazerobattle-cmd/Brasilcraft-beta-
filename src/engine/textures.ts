@@ -191,6 +191,10 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       if (faceDir === 'top') return TILE_INDEX.PORTAL_TO_SOMBRIA;
       if (faceDir === 'bottom') return TILE_INDEX.BASALT;
       return TILE_INDEX.AMETISTA_ORE;
+    case BLOCK_IDS.MESA_FUSAO:
+      if (faceDir === 'top') return TILE_INDEX.FURNACE_TOP;
+      if (faceDir === 'bottom') return TILE_INDEX.BASALT;
+      return TILE_INDEX.FURNACE_FRONT;
     case BLOCK_IDS.MESA_CONSTRUCAO:
       if (faceDir === 'top') return TILE_INDEX.MESA_TOP;
       if (faceDir === 'bottom') return TILE_INDEX.WOOD_PLANKS;

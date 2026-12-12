@@ -379,6 +379,7 @@ export default function App() {
   }, [conferirAtualizacao]);
   const atualizarAgora = () => {
     if (estadoAtualizacao.tipo !== 'nova') return;
+    salvarRef.current(); // salva tudo antes de atualizar: nada se perde
     setBaixandoAtualizacao(true);
     baixarEInstalarAtualizacao(estadoAtualizacao.info.apkUrl);
   };
@@ -453,6 +454,68 @@ export default function App() {
   durabilidadeRef.current = durabilidade;
   const inventoryRef = useRef(inventory);
   inventoryRef.current = inventory;
+
+  // Encantamentos fundidos nos equipamentos (livro + Mesa de Fusão).
+  const [encantamentos, setEncantamentos] = useState<Record<number, string[]>>({});
+  const encantamentosRef = useRef(encantamentos);
+  encantamentosRef.current = encantamentos;
+  // Caixõezinhos da morte: itens ficam onde a pessoa morreu.
+  type CaixaoMorte = {
+    id: string; x: number; y: number; z: number; dimension: string;
+    itens: Record<number, number>; criadoEm: number;
+  };
+  const [caixoes, setCaixoes] = useState<CaixaoMorte[]>([]);
+  const caixoesRef = useRef(caixoes);
+  caixoesRef.current = caixoes;
+  const [ultimoCaixao, setUltimoCaixao] = useState<{ x: number; z: number } | null>(null);
+  const [trocaAberta, setTrocaAberta] = useState(false);
+  const [fusaoAberta, setFusaoAberta] = useState(false);
+  const [fusaoEquip, setFusaoEquip] = useState<number>(0);
+  // Salvamento automático por mundo+nick: sair para atualizar NÃO
+  // perde item (era o bug: inventário nascia do zero a cada abertura).
+  const saveKeyRef = useRef<string | null>(null);
+  const enteredRef = useRef(false);
+  const salvarAgora = useCallback(() => {
+    const chave = saveKeyRef.current;
+    if (!chave) return;
+    try {
+      const dados = {
+        versao: 1,
+        salvoEm: Date.now(),
+        inventory: inventoryRef.current,
+        hotbar: hotbarRef.current,
+        offhandItem: offhandRef.current,
+        activeSlot: activeSlotRef.current,
+        armor: armorRef.current,
+        durabilidade: durabilidadeRef.current,
+        encantamentos: encantamentosRef.current,
+        caixoes: caixoesRef.current,
+        jogador: enteredRef.current ? engineRef.current?.dadosParaSalvar() ?? null : null,
+      };
+      const anterior = localStorage.getItem(chave);
+      if (anterior) localStorage.setItem(`${chave}_backup`, anterior);
+      localStorage.setItem(chave, JSON.stringify(dados));
+    } catch { /* storage cheio: tenta de novo no próximo save */ }
+  }, []);
+  const salvarRef = useRef(salvarAgora);
+  salvarRef.current = salvarAgora;
+  // Salva ao pegar/trocar item, de 5 em 5 segundos jogando, ao
+  // esconder/fechar o app — e antes de atualizar (atualizarAgora).
+  useEffect(() => { salvarAgora(); },
+    [inventory, hotbar, offhandItem, activeSlot, armor, durabilidade, encantamentos, caixoes, salvarAgora]);
+  useEffect(() => {
+    const id = window.setInterval(() => { if (enteredRef.current) salvarRef.current(); }, 5000);
+    const aoEsconder = () => salvarRef.current();
+    document.addEventListener('visibilitychange', aoEsconder);
+    window.addEventListener('pagehide', aoEsconder);
+    window.addEventListener('beforeunload', aoEsconder);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', aoEsconder);
+      window.removeEventListener('pagehide', aoEsconder);
+      window.removeEventListener('beforeunload', aoEsconder);
+    };
+  }, []);
 
   const [creativeMode, setCreativeMode] = useState(false);
   const creativeRef = useRef(creativeMode);
@@ -1196,6 +1259,11 @@ export default function App() {
       },
       onVehicleUsed: () => {},
       onNpcTalk: (name, role, line) => {
+        if (name === 'Aldeão Bibliotecário') {
+          setTrocaAberta(true);
+          engine.setMenuOpen(true);
+          return;
+        }
         setNpcDialog({ name, role, line });
         window.setTimeout(() => {
           setNpcDialog((curr) => (curr && curr.line === line ? null : curr));
@@ -1208,7 +1276,74 @@ export default function App() {
         showToast(msg);
       },
       onPlayerDeath: (causa) => {
+        // Caixãozinho da morte: os itens ficam onde a pessoa caiu,
+        // para voltar e pegar. Criativo não perde nada.
+        if (!creativeRef.current) {
+          const itens: Record<number, number> = {};
+          for (const [id, qtd] of Object.entries(inventoryRef.current)) {
+            if (qtd > 0) itens[Number(id)] = qtd;
+          }
+          for (const peca of [armorRef.current.helmet, armorRef.current.chestplate, armorRef.current.leggings, armorRef.current.boots]) {
+            if (peca > 0) itens[peca] = (itens[peca] || 0) + 1;
+          }
+          const pos = engine.dadosParaSalvar();
+          if (Object.keys(itens).length > 0) {
+            const caixao: CaixaoMorte = {
+              id: `caixao-${Date.now()}`,
+              x: Math.round(pos.x * 10) / 10, y: Math.round(pos.y * 10) / 10,
+              z: Math.round(pos.z * 10) / 10, dimension: pos.dimension,
+              itens, criadoEm: Date.now(),
+            };
+            const novos = [...caixoesRef.current, caixao];
+            caixoesRef.current = novos;
+            setCaixoes(novos);
+            engine.mostrarCaixoes(novos);
+            setUltimoCaixao({ x: Math.round(pos.x), z: Math.round(pos.z) });
+          } else {
+            setUltimoCaixao(null);
+          }
+          inventoryRef.current = {};
+          setInventory({});
+          hotbarRef.current = INITIAL_HOTBAR;
+          setHotbar(INITIAL_HOTBAR);
+          offhandRef.current = 0;
+          setOffhandItem(0);
+          const semArmadura = { helmet: 0, chestplate: 0, leggings: 0, boots: 0 };
+          armorRef.current = semArmadura;
+          setArmor(semArmadura);
+          engine.setArmor(semArmadura);
+        }
         setCausaMorte(causa);
+        salvarRef.current();
+      },
+      onOpenFusao: () => {
+        setFusaoAberta(true);
+        engine.setMenuOpen(true);
+      },
+      onAbrirCaixao: (caixaoId) => {
+        const caixao = caixoesRef.current.find((c) => c.id === caixaoId);
+        if (!caixao) return;
+        const inv = { ...inventoryRef.current };
+        const resto: Record<number, number> = {};
+        let pegou = 0;
+        for (const [idStr, qtd] of Object.entries(caixao.itens)) {
+          const id = Number(idStr);
+          const cabe = Math.min(qtd, quantoCabe(inv, id));
+          if (cabe > 0) { inv[id] = (inv[id] || 0) + cabe; pegou += cabe; ensureInHotbar(id); }
+          if (qtd - cabe > 0) resto[id] = qtd - cabe;
+        }
+        inventoryRef.current = inv;
+        setInventory(inv);
+        const novos = Object.keys(resto).length > 0
+          ? caixoesRef.current.map((c) => (c.id === caixaoId ? { ...c, itens: resto } : c))
+          : caixoesRef.current.filter((c) => c.id !== caixaoId);
+        caixoesRef.current = novos;
+        setCaixoes(novos);
+        engine.mostrarCaixoes(novos);
+        showToast(pegou > 0
+          ? `⚰️ Pegou ${pegou} itens do caixãozinho!${Object.keys(resto).length ? ' O resto ficou lá (mochila cheia).' : ''}`
+          : '⚰️ Mochila cheia! Esvazia um pouco e volta no caixãozinho.');
+        salvarRef.current();
       },
       // O dono tocou numa casa/cama no mundo (ou qualquer jogador tocou numa cama).
       onPickCasaOuCama: (alvo) => {
@@ -1417,7 +1552,31 @@ export default function App() {
       setActiveBau(null);
       setCausaMorte(null);
       setEntered(true);
+      enteredRef.current = true;
       setMenuOpen(false);
+      // Salvamento: volta exatamente como estava (inventário, barra,
+      // segunda mão, armadura, moedas, encantamentos, caixões).
+      // Atualizar o jogo por cima não apaga nada disto.
+      let posSalva: { x: number; y: number; z: number; yaw?: number; pitch?: number; hp?: number; hunger?: number; dimension?: string } | null = null;
+      try {
+        const chave = `brasilcraft_save_${world.id}_${clean.toLowerCase()}`;
+        saveKeyRef.current = chave;
+        const bruto = localStorage.getItem(chave) || localStorage.getItem(`${chave}_backup`);
+        if (bruto) {
+          const dados = JSON.parse(bruto);
+          if (dados && typeof dados === 'object') {
+            if (dados.inventory) { inventoryRef.current = dados.inventory; setInventory(dados.inventory); }
+            if (Array.isArray(dados.hotbar)) { hotbarRef.current = dados.hotbar; setHotbar(dados.hotbar); }
+            if (typeof dados.offhandItem === 'number') { offhandRef.current = dados.offhandItem; setOffhandItem(dados.offhandItem); }
+            if (typeof dados.activeSlot === 'number') { activeSlotRef.current = dados.activeSlot; setActiveSlot(dados.activeSlot); }
+            if (dados.armor) { armorRef.current = dados.armor; setArmor(dados.armor); }
+            if (dados.durabilidade) { durabilidadeRef.current = dados.durabilidade; setDurabilidade(dados.durabilidade); }
+            if (dados.encantamentos) { encantamentosRef.current = dados.encantamentos; setEncantamentos(dados.encantamentos); }
+            if (Array.isArray(dados.caixoes)) { caixoesRef.current = dados.caixoes; setCaixoes(dados.caixoes); }
+            if (dados.jogador && typeof dados.jogador.x === 'number') posSalva = dados.jogador;
+          }
+        }
+      } catch { /* save ilegível: entra com o inventário atual */ }
       // Em cada mundo a pessoa tem um livro: na primeira vez que
       // entra neste mundo, nasce com o Guia dos Portais e das
       // Dimensoes no inventario (e na barra). Nas casas da vila
@@ -1456,9 +1615,12 @@ export default function App() {
         engineRef.current.setConfigRenderizacao(configRender);
         engineRef.current.setMouseSensitivity(sensMouse);
         engineRef.current.setModoOtimizacao(modoOtimizacao);
-        engineRef.current.setArmor(armor);
+        engineRef.current.setArmor(armorRef.current);
+        engineRef.current.setEncantamentos(encantamentosRef.current);
+        engineRef.current.mostrarCaixoes(caixoesRef.current);
         engineRef.current.setMenuOpen(false);
         engineRef.current.setEnteredWorld(true);
+        if (posSalva) engineRef.current.restaurarDoSave(posSalva);
         engineRef.current.updateLocalLook(clean, skin);
         // Spawn marcado na cama: o jogador acorda na cama, não na Amazônia.
         const spawnCama = lerSpawnNaCama(clean);
@@ -1532,6 +1694,8 @@ export default function App() {
 
   // Sair do mundo: volta ao lobby (botão nas Configurações limpas).
   const sairDoMundo = useCallback(() => {
+    salvarRef.current();
+    enteredRef.current = false;
     setMenuOpen(false);
     setMesaAberta(false);
     if (engineRef.current) {
@@ -2694,6 +2858,101 @@ export default function App() {
         <div className="pointer-events-none fixed inset-0 z-10 bg-rose-600/30 transition-opacity" />
       )}
 
+
+      {/* Trocas do Aldeão Bibliotecário: itens/moedas por livro encantado */}
+      {entered && trocaAberta && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 px-4">
+          <div className="w-full max-w-md rounded-2xl border-2 border-amber-700 bg-[#1c1410] p-5 text-white shadow-2xl">
+            <div className="text-xl font-black">📚 Aldeão Bibliotecário</div>
+            <p className="mt-1 text-sm text-amber-100/80">Troco livros encantados! Funde o livro no equipamento na Mesa de Fusão.</p>
+            <div className="mt-4 flex flex-col gap-2">
+              {[
+                { livro: ITEM_IDS.LIVRO_DANO, nome: 'Livro de Dano (+3 de dano)', custo: [{ id: MOEDA_OURO_ID, qtd: 10, rotulo: '10 moedas de ouro' }] },
+                { livro: ITEM_IDS.LIVRO_PROTECAO, nome: 'Livro de Proteção (+2 de defesa)', custo: [{ id: MOEDA_OURO_ID, qtd: 8, rotulo: '8 moedas de ouro' }, { id: ITEM_IDS.IRON_INGOT, qtd: 2, rotulo: '2 barras de ferro' }] },
+                { livro: ITEM_IDS.LIVRO_VELOCIDADE, nome: 'Livro de Velocidade (+25%)', custo: [{ id: MOEDA_OURO_ID, qtd: 6, rotulo: '6 moedas de ouro' }] },
+                { livro: ITEM_IDS.LIVRO_DURABILIDADE, nome: 'Livro de Durabilidade (gasta metade)', custo: [{ id: MOEDA_OURO_ID, qtd: 5, rotulo: '5 moedas de ouro' }] },
+              ].map((troca) => {
+                const pode = troca.custo.every((c) => (inventory[c.id] || 0) >= c.qtd);
+                return (
+                  <button key={troca.livro} disabled={!pode}
+                    onClick={() => {
+                      setInventory((prev) => {
+                        const next = { ...prev };
+                        for (const c of troca.custo) next[c.id] = Math.max(0, (next[c.id] || 0) - c.qtd);
+                        next[troca.livro] = (next[troca.livro] || 0) + 1;
+                        return next;
+                      });
+                      ensureInHotbar(troca.livro);
+                      showToast(`📖 Troca feita: ${troca.nome}!`);
+                    }}
+                    className="flex items-center justify-between rounded-xl border border-amber-800 bg-black/40 px-3 py-2 text-left font-bold disabled:opacity-40">
+                    <span>{troca.nome}</span>
+                    <span className="text-sm text-amber-300">{troca.custo.map((c) => c.rotulo).join(' + ')}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <button onClick={() => { setTrocaAberta(false); engineRef.current?.setMenuOpen(false); }}
+              className="mt-4 h-11 w-full rounded-xl bg-slate-800 font-black">Fechar</button>
+          </div>
+        </div>
+      )}
+
+      {/* Mesa de Fusão: funde o livro encantado no equipamento */}
+      {entered && fusaoAberta && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 px-4">
+          <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-2xl border-2 border-slate-600 bg-[#10151d] p-5 text-white shadow-2xl">
+            <div className="text-xl font-black">🔨 Mesa de Fusão</div>
+            <p className="mt-1 text-sm text-slate-300">Escolhe o equipamento e depois o livro para fundir nele.</p>
+            <div className="mt-3 text-sm font-black text-slate-400">EQUIPAMENTO</div>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {[...new Set([...hotbar, offhandItem, armor.helmet, armor.chestplate, armor.leggings, armor.boots,
+                ...Object.keys(inventory).map(Number)])]
+                .filter((id) => id > 0 && ['sword', 'pickaxe', 'axe', 'shovel', 'armor', 'shield'].includes(getItemInfo(id)?.kind || '')
+                  && ((inventory[id] || 0) > 0 || [armor.helmet, armor.chestplate, armor.leggings, armor.boots].includes(id)))
+                .map((id) => (
+                  <button key={id} onClick={() => setFusaoEquip(id)}
+                    className={`rounded-lg border px-2 py-1.5 text-sm font-bold ${fusaoEquip === id ? 'border-amber-400 bg-amber-500/25' : 'border-slate-700 bg-black/40'}`}>
+                    {getItemInfo(id)?.name}{(encantamentos[id] || []).length ? ` ✨${encantamentos[id].join(', ')}` : ''}
+                  </button>
+                ))}
+            </div>
+            <div className="mt-4 text-sm font-black text-slate-400">LIVRO ENCANTADO</div>
+            <div className="mt-1 flex flex-col gap-2">
+              {[
+                { livro: ITEM_IDS.LIVRO_DANO, tipo: 'dano', nome: 'Dano (+3)' },
+                { livro: ITEM_IDS.LIVRO_PROTECAO, tipo: 'protecao', nome: 'Proteção (+2 de defesa)' },
+                { livro: ITEM_IDS.LIVRO_VELOCIDADE, tipo: 'velocidade', nome: 'Velocidade (+25%)' },
+                { livro: ITEM_IDS.LIVRO_DURABILIDADE, tipo: 'durabilidade', nome: 'Durabilidade (gasta metade)' },
+              ].map((b) => {
+                const tem = (inventory[b.livro] || 0) > 0;
+                const jaTem = fusaoEquip > 0 && (encantamentos[fusaoEquip] || []).includes(b.tipo);
+                return (
+                  <button key={b.livro} disabled={!tem || !fusaoEquip || jaTem}
+                    onClick={() => {
+                      setInventory((prev) => ({ ...prev, [b.livro]: Math.max(0, (prev[b.livro] || 0) - 1) }));
+                      setEncantamentos((prev) => {
+                        const next = { ...prev, [fusaoEquip]: [...(prev[fusaoEquip] || []), b.tipo] };
+                        encantamentosRef.current = next;
+                        engineRef.current?.setEncantamentos(next);
+                        return next;
+                      });
+                      showToast(`✨ ${getItemInfo(fusaoEquip)?.name} encantado com ${b.nome}!`);
+                    }}
+                    className="flex items-center justify-between rounded-xl border border-slate-700 bg-black/40 px-3 py-2 text-left font-bold disabled:opacity-40">
+                    <span>📖 {b.nome}</span>
+                    <span className="text-sm text-slate-400">{jaTem ? 'já tem' : `tenho ${inventory[b.livro] || 0}`}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {!fusaoEquip && <p className="mt-2 text-sm text-amber-300">Escolhe um equipamento primeiro.</p>}
+            <button onClick={() => { setFusaoAberta(false); engineRef.current?.setMenuOpen(false); }}
+              className="mt-4 h-11 w-full rounded-xl bg-slate-800 font-black">Fechar</button>
+          </div>
+        </div>
+      )}
+
       {/* Tela de morte (igual Minecraft): causa + Jogar de novo / Sair */}
       {entered && causaMorte && (
         <div className="fixed inset-0 z-[140] flex flex-col items-center justify-center bg-red-950/70 px-6 text-center backdrop-blur-[1px]">
@@ -2704,6 +2963,12 @@ export default function App() {
           <div className="mt-4 max-w-md text-base font-semibold text-red-100 sm:text-lg">
             {causaMorte}
           </div>
+          {ultimoCaixao && (
+            <div className="mt-3 max-w-md rounded-xl bg-black/50 px-4 py-2 text-sm font-bold text-amber-200">
+              ⚰️ Teus itens ficaram num caixãozinho em X {ultimoCaixao.x}, Z {ultimoCaixao.z}.
+              Volta lá e aperta E nele para pegar de volta!
+            </div>
+          )}
           <div className="mt-10 flex w-full max-w-xs flex-col gap-3">
             <button
               onClick={() => {

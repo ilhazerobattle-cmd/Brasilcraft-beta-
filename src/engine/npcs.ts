@@ -34,6 +34,26 @@ export const BRAZILIAN_NPCS: NpcProfile[] = [
     ],
   },
   {
+    id: 'npc-bibliotecario',
+    name: 'Aldeão Bibliotecário',
+    role: 'Troca de Livros Encantados',
+    homeX: 3,
+    homeZ: -5,
+    patrolRadius: 2.5,
+    skin: {
+      presetName: 'Bibliotecário',
+      skinTone: '#b07a4f',
+      hairColor: '#3f2a1a',
+      hatStyle: 'none',
+      shirtStyle: 'branca',
+      pantsColor: '#4a2f1d',
+    },
+    dialogues: [
+      'Troco livros encantados por moedas de ouro! Aperte E em mim para ver as trocas.',
+      'Livro de Dano, Proteção, Velocidade e Durabilidade — funde na Mesa de Fusão!',
+    ],
+  },
+  {
     id: 'npc-pelezinho',
     name: 'Camisa 10',
     role: 'Craque do Campinho',

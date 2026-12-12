@@ -99,6 +99,8 @@ export const BLOCK_IDS = {
   PORTA_CIMA: 76,
   PORTA_ABERTA: 77,
   PORTA_ABERTA_CIMA: 78,
+  // Mesa de Fusao (bigorna): funde livro encantado no equipamento.
+  MESA_FUSAO: 79,
 } as const;
 
 export type BlockId = (typeof BLOCK_IDS)[keyof typeof BLOCK_IDS];
@@ -263,6 +265,12 @@ export const ITEM_IDS = {
   MUDA_PAU_BRASIL: 230,
   MUDA_COQUEIRO: 231,
   FARINHA_OSSO: 232,
+  // Livros encantados (troca com o aldeao bibliotecario; funde na
+  // Mesa de Fusao para encantar espada, picareta e armadura).
+  LIVRO_DANO: 233,
+  LIVRO_PROTECAO: 234,
+  LIVRO_VELOCIDADE: 235,
+  LIVRO_DURABILIDADE: 236,
 } as const;
 
 export type ItemKind =
@@ -1372,6 +1380,23 @@ ITEM_DEFS[ITEM_IDS.LIVRO_PORTAIS] = {
   id: ITEM_IDS.LIVRO_PORTAIS, name: 'Guia dos Portais e das Dimensões', kind: 'material', tier: 0,
   miningSpeed: 1, placeable: false, previewColor: '#7c2d12', accentColor: '#facc15',
 };
+ITEM_DEFS[ITEM_IDS.LIVRO_DANO] = {
+  id: ITEM_IDS.LIVRO_DANO, name: 'Livro Encantado: Dano', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#7c2d12', accentColor: '#ef4444',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_PROTECAO] = {
+  id: ITEM_IDS.LIVRO_PROTECAO, name: 'Livro Encantado: Proteção', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#1e3a8a', accentColor: '#38bdf8',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_VELOCIDADE] = {
+  id: ITEM_IDS.LIVRO_VELOCIDADE, name: 'Livro Encantado: Velocidade', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#14532d', accentColor: '#4ade80',
+};
+ITEM_DEFS[ITEM_IDS.LIVRO_DURABILIDADE] = {
+  id: ITEM_IDS.LIVRO_DURABILIDADE, name: 'Livro Encantado: Durabilidade', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#581c87', accentColor: '#c084fc',
+};
+
 ITEM_DEFS[ITEM_IDS.ARCO] = {
   id: ITEM_IDS.ARCO, name: 'Arco', kind: 'sword', tier: 2, materialTier: 'wood',
   damage: 3, miningSpeed: 1, placeable: false, previewColor: '#8b5a2b', accentColor: '#f8fafc',
@@ -1524,6 +1549,7 @@ export const BLOCK_MINING: Record<number, BlockMiningSpec> = {
   [BLOCK_IDS.CHEST]: { hardness: 1.2, preferredTool: 'axe', minPickaxeTier: 0 },
   [BLOCK_IDS.MESA_CONSTRUCAO]: { hardness: 1.1, preferredTool: 'axe', minPickaxeTier: 0 },
   [BLOCK_IDS.MESA_ENCANTAMENTO]: { hardness: 1.4, preferredTool: 'pickaxe', minPickaxeTier: 0 },
+  [BLOCK_IDS.MESA_FUSAO]: { hardness: 1.6, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.GRILL]: { hardness: 1.5, preferredTool: 'pickaxe', minPickaxeTier: 1 },
   [BLOCK_IDS.CROP_MILHO]: { hardness: 0.5, preferredTool: 'any', minPickaxeTier: 0 },
   [BLOCK_IDS.CROP_MANDIOCA]: { hardness: 0.5, preferredTool: 'any', minPickaxeTier: 0 },
@@ -1985,6 +2011,15 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
     solid: true,
     previewColor: '#7c3aed',
     accentColor: '#facc15',
+  },
+  [BLOCK_IDS.MESA_FUSAO]: {
+    id: 79,
+    name: 'Mesa de Fusão',
+    category: 'especial',
+    transparent: false,
+    solid: true,
+    previewColor: '#334155',
+    accentColor: '#f59e0b',
   },
   [BLOCK_IDS.CHEST]: {
     id: 36,

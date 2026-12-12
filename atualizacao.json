@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121150,
-  "marca": "fisica-animais · 12/12",
+  "versionCode": 2026121151,
+  "marca": "salvamento-caixao · 12/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "Fisica nos animais: nao andam mais sobre a agua nem atravessam parede, cerca, porta ou casa. Pato, capivara e jacare boiam, pet nada atras do dono."
+  "novidades": "Salvamento automatico: sair para atualizar nao perde itens, moedas, armadura nem posicao. Caixaozinho da morte com teus itens. Aldeao bibliotecario troca livros encantados e Mesa de Fusao funde o livro no equipamento. Fisica nos animais."
 }
