@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121167,
-  "marca": "po-minerios · 12/12",
+  "versionCode": 2026121168,
+  "marca": "bloco-minerio · 12/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "Agora em todos os minerios: o po/drop de cada um (Brasa Viva, opala, citrino, quartzo rosa, topazio, diamante, esmeralda, ametista, turmalina, agua-marinha, quartzo, carvao, ferro, ouro, redstone e polvora) virou montinho piramidal pixelado igual ao da imagem, cada um na sua cor, no inventario, na mao e dropado."
+  "novidades": "Blocos de minerio iguais a imagem: pedra cinza com manchinhas coloridas espalhadas em todos os minerios (Brasa Viva, diamante, esmeralda, topazio, ametista, turmalina, agua-marinha, opala, citrino, quartzo rosa, carvao, ferro e ouro), cada um na sua cor, na caverna, no inventario e na mao."
 }

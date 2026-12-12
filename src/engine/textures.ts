@@ -384,27 +384,56 @@ function noiseByte(x: number, y: number, seed = 1): number {
   return n - Math.floor(n);
 }
 
+// Bloco de minerio igual a imagem que o Gilberto mandou: pedra
+// cinza de base com manchinhas pequenas da cor do minerio
+// espalhadas (nucleo claro, meio vivo e sombra escura), pixel a
+// pixel, desenho proprio. Vale para todos os minerios, cada um
+// na sua cor; a Brasa Viva ganha nucleo amarelo de brasa.
 function drawOreTile(
   ctx: CanvasRenderingContext2D,
   tileIdx: number,
   oreColor: string,
   oreHighlight: string,
   seedOffset: number,
+  oreDark = '#3f3f46',
+  oreCore?: string,
 ) {
+  // Manchinhas: grupinhos irregulares de 3-6 pixels, posicoes
+  // variando por minerio (seed) para nao ficar tudo igual.
+  const manchas: [number, number, number][] = [];
+  for (let i = 0; i < 6; i++) {
+    const cx = 1 + Math.floor(noiseByte(i, seedOffset, 201) * 13);
+    const cy = 1 + Math.floor(noiseByte(seedOffset, i, 202) * 13);
+    manchas.push([cx, cy, i]);
+  }
   drawTile(ctx, tileIdx, (x, y) => {
-    const r = noiseByte(x, y, 60 + seedOffset);
-    const vein =
-      ((x >= 2 && x <= 4 && y >= 3 && y <= 5) ||
-        (x >= 9 && x <= 12 && y >= 4 && y <= 6) ||
-        (x >= 5 && x <= 8 && y >= 9 && y <= 12) ||
-        (x >= 11 && x <= 13 && y >= 10 && y <= 13)) &&
-      noiseByte(x + seedOffset, y, 99) > 0.32;
-    if (vein) {
-      return noiseByte(x, y, 120 + seedOffset) > 0.55 ? oreHighlight : oreColor;
+    for (const [cx, cy, i] of manchas) {
+      const dx = x - cx;
+      const dy = y - cy;
+      // formato da manchinha: cruz torta de poucos pixels
+      const dentro =
+        (dx === 0 && dy === 0) ||
+        (dx === 1 && dy === 0) ||
+        (dx === 0 && dy === 1) ||
+        (dx === -1 && dy === 1 && noiseByte(i, seedOffset, 203) > 0.4) ||
+        (dx === 1 && dy === -1 && noiseByte(seedOffset, i, 204) > 0.5) ||
+        (dx === 2 && dy === 1 && noiseByte(i, i, 205 + seedOffset) > 0.4) ||
+        (dx === 2 && dy === 0 && noiseByte(i, seedOffset, 206) > 0.45) ||
+        (dx === -1 && dy === 0 && noiseByte(seedOffset, i, 207) > 0.5);
+      if (dentro) {
+        if (dx === 0 && dy === 0) return oreCore ?? oreHighlight;
+        if (dy === 1 && dx >= 0) return oreDark;
+        return oreColor;
+      }
     }
-    if (r > 0.82) return '#959ca3';
-    if (r < 0.22) return '#555b61';
-    return '#737a82';
+    // Pedra cinza igual a da imagem: tons de cinza em grupinhos.
+    const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 60);
+    const r2 = noiseByte(x, y, 61);
+    if (r > 0.86) return '#9c9c9c';
+    if (r < 0.16) return '#6f6f6f';
+    if (r2 > 0.92) return '#8f8f8f';
+    if (r2 < 0.08) return '#787878';
+    return '#828282';
   });
 }
 
@@ -681,11 +710,11 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   });
 
   // Cave Ores & Mountain Snow Peak
-  drawOreTile(ctx, TILE_INDEX.COAL_ORE, '#18181b', '#3f3f46', 1);
+  drawOreTile(ctx, TILE_INDEX.COAL_ORE, '#26262b', '#4b4b54', 1, '#101014');
   // Minérios novos do Brasil: pedra com veios da gema
-  drawOreTile(ctx, TILE_INDEX.OPALA_ORE, '#c084fc', '#f0abfc', 11);
-  drawOreTile(ctx, TILE_INDEX.CITRINO_ORE, '#eab308', '#fef08a', 12);
-  drawOreTile(ctx, TILE_INDEX.QUARTZO_ROSA_ORE, '#f472b6', '#fbcfe8', 13);
+  drawOreTile(ctx, TILE_INDEX.OPALA_ORE, '#c084fc', '#f0abfc', 11, '#7e57c2');
+  drawOreTile(ctx, TILE_INDEX.CITRINO_ORE, '#eab308', '#fef08a', 12, '#a16207');
+  drawOreTile(ctx, TILE_INDEX.QUARTZO_ROSA_ORE, '#f472b6', '#fbcfe8', 13, '#be185d');
 
   // Plantas e cogumelos das dimensões (desenho simples: haste + topo colorido)
   drawTile(ctx, TILE_INDEX.PLANTA_DOURADA, (x, y) => {
@@ -722,28 +751,16 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     const r = noiseByte(x, y, 70);
     return r > 0.7 ? '#44403c' : '#292524';
   });
-  drawOreTile(ctx, TILE_INDEX.IRON_ORE, '#d6b292', '#f5dec9', 2);
-  drawOreTile(ctx, TILE_INDEX.GOLD_ORE, '#eab308', '#fef08a', 3);
-  drawOreTile(ctx, TILE_INDEX.DIAMOND_ORE, '#0ea5e9', '#7dd3fc', 4);
-  drawOreTile(ctx, TILE_INDEX.EMERALD_ORE, '#10b981', '#6ee7b7', 5);
-  drawOreTile(ctx, TILE_INDEX.TOPAZ_ORE, '#f59e0b', '#fde68a', 6);
+  drawOreTile(ctx, TILE_INDEX.IRON_ORE, '#d8af93', '#f5dec9', 2, '#a97c5f');
+  drawOreTile(ctx, TILE_INDEX.GOLD_ORE, '#f7d038', '#fff3a0', 3, '#c9930a');
+  drawOreTile(ctx, TILE_INDEX.DIAMOND_ORE, '#4fe3d0', '#b8fff4', 4, '#1a9e8f');
+  drawOreTile(ctx, TILE_INDEX.EMERALD_ORE, '#17dd62', '#8affb0', 5, '#0a8a3c');
+  drawOreTile(ctx, TILE_INDEX.TOPAZ_ORE, '#f59e0b', '#fde68a', 6, '#b45309');
 
-  // Novos minérios: cada um com padrão próprio sobre pedra
-  drawTile(ctx, TILE_INDEX.AMETISTA_ORE, (x, y) => {
-    // Cristal em forma de losango, com faces listradas
-    if (Math.abs(x - 8) + Math.abs(y - 8) <= 5) return (x + y) % 3 === 0 ? '#e9d5ff' : '#a855f7';
-    return noiseByte(x, y, 61) > 0.5 ? '#7b8289' : '#6b7280';
-  });
-  drawTile(ctx, TILE_INDEX.TURMALINA_ORE, (x, y) => {
-    // Prismas verticais preto e rosa
-    if (Math.abs(x - 8) <= 4 && y >= 3 && y <= 13) return x % 3 === 0 ? '#0f172a' : '#f472b6';
-    return noiseByte(x, y, 63) > 0.5 ? '#7b8289' : '#6b7280';
-  });
-  drawTile(ctx, TILE_INDEX.AGUA_MARINHA_ORE, (x, y) => {
-    // Pontilhado azul-claro em forma de gota
-    if ((x - 8) ** 2 + (y - 8) ** 2 <= 22) return x % 2 === 0 && y % 2 === 0 ? '#e0f7ff' : '#38bdf8';
-    return noiseByte(x, y, 67) > 0.5 ? '#7b8289' : '#6b7280';
-  });
+  // Novos minerios: mesmo estilo de manchinhas na pedra cinza
+  drawOreTile(ctx, TILE_INDEX.AMETISTA_ORE, '#a855f7', '#e9d5ff', 7, '#6d28d9');
+  drawOreTile(ctx, TILE_INDEX.TURMALINA_ORE, '#f472b6', '#fbcfe8', 8, '#9d174d');
+  drawOreTile(ctx, TILE_INDEX.AGUA_MARINHA_ORE, '#38bdf8', '#e0f7ff', 9, '#0369a1');
   // Miolo dos portais bonitinhos: espiral/redemoinho girando, igual
   // ao portal do Nether, nas cores de cada portal.
   const portalEspiral = (tile: number, escuro: string, meio: string, claro: string, brilho: string, seed: number) => {
@@ -1408,26 +1425,10 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return '#f8fafc';
   });
 
-  // --- Energia da Brasa Viva: cristal verde-azulado brilhando em
-  // pedra escura quente. Bem diferente do redstone: nada de po
-  // vermelho, e cristal vivo com nucleo amarelo de brasa.
-  drawTile(ctx, TILE_INDEX.BRASA_VIVA_ORE, (x, y) => {
-    // Cristais em losango bem desenhados (sem buraco aleatorio):
-    // borda verde-azulada, meio claro e nucleo amarelo de brasa.
-    const cristais: [number, number][] = [[3, 4], [11, 5], [6, 11], [13, 13]];
-    for (const [cx, cy] of cristais) {
-      const d = Math.abs(x - cx) + Math.abs(y - cy);
-      if (d === 0) return '#facc15';
-      if (d === 1) return '#5eead4';
-      if (d === 2) return '#14b8a6';
-    }
-    // Pedra escura quente, mas legivel (antes era escura demais e
-    // os cristais sumiam — textura "bugada" relatada pelo Gilberto).
-    const r = noiseByte(x, y, 133);
-    if (r > 0.85) return '#857d70';
-    if (r < 0.2) return '#554e44';
-    return '#6a6357';
-  });
+  // --- Energia da Brasa Viva: mesmo bloco de minerio da imagem
+  // (pedra cinza com manchinhas), verde-azulado com nucleo
+  // amarelo de brasa no meio de cada manchinha.
+  drawOreTile(ctx, TILE_INDEX.BRASA_VIVA_ORE, '#14b8a6', '#5eead4', 14, '#0f766e', '#facc15');
   // Placas de pressao iguais as do Minecraft: madeira clara em
   // tabuas horizontais e pedra cinza lisa, sem desenho no meio.
   drawTile(ctx, TILE_INDEX.PLACA_MADEIRA, (x, y) => {
