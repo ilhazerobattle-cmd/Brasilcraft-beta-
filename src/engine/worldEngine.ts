@@ -709,6 +709,9 @@ export class BrasilWorldEngine {
     ataqueCd: number;
     selaMesh: THREE.Group | null;
     coleiraMesh: THREE.Group | null;
+    // Animal ambiente: nasce ao redor do jogador pelo mundo todo
+    // (igual mob passivo do Minecraft) e some quando fica longe.
+    ambiente: boolean;
   }[] = [];
   // Montaria atual (cavalo/burro): controlado só domado+selado; sem
   // domar, ele empina e derruba depois de uns segundos (doma igual
@@ -745,10 +748,13 @@ export class BrasilWorldEngine {
     angle: number;
     dir: number;
     phase: number;
+    ambiente: boolean;
   }[] = [];
   private mobs: NightMobEntity[] = [];
   private flechas: FlechaEntity[] = [];
   private mobSpawnTimer = 2.5;
+  private ambienteProximoEm = 0;
+  private ambienteSeq = 0;
   private shipwrecks: { info: ShipwreckInfo; rig: ShipwreckRig }[] = [];
 
   // Vehicles
@@ -1495,19 +1501,22 @@ export class BrasilWorldEngine {
         spawn.kind,
         corLa ? { woolColor: corLa.hex, woolRare: corLa.nome === 'dourada rara' } : undefined,
       );
-      const gy = this.findSpawnGroundY(spawn.x, spawn.z);
-      rig.group.position.set(spawn.x, gy, spawn.z);
+      const chao = this.chaoAnimalPerto(spawn.x, spawn.z);
+      const sx = chao ? chao.x : spawn.x;
+      const sz = chao ? chao.z : spawn.z;
+      const gy = chao ? chao.y : this.findSpawnGroundY(spawn.x, spawn.z);
+      rig.group.position.set(sx, gy, sz);
       this.scene.add(rig.group);
       this.animals.push({
         id: spawn.id,
         kind: spawn.kind,
         rig,
-        x: spawn.x,
+        x: sx,
         y: gy,
-        z: spawn.z,
-        homeX: spawn.x,
+        z: sz,
+        homeX: sx,
         homeY: gy,
-        homeZ: spawn.z,
+        homeZ: sz,
         yaw: 0,
         angle: idx * 1.7,
         dir: 1,
@@ -1529,6 +1538,7 @@ export class BrasilWorldEngine {
         ataqueCd: 0,
         selaMesh: null,
         coleiraMesh: null,
+        ambiente: false,
       });
       // Domado/sela/coleira salvos entram no init (worldId só é
       // conhecido lá) — ver aplicarPetsSalvos.
@@ -1564,6 +1574,7 @@ export class BrasilWorldEngine {
         angle: idx * 1.7,
         dir: 1,
         phase: idx * 0.9,
+        ambiente: false,
       });
     });
 
@@ -2460,8 +2471,12 @@ export class BrasilWorldEngine {
       });
     }
     this.renderer.shadowMap.needsUpdate = true;
-    this.distanciaCulling =
-      nivel === 2 ? Math.min(cfg.distanciaEntidades, 48) : nivel === 1 ? Math.min(cfg.distanciaEntidades, 56) : cfg.distanciaEntidades;
+    // Piso de 56 m: a qualidade automática alivia resolução/sombra,
+    // mas não some com os animais (o Gilberto não via nenhum).
+    this.distanciaCulling = Math.max(
+      56,
+      nivel === 2 ? Math.min(cfg.distanciaEntidades, 56) : nivel === 1 ? Math.min(cfg.distanciaEntidades, 64) : cfg.distanciaEntidades,
+    );
     // Nuvens/estrelas aparecem sempre (só em menor quantidade no Modo de
     // Otimização); a qualidade automática por FPS baixo NÃO esconde o céu.
     this.ceu?.setSimplificado(this.modoOtimizacao);
@@ -3472,12 +3487,17 @@ export class BrasilWorldEngine {
       cap.rig.group.position.set(cap.x, cap.y, cap.z);
     }
 
-    for (let i = 0; i < this.animals.length; i++) {
+    for (let i = this.animals.length - 1; i >= 0; i--) {
       const an = this.animals[i];
+      if (an.ambiente) {
+        this.scene.remove(an.rig.group);
+        this.animals.splice(i, 1);
+        continue;
+      }
       an.morto = false;
       an.hp = ANIMAL_HP[an.kind];
       an.rig.group.visible = true;
-      const gy = this.findSpawnGroundY(an.homeX, an.homeZ);
+      const gy = this.chaoAnimalEm(an.homeX, an.homeZ) ?? this.findSpawnGroundY(an.homeX, an.homeZ);
       an.x = an.homeX;
       an.z = an.homeZ;
       an.y = gy;
@@ -3485,7 +3505,13 @@ export class BrasilWorldEngine {
       an.rig.group.position.set(an.x, an.y, an.z);
     }
 
-    for (const aq of this.aquatics) {
+    for (let i = this.aquatics.length - 1; i >= 0; i--) {
+      const aq = this.aquatics[i];
+      if (aq.ambiente) {
+        this.scene.remove(aq.rig.group);
+        this.aquatics.splice(i, 1);
+        continue;
+      }
       const behavior = AQUATIC_BEHAVIOR[aq.kind];
       const spot = this.findWaterSpot(aq.homeX, aq.homeZ);
       if (!spot) continue;
@@ -4997,6 +5023,211 @@ export class BrasilWorldEngine {
     return base + 1;
   }
 
+
+  /**
+   * Chão de verdade para animal nascer: perto da altura do terreno,
+   * nunca copa de árvore, tronco, telhado, cerca ou dentro de casa.
+   * (O findSpawnGroundY varria para cima e botava vaca/ovelha da farm
+   * em cima da árvore, y 25-34 com o chão em y 19 — ninguém via.)
+   * Devolve o y dos pés, ou null se ali é água/lava/sem chão seco.
+   */
+  private chaoAnimalEm(x: number, z: number, semGerar = false): number | null {
+    const bx = Math.floor(x);
+    const bz = Math.floor(z);
+    const ler = semGerar ? this.getBlockAtSemGerar : this.getBlockAt;
+    const h = getTerrainHeight(bx, bz);
+    const topo = Math.min(WORLD_HEIGHT - 3, Math.max(h, WATER_LEVEL) + 3);
+    const fundo = Math.max(WATER_LEVEL + 1, h - 5);
+    const naoEhChao = (b: number) =>
+      b === BLOCK_IDS.LEAVES_GREEN || b === BLOCK_IDS.LEAVES_IPE_YELLOW ||
+      b === BLOCK_IDS.LEAVES_IPE_PURPLE || b === BLOCK_IDS.LOG_PAU_BRASIL ||
+      b === BLOCK_IDS.LOG_PALM || b === BLOCK_IDS.CERCA || b === BLOCK_IDS.PORTAO ||
+      b === BLOCK_IDS.PORTAO_ABERTO || b === BLOCK_IDS.LAVA || b === BLOCK_IDS.WATER ||
+      b === BLOCK_IDS.BED || b === BLOCK_IDS.BED_CABECEIRA || b === BLOCK_IDS.CHEST ||
+      b === BLOCK_IDS.FURNACE || b === BLOCK_IDS.GRILL || b === BLOCK_IDS.LANTERN;
+    for (let y = topo; y >= fundo; y--) {
+      const b = ler(bx, y, bz);
+      if (!BLOCK_DEFS[b]?.solid || naoEhChao(b)) continue;
+      const acima1 = ler(bx, y + 1, bz);
+      const acima2 = ler(bx, y + 2, bz);
+      if (BLOCK_DEFS[acima1]?.solid || BLOCK_DEFS[acima2]?.solid) continue;
+      if (acima1 === BLOCK_IDS.WATER || acima1 === BLOCK_IDS.LAVA) continue;
+      // Teto logo acima (dentro de casa/caverna): não nasce escondido.
+      let temTeto = false;
+      for (let ty = y + 3; ty <= y + 6; ty++) {
+        const tb = ler(bx, ty, bz);
+        if (BLOCK_DEFS[tb]?.solid && !naoEhChao(tb)) { temTeto = true; break; }
+      }
+      if (temTeto) continue;
+      return y + 1;
+    }
+    return null;
+  }
+
+  /** Chão de animal no ponto ou pertinho dele (espiral até 6 blocos). */
+  private chaoAnimalPerto(x: number, z: number): { x: number; z: number; y: number } | null {
+    const direto = this.chaoAnimalEm(x, z);
+    if (direto !== null) return { x, z, y: direto };
+    for (const r of [2, 3, 4, 6]) {
+      for (const [ox, oz] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]] as const) {
+        const y = this.chaoAnimalEm(x + ox, z + oz);
+        if (y !== null) return { x: x + ox, z: z + oz, y };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Animais pelo mundo todo (pedido do Gilberto: "cadê os animais no
+   * mundo todo? não tô vendo nenhum"). Antes eram só 64 animais fixos
+   * em bolsões (vila, farm, Amazônia...): andando para longe deles, o
+   * mundo ficava vazio. Agora, igual mob passivo do Minecraft, um
+   * grupo ambiente nasce ao redor do jogador (14-34 m, no bioma
+   * certo, em chão de verdade) e some quando fica a mais de 76 m,
+   * para não pesar no Moto G9. Aquáticos idem, só dentro da água.
+   */
+  private atualizarAnimaisAmbiente(_dt: number) {
+    // Tempo real, nao tempo de jogo: com lag o dt e cortado e o
+    // nascimento demorava demais justamente no celular fraco.
+    const agora = performance.now();
+    if (agora < this.ambienteProximoEm) return;
+    this.ambienteProximoEm = agora + 1200;
+    // Limpeza: ambiente longe demais, abatido ou em outra dimensão sai.
+    for (let i = this.animals.length - 1; i >= 0; i--) {
+      const an = this.animals[i];
+      if (!an.ambiente) continue;
+      const longe = Math.hypot(this.pos.x - an.x, this.pos.z - an.z) > 76;
+      if (longe || this.dimension !== 'overworld' || (an.morto && an.respawnTimer > 1e8)) {
+        if (this.montadoEm === an) continue;
+        this.scene.remove(an.rig.group);
+        this.animals.splice(i, 1);
+      }
+    }
+    for (let i = this.aquatics.length - 1; i >= 0; i--) {
+      const aq = this.aquatics[i];
+      if (!aq.ambiente) continue;
+      if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > 76 || this.dimension !== 'overworld') {
+        this.scene.remove(aq.rig.group);
+        this.aquatics.splice(i, 1);
+      }
+    }
+    if (this.dimension !== 'overworld' || this.morto) return;
+    // Dentro de caverna não nasce animal da superfície.
+    if (this.pos.y < getTerrainHeight(this.pos.x, this.pos.z) - 4) return;
+
+    const perto40 = this.animals.filter(
+      (a) => !a.morto && Math.hypot(this.pos.x - a.x, this.pos.z - a.z) < 40,
+    ).length;
+    const teto = this.modoOtimizacao || this.autoNivel >= 2 ? 9 : 13;
+    const alvo = Math.max(4, Math.min(teto, teto - Math.floor(perto40 / 3)));
+    const vivosAmbiente = this.animals.filter((a) => a.ambiente && !a.morto).length;
+    let nascer = Math.min(4, alvo - vivosAmbiente);
+    for (let tentativa = 0; tentativa < 14 && nascer > 0; tentativa++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 12 + Math.random() * 19;
+      const x = this.pos.x + Math.cos(ang) * dist;
+      const z = this.pos.z + Math.sin(ang) * dist;
+      // Dentro do cercado da farm quem mora são os animais fixos.
+      if (x >= -41 && x <= -27 && z >= 23 && z <= 39) continue;
+      const y = this.chaoAnimalEm(x, z, true);
+      if (y === null) continue;
+      const bioma = getBiomeAt(x, z);
+      const tipos: Record<string, AnimalKind[]> = {
+        vila: ['galinha', 'porco', 'ovelha', 'cachorro', 'gato', 'vaca'],
+        praia: ['galinha', 'pato', 'cachorro', 'porco'],
+        amazonia: ['macaco', 'onca', 'galinha', 'porco', 'pato'],
+        'mata-atlantica': ['macaco', 'galinha', 'porco', 'cachorro', 'pato'],
+        pampa: ['cavalo', 'vaca', 'ovelha', 'cabra', 'burro'],
+        cerrado: ['cavalo', 'vaca', 'ovelha', 'cabra', 'galinha'],
+        serra: ['cabra', 'ovelha', 'burro', 'cavalo'],
+        sertao: ['cabra', 'burro', 'porco', 'galinha'],
+        caatinga: ['cabra', 'burro', 'galinha', 'porco'],
+        pantanal: ['pato', 'porco', 'cavalo', 'vaca', 'galinha'],
+        vulcao: ['cabra', 'burro'],
+      };
+      const lista = tipos[bioma] ?? tipos.cerrado;
+      const kind = lista[Math.floor(Math.random() * lista.length)];
+      const corLa = kind === 'ovelha' ? sortearCorLaOvelha() : null;
+      const rig = createAnimalModel(
+        kind,
+        corLa ? { woolColor: corLa.hex, woolRare: corLa.nome === 'dourada rara' } : undefined,
+      );
+      rig.group.position.set(x, y, z);
+      this.scene.add(rig.group);
+      this.ambienteSeq += 1;
+      this.animals.push({
+        id: `amb-${this.ambienteSeq}`,
+        kind,
+        rig,
+        x, y, z,
+        homeX: x, homeY: y, homeZ: z,
+        yaw: Math.random() * Math.PI * 2,
+        angle: Math.random() * Math.PI * 2,
+        dir: 1,
+        hp: ANIMAL_HP[kind],
+        corLaNome: corLa ? corLa.nome : null,
+        morto: false,
+        respawnTimer: 0,
+        fleeTimer: 0,
+        fleeX: 0,
+        fleeZ: 0,
+        eggTimer: 45 + Math.random() * 75,
+        hitFlashUntil: 0,
+        domado: false,
+        sentado: false,
+        selado: false,
+        comColeira: false,
+        bauCostas: false,
+        domaPontos: 0,
+        ataqueCd: 0,
+        selaMesh: null,
+        coleiraMesh: null,
+        ambiente: true,
+      });
+      nascer -= 1;
+    }
+
+    // Aquáticos ambiente: só se tiver água de verdade por perto.
+    const aqAlvo = this.modoOtimizacao || this.autoNivel >= 2 ? 4 : 6;
+    const aqVivos = this.aquatics.filter((a) => a.ambiente).length;
+    let aqNascer = Math.min(2, aqAlvo - aqVivos);
+    for (let tentativa = 0; tentativa < 8 && aqNascer > 0; tentativa++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 14 + Math.random() * 22;
+      const x = this.pos.x + Math.cos(ang) * dist;
+      const z = this.pos.z + Math.sin(ang) * dist;
+      const spot = this.findWaterSpot(x, z);
+      if (!spot) continue;
+      const bioma = getBiomeAt(spot.x, spot.z);
+      const rio = bioma === 'amazonia' || bioma === 'pantanal' || bioma === 'mata-atlantica';
+      const lista: AquaticKind[] = rio
+        ? ['piranha', 'dourado', 'tucunare', 'peixeBoi', 'camarao', 'tartaruga']
+        : ['peixe', 'tartaruga', 'golfinho', 'arraia', 'polvo', 'caranguejo', 'cavaloMarinho', 'lula'];
+      const kind = lista[Math.floor(Math.random() * lista.length)];
+      const behavior = AQUATIC_BEHAVIOR[kind];
+      const rig = createAquaticModel(kind);
+      const homeY = behavior.floorWalker
+        ? spot.floorY + 0.3
+        : Math.max(spot.floorY + 0.5, Math.min(WATER_LEVEL - behavior.depth, WATER_LEVEL - 0.6));
+      const y = Math.max(spot.floorY + 0.4, Math.min(homeY, WATER_LEVEL - 0.6));
+      rig.group.position.set(spot.x, y, spot.z);
+      this.scene.add(rig.group);
+      this.aquatics.push({
+        kind,
+        rig,
+        x: spot.x, y, z: spot.z,
+        homeX: spot.x, homeY: y, homeZ: spot.z,
+        floorY: spot.floorY,
+        yaw: Math.random() * Math.PI * 2,
+        angle: Math.random() * Math.PI * 2,
+        dir: 1,
+        phase: Math.random() * 6,
+        ambiente: true,
+      });
+      aqNascer -= 1;
+    }
+  }
+
   private getWalkableGroundY(x: number, z: number, refY: number): number {
     const bx = Math.floor(x);
     const bz = Math.floor(z);
@@ -5586,6 +5817,13 @@ export class BrasilWorldEngine {
 
   /** Animal abatido renasce em casa (ovelha com cor de lã nova sorteada). */
   private renascerAnimal(an: (typeof this.animals)[number]) {
+    if (an.ambiente) {
+      // Ambiente abatido não renasce: o spawner traz outro depois.
+      this.scene.remove(an.rig.group);
+      an.morto = true;
+      an.respawnTimer = 1e9;
+      return;
+    }
     an.morto = false;
     an.hp = ANIMAL_HP[an.kind];
     an.fleeTimer = 0;
@@ -5600,7 +5838,7 @@ export class BrasilWorldEngine {
       });
       this.scene.add(an.rig.group);
     }
-    const gy = this.findSpawnGroundY(an.homeX, an.homeZ);
+    const gy = this.chaoAnimalEm(an.homeX, an.homeZ) ?? this.findSpawnGroundY(an.homeX, an.homeZ);
     an.x = an.homeX;
     an.z = an.homeZ;
     an.y = gy;
@@ -8626,6 +8864,7 @@ export class BrasilWorldEngine {
   }
 
   private updateWorldProps(dt: number, elapsed: number) {
+    this.atualizarAnimaisAmbiente(dt);
     // Rotate underwater shipwreck beacons
     for (const sw of this.shipwrecks) {
       if (!sw.info.looted) {
@@ -8898,7 +9137,7 @@ export class BrasilWorldEngine {
         continue;
       }
       const distJogador = Math.hypot(this.pos.x - an.x, this.pos.z - an.z);
-      if (distJogador > this.distanciaCulling) {
+      if (distJogador > this.distanciaCulling || this.dimension !== 'overworld' || this.pos.y < an.y - 24) {
         an.rig.group.visible = false;
         continue;
       }
@@ -9078,7 +9317,7 @@ export class BrasilWorldEngine {
     // volta em vez de encalhar na terra.
     for (let i = 0; i < this.aquatics.length; i++) {
       const aq = this.aquatics[i];
-      if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > this.distanciaCulling) {
+      if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > this.distanciaCulling || this.dimension !== 'overworld') {
         aq.rig.group.visible = false;
         continue;
       }
