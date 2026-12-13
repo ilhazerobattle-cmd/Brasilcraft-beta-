@@ -1117,6 +1117,33 @@ function desenharItemProprio(
     if (itemId !== B.CERCA) px(ctx, 7, 2, '#5d3413', 2, 13);
     return true;
   }
+  if (itemId === B.TOCHA || itemId === B.TOCHA_PAREDE_N || itemId === B.TOCHA_PAREDE_S || itemId === B.TOCHA_PAREDE_L || itemId === B.TOCHA_PAREDE_O) {
+    // Tocha igual Minecraft, encorpada: cabo grosso diagonal, cabeca
+    // de carvao e chama amarela/laranja grande com contorno.
+    caboGrosso(ctx, 4, 14, 9, 7);
+    px(ctx, 7, 4, '#292524', 5, 5); // cabeca de carvao
+    px(ctx, 8, 5, '#44403c', 3, 3);
+    px(ctx, 9, 0, '#f97316', 2, 3); // ponta da chama
+    px(ctx, 7, 2, '#f97316', 6, 4);
+    px(ctx, 8, 2, '#facc15', 4, 4);
+    px(ctx, 9, 3, '#fef08a', 2, 3);
+    px(ctx, 8, 6, '#ea580c', 4, 2); // brasa na base da chama
+    contorno(ctx, '#1c0a00');
+    return true;
+  }
+  if (itemId === ITEM_IDS.ESSENCIA_VULTROX) {
+    // Fragmento Sombrio: cristal roxo brilhante do VULTROX.
+    px(ctx, 7, 1, '#e9d5ff', 2, 3);
+    px(ctx, 5, 4, '#a855f7', 6, 5);
+    px(ctx, 6, 5, '#c084fc', 4, 4);
+    px(ctx, 7, 6, '#f5d0fe', 2, 3);
+    px(ctx, 6, 9, '#7e22ce', 4, 3);
+    px(ctx, 7, 12, '#581c87', 2, 3);
+    px(ctx, 3, 6, '#c084fc', 1, 1); px(ctx, 12, 5, '#c084fc', 1, 1);
+    px(ctx, 4, 11, '#a855f7', 1, 1); px(ctx, 11, 12, '#a855f7', 1, 1);
+    contorno(ctx, '#2e1065');
+    return true;
+  }
   if (itemId === B.LANTERN) {
     px(ctx, 6, 1, '#334155', 4, 2);
     px(ctx, 4, 3, '#facc15', 8, 10);

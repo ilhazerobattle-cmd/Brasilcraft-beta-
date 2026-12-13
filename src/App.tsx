@@ -846,6 +846,7 @@ export default function App() {
     maxOxygen: 300,
     underwater: false,
     naLava: false,
+    olharAmaldicoado: false,
     agachado: false,
     shieldBlocking: false,
     nearbyChest: null,
@@ -3408,6 +3409,14 @@ export default function App() {
         <div className="pointer-events-none fixed inset-0 z-10 bg-orange-600/35 ring-inset ring-8 ring-orange-400/40" />
       )}
 
+      {/* Olhar amaldiçoado do VULTROX: tela roxa temporária */}
+      {entered && hud.olharAmaldicoado && (
+        <div
+          className="pointer-events-none fixed inset-0 z-10"
+          style={{ background: 'radial-gradient(ellipse at center, rgba(88,28,135,0.18) 0%, rgba(59,7,100,0.55) 78%, rgba(46,16,101,0.85) 100%)' }}
+        />
+      )}
+
       {/* Brief Damage Red Vignette */}
       {entered && hurtFlashVisible && (
         <div className="pointer-events-none fixed inset-0 z-10 bg-rose-600/30 transition-opacity" />
@@ -5609,6 +5618,10 @@ export default function App() {
         onFundirLivro={fundirLivro}
         onSairDoMundo={sairDoMundo}
         onPreviaEstrutura={handlePreviaEstrutura}
+        vida={hud.hp}
+        vidaMax={hud.maxHp}
+        fome={hud.hunger}
+        fomeMax={hud.maxHunger}
       />
 
       {/* Loja "EM BREVE" — só abre pelo botão LOJA da tela inicial (lobby) */}

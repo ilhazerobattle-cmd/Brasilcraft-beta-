@@ -793,6 +793,47 @@ class SoundEngine {
     osc.stop(now + 0.095);
   }
 
+  /** Grito sombrio do VULTROX: grave, descendo, com eco de duas vozes. */
+  public playVultroxGrito() {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    for (const [tipo, f0, f1, vol, atraso] of [
+      ['sawtooth', 220, 55, 0.16, 0],
+      ['triangle', 330, 82, 0.1, 0.06],
+      ['sawtooth', 147, 49, 0.12, 0.12],
+    ] as [OscillatorType, number, number, number, number][]) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const filtro = ctx.createBiquadFilter();
+      filtro.type = 'lowpass'; filtro.frequency.value = 900;
+      osc.type = tipo;
+      osc.frequency.setValueAtTime(f0, now + atraso);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + atraso + 0.85);
+      gain.gain.setValueAtTime(0.0001, now + atraso);
+      gain.gain.exponentialRampToValueAtTime(vol, now + atraso + 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + atraso + 0.95);
+      osc.connect(filtro); filtro.connect(gain); gain.connect(ctx.destination);
+      osc.start(now + atraso); osc.stop(now + atraso + 1);
+    }
+  }
+
+  /** Teleporte roxo do VULTROX: varredura aguda curta. */
+  public playVultroxTeleporte() {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1400, now);
+    osc.frequency.exponentialRampToValueAtTime(180, now + 0.28);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(now); osc.stop(now + 0.32);
+  }
+
   public playHurt() {
     const ctx = this.ensureCtx();
     if (!ctx) return;

@@ -816,9 +816,23 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 2,
   },
   {
+    id: 'rec-tocha',
+    name: 'Tocha (x4)',
+    description: 'Igual ao Minecraft: Carvão em cima do Graveto na grade = 4 tochas. Coloca no chão e na parede, ilumina em volta, segura monstro perto e, na mão esquerda (ou na principal), já ilumina andando sem botar no chão!',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.COAL, count: 1 },
+      { blockId: ITEM_IDS.STICK, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.TOCHA,
+    outputCount: 4,
+    // Carvao EM CIMA do graveto = tocha; lado a lado continua lampiao.
+    formaGrade: ['1', '2'],
+  },
+  {
     id: 'rec-lampiao',
     name: 'Lampião das Cavernas (x4)',
-    description: 'Usa Carvão + Graveto para iluminar cavernas profundas e a noite.',
+    description: 'Carvão do ladinho do Graveto na grade (lado a lado) = 4 lampiões. Carvão em cima do graveto vira Tocha!',
     category: 'especiais',
     ingredients: [
       { blockId: ITEM_IDS.COAL, count: 1 },
@@ -1527,6 +1541,18 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
       { blockId: BLOCK_IDS.GLASS, count: 2 },
     ],
     spawnVehicle: 'tucano',
+  },
+  {
+    id: 'rec-essencia-vultrox-velocidade',
+    name: 'Poção de Velocidade (Fragmento Sombrio)',
+    description: 'O Fragmento Sombrio (drop do VULTROX, o Guardião da Escuridão) com um Frasco de Vidro vira Poção de Velocidade.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.ESSENCIA_VULTROX, count: 1 },
+      { blockId: ITEM_IDS.FRASCO_VIDRO, count: 1 },
+    ],
+    outputBlockId: ITEM_IDS.POCAO_VELOCIDADE,
+    outputCount: 1,
   },
 ];
 

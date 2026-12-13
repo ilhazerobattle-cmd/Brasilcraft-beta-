@@ -558,6 +558,32 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     boss.position.set(0, 0.16, 0.015);
     g.add(rimL, rimR);
     g.add(board, rimTop, rimBot, boss);
+  } else if (itemId === BLOCK_IDS.TOCHA || itemId === BLOCK_IDS.TOCHA_PAREDE_N || itemId === BLOCK_IDS.TOCHA_PAREDE_S || itemId === BLOCK_IDS.TOCHA_PAREDE_L || itemId === BLOCK_IDS.TOCHA_PAREDE_O) {
+    // Tocha na mao igual Minecraft, encorpada: cabo grosso, cabeca
+    // de carvao e chama em dois degraus brilhando (emissivo).
+    const cabo = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.27, 0.07), handleMat);
+    cabo.position.y = 0.1;
+    const carvao = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.11, 0.12),
+      new THREE.MeshStandardMaterial({ color: '#292524', roughness: 0.9, emissive: '#7c2d12', emissiveIntensity: 0.55 }),
+    );
+    carvao.position.y = 0.28;
+    const chamaFora = new THREE.Mesh(
+      new THREE.BoxGeometry(0.13, 0.15, 0.13),
+      new THREE.MeshBasicMaterial({ color: '#f97316', transparent: true, opacity: 0.92 }),
+    );
+    chamaFora.position.y = 0.4;
+    const chamaDentro = new THREE.Mesh(
+      new THREE.BoxGeometry(0.075, 0.18, 0.075),
+      new THREE.MeshBasicMaterial({ color: '#fde047' }),
+    );
+    chamaDentro.position.y = 0.42;
+    const ponta = new THREE.Mesh(
+      new THREE.BoxGeometry(0.055, 0.1, 0.055),
+      new THREE.MeshBasicMaterial({ color: '#fef08a' }),
+    );
+    ponta.position.y = 0.68;
+    g.add(cabo, carvao, chamaFora, chamaDentro, ponta);
   } else if (itemId === ITEM_IDS.STICK) {
     const stick = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.34, 0.055), handleMat);
     stick.position.y = 0.15;
@@ -2946,7 +2972,7 @@ export function createAquaticModel(kind: AquaticKind): {
   return { group: grupoExterno, tail, fins };
 }
 
-export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss' | 'goldboss';
+export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss' | 'goldboss' | 'vultrox' | 'sombra';
 
 // Tamanho dos chefões serpente (pedido do Gilberto: bem maior, e o Rei
 // de 500 de vida BEM maior que o Boitatá comum). O modelo tem ~3,9
@@ -2962,11 +2988,197 @@ export interface NightMobRig {
   kind: NightMobKind;
   setBurning: (on: boolean) => void;
   animate: (elapsed: number, walking: boolean, hitFlash: boolean, aim?: number) => void;
+  /** VULTROX: invisibilidade (corpo some, olhos/chifres entregam). */
+  setInvisivel?: (on: boolean) => void;
+  /** VULTROX: barreira roxa (protecao sombria). */
+  setBarreira?: (on: boolean) => void;
 }
 
 export function createNightMobModel(kind: NightMobKind): NightMobRig {
   const group = new THREE.Group();
   const flashMaterials: THREE.MeshStandardMaterial[] = [];
+
+
+  // VULTROX — Guardiao da Escuridao (imagem do Gilberto): alto e
+  // magro, corpo preto, chifres roxos brilhantes curvados pra cima,
+  // olhos roxos acesos, marca roxa no peito, bracos longos com
+  // degrade roxo ate garras grandes pretas, parte de baixo se
+  // dissolvendo em pixels roxos, particulas flutuando e brilho roxo
+  // no chao. A SOMBRA invocada e a versao pequena e fraca dele.
+  if (kind === 'vultrox' || kind === 'sombra') {
+    const grande = kind === 'vultrox';
+    const preto = new THREE.MeshStandardMaterial({ color: '#0a0a12', roughness: 0.92, emissive: '#12041f', emissiveIntensity: 0.5 });
+    const preto2 = new THREE.MeshStandardMaterial({ color: '#171221', roughness: 0.9, emissive: '#1e0533', emissiveIntensity: 0.55 });
+    const roxo = new THREE.MeshStandardMaterial({ color: '#a855f7', emissive: '#9333ea', emissiveIntensity: 1.9, roughness: 0.35 });
+    const roxoClaro = new THREE.MeshBasicMaterial({ color: '#e9d5ff' });
+    const roxoMedio = new THREE.MeshStandardMaterial({ color: '#7e22ce', emissive: '#7e22ce', emissiveIntensity: 1.35, roughness: 0.4 });
+    const roxoEscuro = new THREE.MeshStandardMaterial({ color: '#3b0764', emissive: '#581c87', emissiveIntensity: 0.95, roughness: 0.5 });
+    const garraMat = new THREE.MeshStandardMaterial({ color: '#050508', roughness: 0.55, emissive: '#2e1065', emissiveIntensity: 0.45 });
+    const materiaisCorpo = [preto, preto2, garraMat];
+    const materiaisBrilho = [roxo, roxoMedio, roxoEscuro];
+    const caixa = (pai: THREE.Object3D, sx: number, sy: number, sz: number, mat: THREE.Material, x: number, y: number, z: number, rz = 0, rx = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      m.position.set(x, y, z); m.rotation.z = rz; m.rotation.x = rx;
+      pai.add(m); return m;
+    };
+    const corpo = new THREE.Group(); group.add(corpo);
+    // Parte de baixo dissolvendo: funil preto->roxo com pixels soltos.
+    caixa(corpo, 0.52, 0.42, 0.36, preto, 0, 1.02, 0);
+    caixa(corpo, 0.44, 0.36, 0.3, preto2, 0, 0.72, 0);
+    caixa(corpo, 0.34, 0.32, 0.24, roxoEscuro, 0, 0.46, 0);
+    caixa(corpo, 0.24, 0.26, 0.18, roxoMedio, 0, 0.24, 0);
+    const pixels: THREE.Mesh[] = [];
+    const pixelPos: [number, number, number][] = [
+      [-0.3, 0.34, 0.1], [0.28, 0.28, -0.08], [-0.18, 0.12, -0.14], [0.16, 0.1, 0.16],
+      [0, 0.05, 0], [-0.36, 0.55, -0.05], [0.38, 0.62, 0.06], [0.05, 0.16, -0.2],
+    ];
+    for (const [px, py, pz] of pixelPos) {
+      pixels.push(caixa(corpo, 0.11, 0.11, 0.11, Math.abs(px) > 0.3 ? roxoEscuro : roxo, px, py, pz));
+    }
+    // Tronco magro e ombros.
+    caixa(corpo, 0.56, 0.78, 0.34, preto, 0, 1.58, 0);
+    caixa(corpo, 0.78, 0.2, 0.38, preto2, 0, 1.94, 0);
+    // Marca roxa no peito: losango em cima + runa vertical.
+    caixa(corpo, 0.17, 0.17, 0.05, roxo, 0, 1.82, 0.19, Math.PI / 4);
+    caixa(corpo, 0.07, 0.07, 0.055, roxoClaro, 0, 1.82, 0.2, Math.PI / 4);
+    caixa(corpo, 0.09, 0.42, 0.05, roxo, 0, 1.48, 0.19);
+    caixa(corpo, 0.3, 0.08, 0.05, roxo, 0, 1.58, 0.19);
+    caixa(corpo, 0.2, 0.07, 0.05, roxoMedio, 0, 1.3, 0.19);
+    // Cabeca preta, olhos roxos retangulares acesos.
+    const cabeca = new THREE.Group(); cabeca.position.set(0, 2.24, 0); corpo.add(cabeca);
+    caixa(cabeca, 0.46, 0.5, 0.42, preto, 0, 0, 0);
+    caixa(cabeca, 0.34, 0.18, 0.36, preto2, 0, -0.3, 0.02);
+    for (const sx of [-1, 1]) {
+      caixa(cabeca, 0.15, 0.09, 0.04, roxo, sx * 0.12, 0.04, 0.22);
+      caixa(cabeca, 0.07, 0.045, 0.045, roxoClaro, sx * 0.12, 0.04, 0.225);
+      // Chifre curvo em degraus, subindo e curvando pra dentro.
+      const degraus: [number, number, number, number][] = [
+        [0.3, 0.3, 0.15, -0.5], [0.42, 0.52, 0.13, -0.85], [0.46, 0.76, 0.11, -1.2],
+        [0.4, 0.98, 0.09, -1.55], [0.28, 1.14, 0.07, -1.9],
+      ];
+      for (const [dx, dy, tam, rz] of degraus) {
+        caixa(cabeca, tam, 0.3, tam, roxo, sx * dx, dy, -0.02, sx * rz * 0.42);
+      }
+    }
+    // Bracos bem longos: preto no ombro, degrade roxo, garra enorme.
+    const bracos: THREE.Group[] = [];
+    const maos: THREE.Group[] = [];
+    for (const sx of [-1, 1]) {
+      const braco = new THREE.Group(); braco.position.set(sx * 0.44, 1.92, 0); corpo.add(braco);
+      caixa(braco, 0.2, 0.55, 0.22, preto, sx * 0.05, -0.26, 0, sx * 0.1);
+      caixa(braco, 0.18, 0.5, 0.2, preto2, sx * 0.11, -0.72, 0, sx * 0.12);
+      caixa(braco, 0.16, 0.45, 0.18, roxoEscuro, sx * 0.17, -1.12, 0, sx * 0.12);
+      caixa(braco, 0.15, 0.42, 0.17, roxoMedio, sx * 0.22, -1.48, 0, sx * 0.1);
+      caixa(braco, 0.14, 0.3, 0.16, roxo, sx * 0.26, -1.78, 0, sx * 0.08);
+      const mao = new THREE.Group(); mao.position.set(sx * 0.3, -1.95, 0); braco.add(mao);
+      caixa(mao, 0.3, 0.24, 0.16, garraMat, 0, -0.05, 0);
+      // Quatro dedos longos curvados (dois degraus cada).
+      for (let d = 0; d < 4; d++) {
+        const dx = -0.13 + d * 0.087;
+        caixa(mao, 0.055, 0.34, 0.06, garraMat, dx, -0.3, 0.02, dx * 1.4, 0.25);
+        caixa(mao, 0.045, 0.3, 0.05, garraMat, dx * 1.25, -0.56, 0.1, dx * 1.8, 0.75);
+      }
+      // Polegar de garra por dentro.
+      caixa(mao, 0.055, 0.3, 0.06, garraMat, -sx * 0.18, -0.24, 0.05, sx * 0.7, 0.4);
+      bracos.push(braco); maos.push(mao);
+    }
+    // Particulas roxas quadradas flutuando em volta.
+    const particulas: { mesh: THREE.Mesh; fase: number; raio: number; altura: number }[] = [];
+    const nPart = grande ? 18 : 8;
+    for (let i = 0; i < nPart; i++) {
+      const p = new THREE.Mesh(
+        new THREE.BoxGeometry(0.07, 0.07, 0.07),
+        i % 3 === 0 ? roxoClaro : roxo,
+      );
+      group.add(p);
+      particulas.push({ mesh: p, fase: i * 0.83, raio: 0.65 + (i % 4) * 0.22, altura: 0.3 + (i % 6) * 0.42 });
+    }
+    // Brilho roxo no chao.
+    const brilhoChao = new THREE.Mesh(
+      new THREE.CircleGeometry(0.95, 24),
+      new THREE.MeshBasicMaterial({ color: '#a855f7', transparent: true, opacity: 0.3, depthWrite: false }),
+    );
+    brilhoChao.rotation.x = -Math.PI / 2; brilhoChao.position.y = 0.03;
+    group.add(brilhoChao);
+    const brilhoChao2 = new THREE.Mesh(
+      new THREE.CircleGeometry(0.55, 24),
+      new THREE.MeshBasicMaterial({ color: '#d8b4fe', transparent: true, opacity: 0.32, depthWrite: false }),
+    );
+    brilhoChao2.rotation.x = -Math.PI / 2; brilhoChao2.position.y = 0.045;
+    group.add(brilhoChao2);
+    // Barreira roxa (protecao sombria), escondida ate ativar.
+    const barreira = new THREE.Mesh(
+      new THREE.SphereGeometry(1.05, 18, 14),
+      new THREE.MeshBasicMaterial({ color: '#a855f7', transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    barreira.position.y = 1.45; barreira.scale.set(1, 1.45, 1); barreira.visible = false;
+    group.add(barreira);
+    const barreiraFio = new THREE.Mesh(
+      new THREE.SphereGeometry(1.07, 12, 9),
+      new THREE.MeshBasicMaterial({ color: '#e9d5ff', transparent: true, opacity: 0.35, wireframe: true, depthWrite: false }),
+    );
+    barreiraFio.position.copy(barreira.position); barreiraFio.scale.copy(barreira.scale); barreiraFio.visible = false;
+    group.add(barreiraFio);
+    if (!grande) group.scale.setScalar(0.52);
+    let invisivel = false;
+    return {
+      group,
+      kind,
+      setBurning: () => {},
+      setInvisivel: (on) => {
+        invisivel = on;
+        for (const m of materiaisCorpo) { m.transparent = on; m.opacity = on ? 0.1 : 1; m.depthWrite = !on; }
+        for (const m of materiaisBrilho) { m.transparent = on; m.opacity = on ? 0.75 : 1; }
+        (brilhoChao.material as THREE.MeshBasicMaterial).opacity = on ? 0.1 : 0.3;
+        (brilhoChao2.material as THREE.MeshBasicMaterial).opacity = on ? 0.12 : 0.32;
+      },
+      setBarreira: (on) => { barreira.visible = on; barreiraFio.visible = on; },
+      animate: (elapsed, walking, hitFlash, aim = 0) => {
+        for (const m of materiaisCorpo) {
+          m.emissive.setHex(hitFlash ? 0xef4444 : m === preto ? 0x12041f : m === preto2 ? 0x1e0533 : 0x2e1065);
+          m.emissiveIntensity = hitFlash ? 0.85 : 0.5;
+        }
+        // Flutuando: sobe e desce devagar, balancando.
+        corpo.position.y = 0.16 + Math.sin(elapsed * 2.1) * 0.09;
+        corpo.rotation.z = Math.sin(elapsed * 1.3) * 0.045;
+        corpo.rotation.x = walking ? 0.13 : Math.sin(elapsed * 1.7) * 0.03;
+        cabeca.rotation.y = Math.sin(elapsed * 0.9) * 0.14;
+        cabeca.rotation.x = aim > 0 ? 0.22 * aim : Math.sin(elapsed * 1.4) * 0.05;
+        // Bracos longos balancando; atacando (aim), levantam e rasgam.
+        const balanco = Math.sin(elapsed * (walking ? 4.6 : 1.8)) * (walking ? 0.34 : 0.1);
+        bracos[0].rotation.x = balanco - aim * 1.5;
+        bracos[1].rotation.x = -balanco - aim * 1.5;
+        bracos[0].rotation.z = 0.16 + aim * 0.35;
+        bracos[1].rotation.z = -0.16 - aim * 0.35;
+        maos[0].rotation.x = -0.25 - aim * 0.7 + Math.sin(elapsed * 3.1) * 0.08;
+        maos[1].rotation.x = -0.25 - aim * 0.7 + Math.cos(elapsed * 3.1) * 0.08;
+        // Pixels da dissolucao tremulando.
+        for (let i = 0; i < pixels.length; i++) {
+          const s = 0.8 + Math.abs(Math.sin(elapsed * 3.4 + i * 1.3)) * 0.55;
+          pixels[i].scale.setScalar(s);
+          pixels[i].rotation.y = elapsed * (0.8 + i * 0.12);
+        }
+        for (const p of particulas) {
+          const a = elapsed * 0.9 + p.fase;
+          p.mesh.position.set(Math.cos(a) * p.raio, p.altura + Math.sin(elapsed * 1.8 + p.fase * 2) * 0.16, Math.sin(a) * p.raio);
+          p.mesh.rotation.set(elapsed + p.fase, elapsed * 1.3 + p.fase, 0);
+          p.mesh.visible = !invisivel || p.fase % 2 < 1;
+        }
+        const pulso = 0.26 + Math.sin(elapsed * 3.2) * 0.07;
+        if (!invisivel) {
+          (brilhoChao.material as THREE.MeshBasicMaterial).opacity = pulso;
+          (brilhoChao2.material as THREE.MeshBasicMaterial).opacity = pulso + 0.05;
+        }
+        if (barreira.visible) {
+          barreira.rotation.y = elapsed * 1.6;
+          barreiraFio.rotation.y = -elapsed * 2.2;
+          const bp = 1 + Math.sin(elapsed * 6) * 0.035;
+          barreira.scale.set(bp, 1.45 * bp, bp);
+          barreiraFio.scale.set(bp, 1.45 * bp, bp);
+        }
+      },
+    };
+  }
 
   if (kind === 'spider') {
     const bodyMat = new THREE.MeshStandardMaterial({ color: '#1e1b24', roughness: 0.85 });

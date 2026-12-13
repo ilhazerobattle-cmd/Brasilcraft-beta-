@@ -187,6 +187,10 @@ export const TILE_INDEX = {
   MUSGO_CAVERNA: 152,
   FRUTA_BRILHANTE: 153,
   GERADOR_MONSTROS: 154,
+  // Tocha: lateral do graveto com carvao, topo da chama e chama.
+  TOCHA_LADO: 155,
+  TOCHA_TOPO: 156,
+  TOCHA_CHAMA: 157,
 } as const;
 
 export const TELHADO_TILES = {
@@ -462,6 +466,17 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.FRUTA_BRILHANTE;
     case BLOCK_IDS.GERADOR_MONSTROS:
       return TILE_INDEX.GERADOR_MONSTROS;
+    case BLOCK_IDS.TOCHA:
+    case BLOCK_IDS.TOCHA_PAREDE_N:
+    case BLOCK_IDS.TOCHA_PAREDE_S:
+    case BLOCK_IDS.TOCHA_PAREDE_L:
+    case BLOCK_IDS.TOCHA_PAREDE_O:
+    case BLOCK_IDS.TOCHA_APAGADA:
+    case BLOCK_IDS.TOCHA_APAGADA_PAREDE_N:
+    case BLOCK_IDS.TOCHA_APAGADA_PAREDE_S:
+    case BLOCK_IDS.TOCHA_APAGADA_PAREDE_L:
+    case BLOCK_IDS.TOCHA_APAGADA_PAREDE_O:
+      return faceDir === 'top' ? TILE_INDEX.TOCHA_TOPO : TILE_INDEX.TOCHA_LADO;
     default:
       return TILE_INDEX.STONE;
   }
@@ -1647,15 +1662,19 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return '#aeb6bf';
   });
 
-  // Lava estilo Minecraft: laranja vivo com veios amarelos que lembram
-  // lava borbulhando, e manchas vermelhas mais escuras.
+  // Lava estilo Minecraft (tile do atlas, mao/inventario): manchas
+  // GRANDES pixeladas de crosta vermelha escura, laranja vivo e so um
+  // pouquinho de amarelo quente — nada de degradê liso nem branco.
   drawTile(ctx, TILE_INDEX.LAVA, (x, y) => {
-    const vein = (x * 3 + y * 5) % 7 === 0 || (x + y * 2) % 9 === 0;
-    if (vein) return '#fde047';
-    const r = noiseByte(x, y, 45);
-    if (r > 0.75) return '#fb923c';
-    if (r < 0.25) return '#dc2626';
-    return '#f97316';
+    const cx = Math.floor(x / 2);
+    const cy = Math.floor(y / 2);
+    const mancha = noiseByte(cx, cy, 45) * 0.7 + noiseByte(Math.floor(x / 4), Math.floor(y / 4), 46) * 0.3;
+    const detalhe = noiseByte(x, y, 47);
+    if (mancha > 0.86) return detalhe > 0.4 ? '#facc15' : '#fb923c';
+    if (mancha > 0.68) return detalhe > 0.5 ? '#fb923c' : '#f97316';
+    if (mancha < 0.24) return detalhe > 0.5 ? '#7f1d1d' : '#991b1b';
+    if (mancha < 0.42) return detalhe > 0.5 ? '#b91c1c' : '#dc2626';
+    return detalhe > 0.55 ? '#ea580c' : '#f97316';
   });
 
   // Pedra vulcânica (basalto): cinza bem escuro, quase preto, com
@@ -2126,6 +2145,34 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     const r = noiseByte(x, y, 348);
     return r > 0.78 ? '#fde047' : r > 0.45 ? '#f97316' : '#7c2d12';
   });
+  // Tocha (lateral): graveto grosso de madeira com a ponta de carvao
+  // escura em cima e brasa laranja — desenho encorpado, nada fininho.
+  drawTile(ctx, TILE_INDEX.TOCHA_LADO, (x, y) => {
+    if (y <= 3) {
+      const r = noiseByte(x, y, 349);
+      return r > 0.72 ? '#f97316' : r > 0.4 ? '#292524' : '#171412';
+    }
+    if (y === 4) return noiseByte(x, y, 350) > 0.5 ? '#b45309' : '#78350f';
+    const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 351);
+    if (x <= 2) return '#5c381b';
+    if (x >= 13) return '#6b4423';
+    return r > 0.7 ? '#a97c50' : r < 0.25 ? '#7c4d29' : '#8a5a2b';
+  });
+  // Tocha (topo/chama): nucleo amarelo quente com borda laranja.
+  drawTile(ctx, TILE_INDEX.TOCHA_TOPO, (x, y) => {
+    const d = Math.hypot(x - 7.5, y - 7.5);
+    if (d < 3.2) return noiseByte(x, y, 352) > 0.4 ? '#fef08a' : '#fde047';
+    if (d < 5.6) return noiseByte(x, y, 353) > 0.5 ? '#facc15' : '#fb923c';
+    if (d < 7.4) return '#ea580c';
+    return '#7c2d12';
+  });
+  drawTile(ctx, TILE_INDEX.TOCHA_CHAMA, (x, y) => {
+    const d = Math.hypot(x - 7.5, y - 8.5);
+    if (d < 2.6) return '#fef08a';
+    if (d < 4.8) return noiseByte(x, y, 354) > 0.45 ? '#fde047' : '#facc15';
+    if (d < 7) return noiseByte(x, y, 355) > 0.5 ? '#fb923c' : '#f97316';
+    return '#c2410c';
+  });
 
   const atlasTexture = new THREE.CanvasTexture(canvas);
   atlasTexture.colorSpace = THREE.SRGBColorSpace;
@@ -2230,17 +2277,25 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     const base = canto(x0, y0 + 1) + (canto(x0 + 1, y0 + 1) - canto(x0, y0 + 1)) * suave(fx);
     return topo + (base - topo) * suave(fy);
   };
+  // Manchas PIXELADAS em blocos de 2x2 (igual Minecraft): a versao
+  // anterior interpolava o ruido pixel a pixel e virava um degrade
+  // liso amarelo/laranja que o Gilberto achou "muito estranha".
+  // Agora cada mancha tem borda dura, crosta vermelha escura de
+  // verdade e amarelo so nos pontos mais quentes (sem branco).
   for (let py = 0; py < 32; py++) {
     for (let px = 0; px < 32; px++) {
-      const mancha = ruidoFechado(px, py, 4, 61) * 0.65 + ruidoFechado(px, py, 8, 63) * 0.35;
-      const detalhe = noiseByte(px, py, 62);
+      const bx = Math.floor(px / 2) * 2;
+      const by = Math.floor(py / 2) * 2;
+      const mancha = ruidoFechado(bx, by, 4, 61) * 0.62 + ruidoFechado(bx, by, 8, 63) * 0.38;
+      const detalhe = noiseByte(bx, by, 62);
       let cor: string;
-      if (mancha > 0.78) cor = detalhe > 0.35 ? '#fde047' : '#facc15'; // ponto mais quente
-      else if (mancha > 0.66) cor = detalhe > 0.5 ? '#fb923c' : '#f97316';
-      else if (mancha < 0.3) cor = detalhe > 0.55 ? '#991b1b' : '#7f1d1d'; // crosta escura
-      else if (mancha < 0.44) cor = detalhe > 0.5 ? '#dc2626' : '#b91c1c';
-      else cor = detalhe > 0.6 ? '#ea580c' : '#f97316';
-      if (detalhe > 0.96 && mancha > 0.5) cor = '#fef08a'; // bolhinha clara
+      if (mancha > 0.84) cor = detalhe > 0.35 ? '#facc15' : '#fb923c'; // ponto mais quente
+      else if (mancha > 0.68) cor = detalhe > 0.5 ? '#fb923c' : '#f97316';
+      else if (mancha < 0.26) cor = detalhe > 0.5 ? '#7f1d1d' : '#991b1b'; // crosta escura
+      else if (mancha < 0.44) cor = detalhe > 0.5 ? '#b91c1c' : '#dc2626';
+      else cor = detalhe > 0.55 ? '#ea580c' : '#f97316';
+      // Rachadura da crosta: faixa fina onde a mancha cruza o limiar.
+      if (mancha >= 0.42 && mancha < 0.47 && detalhe > 0.3) cor = '#f97316';
       lctx.fillStyle = cor;
       lctx.fillRect(px, py, 1, 1);
     }
@@ -2261,7 +2316,7 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     map: lavaTexture,
     emissive: 0xffffff,
     emissiveMap: lavaTexture,
-    emissiveIntensity: 0.65,
+    emissiveIntensity: 0.34,
     roughness: 0.55,
     metalness: 0,
     side: THREE.DoubleSide,

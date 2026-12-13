@@ -1,6 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Anchor,
+  Backpack,
+  Drumstick,
+  Gem,
+  Heart,
+  Shirt,
+  Sparkles,
+  Star,
   ArrowRight,
   BookOpen,
   Sprout,
@@ -40,6 +47,8 @@ import {
   type ArmorLoadout,
   type ArmorSlotType,
   BIOME_TROPHIES,
+  BLOCK_DEFS,
+  BLOCK_IDS,
   type FurnaceState,
   getItemInfo,
   durabilidadeMaxima,
@@ -77,6 +86,9 @@ import { FriendsPanel } from './FriendsPanel.tsx';
 import type { HudSize } from '../engine/touchHudLayout.ts';
 
 export type MenuTab =
+  | 'armadura'
+  | 'colecao'
+  | 'conquistas'
   | 'crafting'
   | 'fornalha'
   | 'blocos'
@@ -161,6 +173,11 @@ interface GameModalProps {
   onSairDoMundo?: () => void;
   /** Livro de Construção/Farms: ver a prévia fantasma no terreno. */
   onPreviaEstrutura?: (estrutura: EstruturaPlanta) => void;
+  /** Status real do jogador pro painel da direita. */
+  vida?: number;
+  vidaMax?: number;
+  fome?: number;
+  fomeMax?: number;
 }
 
 const VEHICLE_COLORS = ['#eab308', '#16a34a', '#0284c7', '#ea580c', '#dc2626', '#f8fafc', '#1e293b'];
@@ -239,6 +256,10 @@ export function GameModal({
   onFundirLivro,
   onSairDoMundo,
   onPreviaEstrutura,
+  vida = 20,
+  vidaMax = 20,
+  fome = 20,
+  fomeMax = 20,
 }: GameModalProps) {
   const [tab, setTab] = useState<MenuTab>(initialTab);
   const [selectedColor, setSelectedColor] = useState('#eab308');
@@ -289,20 +310,27 @@ export function GameModal({
 
   if (!open) return null;
 
+  // Menu da esquerda igual a imagem do Gilberto (sem o nome):
+  // 6 abas grandes + as outras telas do jogo embaixo, menores.
+  const abasPrincipais: { id: MenuTab; label: string; icon: typeof Shapes }[] = [
+    { id: 'blocos', label: 'Inventário', icon: Backpack },
+    { id: 'armadura', label: 'Armadura', icon: Shirt },
+    { id: 'crafting', label: 'Criação', icon: Hammer },
+    { id: 'colecao', label: 'Coleção', icon: Star },
+    { id: 'conquistas', label: 'Conquistas', icon: Trophy },
+    { id: 'configuracoes', label: 'Configuração', icon: Settings },
+  ];
   const tabs: { id: MenuTab; label: string; icon: typeof Shapes }[] = [
-    { id: 'crafting', label: 'Mesa & Crafting', icon: Hammer },
     { id: 'fornalha', label: 'Fornalha', icon: Flame },
-    { id: 'blocos', label: 'Inventário', icon: Shapes },
+    { id: 'encantamento', label: 'Encantamento', icon: Sparkles },
+    { id: 'construcao', label: 'Livro de Construção', icon: BookOpen },
+    { id: 'farms', label: 'Livro de Farms', icon: Sprout },
     { id: 'veiculos', label: 'Garagem', icon: Car },
     { id: 'personagem', label: 'Skin', icon: Palette },
     { id: 'mapa', label: 'Mundo & Clima', icon: Compass },
     { id: 'controles', label: 'Teclado & Controle', icon: Keyboard },
     { id: 'amigos', label: 'Amigos', icon: Users },
     { id: 'mundos', label: 'Mundos', icon: Globe },
-    { id: 'configuracoes', label: 'Configurações', icon: Settings },
-    { id: 'encantamento', label: 'Encantamento', icon: Trophy },
-    { id: 'construcao', label: 'Livro de Construção', icon: BookOpen },
-    { id: 'farms', label: 'Livro de Farms', icon: Sprout },
   ];
 
   const allEquipableIds = [
@@ -669,12 +697,18 @@ export function GameModal({
   const receitaGuia = CRAFTING_RECIPES.find((rec) => rec.id === receitaGuiaId) || receitasGuia[0] || null;
   const desenhoGuia = receitaGuia ? desenhoDaReceita(receitaGuia) : null;
 
+  const vidaPct = Math.max(0, Math.min(100, Math.round((vida / Math.max(1, vidaMax)) * 100)));
+  const fomePct = Math.max(0, Math.min(100, Math.round((fome / Math.max(1, fomeMax)) * 100)));
+  // Sem sistema de XP de jogador: nivel = progresso dos trofeus.
+  const nivelJogador = 1 + collectedTrophies.length;
+  const nivelPct = Math.round((collectedTrophies.length / 5) * 100);
   const totalDefense =
     (getItemInfo(armor.helmet)?.defense || 0) +
     (getItemInfo(armor.chestplate)?.defense || 0) +
     (getItemInfo(armor.leggings)?.defense || 0) +
     (getItemInfo(armor.boots)?.defense || 0) +
     (getItemInfo(offhandItem)?.kind === 'shield' ? getItemInfo(offhandItem)?.defense || 0 : 0);
+  const defesaPct = Math.max(0, Math.min(100, Math.round((totalDefense / 29) * 100)));
 
   // --- Livro de Construção + Livro de Farms ---
   const renderLivroEstruturas = (livro: LivroEstrutura) => {
@@ -781,57 +815,71 @@ export function GameModal({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 p-2 sm:p-4">
-      <div className="flex max-h-[94dvh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-white/15 bg-slate-900 text-slate-100 shadow-2xl">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2.5 sm:px-5 sm:py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0 sm:text-lg">
-              BrasilCraft
-            </h2>
-            <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-lg bg-slate-950 p-1">
-              {tabs.map((t) => {
-                const Icon = t.icon;
-                const active = tab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => setTab(t.id)}
-                    className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 sm:px-2.5 sm:py-1.5 sm:text-xs ${
-                      active ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{t.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={onToggleCreative}
-              title="Alternar entre Sobrevivência e Criativo (2x Espaço para voar)"
-              className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 sm:text-xs ${
-                creativeMode
-                  ? 'border-sky-400 bg-sky-500/25 text-sky-200'
-                  : 'border-amber-400/50 bg-amber-500/15 text-amber-200'
-              }`}
-            >
-              {creativeMode ? 'Criativo (Voar)' : 'Sobrevivência'}
-            </button>
-            <button
-              onClick={onClose}
-              aria-label="Fechar menu"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-slate-300 hover:bg-white/10 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 p-1.5 sm:p-3">
+      <div className="relative flex h-[97dvh] w-full max-w-6xl overflow-hidden rounded-2xl border-2 border-sky-400/70 bg-[#0a1628] text-slate-100 shadow-[0_0_35px_rgba(56,189,248,0.35)]">
+        {/* X vermelho de fechar, igual a imagem */}
+        <button
+          onClick={onClose}
+          aria-label="Fechar menu"
+          className="absolute right-2 top-2 z-20 flex h-10 w-10 items-center justify-center rounded-lg border-2 border-red-300/70 bg-red-600 text-white shadow-lg transition-transform hover:scale-105"
+        >
+          <X className="h-6 w-6" strokeWidth={3} />
+        </button>
+        {/* Menu vertical da esquerda (sem nome/logo) */}
+        <nav className="flex w-[132px] shrink-0 flex-col gap-1.5 overflow-y-auto border-r-2 border-sky-400/40 bg-[#0d1d38] p-2 sm:w-[168px]">
+          {abasPrincipais.map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`flex min-h-[46px] items-center gap-2 rounded-xl border-2 px-2.5 py-2 text-left text-[13px] font-bold transition-all sm:text-sm ${
+                  active
+                    ? 'border-sky-300 bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-[0_0_16px_rgba(56,189,248,0.75)]'
+                    : 'border-sky-400/25 bg-slate-900/80 text-slate-200 hover:border-sky-300/60 hover:bg-slate-800'
+                }`}
+              >
+                <Icon className={`h-6 w-6 shrink-0 ${active ? 'text-white' : 'text-sky-300'}`} />
+                <span className="leading-tight">{t.label}</span>
+              </button>
+            );
+          })}
+          <div className="my-1 border-t border-sky-400/25" />
+          {tabs.map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-[11px] font-semibold transition-colors ${
+                  active
+                    ? 'border-sky-300 bg-sky-500/30 text-white'
+                    : 'border-white/10 bg-slate-950/60 text-slate-300 hover:bg-white/5 hover:text-white'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0 text-sky-300" />
+                <span className="leading-tight">{t.label}</span>
+              </button>
+            );
+          })}
+          <button
+            onClick={onToggleCreative}
+            title="Alternar entre Sobrevivência e Criativo (2x Espaço para voar)"
+            className={`mt-auto rounded-lg border px-2 py-2 text-[11px] font-bold transition-colors ${
+              creativeMode
+                ? 'border-sky-400 bg-sky-500/25 text-sky-200'
+                : 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+            }`}
+          >
+            {creativeMode ? 'Criativo (Voar)' : 'Sobrevivência'}
+          </button>
+        </nav>
+        {/* Centro */}
+        <div className="flex min-w-0 flex-1 flex-col">
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-5">
+        <div className="min-h-0 flex-1 overflow-y-auto p-2.5 pr-12 sm:p-3.5 sm:pr-14">
           {tab === 'crafting' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 p-3">
@@ -853,7 +901,7 @@ export function GameModal({
               </div>
 
               {/* Grade de montar receita + inventário em quadradinhos */}
-              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-amber-400/30 bg-gradient-to-br from-amber-950/60 via-slate-950/85 to-emerald-950/50 p-3 sm:grid-cols-[auto_1fr] sm:p-4">
+              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-amber-400/30 bg-gradient-to-br from-amber-950/60 via-slate-950/85 to-emerald-950/50 p-3 min-[980px]:grid-cols-[auto_1fr] min-[980px]:p-4">
                 <div className="flex items-center justify-center gap-3">
                   <div
                     className="grid gap-1.5 rounded-xl border border-amber-200/25 bg-[#3a2413]/80 p-2 shadow-inner"
@@ -1468,19 +1516,111 @@ export function GameModal({
           })()}
 
           {tab === 'blocos' && (
-            <div className="space-y-4">
-              {/* Inventário novo: personagem + grade de quadradinhos */}
-              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-emerald-400/25 bg-gradient-to-br from-emerald-950/50 via-slate-950/85 to-sky-950/50 p-3 sm:grid-cols-[180px_1fr] sm:p-4">
-                <div className="space-y-2">
-                  <SkinPreview skin={skin} name={playerName} armor={armor} compact />
-                  <div className="text-center text-[11px] font-semibold text-slate-300">
-                    {playerName} · Defesa +{totalDefense}
+            <div className="space-y-3">
+              {/* Inventario estilo imagem: personagem + armadura + criacao 2x2 */}
+              <div className="rounded-2xl border-2 border-sky-400/40 bg-[#0d1d38] p-2.5">
+                <div className="flex flex-nowrap items-start gap-2">
+                  <div className="flex items-start gap-2">
+                    <div className="flex h-[142px] w-[92px] shrink-0 items-start justify-center overflow-hidden rounded-xl border border-sky-400/30 bg-slate-950/80">
+                      <div className="origin-top scale-[0.78]">
+                        <SkinPreview skin={skin} name={playerName} armor={armor} compact bare />
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      {(
+                        [
+                          ['helmet', 'Capacete', armor.helmet],
+                          ['chestplate', 'Peitoral', armor.chestplate],
+                          ['leggings', 'Calça', armor.leggings],
+                          ['boots', 'Botas', armor.boots],
+                        ] as [ArmorSlotType, string, number][]
+                      ).map(([slot, label, itemId]) => (
+                        <button
+                          key={slot}
+                          onClick={() => itemId && onEquipArmor(slot, 0)}
+                          title={itemId ? `Tirar ${nomeItem(itemId)}` : `${label}: vazio — veste na aba Armadura`}
+                          className={`flex h-10 w-10 items-center justify-center rounded-lg border-2 ${
+                            itemId
+                              ? 'border-sky-300 bg-sky-500/25'
+                              : 'border-sky-400/30 bg-slate-900/80'
+                          }`}
+                        >
+                          {itemId ? (
+                            <ItemIcon itemId={itemId} sizeClass="h-7 w-7" />
+                          ) : (
+                            <Shirt className="h-5 w-5 text-slate-500" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1 text-sm font-bold text-white">Criação</div>
+                    <div className="flex items-center gap-2">
+                      <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-sky-400/30 bg-slate-950/80 p-1.5">
+                        {[0, 1, 3, 4].map((idx) => {
+                          const cel = grade[idx];
+                          return (
+                            <button
+                              key={idx}
+                              onClick={() => tocarCelula(idx)}
+                              aria-label={`Grade de criação ${idx}`}
+                              title={cel ? `${nomeItem(cel.id)} x${cel.count}` : 'Toca num item da mochila e depois aqui'}
+                              className={`relative flex h-11 w-11 items-center justify-center rounded-lg border-2 ${
+                                cel ? 'border-sky-300 bg-sky-500/20' : 'border-white/15 bg-slate-900/80'
+                              }`}
+                            >
+                              {cel && <ItemIcon itemId={cel.id} sizeClass="h-8 w-8" />}
+                              {cel && cel.count > 1 && (
+                                <span className="font-mono-hud absolute bottom-0 right-1 text-[11px] font-black text-white">
+                                  {cel.count}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <ArrowRight className="h-7 w-7 shrink-0 text-slate-400" />
+                      <button
+                        onClick={fabricarDaGrade}
+                        disabled={!receitaDaGrade}
+                        aria-label="Resultado da criação"
+                        title={receitaDaGrade ? `Fabricar: ${receitaDaGrade.rec.name}` : 'Monta uma receita na grade 2x2'}
+                        className={`relative flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border-2 ${
+                          receitaDaGrade
+                            ? 'border-emerald-300 bg-emerald-500/25 shadow-[0_0_16px_rgba(52,211,153,0.5)]'
+                            : 'cursor-not-allowed border-white/15 bg-slate-900/80 opacity-70'
+                        }`}
+                      >
+                        {receitaDaGrade?.rec.outputBlockId ? (
+                          <ItemIcon itemId={receitaDaGrade.rec.outputBlockId} sizeClass="h-10 w-10" />
+                        ) : null}
+                        {receitaDaGrade && (receitaDaGrade.rec.outputCount || 1) * receitaDaGrade.vezes > 1 && (
+                          <span className="font-mono-hud absolute bottom-0 right-1 text-xs font-black text-white">
+                            {(receitaDaGrade.rec.outputCount || 1) * receitaDaGrade.vezes}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                    <div className="mt-1 text-[11px] leading-tight text-slate-300">
+                      {receitaDaGrade
+                        ? `Toca no resultado: ${receitaDaGrade.rec.name}`
+                        : 'Toca num item da mochila, põe na grade 2x2 e fabrica. Ex.: carvão em cima do graveto = 4 tochas!'}
+                    </div>
+                    {craftMessage && (
+                      <div className="mt-1 rounded-md bg-emerald-600/25 px-2 py-0.5 text-[11px] font-semibold text-emerald-200">
+                        {craftMessage}
+                      </div>
+                    )}
+                    <div className="mt-1 text-[11px] font-semibold text-sky-200">
+                      {playerName} · Defesa +{totalDefense} ({defesaPct}%)
+                    </div>
                   </div>
                 </div>
-                <div className="min-w-0">
+                <div className="mt-2 min-w-0">
                   <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-white">
-                      🎒 Mochila ⇄ Barra principal — toca num item pra pegar, toca noutro quadradinho pra trocar
+                      🎒 Mochila ⇄ Barra principal — toca pra pegar, toca noutro quadradinho pra trocar
                     </span>
                     {pegado && (
                       <span className="rounded bg-amber-500/25 px-2 py-0.5 text-[11px] font-bold text-amber-200">
@@ -1509,7 +1649,7 @@ export function GameModal({
                         <button
                           key={`${bid}-${pi}`}
                           title={`Mochila: ${info.name} — pilha de ${qty}${slotNaBarra >= 0 ? ` — na barra #${slotNaBarra + 1}` : ''}`}
-                          onClick={() => tocarMochila(bid)}
+                          onClick={() => { setItemSelecionado(bid); tocarMochila(bid); }}
                           className={`relative flex h-11 w-11 items-center justify-center rounded-lg border-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
                             estaPegado
                               ? 'scale-110 border-amber-300 bg-amber-400/30 shadow-[0_0_14px_rgba(251,191,36,0.55)]'
@@ -1770,6 +1910,204 @@ export function GameModal({
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {tab === 'armadura' && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-start gap-3 rounded-2xl border-2 border-sky-400/40 bg-[#0d1d38] p-3">
+                <div className="flex h-[168px] w-[118px] items-start justify-center overflow-hidden rounded-xl border border-sky-400/30 bg-slate-950/80">
+                  <div className="origin-top scale-[0.94]">
+                    <SkinPreview skin={skin} name={playerName} armor={armor} compact bare />
+                  </div>
+                </div>
+                <div className="min-w-[200px] flex-1">
+                  <div className="text-sm font-bold text-white">Armadura equipada</div>
+                  <div className="text-xs text-sky-200">Defesa total: +{totalDefense} ({defesaPct}%) · toca numa peça vestida pra tirar</div>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        ['helmet', 'Capacete', armor.helmet],
+                        ['chestplate', 'Peitoral', armor.chestplate],
+                        ['leggings', 'Calça', armor.leggings],
+                        ['boots', 'Botas', armor.boots],
+                      ] as [ArmorSlotType, string, number][]
+                    ).map(([slot, label, itemId]) => (
+                      <button
+                        key={slot}
+                        onClick={() => itemId && onEquipArmor(slot, 0)}
+                        className={`flex items-center gap-2 rounded-xl border-2 p-2 text-left ${
+                          itemId ? 'border-sky-300 bg-sky-500/20' : 'border-white/15 bg-slate-950/70'
+                        }`}
+                      >
+                        {itemId ? <ItemIcon itemId={itemId} sizeClass="h-9 w-9" /> : <Shirt className="h-7 w-7 text-slate-500" />}
+                        <span className="min-w-0 leading-tight">
+                          <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</span>
+                          <span className="block truncate text-xs font-bold text-white">
+                            {itemId ? nomeItem(itemId) : 'Vazio'}
+                          </span>
+                          {itemId > 0 && (
+                            <span className="block text-[10px] text-sky-300">+{getItemInfo(itemId)?.defense || 0} defesa</span>
+                          )}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-2 flex items-center gap-2 rounded-xl border border-white/10 bg-slate-950/70 p-2">
+                    {offhandItem ? <ItemIcon itemId={offhandItem} sizeClass="h-8 w-8" /> : <Shield className="h-6 w-6 text-slate-500" />}
+                    <div className="text-xs leading-tight">
+                      <div className="font-bold text-white">Mão esquerda: {offhandItem ? nomeItem(offhandItem) : 'vazia'}</div>
+                      <div className="text-slate-400">Tocha na mão esquerda ilumina andando! Troca no Inventário.</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="text-xs font-bold uppercase tracking-wide text-slate-400">Peças e conjuntos pra vestir</div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {allEquipableIds
+                  .filter((bid) => {
+                    const info = getItemInfo(bid);
+                    return info && (info.armorSet || (info.kind === 'armor' && info.armorSlot));
+                  })
+                  .map((bid) => {
+                    const info = getItemInfo(bid)!;
+                    const qty = inventory[bid] || 0;
+                    const hasItem = creativeMode || qty > 0;
+                    const vestida = info.armorSet
+                      ? armor.helmet === info.armorSet.helmet && armor.chestplate === info.armorSet.chestplate &&
+                        armor.leggings === info.armorSet.leggings && armor.boots === info.armorSet.boots
+                      : armor[info.armorSlot!] === bid;
+                    return (
+                      <div key={bid} className={`flex items-center justify-between gap-2 rounded-xl border p-2 ${vestida ? 'border-sky-300 bg-sky-500/20' : 'border-white/10 bg-slate-950/70'} ${!hasItem ? 'opacity-50' : ''}`}>
+                        <div className="flex min-w-0 items-center gap-2">
+                          <ItemIcon itemId={bid} sizeClass="h-9 w-9" />
+                          <div className="min-w-0 leading-tight">
+                            <div className="truncate text-xs font-bold text-white">{info.name}</div>
+                            <div className="text-[10px] text-slate-400">
+                              {creativeMode ? '∞ livre' : `${qty} un.`}{info.defense ? ` · +${info.defense} defesa` : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          disabled={!hasItem}
+                          onClick={() => info.armorSet
+                            ? onEquipArmorSet(bid, !vestida)
+                            : onEquipArmor(info.armorSlot!, vestida ? 0 : bid)}
+                          className={`shrink-0 rounded-lg border px-3 py-2 text-xs font-bold ${vestida ? 'border-emerald-300 bg-emerald-500/25 text-emerald-200' : hasItem ? 'border-sky-300 bg-sky-500/25 text-sky-100' : 'cursor-not-allowed border-white/10 text-slate-500'}`}
+                        >
+                          {vestida ? 'Vestida' : 'Vestir'}
+                        </button>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          {tab === 'colecao' && (
+            <div className="space-y-3">
+              <div className="rounded-2xl border-2 border-sky-400/40 bg-[#0d1d38] p-3">
+                <div className="flex items-center gap-2 text-sm font-bold text-white">
+                  <Star className="h-5 w-5 fill-yellow-300 text-yellow-300" />
+                  Coleção — Troféus do Brasil ({collectedTrophies.length}/5)
+                </div>
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {BIOME_TROPHIES.map((tr) => {
+                    const got = collectedTrophies.includes(tr.id);
+                    return (
+                      <div key={tr.id} className={`flex items-center gap-2 rounded-xl border p-2.5 ${got ? 'border-yellow-300/60 bg-yellow-500/15' : 'border-white/10 bg-slate-950/70 opacity-70'}`}>
+                        <Trophy className="h-8 w-8 shrink-0" style={{ color: got ? '#facc15' : tr.color }} />
+                        <div className="leading-tight">
+                          <div className="text-xs font-bold text-white">{tr.name}</div>
+                          <div className="text-[11px] text-slate-400">{got ? 'Coletado! ⭐' : `${tr.biomeName} · X ${tr.x} / Z ${tr.z}`}</div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="rounded-2xl border-2 border-purple-400/40 bg-[#160b2e] p-3">
+                <div className="flex items-center gap-2 text-sm font-bold text-white">
+                  <Gem className="h-5 w-5 text-purple-300" />
+                  Tesouros raros na mochila
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {ownedIds
+                    .filter((id) => {
+                      const info = getItemInfo(id);
+                      return info && (BLOCK_DEFS[id]?.category === 'especial' || id === ITEM_IDS.FRAGMENTO_SOMBRIO);
+                    })
+                    .slice(0, 40)
+                    .map((id) => (
+                      <div key={id} className="relative flex h-12 w-12 items-center justify-center rounded-lg border border-purple-300/40 bg-slate-950/80" title={nomeItem(id)}>
+                        <ItemIcon itemId={id} sizeClass="h-9 w-9" />
+                        <span className="font-mono-hud absolute bottom-0 right-1 text-[10px] font-black text-white">{inventory[id]}</span>
+                      </div>
+                    ))}
+                  {ownedIds.filter((id) => BLOCK_DEFS[id]?.category === 'especial').length === 0 && (
+                    <div className="text-xs text-slate-400">
+                      Nada raro ainda. Derrota o VULTROX de noite pra pegar o Fragmento Sombrio roxo!
+                    </div>
+                  )}
+                </div>
+                <div className="mt-2 text-[11px] text-slate-400">
+                  Tipos de item na mochila: <b className="text-white">{ownedIds.length}</b>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'conquistas' && (
+            <div className="space-y-2">
+              <div className="rounded-2xl border-2 border-sky-400/40 bg-[#0d1d38] p-3">
+                <div className="flex items-center gap-2 text-sm font-bold text-white">
+                  <Trophy className="h-5 w-5 text-yellow-300" />
+                  Conquistas — Nível {nivelJogador}
+                </div>
+                <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-800">
+                  <div className="h-full rounded-full bg-emerald-400" style={{ width: `${Math.max(4, nivelPct)}%` }} />
+                </div>
+                <div className="mt-1 text-[11px] text-slate-400">
+                  O nível sobe com os Troféus do Brasil ({collectedTrophies.length}/5).
+                </div>
+              </div>
+              {[
+                ...BIOME_TROPHIES.map((tr) => ({
+                  nome: tr.name,
+                  desc: `Troféu de ${tr.biomeName}`,
+                  feita: collectedTrophies.includes(tr.id),
+                })),
+                {
+                  nome: 'Fragmento Sombrio',
+                  desc: 'Derrota o VULTROX, Guardião da Escuridão',
+                  feita: (inventory[ITEM_IDS.FRAGMENTO_SOMBRIO] || 0) > 0,
+                },
+                {
+                  nome: 'Luz na mão',
+                  desc: 'Tenha uma tocha na mochila (carvão em cima do graveto)',
+                  feita: (inventory[BLOCK_IDS.TOCHA] || 0) > 0 || offhandItem === BLOCK_IDS.TOCHA || hotbar.includes(BLOCK_IDS.TOCHA),
+                },
+                {
+                  nome: 'Colecionador',
+                  desc: 'Tenha 25 tipos de item na mochila',
+                  feita: ownedIds.length >= 25,
+                },
+                {
+                  nome: 'Blindado',
+                  desc: 'Chegue a 50% de defesa com armadura',
+                  feita: defesaPct >= 50,
+                },
+              ].map((c) => (
+                <div key={c.nome} className={`flex items-center gap-2.5 rounded-xl border p-2.5 ${c.feita ? 'border-emerald-300/50 bg-emerald-500/15' : 'border-white/10 bg-slate-950/70'}`}>
+                  {c.feita
+                    ? <CheckCircle2 className="h-7 w-7 shrink-0 text-emerald-400" />
+                    : <Trophy className="h-7 w-7 shrink-0 text-slate-500" />}
+                  <div className="leading-tight">
+                    <div className="text-xs font-bold text-white">{c.nome}</div>
+                    <div className="text-[11px] text-slate-400">{c.desc}{c.feita ? ' · Feita! 🎉' : ''}</div>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 
@@ -2346,6 +2684,52 @@ export function GameModal({
             </div>
           )}
         </div>
+        </div>
+        {/* Painel de status da direita (valores reais, sem nome) */}
+        <aside className="hidden w-[138px] shrink-0 flex-col gap-2 overflow-y-auto border-l-2 border-sky-400/40 bg-[#0d1d38] p-2 pt-14 min-[700px]:flex sm:w-[152px]">
+          <div className="flex flex-col items-center rounded-xl border-2 border-sky-400/50 bg-slate-950/70 px-2 py-3">
+            <Shield className="h-12 w-12 text-sky-400 drop-shadow-[0_0_10px_rgba(56,189,248,0.8)]" />
+            <div className="mt-1 text-center text-[11px] font-semibold leading-tight text-sky-200">
+              Jogue, Explore,<br />Se Divirta!
+            </div>
+          </div>
+          <div className="space-y-2.5 rounded-xl border-2 border-sky-400/40 bg-slate-950/70 p-2.5">
+            <div className="flex items-center gap-2">
+              <Heart className="h-6 w-6 shrink-0 fill-red-500 text-red-500" />
+              <div className="leading-tight">
+                <div className="text-[11px] font-semibold text-slate-300">Vida</div>
+                <div className="text-sm font-black text-emerald-400">{vidaPct}%</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Drumstick className="h-6 w-6 shrink-0 text-amber-500" />
+              <div className="leading-tight">
+                <div className="text-[11px] font-semibold text-slate-300">Fome</div>
+                <div className="text-sm font-black text-yellow-300">{fomePct}%</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Shield className="h-6 w-6 shrink-0 fill-sky-500/40 text-sky-400" />
+              <div className="leading-tight">
+                <div className="text-[11px] font-semibold text-slate-300">Defesa</div>
+                <div className="text-sm font-black text-sky-300">{defesaPct}%</div>
+              </div>
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <Star className="h-6 w-6 shrink-0 fill-emerald-400 text-emerald-400" />
+                <div className="leading-tight">
+                  <div className="text-[11px] font-semibold text-slate-300">Nível</div>
+                  <div className="text-sm font-black text-emerald-400">{nivelJogador}</div>
+                </div>
+              </div>
+              <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-800">
+                <div className="h-full rounded-full bg-emerald-400" style={{ width: `${Math.max(4, nivelPct)}%` }} />
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-400">Troféus {collectedTrophies.length}/5</div>
+            </div>
+          </div>
+        </aside>
       </div>
     </div>
   );

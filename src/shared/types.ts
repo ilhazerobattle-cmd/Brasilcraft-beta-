@@ -188,7 +188,36 @@ export const BLOCK_IDS = {
   MUSGO_CAVERNA: 622,
   FRUTA_BRILHANTE: 623,
   GERADOR_MONSTROS: 624,
+  // Tocha igual Minecraft: item/base no chao e variantes de parede
+  // (a parede onde ela esta grudada: N=-z, S=+z, L=+x, O=-x).
+  // Quebrar qualquer variante devolve a tocha base.
+  TOCHA: 625,
+  TOCHA_PAREDE_N: 626,
+  TOCHA_PAREDE_S: 627,
+  TOCHA_PAREDE_L: 628,
+  TOCHA_PAREDE_O: 629,
+  // Mesmas 5 posicoes, apagadas pelo VULTROX (sem chama; reacendem).
+  TOCHA_APAGADA: 630,
+  TOCHA_APAGADA_PAREDE_N: 631,
+  TOCHA_APAGADA_PAREDE_S: 632,
+  TOCHA_APAGADA_PAREDE_L: 633,
+  TOCHA_APAGADA_PAREDE_O: 634,
 } as const;
+
+/** Tocha colocada (chao ou parede)? */
+export function ehTocha(id: number): boolean {
+  return id >= BLOCK_IDS.TOCHA && id <= BLOCK_IDS.TOCHA_APAGADA_PAREDE_O;
+}
+export function ehTochaAcesa(id: number): boolean {
+  return id >= BLOCK_IDS.TOCHA && id <= BLOCK_IDS.TOCHA_PAREDE_O;
+}
+export function ehTochaApagada(id: number): boolean {
+  return id >= BLOCK_IDS.TOCHA_APAGADA && id <= BLOCK_IDS.TOCHA_APAGADA_PAREDE_O;
+}
+/** Direcao da parede da tocha: -1 chao, 0 N, 1 S, 2 L, 3 O. */
+export function direcaoTocha(id: number): number {
+  return ehTocha(id) ? ((id - BLOCK_IDS.TOCHA) % 5) - 1 : -1;
+}
 
 /** Cactos que espetam quem encosta (igual Minecraft). */
 export function ehCacto(id: number): boolean {
@@ -572,6 +601,10 @@ export const ITEM_IDS = {
   TELHADO_PEDRA_ITEM: 316,
   TELHADO_PALHA_ITEM: 317,
   MONTADOR_TELHADO: 318,
+  // Drop do VULTROX, o mob noturno roxo: essencia colecionavel que
+  // tambem vira Pocao de Velocidade no craft (ver crafting.ts).
+  ESSENCIA_VULTROX: 319,
+  FRAGMENTO_SOMBRIO: 319,
 } as const;
 
 export const ITENS_TELHADO = [
@@ -1891,6 +1924,7 @@ const ITENS_NOVOS: [number, string, ItemKind, number, string, string, number?][]
   [ITEM_IDS.PLACA_MADEIRA, 'Placa de Madeira', 'material', 0, '#b07a3f', '#5c381b'],
   [ITEM_IDS.MACA, 'Maçã', 'food', 0, '#dc2626', '#65a30d', 4],
   [ITEM_IDS.CRISTAL_BRASA_VIVA, 'Pó de Brasa Viva', 'material', 0, '#2dd4bf', '#facc15'],
+  [ITEM_IDS.ESSENCIA_VULTROX, 'Fragmento Sombrio', 'material', 0, '#a855f7', '#3b0764'],
 ];
 for (const [id, name, kind, tier, previewColor, accentColor, hungerRestore] of ITENS_NOVOS) {
   ITEM_DEFS[id] = {
@@ -2136,6 +2170,10 @@ BLOCK_MINING[BLOCK_IDS.ESTALAGMITE] = { hardness: 0.7, preferredTool: 'pickaxe',
 BLOCK_MINING[BLOCK_IDS.MUSGO_CAVERNA] = { hardness: 0.35, preferredTool: 'shovel', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.FRUTA_BRILHANTE] = { hardness: 0.2, preferredTool: 'any', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.GERADOR_MONSTROS] = { hardness: 2.2, preferredTool: 'pickaxe', minPickaxeTier: 1 };
+// Tocha quebra rapidinho com a mao, igual Minecraft; parede devolve a base.
+for (let id = BLOCK_IDS.TOCHA; id <= BLOCK_IDS.TOCHA_APAGADA_PAREDE_O; id++) {
+  BLOCK_MINING[id] = { hardness: 0.08, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.TOCHA };
+}
 
 /** Durabilidade máxima igual ao Minecraft (pedido do Gilberto):
  *  madeira 59, pedra 131, ferro 250, ouro 32 (pouca!), diamante 1561,
@@ -2568,7 +2606,9 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
     id: 72,
     name: 'Mesa de Construção',
     category: 'construcao',
-    transparent: false,
+    // Modelo menor que o cubo: transparente aqui = nao apaga a face
+    // do bloco vizinho (senao sobra o vao do "bloco invisivel"/limbo).
+    transparent: true,
     solid: true,
     previewColor: '#b07a3f',
     accentColor: '#5c381b',
@@ -2577,7 +2617,7 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
     id: 73,
     name: 'Mesa de Encantamento',
     category: 'especial',
-    transparent: false,
+    transparent: true,
     solid: true,
     previewColor: '#7c3aed',
     accentColor: '#facc15',
@@ -2586,7 +2626,7 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
     id: 79,
     name: 'Mesa de Fusão',
     category: 'especial',
-    transparent: false,
+    transparent: true,
     solid: true,
     previewColor: '#334155',
     accentColor: '#f59e0b',
@@ -2595,7 +2635,7 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
     id: 36,
     name: 'Baú de Madeira',
     category: 'construcao',
-    transparent: false,
+    transparent: true,
     solid: true,
     previewColor: '#8d5b32',
     accentColor: '#5c381b',
@@ -2640,7 +2680,10 @@ export const BLOCK_DEFS: Record<number, BlockDef> = {
     id: 41,
     name: 'Lava',
     category: 'natural',
-    transparent: false,
+    // Superficie rebaixada (0,86): se fosse "opaca" para a malha, a
+    // pedra do lado nao desenhava a face e aparecia o LIMBO (vao pro
+    // vazio) na borda da poca. Transparente aqui so afeta a malha.
+    transparent: true,
     solid: false,
     liquid: true,
     emissive: true,
@@ -2738,7 +2781,7 @@ Object.assign(BLOCK_DEFS, {
   [BLOCK_IDS.CERCA]: { id: BLOCK_IDS.CERCA, name: 'Cerca de Madeira', category: 'construcao', transparent: true, solid: true, previewColor: '#a16207', accentColor: '#5c381b' },
   [BLOCK_IDS.PORTAO]: { id: BLOCK_IDS.PORTAO, name: 'Portão da Farm', category: 'construcao', transparent: true, solid: true, previewColor: '#ca8a04', accentColor: '#713f12' },
   [BLOCK_IDS.PORTAO_ABERTO]: { id: BLOCK_IDS.PORTAO_ABERTO, name: 'Portão da Farm (aberto)', category: 'construcao', transparent: true, solid: false, previewColor: '#eab308', accentColor: '#713f12' },
-  [BLOCK_IDS.TERRA_ARADA]: { id: BLOCK_IDS.TERRA_ARADA, name: 'Terra Arada', category: 'natural', transparent: false, solid: true, previewColor: '#5b3418', accentColor: '#3b2110' },
+  [BLOCK_IDS.TERRA_ARADA]: { id: BLOCK_IDS.TERRA_ARADA, name: 'Terra Arada', category: 'natural', transparent: true, solid: true, previewColor: '#5b3418', accentColor: '#3b2110' },
   [BLOCK_IDS.BROTO]: { id: BLOCK_IDS.BROTO, name: 'Broto', category: 'natural', transparent: true, solid: false, previewColor: '#84cc16', accentColor: '#3f6212' },
   [BLOCK_IDS.TRILHO]: { id: BLOCK_IDS.TRILHO, name: 'Trilho de Mina', category: 'especial', transparent: true, solid: false, previewColor: '#94a3b8', accentColor: '#6b4423' },
   [BLOCK_IDS.CARRINHO_MINA]: { id: BLOCK_IDS.CARRINHO_MINA, name: 'Carrinho de Mina', category: 'especial', transparent: true, solid: true, previewColor: '#64748b', accentColor: '#334155' },
@@ -2857,6 +2900,16 @@ for (const crop of CROPS) {
     };
   }
 }
+// Tocha igual Minecraft (chao + 4 paredes): nao solida, brilha e
+// segura spawn de monstro perto. So a base vai para a mochila.
+for (let id = BLOCK_IDS.TOCHA; id <= BLOCK_IDS.TOCHA_APAGADA_PAREDE_O; id++) {
+  const acesa = id <= BLOCK_IDS.TOCHA_PAREDE_O;
+  BLOCK_DEFS[id] = {
+    id: id as BlockId, name: acesa ? 'Tocha' : 'Tocha Apagada', category: 'especial',
+    transparent: true, solid: false, emissive: acesa,
+    previewColor: acesa ? '#f59e0b' : '#57534e', accentColor: '#78350f',
+  };
+}
 
 export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.GRASS,
@@ -2873,6 +2926,7 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.ASPHALT,
   BLOCK_IDS.GLASS,
   BLOCK_IDS.FURNACE,
+  BLOCK_IDS.TOCHA,
   BLOCK_IDS.LANTERN,
   BLOCK_IDS.GOLD_EMERALD,
   BLOCK_IDS.COAL_ORE,

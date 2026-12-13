@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK_DEFS, BLOCK_IDS, TELHADO_PECA, ehCabecaPistao, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhadoNovo, infoPistao, infoTelhadoNovo, placaPressaoBase } from '../shared/types.ts';
+import { BLOCK_DEFS, BLOCK_IDS, TELHADO_PECA, direcaoTocha, ehCabecaPistao, ehTochaAcesa, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhadoNovo, ehTocha, infoPistao, infoTelhadoNovo, placaPressaoBase } from '../shared/types.ts';
 import { CHUNK_SIZE, WORLD_HEIGHT } from './noise.ts';
 import { getBlockFaceTile, getTileUVRect, TELHADO_TILES, TILE_INDEX, type WorldMaterials } from './textures.ts';
 
@@ -218,7 +218,7 @@ function* buildChunkMeshSteps(
     x0: number, y0: number, z0: number,
     x1: number, y1: number, z1: number,
     tiles: { top: number; bottom: number; side: number; end?: number; front?: number },
-    opcoes?: { pularFaces?: Set<number>; uvTopo?: [number, number][]; endDirs?: Set<number> },
+    opcoes?: { pularFaces?: Set<number>; uvTopo?: [number, number][]; endDirs?: Set<number>; brilho?: number },
   ) => {
     for (let f = 0; f < 6; f++) {
       if (opcoes?.pularFaces?.has(f)) continue;
@@ -241,7 +241,7 @@ function* buildChunkMeshSteps(
         c[2] === 0 ? z0 : z1,
       ]);
       empurrarQuad(
-        cantos, tile, face.shade, face.dir,
+        cantos, tile, opcoes?.brilho ?? face.shade, face.dir,
         face.faceKind === 'top' ? opcoes?.uvTopo : undefined,
       );
     }
@@ -330,6 +330,51 @@ function* buildChunkMeshSteps(
              [lx + m, y + altura, lz + 1 - m], [lx + 1 - m, y + altura, lz + m]],
             tile, 0.9, [0, 1, 0], undefined, true,
           );
+          continue;
+        }
+        if (ehTocha(blockId)) {
+          // Tocha igual Minecraft, encorpada: graveto grosso, cabeca de
+          // carvao maior e chama brilhando por cima. Na parede ela sai
+          // inclinada em degraus da parede (base grudada, chama fora).
+          const tilesGraveto = { top: TILE_INDEX.TOCHA_LADO, bottom: TILE_INDEX.TOCHA_LADO, side: TILE_INDEX.TOCHA_LADO };
+          const tilesCarvao = { top: TILE_INDEX.TOCHA_TOPO, bottom: TILE_INDEX.TOCHA_LADO, side: TILE_INDEX.TOCHA_LADO };
+          const tilesChama = { top: TILE_INDEX.TOCHA_TOPO, bottom: TILE_INDEX.TOCHA_CHAMA, side: TILE_INDEX.TOCHA_CHAMA, front: TILE_INDEX.TOCHA_CHAMA };
+          const dir = direcaoTocha(blockId);
+          const acesa = ehTochaAcesa(blockId);
+          if (dir < 0) {
+            // Chao: graveto no meio, carvao e chama em cima.
+            empurrarCaixa(lx + 0.39, y, lz + 0.39, lx + 0.61, y + 0.52, lz + 0.61, tilesGraveto, { pularFaces: new Set([1]) });
+            empurrarCaixa(lx + 0.34, y + 0.52, lz + 0.34, lx + 0.66, y + 0.68, lz + 0.66, acesa ? tilesCarvao : tilesGraveto);
+            if (acesa) {
+              empurrarCaixa(lx + 0.38, y + 0.68, lz + 0.38, lx + 0.62, y + 0.86, lz + 0.62, tilesChama, { brilho: 1.45 });
+              empurrarCaixa(lx + 0.44, y + 0.86, lz + 0.44, lx + 0.56, y + 0.97, lz + 0.56, tilesChama, { brilho: 1.6 });
+            }
+          } else {
+            // Parede: [dx,dz] aponta da tocha para a parede.
+            const dirs: [number, number][] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+            const [dx, dz] = dirs[dir];
+            // Centro de cada degrau: comeca grudado na parede embaixo
+            // e sobe afastando (inclinacao da tocha de parede).
+            const degraus: [number, number, number, number][] = [
+              // [distancia da parede, y0, y1, meia-largura]
+              [0.1, 0.18, 0.42, 0.11],
+              [0.24, 0.36, 0.58, 0.11],
+              [0.38, 0.52, 0.7, 0.16],
+            ];
+            degraus.forEach(([dist, y0, y1, meia], i) => {
+              // [dx,dz] aponta PARA a parede: base grudada nela.
+              const cx = lx + 0.5 + dx * (0.5 - dist);
+              const cz = lz + 0.5 + dz * (0.5 - dist);
+              empurrarCaixa(cx - meia, y + y0, cz - meia, cx + meia, y + y1, cz + meia,
+                i === 2 && acesa ? tilesCarvao : tilesGraveto);
+            });
+            if (acesa) {
+              const cx = lx + 0.5 + dx * 0.06;
+              const cz = lz + 0.5 + dz * 0.06;
+              empurrarCaixa(cx - 0.13, y + 0.7, cz - 0.13, cx + 0.13, y + 0.9, cz + 0.13, tilesChama, { brilho: 1.45 });
+              empurrarCaixa(cx - 0.07, y + 0.9, cz - 0.07, cx + 0.07, y + 1.0, cz + 0.07, tilesChama, { brilho: 1.6 });
+            }
+          }
           continue;
         }
         if (blockId === BLOCK_IDS.TRILHO) {
@@ -1134,18 +1179,18 @@ function* buildChunkMeshSteps(
             } else {
               // Lava em malha própria, igual à água: superfície baixa
               // conforme o nível escorrendo, UV pela posição no mundo
-              // (1 textura a cada 4 blocos, contínua entre blocos e
-              // chunks) e textura borbulhando que o motor desloca bem
-              // devagar. Antes era o tile parado do atlas.
+              // (1 textura por bloco, igual Minecraft — antes era 1 a
+              // cada 4 blocos e a mancha virava um borrão gigante) e
+              // textura borbulhando que o motor desloca bem devagar.
               const base = lavPos.length / 3;
               for (let cIdx = 0; cIdx < 4; cIdx++) {
                 const c = face.corners[cIdx];
                 const cy = c[1] === 1 ? alturaPropria : baseY;
                 lavPos.push(lx + c[0], y + cy, lz + c[2]);
                 lavNorm.push(face.dir[0], face.dir[1], face.dir[2]);
-                if (face.dir[1] !== 0) lavUv.push((wx + c[0]) * 0.25, (wz + c[2]) * 0.25);
-                else if (face.dir[0] !== 0) lavUv.push((wz + c[2]) * 0.25, (y + cy) * 0.25);
-                else lavUv.push((wx + c[0]) * 0.25, (y + cy) * 0.25);
+                if (face.dir[1] !== 0) lavUv.push(wx + c[0], wz + c[2]);
+                else if (face.dir[0] !== 0) lavUv.push(wz + c[2], y + cy);
+                else lavUv.push(wx + c[0], y + cy);
               }
               lavIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
             }
@@ -1174,7 +1219,7 @@ function* buildChunkMeshSteps(
           const base = opPos.length / 3;
           // Lava brilha forte (como a lanterna, mas mais): o lago de lava
           // e os rios do vulcão ficam laranja vivo mesmo dentro da caverna.
-          const boost = blockId === BLOCK_IDS.LANTERN ? 1.25 : blockId === BLOCK_IDS.LAVA ? 1.5 : face.shade;
+          const boost = blockId === BLOCK_IDS.LANTERN ? 1.25 : blockId === BLOCK_IDS.LAVA ? 1.12 : face.shade;
 
           // Luz suave (AO por vertice) igual ao Minecraft: o canto
           // encostado em outro bloco escurece de leve, dando

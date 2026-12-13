@@ -35,6 +35,10 @@ import {
   cabecaPistao,
   ehCabecaPistao,
   ehCacto,
+  ehTocha,
+  ehTochaAcesa,
+  ehTochaApagada,
+  direcaoTocha,
   ehComponenteEnergia,
   ehFioBrasaViva,
   ehPistao,
@@ -217,6 +221,8 @@ export interface HudSnapshot {
   underwater: boolean;
   /** Dentro da lava: App mostra o brilho laranja de queimadura. */
   naLava: boolean;
+  /** Olhar amaldiçoado do VULTROX: tela roxa temporária. */
+  olharAmaldicoado: boolean;
   /** Agachar alternando ligado (botão Agachar aceso no HUD). */
   agachado: boolean;
   shieldBlocking: boolean;
@@ -354,6 +360,9 @@ interface DebrisParticle {
   vz: number;
   life: number;
   maxLife: number;
+  /** Gravidade propria (chama/fumaca sobem devagar). */
+  grav?: number;
+  escalaBase?: number;
 }
 
 interface DroppedItemEntity {
@@ -388,6 +397,19 @@ interface NightMobEntity {
   strafeTimer?: number;
   // Pulo ao subir degrau (zumbi/esqueleto): progresso 0..1 do arco.
   puloT?: number;
+  // VULTROX — Guardiao da Escuridao: recargas das habilidades.
+  habilidadeCd?: number;
+  teleporteCd?: number;
+  invisivelAte?: number;
+  barreiraAte?: number;
+  gritoCd?: number;
+  sombrasCd?: number;
+  apagarTochaCd?: number;
+  ataqueAnim?: number;
+  donoSombraId?: string;
+  invisivelAtivo?: boolean;
+  barreiraAtiva?: boolean;
+  presoTimer?: number;
 }
 
 interface FlechaEntity {
@@ -690,6 +712,17 @@ export class BrasilWorldEngine {
   private localCharRig!: CharacterRig;
   private fpHand!: ReturnType<typeof createFirstPersonHand>;
   private offhandLight!: THREE.PointLight;
+  // Luzes do mundo (tocha/lampiao colocados, lava, tocha na mao de
+  // outro jogador, VULTROX): piscina fixa criada no inicio para nao
+  // recompilar shader mudando o numero de luzes. Poucas, pro Moto G9.
+  private luzesMundo: THREE.PointLight[] = [];
+  private fontesLuz: { x: number; y: number; z: number; tipo: 'tocha' | 'lampiao' | 'lava' }[] = [];
+  private luzScanTimer = 0;
+  private chamaTimer = 0;
+  // Tochas apagadas pelo VULTROX: "x,y,z" -> instante de reacender.
+  private tochasApagadas = new Map<string, number>();
+  private olharAmaldicoadoAte = 0;
+  private vultroxSpawnTimer = 18;
   private handSwing = 0;
   private walkPhase = 0;
 
@@ -1481,6 +1514,12 @@ export class BrasilWorldEngine {
 
     this.offhandLight = new THREE.PointLight(0xffedd5, 0, 15, 1.5);
     this.scene.add(this.offhandLight);
+    for (let i = 0; i < 5; i++) {
+      const luz = new THREE.PointLight(0xffb45e, 0, 14, 1.6);
+      luz.userData.base = 0;
+      this.scene.add(luz);
+      this.luzesMundo.push(luz);
+    }
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -4925,10 +4964,40 @@ export class BrasilWorldEngine {
     if (blockId === BLOCK_IDS.AIR) this.derrubarSemApoio(bx, by, bz);
   }
 
+  /** Caixa do MODELO do bloco (não o cubo inteiro): contorno e
+   *  rachadura abraçam o modelo — nada de "bloco invisível" em volta
+   *  de baú/mesa/tocha/cama. */
+  private limitesDoBloco(id: number): { sx: number; sy: number; sz: number; ox: number; oy: number; oz: number } {
+    if (ehTocha(id)) {
+      const dir = direcaoTocha(id);
+      if (dir < 0) return { sx: 0.36, sy: 0.98, sz: 0.36, ox: 0, oy: -0.01, oz: 0 };
+      const dirs: [number, number][] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+      const [dx, dz] = dirs[dir];
+      return {
+        sx: dx !== 0 ? 0.72 : 0.38, sy: 0.86, sz: dz !== 0 ? 0.72 : 0.38,
+        ox: dx * 0.12, oy: 0.08, oz: dz * 0.12,
+      };
+    }
+    switch (id) {
+      case BLOCK_IDS.CHEST: return { sx: 0.94, sy: 0.92, sz: 0.94, ox: 0, oy: -0.04, oz: 0 };
+      case BLOCK_IDS.BED:
+      case BLOCK_IDS.BED_CABECEIRA: return { sx: 0.98, sy: 0.58, sz: 0.98, ox: 0, oy: -0.21, oz: 0 };
+      case BLOCK_IDS.MESA_FUSAO: return { sx: 0.98, sy: 0.92, sz: 0.98, ox: 0, oy: -0.04, oz: 0 };
+      case BLOCK_IDS.MESA_CONSTRUCAO: return { sx: 1.02, sy: 1.32, sz: 1.02, ox: 0, oy: 0.15, oz: 0 };
+      case BLOCK_IDS.MESA_ENCANTAMENTO: return { sx: 1.02, sy: 1.24, sz: 1.02, ox: 0, oy: 0.12, oz: 0 };
+      case BLOCK_IDS.TERRA_ARADA: return { sx: 1.01, sy: 0.95, sz: 1.01, ox: 0, oy: -0.03, oz: 0 };
+      case BLOCK_IDS.LAVA: return { sx: 1.01, sy: 0.88, sz: 1.01, ox: 0, oy: -0.06, oz: 0 };
+      case BLOCK_IDS.CARRINHO_MINA:
+      case BLOCK_IDS.CARRINHO_BAU: return { sx: 0.94, sy: 0.8, sz: 0.94, ox: 0, oy: -0.08, oz: 0 };
+      default: return { sx: 1.01, sy: 1.01, sz: 1.01, ox: 0, oy: 0, oz: 0 };
+    }
+  }
+
   private derrubandoSemApoio = 0;
   private derrubarSemApoio(x: number, y: number, z: number) {
     if (this.derrubandoSemApoio > 24) return;
     const precisaApoio = (id: number) =>
+      ehTocha(id) ||
       id === BLOCK_IDS.PLACA_PRESSAO_MADEIRA || id === BLOCK_IDS.PLACA_PRESSAO_PEDRA ||
       id === BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA || id === BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA ||
       id === BLOCK_IDS.FIO_BRASA_VIVA || id === BLOCK_IDS.FIO_BRASA_VIVA_LIGADO ||
@@ -4937,6 +5006,13 @@ export class BrasilWorldEngine {
       Boolean(CROP_BY_BLOCK[id]);
     const solido = (id: number) => Boolean(BLOCK_DEFS[id]?.solid);
     const temApoio = (cx: number, cy: number, cz: number, id: number) => {
+      if (ehTocha(id)) {
+        const dir = direcaoTocha(id);
+        if (dir < 0) return solido(this.getBlockAt(cx, cy - 1, cz));
+        const dirs: [number, number][] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+        const [dx, dz] = dirs[dir];
+        return solido(this.getBlockAt(cx + dx, cy, cz + dz));
+      }
       const abaixo = this.getBlockAt(cx, cy - 1, cz);
       if (solido(abaixo) || abaixo === id) return true;
       // Fio de parede também se apoia no bloco do lado.
@@ -4962,7 +5038,8 @@ export class BrasilWorldEngine {
         const crop = CROP_BY_BLOCK[id] ??
           (id === BLOCK_IDS.BROTO && plantada ? CROP_BY_BLOCK[plantada.cropBlock] : undefined);
         const drop =
-          id === BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA ? BLOCK_IDS.PLACA_PRESSAO_MADEIRA
+          ehTocha(id) ? BLOCK_IDS.TOCHA
+          : id === BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA ? BLOCK_IDS.PLACA_PRESSAO_MADEIRA
           : id === BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA ? BLOCK_IDS.PLACA_PRESSAO_PEDRA
           : id === BLOCK_IDS.FIO_BRASA_VIVA_LIGADO ? BLOCK_IDS.FIO_BRASA_VIVA
           : id === BLOCK_IDS.CANA_ACUCAR_BLOCO ? ITEM_IDS.CANA_ACUCAR
@@ -4976,10 +5053,10 @@ export class BrasilWorldEngine {
       }
     };
     derrubar(x, y + 1, z);
-    // Fio de parede apoiado neste bloco pelo lado.
+    // Fio/tocha de parede apoiados neste bloco pelo lado.
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const id = this.getBlockAt(x + dx, y, z + dz);
-      if (id === BLOCK_IDS.FIO_BRASA_VIVA || id === BLOCK_IDS.FIO_BRASA_VIVA_LIGADO) {
+      if (id === BLOCK_IDS.FIO_BRASA_VIVA || id === BLOCK_IDS.FIO_BRASA_VIVA_LIGADO || ehTocha(id)) {
         derrubar(x + dx, y, z + dz);
       }
     }
@@ -6538,12 +6615,12 @@ export class BrasilWorldEngine {
         continue;
       }
       const mx = mob.x - eyeX;
-      const my = mob.y + 0.9 - eyeY;
+      const my = mob.y + (mob.kind === 'vultrox' ? 1.55 : mob.kind === 'sombra' ? 0.75 : 0.9) - eyeY;
       const mz = mob.z - eyeZ;
       const d = Math.hypot(mx, my, mz);
       if (d > bestDist || d < 0.1) continue;
       const dot = (mx * fx + my * fy + mz * fz) / d;
-      if (dot > 0.72) {
+      if (dot > (mob.kind === 'vultrox' ? 0.6 : 0.72)) {
         bestDist = d;
         hitMob = mob;
       }
@@ -6620,10 +6697,18 @@ export class BrasilWorldEngine {
   /** Dano num mob (corpo a corpo ou flecha): flash, barra de vida,
    *  empurrao, morte com drops e premio de boss. */
   private aplicarDanoMob(hitMob: NightMobEntity, dmg: number, isCrit = false, kbExtra = 0) {
+    // Protecao sombria do VULTROX: barreira roxa segura a maior
+    // parte do dano enquanto estiver ativa.
+    if (hitMob.kind === 'vultrox' && dmg > 0 && (hitMob.barreiraAte || 0) > performance.now()) {
+      dmg = Math.max(1, Math.ceil(dmg * 0.35));
+      this.explodirRoxo(hitMob.x, hitMob.y + 0.6, hitMob.z, 6);
+    }
     hitMob.hp -= dmg;
     hitMob.hitFlashUntil = performance.now() + 200;
     this.alvoBar = {
-      name: hitMob.kind === 'skeleton' ? 'Esqueleto' : hitMob.kind === 'spider' ? 'Aranha'
+      name: hitMob.kind === 'vultrox' ? '👾 VULTROX — Guardião da Escuridão'
+        : hitMob.kind === 'sombra' ? 'Sombra do Vultrox'
+        : hitMob.kind === 'skeleton' ? 'Esqueleto' : hitMob.kind === 'spider' ? 'Aranha'
         : hitMob.kind === 'zombie' ? 'Zumbi' : 'Mob',
       hp: hitMob.hp, maxHp: hitMob.maxHp ?? hitMob.hp, ate: performance.now() + 4000,
     };
@@ -6633,7 +6718,7 @@ export class BrasilWorldEngine {
     const klen = Math.max(0.1, Math.hypot(kx, kz));
     // Chefão gigante quase não sai do lugar com empurrão (senão era
     // jogado para dentro da parede da arena).
-    const pesoBoss = hitMob.kind === 'finalboss' ? 0.1 : hitMob.kind === 'boss' ? 0.22 : hitMob.kind === 'goldboss' ? 0.4 : 1;
+    const pesoBoss = hitMob.kind === 'finalboss' ? 0.1 : hitMob.kind === 'boss' ? 0.22 : hitMob.kind === 'goldboss' ? 0.4 : hitMob.kind === 'vultrox' ? 0.35 : 1;
     const kbForce = ((isCrit ? 9.2 : 6.6) + kbExtra) * pesoBoss;
     hitMob.vx = (kx / klen) * kbForce;
     hitMob.vz = (kz / klen) * kbForce;
@@ -6647,17 +6732,36 @@ export class BrasilWorldEngine {
       // Boss já dropa o prêmio dele no handle*Defeated — sem item genérico junto.
       const ehBoss = hitMob.kind === 'boss' || hitMob.kind === 'finalboss' || hitMob.kind === 'goldboss';
       const dropId =
-        hitMob.kind === 'skeleton'
-          ? ITEM_IDS.BONE
-          : hitMob.kind === 'spider'
-            ? ITEM_IDS.STRING
-            : Math.random() < 0.45
-              ? ITEM_IDS.IRON_INGOT
-              : ITEM_IDS.COAL;
+        hitMob.kind === 'vultrox'
+          ? ITEM_IDS.FRAGMENTO_SOMBRIO
+          : hitMob.kind === 'sombra'
+            ? 0
+            : hitMob.kind === 'skeleton'
+              ? ITEM_IDS.BONE
+              : hitMob.kind === 'spider'
+                ? ITEM_IDS.STRING
+                : Math.random() < 0.45
+                  ? ITEM_IDS.IRON_INGOT
+                  : ITEM_IDS.COAL;
       // Saque: mob dropa mais itens (chance extra por nível).
       const nvSaque = this.nivelEnc(this.heldBlock, 'saque');
       const qtdDrop = 1 + (Math.random() < 0.3 + nvSaque * 0.25 ? 1 : 0) + (nvSaque >= 2 && Math.random() < 0.4 ? 1 : 0);
-      if (!ehBoss) this.spawnDroppedItem(dropId, qtdDrop, hitMob.x, hitMob.y + 0.8, hitMob.z, 0, 3.2, 0, true);
+      if (!ehBoss && dropId) {
+        this.spawnDroppedItem(dropId, hitMob.kind === 'vultrox' ? 1 + (nvSaque > 0 && Math.random() < 0.35 ? 1 : 0) : qtdDrop,
+          hitMob.x, hitMob.y + 0.8, hitMob.z, 0, 3.2, 0, true);
+      }
+      if (hitMob.kind === 'vultrox') {
+        this.explodirRoxo(hitMob.x, hitMob.y, hitMob.z, 26);
+        soundEngine.playVultroxGrito();
+        this.callbacks.onPlayerStatusMsg?.('👾 Você derrotou o VULTROX! Ele dropou o Fragmento Sombrio roxo — junta com um Frasco de Vidro pra fazer Poção de Velocidade.');
+        // As sombras somem junto com o dono.
+        for (const s of this.mobs.filter((m) => m.donoSombraId === hitMob.id)) {
+          this.explodirRoxo(s.x, s.y, s.z, 10);
+          this.scene.remove(s.rig.group); descartarGrupo(s.rig.group);
+        }
+        this.mobs = this.mobs.filter((m) => m.donoSombraId !== hitMob.id);
+      }
+      if (hitMob.kind === 'sombra') this.explodirRoxo(hitMob.x, hitMob.y, hitMob.z, 12);
       this.aplicarRemendo();
       if (hitMob.kind === 'skeleton') {
         // Esqueleto arqueiro dropa flechas e, de vez em quando, o arco.
@@ -6677,6 +6781,11 @@ export class BrasilWorldEngine {
       if (hitMob.kind === 'spider' && Math.random() < 0.5) {
         this.spawnDroppedItem(ITEM_IDS.OLHO_ARANHA, 1, hitMob.x - 0.2, hitMob.y + 0.9, hitMob.z, -0.6, 3.6, 0.2, true);
       }
+    } else if (hitMob.kind === 'vultrox' && dmg > 0 &&
+      (hitMob.teleporteCd || 0) <= 0 && Math.random() < 0.55) {
+      // Toque de Enderman: apanhou, some em roxo e volta perto.
+      hitMob.teleporteCd = 7;
+      this.teleportarVultrox(hitMob);
     }
   }
 
@@ -7406,6 +7515,7 @@ export class BrasilWorldEngine {
           crackMat.map = this.crackTextures[stage];
           crackMat.needsUpdate = true;
         }
+        this.crackMesh.scale.set(1.9, 0.62, 1.0);
         this.crackMesh.position.set(cama.x, BASE_GROUND_Y + 1.3, cama.z);
         this.crackMesh.visible = true;
         if (this.mineProgress >= 1) {
@@ -7486,7 +7596,9 @@ export class BrasilWorldEngine {
       crackMat.map = this.crackTextures[stage];
       crackMat.needsUpdate = true;
     }
-    this.crackMesh.position.set(x + 0.5, y + 0.5, z + 0.5);
+    const limRachadura = this.limitesDoBloco(blockId);
+    this.crackMesh.scale.set(limRachadura.sx / 1.008, limRachadura.sy / 1.008, limRachadura.sz / 1.008);
+    this.crackMesh.position.set(x + 0.5 + limRachadura.ox, y + 0.5 + limRachadura.oy, z + 0.5 + limRachadura.oz);
     this.crackMesh.visible = true;
 
     if (this.mineProgress >= 1) {
@@ -7958,6 +8070,34 @@ export class BrasilWorldEngine {
       this.callbacks.onPlayerStatusMsg?.(
         '✨ Portal montado com moldura! Anda para dentro do miolo brilhando para viajar. Quebrando a moldura, pega ele de volta.',
       );
+      return;
+    }
+
+    // Tocha igual Minecraft: topo do bloco = chao; lateral = parede
+    // (grudada no bloco clicado); teto nao aceita. Precisa de apoio
+    // solido e celula livre (ar ou broto).
+    if (ehTochaAcesa(placeId)) {
+      const tx = this.targetBlock.x + this.targetBlock.nx;
+      const ty = this.targetBlock.y + this.targetBlock.ny;
+      const tz = this.targetBlock.z + this.targetBlock.nz;
+      const apoio = this.getBlockAt(this.targetBlock.x, this.targetBlock.y, this.targetBlock.z);
+      const destino = this.getBlockAt(tx, ty, tz);
+      let variante = 0;
+      if (this.targetBlock.ny === 1) variante = BLOCK_IDS.TOCHA;
+      else if (this.targetBlock.nz === 1) variante = BLOCK_IDS.TOCHA_PAREDE_N;
+      else if (this.targetBlock.nz === -1) variante = BLOCK_IDS.TOCHA_PAREDE_S;
+      else if (this.targetBlock.nx === -1) variante = BLOCK_IDS.TOCHA_PAREDE_L;
+      else if (this.targetBlock.nx === 1) variante = BLOCK_IDS.TOCHA_PAREDE_O;
+      if (!variante || ty < 1 || ty >= WORLD_HEIGHT - 1 || !BLOCK_DEFS[apoio]?.solid ||
+          (destino !== BLOCK_IDS.AIR && destino !== BLOCK_IDS.BROTO)) {
+        this.callbacks.onPlayerStatusMsg?.('🔥 A tocha vai no chão ou na parede: mira no topo ou na lateral de um bloco sólido, com espaço livre.');
+        return;
+      }
+      if (!this.callbacks.onBlockPlaced(BLOCK_IDS.TOCHA, source)) return;
+      this.setBlockLocal(tx, ty, tz, variante);
+      soundEngine.playPlace();
+      this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: variante });
+      this.luzScanTimer = Math.min(this.luzScanTimer, 0.05);
       return;
     }
 
@@ -10336,23 +10476,39 @@ export class BrasilWorldEngine {
         this.starveTimer = 0;
       }
 
-      // Offhand & main-hand lantern dynamic lighting + subtle cave visibility
+      // Luz na mao: TOCHA na mao esquerda (pedido do Gilberto) e na
+      // principal acende andando, sem botar no chao; lampiao idem.
+      // Tirar/trocar apaga na hora. Tremula de leve; perto do
+      // VULTROX a chama enfraquece e treme (habilidade dele).
       const holdsLantern =
         this.heldBlock === BLOCK_IDS.LANTERN ||
         this.offhandItem === BLOCK_IDS.LANTERN ||
         this.heldBlock === BLOCK_IDS.GOLD_EMERALD;
+      const seguraTocha = ehTochaAcesa(this.heldBlock) || ehTochaAcesa(this.offhandItem);
       const inCave = this.pos.y < getTerrainHeight(Math.floor(this.pos.x), Math.floor(this.pos.z)) - 3;
-      if (holdsLantern) {
-        this.offhandLight.intensity = 3.2;
+      const tremor = 0.92 + Math.sin(elapsed * 11) * 0.05 + Math.sin(elapsed * 23.7) * 0.03;
+      const vultroxPerto = this.mobs.some((m) => m.kind === 'vultrox' &&
+        Math.hypot(m.x - this.pos.x, m.z - this.pos.z) < 9);
+      if (seguraTocha) {
+        const fraqueza = vultroxPerto ? 0.42 + Math.abs(Math.sin(elapsed * 17)) * 0.3 : 1;
+        this.offhandLight.color.setHex(0xffb45e);
+        this.offhandLight.intensity = 2.85 * tremor * fraqueza;
+        this.offhandLight.distance = 15;
+        this.offhandLight.position.set(this.pos.x, this.pos.y + 1.45, this.pos.z);
+      } else if (holdsLantern) {
+        this.offhandLight.color.setHex(0xffedd5);
+        this.offhandLight.intensity = 3.2 * tremor;
         this.offhandLight.distance = 18;
         this.offhandLight.position.set(this.pos.x, this.pos.y + 1.45, this.pos.z);
       } else if (inCave) {
+        this.offhandLight.color.setHex(0xffedd5);
         this.offhandLight.intensity = 1.05;
         this.offhandLight.distance = 11;
         this.offhandLight.position.set(this.pos.x, this.pos.y + 1.45, this.pos.z);
       } else {
         this.offhandLight.intensity = 0;
       }
+      this.atualizarLuzesMundo(dt, elapsed, seguraTocha);
 
       this.updateChunksAround(this.pos.x, this.pos.z, false);
       // Fila de chunks com orçamento menor por frame: andar pelo mundo
@@ -10380,11 +10536,14 @@ export class BrasilWorldEngine {
       if (!this.activeVehicleId) {
         this.targetBlock = this.raycastVoxel();
         if (this.targetBlock) {
+          const alvoId = this.getBlockAt(this.targetBlock.x, this.targetBlock.y, this.targetBlock.z);
+          const lim = this.limitesDoBloco(alvoId);
           this.highlightBox.visible = true;
+          this.highlightBox.scale.set(lim.sx / 1.01, lim.sy / 1.01, lim.sz / 1.01);
           this.highlightBox.position.set(
-            this.targetBlock.x + 0.5,
-            this.targetBlock.y + 0.5,
-            this.targetBlock.z + 0.5,
+            this.targetBlock.x + 0.5 + lim.ox,
+            this.targetBlock.y + 0.5 + lim.oy,
+            this.targetBlock.z + 0.5 + lim.oz,
           );
         } else {
           this.highlightBox.visible = false;
@@ -11450,6 +11609,159 @@ export class BrasilWorldEngine {
     }
   }
 
+
+  /** Particula quadradinha (chama, fumaca, roxo do VULTROX). */
+  private particulaQuadrada(x: number, y: number, z: number, cor: string, escala: number,
+    vx: number, vy: number, vz: number, vida: number, grav = -1.2) {
+    if (this.debrisParticles.length > 85) return;
+    const mesh = new THREE.Mesh(this.debrisGeo,
+      new THREE.MeshBasicMaterial({ color: cor, transparent: true, opacity: 0.92 }));
+    mesh.scale.setScalar(escala);
+    mesh.position.set(x, y, z);
+    this.scene.add(mesh);
+    this.debrisParticles.push({
+      mesh, vx, vy, vz, life: 0, maxLife: vida, grav, escalaBase: escala,
+    });
+  }
+
+  /** Explosao de particulas roxas (teleporte, morte, invocacao). */
+  private explodirRoxo(x: number, y: number, z: number, n = 16) {
+    const cores = ['#a855f7', '#c084fc', '#e9d5ff', '#7e22ce'];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.25 + Math.random() * 0.65;
+      this.particulaQuadrada(
+        x + Math.cos(a) * r, y + Math.random() * 2.1, z + Math.sin(a) * r,
+        cores[i % cores.length], 0.45 + Math.random() * 0.5,
+        Math.cos(a) * (0.7 + Math.random()), 0.8 + Math.random() * 1.4,
+        Math.sin(a) * (0.7 + Math.random()), 0.55 + Math.random() * 0.5, 2.5,
+      );
+    }
+  }
+
+  /** Luzes colocadas no mundo + mao de outro jogador + VULTROX,
+   *  com piscina fixa de 5 luzes (2 no modo otimizacao). Varredura
+   *  curta de tempos em tempos, nunca todo frame. */
+  private atualizarLuzesMundo(dt: number, elapsed: number, seguraTocha: boolean) {
+    // Tochas apagadas pelo VULTROX reacendem sozinhas.
+    if (this.tochasApagadas.size) {
+      const agora = performance.now();
+      for (const [chave, ate] of Array.from(this.tochasApagadas.entries())) {
+        if (agora < ate) continue;
+        this.tochasApagadas.delete(chave);
+        const [x, y, z] = chave.split(',').map(Number);
+        const atual = this.getBlockAtSemGerar(x, y, z);
+        if (ehTochaApagada(atual)) {
+          this.setBlockLocal(x, y, z, atual - 5);
+          this.sendWs({ type: 'block:set', x, y, z, blockId: atual - 5 });
+          this.particulaQuadrada(x + 0.5, y + 0.85, z + 0.5, '#facc15', 0.5, 0, 0.9, 0, 0.4);
+        }
+      }
+    }
+    this.luzScanTimer -= dt;
+    if (this.luzScanTimer <= 0) {
+      this.luzScanTimer = 0.4;
+      const px = Math.floor(this.pos.x);
+      const py = Math.floor(this.pos.y);
+      const pz = Math.floor(this.pos.z);
+      const fontes: typeof this.fontesLuz = [];
+      for (let dx = -14; dx <= 14; dx++) {
+        for (let dz = -14; dz <= 14; dz++) {
+          if (dx * dx + dz * dz > 210) continue;
+          for (let dy = -6; dy <= 6; dy++) {
+            const b = this.getBlockAtSemGerar(px + dx, py + dy, pz + dz);
+            if (ehTochaAcesa(b)) fontes.push({ x: px + dx + 0.5, y: py + dy + 0.85, z: pz + dz + 0.5, tipo: 'tocha' });
+            else if (b === BLOCK_IDS.LANTERN) fontes.push({ x: px + dx + 0.5, y: py + dy + 0.6, z: pz + dz + 0.5, tipo: 'lampiao' });
+            else if (b === BLOCK_IDS.LAVA && ((px + dx) % 3 === 0) && ((pz + dz) % 3 === 0) &&
+              this.getBlockAtSemGerar(px + dx, py + dy + 1, pz + dz) === BLOCK_IDS.AIR) {
+              fontes.push({ x: px + dx + 0.5, y: py + dy + 1.1, z: pz + dz + 0.5, tipo: 'lava' });
+            }
+          }
+        }
+      }
+      this.fontesLuz = fontes;
+      // Candidatas: fontes do mundo, outros jogadores com tocha/
+      // lampiao na mao e o VULTROX (brilho roxo dele).
+      type Cand = { x: number; y: number; z: number; cor: number; forca: number; dist: number; d: number };
+      const cands: Cand[] = fontes.map((f) => ({
+        x: f.x, y: f.y, z: f.z,
+        cor: f.tipo === 'lava' ? 0xff7a1a : f.tipo === 'lampiao' ? 0xffedd5 : 0xffb45e,
+        forca: f.tipo === 'lampiao' ? 2.7 : f.tipo === 'lava' ? 2.5 : 2.55,
+        dist: f.tipo === 'lampiao' ? 15 : 14,
+        d: Math.hypot(f.x - this.pos.x, f.y - this.pos.y, f.z - this.pos.z),
+      }));
+      for (const p of this.remotePlayers.values()) {
+        if (ehTochaAcesa(p.heldBlock) || ehTochaAcesa(p.offhandItem) ||
+            p.heldBlock === BLOCK_IDS.LANTERN || p.offhandItem === BLOCK_IDS.LANTERN) {
+          cands.push({
+            x: p.x, y: p.y + 1.45, z: p.z, cor: 0xffb45e, forca: 2.6, dist: 14,
+            d: Math.hypot(p.x - this.pos.x, p.z - this.pos.z),
+          });
+        }
+      }
+      for (const m of this.mobs) {
+        if (m.kind === 'vultrox' || m.kind === 'sombra') {
+          cands.push({
+            x: m.x, y: m.y + 1.5, z: m.z, cor: 0xa855f7,
+            forca: m.kind === 'vultrox' ? 2.3 : 1.2, dist: 12,
+            d: Math.hypot(m.x - this.pos.x, m.z - this.pos.z),
+          });
+        }
+      }
+      cands.sort((a, b) => a.d - b.d);
+      const teto = this.modoOtimizacao ? 2 : this.luzesMundo.length;
+      const escolhidas: Cand[] = [];
+      for (const c of cands) {
+        if (escolhidas.length >= teto) break;
+        if (escolhidas.some((e) => Math.hypot(e.x - c.x, e.y - c.y, e.z - c.z) < 4.5)) continue;
+        escolhidas.push(c);
+      }
+      this.luzesMundo.forEach((luz, i) => {
+        const c = escolhidas[i];
+        if (!c) { luz.intensity = 0; luz.userData.base = 0; return; }
+        luz.position.set(c.x, c.y, c.z);
+        luz.color.setHex(c.cor);
+        luz.distance = c.dist;
+        luz.userData.base = c.forca;
+      });
+    }
+    // Tremulacao das chamas do mundo.
+    for (let i = 0; i < this.luzesMundo.length; i++) {
+      const luz = this.luzesMundo[i];
+      const base = Number(luz.userData.base || 0);
+      luz.intensity = base
+        ? base * (0.9 + Math.sin(elapsed * 10 + i * 2.7) * 0.06 + Math.sin(elapsed * 23 + i) * 0.04)
+        : 0;
+    }
+    // Chama + fumacinha das tochas colocadas perto e da mao.
+    this.chamaTimer -= dt;
+    if (this.chamaTimer <= 0 && !this.menuOpen) {
+      const poucas = this.modoOtimizacao || this.configRender.particulas === 'baixo';
+      this.chamaTimer = poucas ? 0.3 : 0.16;
+      const perto = this.fontesLuz
+        .filter((f) => f.tipo === 'tocha' && Math.hypot(f.x - this.pos.x, f.z - this.pos.z) < 16)
+        .slice(0, poucas ? 3 : 7);
+      for (const f of perto) {
+        this.particulaQuadrada(f.x + (Math.random() - 0.5) * 0.14, f.y + 0.12, f.z + (Math.random() - 0.5) * 0.14,
+          Math.random() > 0.45 ? '#f97316' : '#facc15', 0.34, (Math.random() - 0.5) * 0.25, 0.75, (Math.random() - 0.5) * 0.25, 0.42);
+        if (Math.random() < 0.4) {
+          this.particulaQuadrada(f.x, f.y + 0.3, f.z, '#78716c', 0.3,
+            (Math.random() - 0.5) * 0.3, 0.95, (Math.random() - 0.5) * 0.3, 0.8);
+        }
+      }
+      if (seguraTocha) {
+        const fx = -Math.sin(this.yaw);
+        const fz = -Math.cos(this.yaw);
+        this.particulaQuadrada(
+          this.pos.x + fx * 0.45 + (Math.random() - 0.5) * 0.12,
+          this.pos.y + 1.55, this.pos.z + fz * 0.45 + (Math.random() - 0.5) * 0.12,
+          Math.random() > 0.45 ? '#f97316' : '#facc15', 0.32,
+          (Math.random() - 0.5) * 0.25, 0.8, (Math.random() - 0.5) * 0.25, 0.4,
+        );
+      }
+    }
+  }
+
   /** Há fonte de luz (lampião/tocha, fruta brilhante, lava) num
    *  raio do ponto? Segura spawn de mob na caverna iluminada. */
   private temLuzPerto(bx: number, by: number, bz: number, raio: number): boolean {
@@ -11459,7 +11771,7 @@ export class BrasilWorldEngine {
           if (dx * dx + dz * dz > raio * raio) continue;
           const b = this.getBlockAt(bx + dx, by + dy, bz + dz);
           if (b === BLOCK_IDS.LANTERN || b === BLOCK_IDS.FRUTA_BRILHANTE ||
-              b === BLOCK_IDS.LAVA) return true;
+              b === BLOCK_IDS.LAVA || ehTochaAcesa(b)) return true;
         }
       }
     }
@@ -11516,6 +11828,154 @@ export class BrasilWorldEngine {
           });
           return;
         }
+      }
+    }
+  }
+
+
+  /** Cria o VULTROX ou uma sombra dele ja flutuando. */
+  private criarVultrox(kind: 'vultrox' | 'sombra', x: number, y: number, z: number, donoId?: string): NightMobEntity {
+    const rig = createNightMobModel(kind);
+    rig.group.position.set(x, y, z);
+    this.scene.add(rig.group);
+    const maxHp = kind === 'vultrox' ? 42 : 8;
+    const mob: NightMobEntity = {
+      id: `${kind}-${Math.random().toString(36).slice(2, 9)}`,
+      kind, rig, x, y, z,
+      yaw: Math.atan2(this.pos.x - x, this.pos.z - z),
+      hp: maxHp, maxHp, vx: 0, vz: 0,
+      attackCd: 0, hitFlashUntil: 0, burnTimer: 0,
+      habilidadeCd: 6, teleporteCd: 5, gritoCd: 3,
+      sombrasCd: 10, apagarTochaCd: 4, ataqueAnim: 0,
+      donoSombraId: donoId,
+    };
+    this.mobs.push(mob);
+    return mob;
+  }
+
+  /** Teletransporte roxo: some e reaparece perto do jogador, em
+   *  lugar seguro (nunca lava, agua funda, vazio ou dentro da vila). */
+  private teleportarVultrox(m: NightMobEntity): boolean {
+    for (let t = 0; t < 24; t++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = 4 + Math.random() * 3.5;
+      const nx = this.pos.x + Math.cos(a) * dist;
+      const nz = this.pos.z + Math.sin(a) * dist;
+      if (this.dimension === 'overworld' && dentroDaVilaProtegida(nx, nz)) continue;
+      const gy = this.getWalkableGroundYStrict(nx, nz, this.pos.y + 1.5);
+      if (gy === null) continue;
+      const bx = Math.floor(nx); const bz = Math.floor(nz);
+      let livre = true;
+      for (let dy = 0; dy <= 3; dy++) {
+        const b = this.getBlockAt(bx, Math.floor(gy) + dy, bz);
+        if (BLOCK_DEFS[b]?.solid || b === BLOCK_IDS.LAVA || b === BLOCK_IDS.WATER) { livre = false; break; }
+      }
+      if (!livre) continue;
+      this.explodirRoxo(m.x, m.y, m.z, 18);
+      m.x = nx; m.z = nz; m.y = gy + 0.42; m.vx = 0; m.vz = 0;
+      m.yaw = Math.atan2(this.pos.x - m.x, this.pos.z - m.z);
+      m.rig.group.position.set(m.x, m.y, m.z);
+      this.explodirRoxo(m.x, m.y, m.z, 18);
+      soundEngine.playVultroxTeleporte();
+      return true;
+    }
+    return false;
+  }
+
+  /** Habilidades do VULTROX com recarga (uma de cada vez, sem travar). */
+  private habilidadesVultrox(m: NightMobEntity, dt: number, distPlayer: number) {
+    const agora = performance.now();
+    m.habilidadeCd = Math.max(0, (m.habilidadeCd || 0) - dt);
+    m.teleporteCd = Math.max(0, (m.teleporteCd || 0) - dt);
+    m.gritoCd = Math.max(0, (m.gritoCd || 0) - dt);
+    m.sombrasCd = Math.max(0, (m.sombrasCd || 0) - dt);
+    m.apagarTochaCd = Math.max(0, (m.apagarTochaCd || 0) - dt);
+    m.ataqueAnim = Math.max(0, (m.ataqueAnim || 0) - dt * 2.2);
+    // Invisibilidade e barreira: liga/desliga no rig so na troca.
+    const invisivel = agora < (m.invisivelAte || 0);
+    if (invisivel !== Boolean(m.invisivelAtivo)) {
+      m.invisivelAtivo = invisivel;
+      m.rig.setInvisivel?.(invisivel);
+    }
+    const barreira = agora < (m.barreiraAte || 0);
+    if (barreira !== Boolean(m.barreiraAtiva)) {
+      m.barreiraAtiva = barreira;
+      m.rig.setBarreira?.(barreira);
+    }
+    if (distPlayer > 30 || this.creativeMode || this.morto) return;
+    // Apagar tochas proximas (reacendem sozinhas em 8 s).
+    if ((m.apagarTochaCd || 0) <= 0) {
+      m.apagarTochaCd = 9;
+      let apagou = 0;
+      const bx = Math.floor(m.x); const by = Math.floor(m.y); const bz = Math.floor(m.z);
+      for (let dx = -8; dx <= 8 && apagou < 6; dx++) {
+        for (let dz = -8; dz <= 8 && apagou < 6; dz++) {
+          for (let dy = -3; dy <= 3 && apagou < 6; dy++) {
+            const b = this.getBlockAtSemGerar(bx + dx, by + dy, bz + dz);
+            if (!ehTochaAcesa(b)) continue;
+            this.setBlockLocal(bx + dx, by + dy, bz + dz, b + 5);
+            this.sendWs({ type: 'block:set', x: bx + dx, y: by + dy, z: bz + dz, blockId: b + 5 });
+            this.tochasApagadas.set(`${bx + dx},${by + dy},${bz + dz}`, agora + 8000);
+            this.particulaQuadrada(bx + dx + 0.5, by + dy + 0.9, bz + dz + 0.5,
+              '#a855f7', 0.5, 0, 0.7, 0, 0.6);
+            apagou++;
+          }
+        }
+      }
+      if (apagou > 0 && distPlayer < 18) {
+        this.callbacks.onPlayerStatusMsg?.('👾 O VULTROX apagou as tochas perto dele! Elas reacendem em alguns segundos...');
+        this.luzScanTimer = Math.min(this.luzScanTimer, 0.05);
+      }
+    }
+    // Grito sombrio: assusta os animais proximos (fogem).
+    if ((m.gritoCd || 0) <= 0 && distPlayer < 24) {
+      m.gritoCd = 15;
+      soundEngine.playVultroxGrito();
+      this.explodirRoxo(m.x, m.y + 1.2, m.z, 8);
+      for (const an of this.animals) {
+        if (an.morto || an.domado) continue;
+        if (Math.hypot(an.x - m.x, an.z - m.z) < 18) {
+          an.fleeTimer = 3.2;
+          an.fleeX = an.x - m.x;
+          an.fleeZ = an.z - m.z;
+        }
+      }
+      if (distPlayer < 16) {
+        this.olharAmaldicoadoAte = agora + 1600;
+        this.pushHudSnapshot(true);
+      }
+    }
+    // Invocar sombras: no maximo 3, fracas.
+    if ((m.sombrasCd || 0) <= 0 && distPlayer < 22) {
+      m.sombrasCd = 26;
+      const vivas = this.mobs.filter((s) => s.donoSombraId === m.id).length;
+      for (let i = vivas; i < Math.min(3, vivas + 2); i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sx = m.x + Math.cos(a) * 1.8;
+        const sz = m.z + Math.sin(a) * 1.8;
+        const gy = this.getWalkableGroundYStrict(sx, sz, m.y + 1) ?? m.y;
+        const sombra = this.criarVultrox('sombra', sx, gy + 0.35, sz, m.id);
+        this.explodirRoxo(sombra.x, sombra.y, sombra.z, 10);
+      }
+      if (distPlayer < 18) {
+        this.callbacks.onPlayerStatusMsg?.('👾 O VULTROX invocou sombras para acompanhar ele!');
+      }
+    }
+    // Ciclo: invisibilidade OU barreira OU teleporte de aproximacao.
+    if ((m.habilidadeCd || 0) <= 0 && distPlayer < 24) {
+      m.habilidadeCd = 13;
+      if (m.hp < m.maxHp * 0.55 && !barreira) {
+        m.barreiraAte = agora + 4200;
+        this.callbacks.onPlayerStatusMsg?.('🛡️ Proteção sombria: o VULTROX levantou uma barreira roxa!');
+      } else if (!invisivel && Math.random() < 0.55) {
+        m.invisivelAte = agora + 4200;
+        this.explodirRoxo(m.x, m.y, m.z, 14);
+        if (distPlayer < 18) {
+          this.callbacks.onPlayerStatusMsg?.('👾 O VULTROX ficou invisível... os olhos roxos entregam ele!');
+        }
+      } else if ((m.teleporteCd || 0) <= 0 && distPlayer > 7) {
+        m.teleporteCd = 8;
+        this.teleportarVultrox(m);
       }
     }
   }
@@ -11603,11 +12063,67 @@ export class BrasilWorldEngine {
       }
     }
 
+    // VULTROX: raro, no maximo 1 — noite na superficie ou caverna
+    // escura funda sem luz perto. Nunca dentro da vila protegida.
+    this.vultroxSpawnTimer -= dt;
+    if (this.vultroxSpawnTimer <= 0) {
+      this.vultroxSpawnTimer = 22;
+      const jaTem = this.mobs.some((m) => m.kind === 'vultrox');
+      const cavernaFunda = playerInCave && this.pos.y <= 16;
+      if (!jaTem && this.dimension === 'overworld' && !this.creativeMode && !this.morto &&
+          (isNight || cavernaFunda) && Math.random() < 0.5) {
+        for (let t = 0; t < 24; t++) {
+          const a = Math.random() * Math.PI * 2;
+          const dist = 16 + Math.random() * 10;
+          const sx = this.pos.x + Math.cos(a) * dist;
+          const sz = this.pos.z + Math.sin(a) * dist;
+          if (!playerInCave && dentroDaVilaProtegida(sx, sz)) continue;
+          const bx = Math.floor(sx); const bz = Math.floor(sz);
+          let surfY = -1;
+          const yTopo = Math.min(WORLD_HEIGHT - 5, Math.floor(this.pos.y + 2));
+          const yFundo = Math.max(2, Math.floor(this.pos.y - 7));
+          for (let y = yTopo; y >= yFundo; y--) {
+            if (this.isSolidAt(bx, y, bz) && !this.isSolidAt(bx, y + 1, bz) &&
+                !this.isSolidAt(bx, y + 2, bz) && !this.isSolidAt(bx, y + 3, bz) &&
+                !this.isSolidAt(bx, y + 4, bz)) { surfY = y + 1; break; }
+          }
+          if (surfY < 2) continue;
+          const pe = this.getBlockAt(bx, surfY, bz);
+          if (pe === BLOCK_IDS.WATER || pe === BLOCK_IDS.LAVA) continue;
+          const insideCave = surfY < getTerrainHeight(bx, bz) - 3;
+          if (!isNight && !insideCave) continue;
+          if (insideCave && this.temLuzPerto(bx, surfY, bz, 7)) continue;
+          if (!insideCave && surfY <= WATER_LEVEL) continue;
+          const v = this.criarVultrox('vultrox', sx, surfY + 0.42, sz);
+          this.explodirRoxo(v.x, v.y, v.z, 20);
+          soundEngine.playVultroxGrito();
+          this.callbacks.onPlayerStatusMsg?.('👾 Um grito sombrio ecoa na escuridão... o VULTROX, Guardião da Escuridão, apareceu!');
+          break;
+        }
+      }
+    }
+
     const nowMs = performance.now();
     const stepDt = Math.min(dt, 0.05);
     for (let i = this.mobs.length - 1; i >= 0; i--) {
       const m = this.mobs[i];
       const distPlayer = Math.hypot(this.pos.x - m.x, this.pos.z - m.z);
+      if (m.kind === 'vultrox' || m.kind === 'sombra') {
+        const naCaverna = m.y < getTerrainHeight(Math.floor(m.x), Math.floor(m.z)) - 3;
+        const donoSumiu = m.kind === 'sombra' &&
+          !this.mobs.some((o) => o.id === m.donoSombraId);
+        if (donoSumiu || (dayLight > 0.45 && !naCaverna && this.dimension === 'overworld')) {
+          this.explodirRoxo(m.x, m.y, m.z, 18);
+          if (m.kind === 'vultrox' && distPlayer < 30) {
+            this.callbacks.onPlayerStatusMsg?.('👾 O sol nasceu e o VULTROX desapareceu em partículas roxas...');
+          }
+          this.scene.remove(m.rig.group); descartarGrupo(m.rig.group);
+          this.mobs.splice(i, 1);
+          continue;
+        }
+        if (m.kind === 'vultrox') this.habilidadesVultrox(m, stepDt, distPlayer);
+        else m.ataqueAnim = Math.max(0, (m.ataqueAnim || 0) - stepDt * 2.2);
+      }
       if (distPlayer > 48 && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss') {
         this.scene.remove(m.rig.group); descartarGrupo(m.rig.group);
         this.mobs.splice(i, 1);
@@ -11627,10 +12143,12 @@ export class BrasilWorldEngine {
       // (bosses são imunes: Boitatá é cobra de fogo).
       const naLavaMob =
         m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss' &&
+        m.kind !== 'vultrox' && m.kind !== 'sombra' &&
         (this.getBlockAt(bx, by, bz) === BLOCK_IDS.LAVA ||
           this.getBlockAt(bx, by + 1, bz) === BLOCK_IDS.LAVA);
       const fogoEncanto = (m.fogoAte || 0) > nowMs && !inWater
-        && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss';
+        && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss'
+        && m.kind !== 'vultrox' && m.kind !== 'sombra';
       const onFire = naLavaMob || fogoEncanto || (burnKind && dayLight > 0.5 && m.y >= terrainY - 1 && !inWater && !underRoof);
       m.rig.setBurning(onFire);
       if (onFire) {
@@ -11753,9 +12271,13 @@ export class BrasilWorldEngine {
         m.yaw = Math.atan2(dx, dz);
         // Chefão gigante para com a cabeça perto do jogador, sem
         // enfiar o corpo inteiro em cima dele.
-        const distanciaParada = m.kind === 'finalboss' ? 8.4 : m.kind === 'boss' ? 5.0 : 1.35;
+        const distanciaParada = m.kind === 'finalboss' ? 8.4 : m.kind === 'boss' ? 5.0
+          : m.kind === 'vultrox' ? 1.9 : m.kind === 'sombra' ? 1.15 : 1.35;
         if (distPlayer > distanciaParada) {
-          const speed = m.kind === 'spider' ? 3.8 : m.kind === 'boss' ? 2.7 : m.kind === 'finalboss' ? 3.6 : m.kind === 'goldboss' ? 2.8 : 2.9;
+          const furia = this.weather === 'tempestade' || this.weather === 'chuva';
+          const speed = m.kind === 'vultrox' ? (furia ? 4.5 : 3.55)
+            : m.kind === 'sombra' ? 3.95
+            : m.kind === 'spider' ? 3.8 : m.kind === 'boss' ? 2.7 : m.kind === 'finalboss' ? 3.6 : m.kind === 'goldboss' ? 2.8 : 2.9;
           moveX += (dx / Math.max(0.1, distPlayer)) * speed * stepDt;
           moveZ += (dz / Math.max(0.1, distPlayer)) * speed * stepDt;
           walking = true;
@@ -11786,8 +12308,44 @@ export class BrasilWorldEngine {
       // Raio de colisão do tamanho do corpo: o gigante não atravessa
       // parede nem fica preso no chão da arena.
       const raioMob = m.kind === 'finalboss' ? 2.3 : m.kind === 'boss' ? 1.35 : 0.34;
-      const stepY = this.tryEntityStepY(nx, nz, m.y, m.y, raioMob, { atualX: m.x, atualZ: m.z, modoAgua: 'nadar', segueAlvo: true });
       let moveu = false;
+      if (m.kind === 'vultrox' || m.kind === 'sombra') {
+        // Flutuacao: paira sobre o chao/agua/copa, sobe morro e
+        // arvore sem ficar preso; parede alta demais barra (e ele
+        // teleporta se ficar preso perseguindo).
+        const alturaFlutua = m.kind === 'vultrox' ? 0.42 : 0.32;
+        const tentarFlutuar = (tx: number, tz: number): boolean => {
+          let topo = Math.floor(m.y + 3.4);
+          while (topo > Math.floor(m.y) && this.isSolidAt(Math.floor(tx), topo, Math.floor(tz))) topo--;
+          let chao = this.getFloorBelow(tx, topo, tz);
+          let desejado = chao + alturaFlutua;
+          if (this.getBlockAt(tx, WATER_LEVEL, tz) === BLOCK_IDS.WATER) {
+            desejado = Math.max(desejado, WATER_LEVEL + 0.55);
+          }
+          if (desejado > m.y + 2.9) return false;
+          for (const [ox, oz] of [[0, 0], [-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]] as const) {
+            if (this.isSolidAt(Math.floor(tx + ox), Math.floor(desejado + 0.5), Math.floor(tz + oz)) ||
+                this.isSolidAt(Math.floor(tx + ox), Math.floor(desejado + 1.7), Math.floor(tz + oz))) return false;
+          }
+          m.x = tx; m.z = tz;
+          const dy = desejado - m.y;
+          m.y += Math.max(-3.2 * stepDt, Math.min(2.8 * stepDt, dy));
+          return true;
+        };
+        if (!tentarFlutuar(nx, nz) && !tentarFlutuar(nx, m.z)) tentarFlutuar(m.x, nz);
+        moveu = Math.hypot(m.x - xAntes, m.z - zAntes) > 0.001;
+        if (m.kind === 'vultrox' && walking && !moveu && distPlayer > 3) {
+          m.presoTimer = (m.presoTimer || 0) + stepDt;
+          if ((m.presoTimer || 0) > 1.6 && (m.teleporteCd || 0) <= 0) {
+            m.presoTimer = 0;
+            m.teleporteCd = 8;
+            this.teleportarVultrox(m);
+          }
+        } else {
+          m.presoTimer = 0;
+        }
+      } else {
+      const stepY = this.tryEntityStepY(nx, nz, m.y, m.y, raioMob, { atualX: m.x, atualZ: m.z, modoAgua: 'nadar', segueAlvo: true });
       if (stepY !== null) {
         m.x = nx;
         m.z = nz;
@@ -11807,6 +12365,7 @@ export class BrasilWorldEngine {
             moveu = true;
           }
         }
+      }
       }
       // Deslizar para o lado sem sair do lugar nao conta como mover:
       // encostado no degrau/parede ele esta preso e precisa pular/escalar.
@@ -11893,12 +12452,25 @@ export class BrasilWorldEngine {
       }
 
       // Melee attack against player (mitigated by Shield Blocking + equipped Armor)
-      if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 7.0 : m.kind === 'finalboss' ? 11.0 : m.kind === 'goldboss' ? 3.4 : 1.65) && Math.abs(this.pos.y - m.y) < (m.kind === 'finalboss' ? 9 : m.kind === 'boss' ? 6 : 2.6) && m.attackCd <= 0 && this.damageCooldown <= 0) {
-        m.attackCd = 1.25;
+      if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 7.0 : m.kind === 'finalboss' ? 11.0 : m.kind === 'goldboss' ? 3.4 : m.kind === 'vultrox' ? 2.35 : m.kind === 'sombra' ? 1.7 : 1.65) && Math.abs(this.pos.y - m.y) < (m.kind === 'finalboss' ? 9 : m.kind === 'boss' ? 6 : 2.6) && m.attackCd <= 0 && this.damageCooldown <= 0) {
+        m.attackCd = m.kind === 'vultrox' ? 1.4 : 1.25;
+        if (m.kind === 'vultrox' || m.kind === 'sombra') {
+          m.ataqueAnim = 1;
+          this.explodirRoxo(this.pos.x, this.pos.y + 0.6, this.pos.z, 5);
+          if (m.kind === 'vultrox') {
+            // Olhar amaldicoado: tela roxa ao ser atacado/encarado.
+            this.olharAmaldicoadoAte = performance.now() + 2600;
+            this.pushHudSnapshot(true);
+          }
+        }
         this.damageCooldown = 0.65;
         this.ultimoAgressorId = m.id;
         this.ultimoAgressorAte = performance.now() + 20000;
-        const rawDmg = m.kind === 'finalboss' ? 12 : m.kind === 'goldboss' ? 9 : m.kind === 'boss' ? 7 : m.kind === 'zombie' ? 3 : 2;
+        const furiaAtk = this.weather === 'tempestade' || this.weather === 'chuva';
+        const rawDmg = m.kind === 'finalboss' ? 12 : m.kind === 'goldboss' ? 9 : m.kind === 'boss' ? 7
+          : m.kind === 'vultrox' ? (furiaAtk ? 8 : 6)
+          : m.kind === 'sombra' ? 3
+          : m.kind === 'zombie' ? 3 : 2;
         // Espinhos: quem bate apanha de volta.
         const nvEspinhos = this.nivelEncArmadura('espinhos');
         if (nvEspinhos > 0 && Math.random() < 0.35 + nvEspinhos * 0.15) {
@@ -11921,6 +12493,7 @@ export class BrasilWorldEngine {
                 ? 'O Rei Boitatá derrotou você na Dimensão Sombria!'
                 : m.kind === 'boss'
                   ? 'O Boitatá derrotou você na Dimensão Sombria!'
+                  : m.kind === 'vultrox' ? 'O VULTROX, Guardião da Escuridão, derrotou você!'
                   : 'Você foi derrotado pelos mobs!');
           } else {
             this.pushHudSnapshot(true);
@@ -11934,6 +12507,7 @@ export class BrasilWorldEngine {
                 ? 'O Rei Boitatá derrotou você na Dimensão Sombria!'
                 : m.kind === 'boss'
                   ? 'O Boitatá derrotou você na Dimensão Sombria!'
+                  : m.kind === 'vultrox' ? 'O VULTROX, Guardião da Escuridão, derrotou você!'
                   : 'Você foi derrotado pelos mobs!');
         }
       }
@@ -11943,7 +12517,9 @@ export class BrasilWorldEngine {
       // Otimizacao sem enfeiar: mob longe nao anima todo frame
       // (ninguem ve o detalhe), perto anima normal.
       if (Math.hypot(this.pos.x - m.x, this.pos.z - m.z) < 56 || this.frameContador % 6 === 0) {
-        m.rig.animate(elapsed, walking, nowMs < m.hitFlashUntil, m.kind === 'skeleton' ? (m.aimBlend ?? 0) : 0);
+        m.rig.animate(elapsed, walking, nowMs < m.hitFlashUntil,
+          m.kind === 'skeleton' ? (m.aimBlend ?? 0)
+          : (m.kind === 'vultrox' || m.kind === 'sombra') ? (m.ataqueAnim ?? 0) : 0);
       }
     }
   }
@@ -13399,13 +13975,13 @@ export class BrasilWorldEngine {
         (d.mesh.material as THREE.Material).dispose();
         this.debrisParticles.splice(i, 1);
       } else {
-        d.vy -= 16 * dt;
+        d.vy -= (d.grav ?? 16) * dt;
         d.mesh.position.x += d.vx * dt;
         d.mesh.position.y += d.vy * dt;
         d.mesh.position.z += d.vz * dt;
         d.mesh.rotation.x += dt * 7;
         d.mesh.rotation.y += dt * 5;
-        const sc = Math.max(0.15, 1 - d.life / d.maxLife);
+        const sc = Math.max(0.12, 1 - d.life / d.maxLife) * (d.escalaBase ?? 1);
         d.mesh.scale.setScalar(sc);
       }
     }
@@ -13518,6 +14094,7 @@ export class BrasilWorldEngine {
       maxOxygen: this.maxOxygen,
       underwater: !this.activeVehicleId && this.isHeadUnderwater(),
       naLava: !this.activeVehicleId && this.isPlayerInLava(),
+      olharAmaldicoado: performance.now() < this.olharAmaldicoadoAte,
       agachado: this.agacharAlternado,
       shieldBlocking: this.shieldBlocking,
       nearbyChest,
