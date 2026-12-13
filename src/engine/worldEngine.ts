@@ -1691,9 +1691,13 @@ export class BrasilWorldEngine {
       });
     });
 
-    // 7 Articulated 3D Brazilian NPCs across all biomes
+    // NPCs brasileiros articulados em todos os biomas, SEM nome
+    // flutuando na cabeca (pedido do Gilberto: fica mais limpo e
+    // legal). O nome/profissao continua aparecendo dentro da caixa
+    // de conversa ao falar com eles, e jogador de verdade online
+    // continua com o nome na cabeca (upsertRemotePlayer).
     for (const profile of BRAZILIAN_NPCS) {
-      const rig = createCharacterModel(profile.name, profile.skin, true);
+      const rig = createCharacterModel(profile.name, profile.skin, false);
       rig.setHeldBlock(0);
       const gy = this.findSpawnGroundY(profile.homeX, profile.homeZ);
       rig.group.position.set(profile.homeX, gy, profile.homeZ);

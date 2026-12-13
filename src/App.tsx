@@ -4717,7 +4717,7 @@ export default function App() {
               className="pointer-events-none flex items-center gap-2 rounded-lg border border-emerald-400/50 bg-slate-950/92 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 shadow-lg hover:bg-slate-900"
             >
               <MessageCircle className="h-3.5 w-3.5" />
-              <span>[E] Falar com {hud.nearbyNpc.name}</span>
+              <span>[E] Falar</span>
             </button>
           )}
 

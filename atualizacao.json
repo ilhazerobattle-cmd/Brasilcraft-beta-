@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121200,
-  "marca": "cameras-lisas · 13/12",
+  "versionCode": 2026121201,
+  "marca": "sem-nome-npc · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "CAMERAS LISAS! O lag das tres visoes (1a, 2a e 3a pessoa) foi arrumado: a camera e o personagem nao sao mais reposicionados a cada subpasso da fisica (correndo ou caindo era 2 a 10 vezes no mesmo frame), a colisao da camera de 2a/3a pessoa ficou barata e ela acompanha mais firme, sem arrastar atras. E o peso que valia pras tres visoes caiu muito: bicho e aldeao longe nao desenha pecinha pequena nem sombra que nem alcancava la (perto continua tudo igual, com nome e detalhe), aldeao longe anima espacado e a leitura de bloco do mundo ficou com cache. Grafico continua nitido e veiculo continua liso. Instala por cima pra nao perder o mundo!"
+  "novidades": "SEM NOME NA CABECA DOS NPCS! Aldeao, cidadao da Capital, Rei do Brasil, Seu Pantaneiro e todos os NPCs nao tem mais o nome flutuando em cima da cabeca: o mundo fica mais limpo e realista. Conversar continua igual: ao falar com um NPC, o nome e a profissao aparecem dentro da caixinha de conversa. Jogador de verdade online continua com o nome na cabeca pra voce reconhecer quem e quem. Instala por cima pra nao perder o mundo!"
 }
