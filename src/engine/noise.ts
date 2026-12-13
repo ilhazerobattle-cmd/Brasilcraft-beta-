@@ -1076,9 +1076,34 @@ function stampFarm(blocks: Uint16Array, cx: number, cz: number) {
 
 
 // O bloco natural gerado em (wx,y,wz) é sólido? Réplica determinística
-// da base + escavação da caverna + mar de lava, para a limpeza de
+// da base + escavação da caverna + fundo de pedra, para a limpeza de
 // blocos bugados enxergar o vizinho do chunk ao lado sem gerar o chunk
 // vizinho (antes a borda do chunk ficava sem limpeza e com remendo).
+
+/** Poça de lava da caverna igual Minecraft (pedido do Gilberto,
+ *  2026-12-13: "Troca esse mar de lava por pedras pra caminhar na
+ *  caverna" + "faz uma poça de lava igual do Minecraft"): poça
+ *  pequena de raio limitado (mediana ~12 blocos, maior ~25),
+ *  embutida no chão de pedra — dá pra contornar andando e a lava
+ *  não escorre porque a borda é pedra no mesmo nível. Uma poça na
+ *  maioria das células de 18x18, determinística por coordenada do
+ *  mundo (sem costura entre chunks). */
+function pocaLavaCavernaEm(wx: number, wz: number): boolean {
+  const CEL = 18;
+  const celX0 = Math.floor(wx / CEL);
+  const celZ0 = Math.floor(wz / CEL);
+  for (let celX = celX0 - 1; celX <= celX0 + 1; celX++) {
+    for (let celZ = celZ0 - 1; celZ <= celZ0 + 1; celZ++) {
+      if (hash2D(celX * 7 + 401, celZ * 7 + 197) > 0.75) continue;
+      const cx = celX * CEL + 4 + hash2D(celX * 13 + 71, celZ * 13 + 37) * (CEL - 8);
+      const cz = celZ * CEL + 4 + hash2D(celX * 17 + 19, celZ * 17 + 83) * (CEL - 8);
+      const raio = 1.4 + hash2D(celX * 23 + 53, celZ * 23 + 29) * 1.2; // 1.4..2.6
+      const d = Math.hypot(wx + 0.5 - cx, wz + 0.5 - cz);
+      if (d < raio + (hash2D(wx * 3 + 9, wz * 3 + 4) - 0.5) * 1.1) return true;
+    }
+  }
+  return false;
+}
 
 // ---- Sertao/deserto/cana (pedido do Gilberto) ----
 
@@ -1185,12 +1210,14 @@ function solidoNaturalGerado(wx: number, y: number, wz: number): boolean {
   if (y > h) return false;
   if (y === h) return true;
   const biome = getBiomeAt(wx, wz);
-  // Mar de lava das profundezas: y 1..2 é lava (ilha de pedra em y 2).
+  // Fundo da caverna caminhável: y 1..2 é chão de pedra firme
+  // (antes era mar de lava; o Gilberto mandou trocar por pedras
+  // pra caminhar, com poça pequena de lava embutida no chão).
   if (y <= 2 && h >= 15 && !isProtectedFromCaves(wx, wz) &&
       !(wx >= -56 && wx <= -40 && wz >= -56 && wz <= -40) &&
       !(wx >= -66 && wx <= -34 && wz >= 42 && wz <= 62) &&
       fbm2D(wx * 0.014 + 321.7, wz * 0.014 - 87.3, 2) > 0.47) {
-    return y === 2 && fbm2D(wx * 0.09 - 45.2, wz * 0.09 + 123.9, 2) > 0.68;
+    return !(y === 2 && pocaLavaCavernaEm(wx, wz));
   }
   // Só pedra/terra é escavada; areia e basalto ficam.
   let escavavel = true;
@@ -1220,12 +1247,12 @@ function solidoNaturalGerado(wx: number, y: number, wz: number): boolean {
       return false;
     }
   }
-  // Salão aberto sobre o mar de lava (y 3..4 de pedra/terra vira ar).
+  // Salão aberto sobre o chão de pedra do fundo (y 3..5 vira ar).
   if ((y === 3 || y === 4 || y === 5) && h >= 15 && !protectedZone &&
       !(wx >= -56 && wx <= -40 && wz >= -56 && wz <= -40) &&
       !(wx >= -66 && wx <= -34 && wz >= 42 && wz <= 62)) {
     const mar = fbm2D(wx * 0.014 + 321.7, wz * 0.014 - 87.3, 2);
-    if (mar > 0.52 && fbm2D(wx * 0.09 - 45.2, wz * 0.09 + 123.9, 2) <= 0.68) return false;
+    if (mar > 0.52) return false;
   }
   return true;
 }
@@ -1456,14 +1483,14 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             // Cavernas mais profundas e entrada mais dificil (pedido
             // do Gilberto): perto da superficie o tunel e estreito e
             // a boca e rara/escondida; quanto mais desce, mais abre,
-            // ate os saloes do Abismo e o mar de lava no fundo. Os
+            // ate os saloes do Abismo e o chao de pedra do fundo. Os
             // minerios bons acompanham: so bem fundo (ver veios).
             const isDeepBand = y >= 1 && y <= 18;
             const deepThreshold = y <= 6 ? 0.105 : y <= 12 ? 0.086 : isDeepBand ? 0.064 : 0.044;
             const carveSurface = !protectedZone && y >= h - 2 && Math.abs(wx) > 34 && Math.abs(wz) > 34
               && hash2D(wx * 5 + 31, wz * 5 + 17) > 0.55;
             // Abismo: salões enormes na faixa mais profunda (y 1..5),
-            // abrindo espaço sobre o mar de lava das profundezas.
+            // abrindo espaço sobre o chão de pedra das profundezas.
             const deepChamber = y >= 1 && y <= 7 && c1 < 0.15 && c2 < 0.26;
             // Cavernão "queijo" estilo Minecraft (pedido do Gilberto:
             // caverna igual Minecraft e profunda): salões largos de
@@ -1521,10 +1548,31 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         if (b !== BLOCK_IDS.AIR) continue;
         const below = y > 0 ? blocks[((y - 1) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] : BLOCK_IDS.STONE;
         const floorSolid = below !== BLOCK_IDS.AIR && below !== BLOCK_IDS.WATER;
-        // Poça de lava no canto mais profundo da caverna (y 2..3, no chão).
-        if (floorSolid && y <= 3 && valueNoise3D(wx * 0.31 + 9.1, y * 0.31, wz * 0.31 - 4.4) > 0.62) {
-          blocks[idx] = BLOCK_IDS.LAVA;
-          continue;
+        // Poça de lava igual Minecraft no trecho fundo da caverna:
+        // embutida no chão (substitui a pedra do piso, superfície
+        // no mesmo nível do chão em volta), pequena e contornável
+        // andando. Só onde o piso é plano e firme em volta, pra
+        // lava não escorrer e virar mar de novo.
+        if (floorSolid && y >= 3 && y <= 5 && pocaLavaCavernaEm(wx, wz) &&
+            (below === BLOCK_IDS.STONE || below === BLOCK_IDS.PEDRA_PROFUNDA ||
+             below === BLOCK_IDS.DIRT || below === BLOCK_IDS.TERRA_VERMELHA ||
+             below === BLOCK_IDS.TERRA_RACHADA || below === BLOCK_IDS.ARENITO ||
+             below === BLOCK_IDS.SAND || below === BLOCK_IDS.BASALT)) {
+          const abaixoDoPiso = blocks[((y - 2) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
+          let pisoPlano = abaixoDoPiso !== BLOCK_IDS.AIR && abaixoDoPiso !== BLOCK_IDS.WATER;
+          if (pisoPlano) {
+            for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) {
+              const nlx = lx + dx;
+              const nlz = lz + dz;
+              if (nlx < 0 || nlx >= CHUNK_SIZE || nlz < 0 || nlz >= CHUNK_SIZE) continue;
+              const viz = blocks[((y - 1) * CHUNK_SIZE + nlz) * CHUNK_SIZE + nlx];
+              if (viz === BLOCK_IDS.AIR || viz === BLOCK_IDS.WATER) { pisoPlano = false; break; }
+            }
+          }
+          if (pisoPlano) {
+            blocks[((y - 1) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = BLOCK_IDS.LAVA;
+            continue;
+          }
         }
         // Sem poça de água no alto da caverna: o Gilberto pediu as
         // cavernas sem água, então o chão fica seco (só a lava do fundo).
@@ -1620,13 +1668,17 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
   }
 
   yield; // fatia anti-congelamento
-  // 1b1b. Mar de lava nas profundezas (pedido do Gilberto, 2026-12-11):
-  // no fundo da caverna, um mar largo de lava (superfície em y 2, lava
-  // também em y 1 sobre a rocha-mãe de y 0), com ilhas de pedra/basalt
-  // no meio e salão aberto por cima onde o mar é forte, para dar para
-  // descer pelo poço e ver o mar brilhando. Fora das áreas protegidas
-  // (vila, cemitério, mina, vulcão). Sem água: a regra da caverna seca
-  // continua valendo e o rio/mar da superfície não muda.
+  // 1b1b. Fundo da caverna caminhável (pedido do Gilberto,
+  // 2026-12-13: "Troca esse mar de lava por pedras pra caminhar na
+  // caverna" + "faz uma poça de lava igual do Minecraft"). Onde
+  // antes era o mar largo de lava (y 1..2), agora é chão firme de
+  // pedra profunda em y 2 sobre pedra em y 1, com salão aberto por
+  // cima onde a região funda é forte (y 3..5) e poças pequenas de
+  // lava embutidas no chão (pocaLavaCavernaEm), contornáveis
+  // andando. Fora das áreas protegidas (vila, cemitério, mina,
+  // vulcão). Sem água: a regra da caverna seca continua valendo e
+  // o rio/mar da superfície não muda. Minério no piso fica (dá pra
+  // caminhar sobre ele e minerar).
   for (let lx = 0; lx < CHUNK_SIZE; lx++) {
     yield; // fatia anti-congelamento
     const wx = startX + lx;
@@ -1636,40 +1688,46 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       if (wx >= -56 && wx <= -40 && wz >= -56 && wz <= -40) continue; // cemitério
       if (wx >= -66 && wx <= -34 && wz >= 42 && wz <= 62) continue; // mina abandonada
       const h = getTerrainHeight(wx, wz);
-      if (h < 15) continue; // fundo do mar/rio da superfície não vira lava
+      if (h < 15) continue; // fundo do mar/rio da superfície não vira chão de caverna
       const mar = fbm2D(wx * 0.014 + 321.7, wz * 0.014 - 87.3, 2);
       if (mar <= 0.47) continue;
       const idx1 = (1 * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
       const idx2 = (2 * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
-      const ilha = fbm2D(wx * 0.09 - 45.2, wz * 0.09 + 123.9, 2);
-      blocks[idx1] = BLOCK_IDS.LAVA;
-      if (ilha > 0.68) {
-        // Ilha de pedra no meio do mar (a mais alta ganha um topo de basalt)
-        blocks[idx2] = BLOCK_IDS.STONE;
-        const idx3 = (3 * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
-        if (ilha > 0.78 && (blocks[idx3] === BLOCK_IDS.AIR || blocks[idx3] === BLOCK_IDS.LAVA)) {
-          blocks[idx3] = BLOCK_IDS.BASALT;
-        }
-      } else {
-        blocks[idx2] = BLOCK_IDS.LAVA;
-        // Salão aberto sobre o mar onde ele é forte: teto alto para ver
-        // a superfície da lava de longe ao descer.
-        if (mar > 0.52) {
-          for (const y of [3, 4, 5]) {
-            const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
-            if (blocks[idx] === BLOCK_IDS.STONE || blocks[idx] === BLOCK_IDS.DIRT) {
-              blocks[idx] = BLOCK_IDS.AIR;
-            }
+      blocks[idx1] = BLOCK_IDS.PEDRA_PROFUNDA;
+      const pisoAtual = blocks[idx2];
+      const pisoTrocavel =
+        pisoAtual === BLOCK_IDS.AIR || pisoAtual === BLOCK_IDS.WATER ||
+        pisoAtual === BLOCK_IDS.LAVA || pisoAtual === BLOCK_IDS.STONE ||
+        pisoAtual === BLOCK_IDS.DIRT || pisoAtual === BLOCK_IDS.PEDRA_PROFUNDA ||
+        pisoAtual === BLOCK_IDS.TERRA_VERMELHA || pisoAtual === BLOCK_IDS.TERRA_RACHADA ||
+        pisoAtual === BLOCK_IDS.ARENITO || pisoAtual === BLOCK_IDS.SAND ||
+        pisoAtual === BLOCK_IDS.BASALT;
+      if (pisoTrocavel) {
+        blocks[idx2] = pocaLavaCavernaEm(wx, wz)
+          ? BLOCK_IDS.LAVA
+          : BLOCK_IDS.PEDRA_PROFUNDA;
+      }
+      // Salão aberto sobre o chão de pedra onde a região funda é
+      // forte: teto alto para explorar o fundo caminhando.
+      if (mar > 0.52) {
+        for (const y of [3, 4, 5]) {
+          const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+          const b = blocks[idx];
+          if (b === BLOCK_IDS.STONE || b === BLOCK_IDS.DIRT ||
+              b === BLOCK_IDS.PEDRA_PROFUNDA || b === BLOCK_IDS.TERRA_VERMELHA ||
+              b === BLOCK_IDS.TERRA_RACHADA || b === BLOCK_IDS.ARENITO ||
+              b === BLOCK_IDS.SAND) {
+            blocks[idx] = BLOCK_IDS.AIR;
           }
         }
       }
     }
   }
 
-  // Segunda limpeza, depois do mar de lava: abrir o salão sobre o mar
-  // (y 3..4) pode deixar minério/pedra pendurado sobre a lava. Tira o
-  // bloco natural solto, sem tocar no topo das ilhas (basalt em y 3
-  // sobre pedra em y 2) nem nas construções carimbadas depois.
+  // Segunda limpeza, depois do chão do fundo: abrir o salão
+  // (y 3..5) pode deixar minério/pedra pendurado sobre o chão.
+  // Tira o bloco natural solto, sem tocar nas construções
+  // carimbadas depois.
   {
     const natural = new Set<number>([
       BLOCK_IDS.GRASS, BLOCK_IDS.DIRT, BLOCK_IDS.STONE, BLOCK_IDS.SAND,
@@ -1694,9 +1752,6 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
             const b = blocks[idx];
             if (!natural.has(b)) continue;
-            // Topo de ilha do mar de lava fica.
-            if (y === 3 && b === BLOCK_IDS.BASALT &&
-                blocks[(2 * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] === BLOCK_IDS.STONE) continue;
             let vizSolidos = 0;
             for (const [dx, dy, dz] of dirs6) {
               const nlx = lx + dx;
@@ -2245,7 +2300,7 @@ function xIslandGrass(wx: number, _wz: number, h: number): boolean {
 // escavar milhares de blocos de uma vez na memoria do celular); o que
 // faltava era DESCER de verdade: boca na superficie e uma rampa larga
 // em espiral descendo 1 bloco a cada 3 passos ate o Abismo em y 3,
-// com salao grande no fundo sobre o mar de lava. A rampa da para
+// com salao grande no fundo, de chao de pedra. A rampa da para
 // voltar subindo a pe (degrau de 1), sem cair em poco. Uma descida a
 // cada celula de 56x56 blocos, fora de vila/cemiterio/mina/vulcao/
 // praia/pantanal e longe do spawn, para nao furar construcao nem
@@ -2310,7 +2365,7 @@ function stampDescidaGigante(blocks: Uint16Array, cx: number, cz: number) {
         pz += Math.sin(ang);
       }
       // Salao do fundo: elipsoide aberta em y 3..7 no fim da rampa,
-      // com chao de pedra em y 2 (ilha/ponte sobre o mar de lava).
+      // com chao de pedra em y 2, caminhavel.
       const fx = Math.round(px);
       const fz = Math.round(pz);
       if (!areaIntocavel(fx, fz)) {
@@ -2337,7 +2392,7 @@ function stampDescidaGigante(blocks: Uint16Array, cx: number, cz: number) {
 // Cavernas igual Minecraft, profundas (pedido do Gilberto, 2026-12-13:
 // "Já pedi pra vc deixa as cavernas igual do Minecraft. Eu quero ela
 // profunda"). Além dos túneis espaguete, cavernões queijo, descida em
-// espiral e mar de lava que já existiam: ravinas abertas descendo da
+// espiral e fundo de pedra que já existiam: ravinas abertas descendo da
 // superfície até perto do fundo, masmorra com gerador de monstros e
 // baú de tesouro, estalactites/estalagmites, bolsões de musgo com
 // fruta brilhante (secos — a caverna sem água dele continua valendo),

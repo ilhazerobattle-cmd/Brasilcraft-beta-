@@ -304,7 +304,7 @@ const PAGINAS_LIVRO_PORTAIS: { titulo: string; desenho: string; cor: string; lin
     cor: '#38bdf8',
     linhas: [
       'Minério bom agora é BEM fundo na caverna, igual ao Minecraft: descer recompensa!',
-      '💎 Diamante, topázio, opala, citrino e quartzo rosa: só nas profundezas, perto do Abismo e do mar de lava.',
+      '💎 Diamante, topázio, opala, citrino e quartzo rosa: só nas profundezas, perto do Abismo e das poças de lava do fundo.',
       '🟡 Ouro e esmeralda: cavernas fundas. Ferro e carvão: um pouco mais acima, para começar.',
       '🕳️ A entrada da caverna é mais escondida e a descida é longa. Leva tocha/lampião, comida e blocos para voltar subindo!',
       '🪨 Quebrando a Pedra Lisa da caverna cai Pedra (quebrada): coloca de volta e faz ferramenta de pedra com ela. Na fornalha ela vira Pedra Lisa de novo.',
