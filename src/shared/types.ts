@@ -605,6 +605,19 @@ export const ITEM_IDS = {
   // tambem vira Pocao de Velocidade no craft (ver crafting.ts).
   ESSENCIA_VULTROX: 319,
   FRAGMENTO_SOMBRIO: 319,
+  ESPETINHO: 320,
+  FEIJOADA: 321,
+  HAMBURGUER: 322,
+  PIZZA: 323,
+  PASTEL: 324,
+  COXINHA: 325,
+  ACAI: 326,
+  GUARANA: 327,
+  SUCO_LARANJA: 328,
+  BRIGADEIRO: 329,
+  QUEIJO: 330,
+  SORVETE: 331,
+  BANANA: 332,
 } as const;
 
 export const ITENS_TELHADO = [
@@ -1727,6 +1740,29 @@ for (const [id, name, hungerRestore, previewColor, accentColor] of FARM_FOODS) {
   ITEM_DEFS[id] = {
     id, name, kind: 'food', tier: 0, hungerRestore,
     saturationRestore: hungerRestore * 1.1, miningSpeed: 1, placeable: false,
+    previewColor, accentColor,
+  };
+}
+
+const COMIDAS_BR: [number, string, number, string, string][] = [
+  [ITEM_IDS.ESPETINHO, 'Espetinho de Churrasco', 7, '#b45309', '#451a03'],
+  [ITEM_IDS.FEIJOADA, 'Feijoada', 10, '#292524', '#7c2d12'],
+  [ITEM_IDS.HAMBURGUER, 'Hambúrguer', 9, '#d97706', '#65a30d'],
+  [ITEM_IDS.PIZZA, 'Pizza', 8, '#f59e0b', '#dc2626'],
+  [ITEM_IDS.PASTEL, 'Pastel', 6, '#fbbf24', '#b45309'],
+  [ITEM_IDS.COXINHA, 'Coxinha', 6, '#f59e0b', '#92400e'],
+  [ITEM_IDS.ACAI, 'Açaí', 6, '#6d28d9', '#3b0764'],
+  [ITEM_IDS.GUARANA, 'Guaraná', 3, '#16a34a', '#dc2626'],
+  [ITEM_IDS.SUCO_LARANJA, 'Suco de Laranja', 4, '#fb923c', '#ea580c'],
+  [ITEM_IDS.BRIGADEIRO, 'Brigadeiro', 4, '#451a03', '#facc15'],
+  [ITEM_IDS.QUEIJO, 'Queijo', 5, '#fde047', '#ca8a04'],
+  [ITEM_IDS.SORVETE, 'Sorvete', 4, '#f9a8d4', '#92400e'],
+  [ITEM_IDS.BANANA, 'Banana', 4, '#fde047', '#65a30d'],
+];
+for (const [id, name, hungerRestore, previewColor, accentColor] of COMIDAS_BR) {
+  ITEM_DEFS[id] = {
+    id, name, kind: 'food', tier: 0, hungerRestore,
+    saturationRestore: hungerRestore * 1.15, miningSpeed: 1, placeable: false,
     previewColor, accentColor,
   };
 }
@@ -3046,7 +3082,7 @@ export interface FurnaceState {
   smeltProgress: number;
 }
 
-export type HatStyle = 'none' | 'bone' | 'palha' | 'cangaceiro' | 'piloto' | 'gorro_natal';
+export type HatStyle = 'none' | 'bone' | 'palha' | 'cangaceiro' | 'piloto' | 'gorro_natal' | 'chef' | 'capacete' | 'coroa';
 export type ShirtStyle = 'selecao' | 'floral' | 'rubronegro' | 'explorador' | 'aviador' | 'branca' | 'papai_noel' | 'mamae_noel' | 'blusa_verde' | 'vestido_floral' | 'jaqueta_vaqueira' | 'blusa_saia' | 'blusa_rosa' | 'camiseta_azul' | 'camisa_xadrez' | 'moletom_verde';
 export type HairStyle = 'curto' | 'longo' | 'cacheado' | 'coque';
 

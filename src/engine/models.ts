@@ -968,6 +968,40 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       const visor = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.14, 0.08), visorMat);
       visor.position.set(0, -0.14, 0.24);
       hatGroup.add(dome, visor);
+    } else if (hatStyle === 'chef') {
+      const white = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.8 });
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.14, 0.54), white);
+      band.position.y = 0.02;
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.3, 0.62), white);
+      top.position.y = 0.24;
+      const puff = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.5), white);
+      puff.position.y = 0.46;
+      hatGroup.add(band, top, puff);
+    } else if (hatStyle === 'capacete') {
+      const yellow = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.45 });
+      const dome = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.56), yellow);
+      dome.position.y = 0.08;
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.06, 0.66), yellow);
+      brim.position.y = -0.02;
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.08),
+        new THREE.MeshStandardMaterial({ color: '#fef08a', emissive: '#facc15', emissiveIntensity: 1.2 }));
+      lamp.position.set(0, 0.08, 0.3);
+      hatGroup.add(dome, brim, lamp);
+    } else if (hatStyle === 'coroa') {
+      const gold = new THREE.MeshStandardMaterial({ color: '#facc15', metalness: 0.75, roughness: 0.25, emissive: '#a16207', emissiveIntensity: 0.35 });
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.18, 10), gold);
+      band.position.y = 0.06;
+      hatGroup.add(band);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const spike = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.24, 0.11), gold);
+        spike.position.set(Math.sin(a) * 0.32, 0.26, Math.cos(a) * 0.32);
+        hatGroup.add(spike);
+      }
+      const gem = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.06),
+        new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#991b1b', emissiveIntensity: 0.8 }));
+      gem.position.set(0, 0.06, 0.36);
+      hatGroup.add(gem);
     } else if (hatStyle === 'gorro_natal') {
       // Gorro de Papai Noel: aba de pele branca, cone vermelho caído
       // para trás e pompom branco na ponta.

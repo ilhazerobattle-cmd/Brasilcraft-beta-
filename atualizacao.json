@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121182,
-  "marca": "tocha-vultrox · 13/12",
+  "versionCode": 2026121183,
+  "marca": "comidas-brasileiras · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "TOCHA IGUAL MINECRAFT + VULTROX + INVENTARIO NOVO: tocha com carvao em cima do graveto na grade (rende 4; carvao do lado do graveto continua lampiao), coloca no chao e na parede, ilumina em volta, segura monstro perto e NA MAO ESQUERDA ja ilumina andando sem botar no chao (na principal tambem). Lava refeita igual Minecraft (manchas vermelhas/laranja borbulhando, luz quente) e fim do limbo: buraco pro vazio na poca da caverna e bloco invisivel em volta de bau/mesa/fornalha corrigidos. VULTROX, Guardiao da Escuridao: mob noturno alto de chifres e olhos roxos brilhantes que flutua, teleporta em particulas roxas, apaga tochas perto, grita assustando animais, fica invisivel, levanta barreira roxa, invoca sombras, fica mais forte na tempestade, some ao amanhecer e dropa o Fragmento Sombrio (com Frasco de Vidro vira Pocao de Velocidade). Inventario novo estilo imagem sem o nome: abas Inventario/Armadura/Criacao/Colecao/Conquistas/Configuracao, personagem com armadura, grade 2x2, status de Vida/Fome/Defesa/Nivel e X vermelho pra fechar."
+  "novidades": "COMIDAS BRASILEIRAS + ALDEOES COM PROFISSAO: 13 comidas novas com desenho proprio no inventario igual as imagens - Espetinho, Feijoada (10 de fome!), Hamburguer, Pizza, Pastel, Coxinha, Acai, Guarana, Suco de Laranja, Brigadeiro, Queijo, Sorvete e Banana, com receitas simples (ex.: trigo+frango assado = 2 coxinhas; feijao+bife = feijoada). Chapeus novos de profissao: chef de padeiro, capacete amarelo de minerador com lampada e coroa dourada de rei, preparando os cidadaos da Capital. Minerios e po de minerio intocados, do jeito que voce aprovou."
 }

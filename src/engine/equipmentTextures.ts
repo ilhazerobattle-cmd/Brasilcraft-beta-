@@ -139,6 +139,107 @@ function desenharItemProprio(
   const info = getItemInfo(itemId);
   if (!info) return false;
 
+  // ---------- Comidas brasileiras novas (estilo das imagens) ----------
+  if (itemId === I.ESPETINHO) {
+    linhaGorda(ctx, 2, 13, 13, 2, '#a97c50', 2);
+    bolinha(ctx, 5, 10, 2.6, 2.6, '#7c2d12');
+    bolinha(ctx, 8, 7, 2.8, 2.8, '#b45309');
+    bolinha(ctx, 11, 4, 2.6, 2.6, '#92400e');
+    px(ctx, 4, 9, '#451a03', 3, 1); px(ctx, 7, 6, '#451a03', 3, 1);
+    return true;
+  }
+  if (itemId === I.FEIJOADA) {
+    bolinha(ctx, 7.5, 9.5, 6, 4.5, '#1c1917');
+    bolinha(ctx, 7.5, 7.5, 5.6, 2.6, '#44403c');
+    bolinha(ctx, 7.5, 7.5, 4.8, 2, '#292524');
+    for (const [x,y] of [[5,7],[8,6],[10,8],[6,9],[9,9]] as const) bolinha(ctx,x,y,1.3,1,'#7c2d12');
+    px(ctx, 3, 12, '#f8fafc', 10, 1);
+    return true;
+  }
+  if (itemId === I.HAMBURGUER) {
+    bolinha(ctx, 7.5, 5.5, 5.5, 3, '#d97706');
+    bolinha(ctx, 7.5, 5, 5, 2.6, '#f59e0b');
+    for (const [x,y] of [[5,4],[8,3],[10,5]] as const) px(ctx,x,y,'#fef3c7',2,1);
+    px(ctx, 2, 8, '#65a30d', 12, 2);
+    px(ctx, 2, 10, '#7c2d12', 12, 2);
+    bolinha(ctx, 7.5, 13, 5.5, 2.2, '#d97706');
+    return true;
+  }
+  if (itemId === I.PIZZA) {
+    for (let y = 3; y <= 13; y++) { const w = Math.round((y - 2) * 0.62); px(ctx, 8 - w, y, '#f59e0b', w * 2, 1); }
+    px(ctx, 2, 3, '#b45309', 12, 2);
+    for (const [x,y] of [[6,6],[9,8],[7,11]] as const) bolinha(ctx,x,y,1.6,1.6,'#dc2626');
+    px(ctx, 5, 9, '#65a30d', 2, 1); px(ctx, 10, 5, '#65a30d', 2, 1);
+    return true;
+  }
+  if (itemId === I.PASTEL) {
+    bolinha(ctx, 7.5, 8.5, 6, 4.6, '#b45309');
+    bolinha(ctx, 7.5, 8, 5.6, 4.2, '#fbbf24');
+    bolinha(ctx, 6, 6.5, 3, 2, '#fde68a');
+    for (let x = 3; x <= 12; x += 2) px(ctx, x, 12, '#b45309', 1, 1);
+    return true;
+  }
+  if (itemId === I.COXINHA) {
+    bolinha(ctx, 7.5, 10, 4.6, 4.2, '#b45309');
+    bolinha(ctx, 7.5, 9.5, 4.2, 3.8, '#f59e0b');
+    bolinha(ctx, 7.5, 5.5, 2.2, 2.6, '#f59e0b');
+    bolinha(ctx, 6, 8, 1.8, 1.4, '#fde68a');
+    px(ctx, 7, 2, '#fef3c7', 2, 2);
+    return true;
+  }
+  if (itemId === I.ACAI) {
+    bolinha(ctx, 7.5, 10, 5.6, 4.4, '#7c3aed');
+    bolinha(ctx, 7.5, 8, 5.4, 2.8, '#6d28d9');
+    bolinha(ctx, 7.5, 7.5, 4.6, 2.2, '#3b0764');
+    bolinha(ctx, 6, 6.5, 1.5, 1.3, '#dc2626');
+    px(ctx, 9, 5, '#fde047', 3, 2);
+    px(ctx, 3, 13, '#4c1d95', 10, 1);
+    return true;
+  }
+  if (itemId === I.GUARANA) {
+    px(ctx, 5, 3, '#15803d', 6, 11);
+    px(ctx, 5, 3, '#d1d5db', 6, 2);
+    px(ctx, 5, 7, '#f8fafc', 6, 4);
+    bolinha(ctx, 7, 9, 1.5, 1.5, '#dc2626');
+    bolinha(ctx, 9.5, 9.5, 1.3, 1.3, '#b91c1c');
+    px(ctx, 6, 4, '#bbf7d0', 1, 9);
+    return true;
+  }
+  if (itemId === I.SUCO_LARANJA) {
+    px(ctx, 4, 4, '#e0f2fe', 8, 10);
+    px(ctx, 5, 6, '#fb923c', 6, 7);
+    px(ctx, 5, 6, '#fdba74', 6, 2);
+    linhaGorda(ctx, 10, 6, 13, 1, '#dc2626', 2);
+    bolinha(ctx, 12.5, 3.5, 1.8, 1.8, '#f97316');
+    return true;
+  }
+  if (itemId === I.BRIGADEIRO) {
+    bolinha(ctx, 7.5, 9, 4.8, 4.4, '#292524');
+    bolinha(ctx, 7.5, 8.5, 4.4, 4, '#451a03');
+    for (const [x,y,c] of [[5,6,'#facc15'],[8,5,'#f472b6'],[10,8,'#38bdf8'],[6,10,'#4ade80'],[9,11,'#facc15']] as const) px(ctx,x,y,c,2,1);
+    px(ctx, 3, 13, '#f472b6', 10, 2);
+    return true;
+  }
+  if (itemId === I.QUEIJO) {
+    for (let y = 4; y <= 12; y++) { const w = Math.round((y - 3) * 0.66); px(ctx, 8 - w, y, '#fde047', w * 2, 1); }
+    px(ctx, 2, 12, '#ca8a04', 12, 2);
+    for (const [x,y] of [[6,8],[9,10],[8,6]] as const) bolinha(ctx,x,y,1.4,1.4,'#eab308');
+    return true;
+  }
+  if (itemId === I.SORVETE) {
+    bolinha(ctx, 6, 5.5, 3.4, 3.2, '#f9a8d4');
+    bolinha(ctx, 10, 5.5, 3.2, 3, '#92400e');
+    bolinha(ctx, 5, 4.5, 1.4, 1.2, '#fbcfe8');
+    for (let y = 8; y <= 14; y++) { const w = Math.max(1, 5 - (y - 8)); px(ctx, 8 - w, y, '#d97706', w * 2, 1); }
+    px(ctx, 5, 10, '#b45309', 6, 1); px(ctx, 6, 12, '#b45309', 4, 1);
+    return true;
+  }
+  if (itemId === I.BANANA) {
+    for (let i = 0; i <= 8; i++) { const x = 3 + i; const y = 4 + Math.round(Math.sin(i / 8 * Math.PI) * 5); px(ctx, x, y, '#fde047', 3, 3); }
+    for (let i = 0; i <= 8; i++) { const x = 3 + i; const y = 3 + Math.round(Math.sin(i / 8 * Math.PI) * 5); px(ctx, x, y, '#fef08a', 2, 1); }
+    px(ctx, 11, 3, '#65a30d', 2, 3);
+    return true;
+  }
   // ---------- Comidas da farm e da plantação ----------
   if (itemId === I.BIFE_CRU || itemId === I.BIFE_ASSADO || itemId === I.CARNEIRO_CRU || itemId === I.CARNEIRO_ASSADO) {
     // Bife/carneiro: corte de carne com osso no meio; assado ganha listras da grelha.
