@@ -2897,10 +2897,13 @@ export class BrasilWorldEngine {
       )) return false;
       const h = getTerrainHeight(x, z);
       if (y > h) return false; // superfície: rio/mar/lagoa/balde no chão
-      if (y <= 16) return true; // piso duro embaixo da terra
-      return temSolidoAcima; // caverna com teto; buraco aberto pode
+      // Buraco ABERTO AO CÉU recebe água em qualquer altura, igual ao
+      // Minecraft: cavar a margem/fundo do rio (y14) faz a água cair
+      // pro buraco. Antes o piso duro y<=16 barrava isso e a água
+      // ficava parede parada. Caverna de verdade tem TETO sólido por
+      // cima — essa continua seca, inclusive abaixo de y16.
+      return temSolidoAcima;
     }
-    if (y <= 16) return true;
     return temSolidoAcima;
   }
 
@@ -2960,13 +2963,13 @@ export class BrasilWorldEngine {
       id === BLOCK_IDS.PLANTA_SOMBRIA || id === BLOCK_IDS.COGUMELO_SOMBRIO;
   }
 
-  private agendarFluido(x: number, y: number, z: number, id?: number) {
+  private agendarFluido(x: number, y: number, z: number, id?: number, atrasoMs?: number) {
     if (y <= WORLD_Y_MIN || y >= WORLD_HEIGHT - 1) return;
     const bid = id ?? this.getBlockAt(x, y, z);
     if (!this.ehFluido(bid)) return;
     if (this.fluidQueue.size > 4000) return;
     const key = `${x},${y},${z}`;
-    const at = performance.now() + this.atrasoFluido(bid);
+    const at = performance.now() + (atrasoMs ?? this.atrasoFluido(bid));
     const atual = this.fluidQueue.get(key);
     if (!atual || at < atual.at) this.fluidQueue.set(key, { x, y, z, at });
   }
@@ -3284,6 +3287,7 @@ export class BrasilWorldEngine {
         if (melhor + passo <= maximo) nivelDesejado = melhor + passo;
       }
 
+      const atrasoSecagem = id === BLOCK_IDS.WATER ? 60 : 250;
       if (nivelDesejado === null) {
         // Fonte tampada/removida: seca aos poucos, nível por nível,
         // até sumir — e acorda os vizinhos para secarem atrás.
@@ -3291,11 +3295,22 @@ export class BrasilWorldEngine {
           this.porBlocoFluido(x, y, z, id, {
             id, nivel: Math.min(maximo, meta.nivel + passo), caindo: false,
           });
-          this.agendarFluido(x, y, z, id);
+          this.agendarFluido(x, y, z, id, atrasoSecagem);
         } else {
           this.porBlocoFluido(x, y, z, BLOCK_IDS.AIR, null);
         }
         this.acordarFluidosAoRedor(x, y, z);
+        return;
+      }
+      if (nivelDesejado > meta.nivel) {
+        // Abastecimento enfraqueceu (fonte recolhida/tampada): sobe o
+        // nível e NÃO espalha de volta — espalhar reabastecia o
+        // vizinho mais fraco e a água ficava viva pingando por
+        // ~15 s. Igual ao Minecraft, recua nível por nível e some.
+        meta = { id, nivel: nivelDesejado, caindo: false };
+        this.porBlocoFluido(x, y, z, id, meta);
+        this.acordarFluidosAoRedor(x, y, z);
+        this.agendarFluido(x, y, z, id, atrasoSecagem);
         return;
       }
       if (nivelDesejado !== meta.nivel || caindoDesejado !== meta.caindo) {
@@ -3427,8 +3442,8 @@ export class BrasilWorldEngine {
       const agora = performance.now();
       let processadas = 0;
       for (const [key, cel] of this.fluidQueue) {
-        if (processadas >= 96) break;
-        if (processadas > 0 && performance.now() - agora > 2) break;
+        if (processadas >= 160) break;
+        if (processadas > 0 && performance.now() - agora > 4) break;
         if (cel.at > agora) continue;
         this.fluidQueue.delete(key);
         this.atualizarCelulaFluido(cel.x, cel.y, cel.z);
@@ -5354,7 +5369,7 @@ export class BrasilWorldEngine {
           for (let lz = 0; lz < CHUNK_SIZE; lz++) {
             const wz = startZ + lz;
             for (let y = WORLD_Y_MIN + 1; y < WORLD_HEIGHT; y++) {
-              const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+              const idx = ((y - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
               if (data[idx] !== BLOCK_IDS.WATER) continue;
               let temSolidoAcima = false;
               for (let ty = y + 1; ty < WORLD_HEIGHT; ty++) {
