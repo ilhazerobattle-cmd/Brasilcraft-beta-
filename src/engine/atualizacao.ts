@@ -17,8 +17,8 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121173;
-export const VERSAO_ATUAL_MARCA = 'telhado-hytale-3 · 12/12';
+export const VERSAO_ATUAL_CODIGO = 2026121174;
+export const VERSAO_ATUAL_MARCA = 'telhado-hytale-4 · 12/12';
 
 const URL_VERSAO =
   'https://raw.githubusercontent.com/ilhazerobattle-cmd/Brasilcraft-beta-/main/atualizacao.json';

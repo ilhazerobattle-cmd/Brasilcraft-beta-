@@ -603,6 +603,11 @@ export default function App() {
   const [previaEstrutura, setPreviaEstrutura] = useState<
     { info: PreviaEstruturaInfo; estrutura?: EstruturaPlanta } | null
   >(null);
+  // Painel do telhado: o Gilberto achou grande demais no meio da tela
+  // ("não dá para ver quase nada") — agora é barrinha fina na lateral e
+  // dá pra esconder (sobra só o botão 🏠 pra reabrir).
+  const [painelTelhadoAberto, setPainelTelhadoAberto] = useState(true);
+  const telhadoNaMaoAntesRef = useRef(false);
   // Tela de dormindo (cama a noite): escurece, dorme e acorda de manha.
   const [dormindo, setDormindo] = useState(false);
   const [hurtFlashVisible, setHurtFlashVisible] = useState(false);
@@ -2293,6 +2298,18 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [previaEstrutura, handleConfirmarPrevia, handleCancelarPrevia]);
 
+  // Painel do telhado reabre sozinho quando ele pega o Montador/item de
+  // telhado ou quando uma prévia abre (ele esconde de novo se quiser ver
+  // a casa sem nada na frente).
+  useEffect(() => {
+    const naMao = !!hud.telhado;
+    if (naMao && !telhadoNaMaoAntesRef.current) setPainelTelhadoAberto(true);
+    telhadoNaMaoAntesRef.current = naMao;
+  }, [hud.telhado]);
+  useEffect(() => {
+    if (previaEstrutura) setPainelTelhadoAberto(true);
+  }, [previaEstrutura]);
+
   const handleAssignHotbar = useCallback((slotIdx: number, itemId: number) => {
     setHotbar((prev) => {
       const next = [...prev];
@@ -3785,6 +3802,122 @@ export default function App() {
         onAction={(action) => engineRef.current?.triggerTouchAction(action)}
       />
 
+      {/* Painel do telhado PEQUENO na lateral esquerda, translúcido
+          (pedido do Gilberto: o painel grande no meio tampava o jogo).
+          Botão 🙈 esconde tudo e sobra só o 🏠 pra reabrir; com a prévia
+          aberta ele esconde pra ver a casa e reabre pra confirmar. */}
+      {entered && !hud.inVehicle && (hud.telhado || previaEstrutura) && (
+        <div className="pointer-events-none fixed left-1.5 top-[36%] z-30 flex max-w-[94vw] flex-col items-start gap-1">
+          {!painelTelhadoAberto ? (
+            <button
+              onClick={() => setPainelTelhadoAberto(true)}
+              aria-label="Mostrar painel do telhado"
+              className="pointer-events-auto flex h-11 w-11 touch-manipulation items-center justify-center rounded-full border border-amber-400/60 bg-slate-950/70 text-lg shadow-xl backdrop-blur-sm active:scale-95"
+            >
+              🏠
+            </button>
+          ) : (
+            <>
+              {hud.telhado && (
+                <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-amber-400/50 bg-slate-950/70 p-1 shadow-2xl backdrop-blur-sm">
+                  <button
+                    onClick={() => setPainelTelhadoAberto(false)}
+                    aria-label="Esconder painel do telhado"
+                    className="min-h-[38px] touch-manipulation rounded-lg bg-slate-800/90 px-2 text-[11px] font-extrabold text-slate-200 active:scale-95"
+                  >
+                    🙈
+                  </button>
+                  <button
+                    onClick={() => engineRef.current?.ciclarTelhado('girar')}
+                    className="min-h-[38px] touch-manipulation rounded-lg bg-amber-600/90 px-2 text-[11px] font-extrabold text-white active:scale-95"
+                  >
+                    ↻ Girar{(showTouchHud || isTouchDevice) ? '' : ' (R)'}
+                  </button>
+                  <button
+                    onClick={() => engineRef.current?.ciclarTelhado('inclinacao')}
+                    className="min-h-[38px] touch-manipulation rounded-lg bg-sky-700/90 px-2 text-[11px] font-extrabold text-white active:scale-95"
+                  >
+                    📐 {hud.telhado.inclinacaoNome}{(showTouchHud || isTouchDevice) ? '' : ' (Y)'}
+                  </button>
+                  {hud.telhado.modo === 'montador' ? (
+                    <>
+                      <button
+                        onClick={() => engineRef.current?.ciclarTelhado('estilo')}
+                        className="min-h-[38px] touch-manipulation rounded-lg bg-emerald-700/90 px-2 text-[11px] font-extrabold text-white active:scale-95"
+                      >
+                        🏠 {hud.telhado.estiloNome.replace('Camadas Hytale', 'Camadas').replace('Quatro águas', '4 águas').replace('Duas águas', '2 águas')}{(showTouchHud || isTouchDevice) ? '' : ' (U)'}
+                      </button>
+                      <button
+                        onClick={() => engineRef.current?.ciclarTelhado('material')}
+                        className="min-h-[38px] touch-manipulation rounded-lg bg-rose-700/90 px-2 text-[11px] font-extrabold text-white active:scale-95"
+                      >
+                        🎨 {hud.telhado.materialNome}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      onClick={() => engineRef.current?.ciclarTelhado('peca')}
+                      className="min-h-[38px] touch-manipulation rounded-lg bg-emerald-700/90 px-2 text-[11px] font-extrabold text-white active:scale-95"
+                    >
+                      🧩 {hud.telhado.pecaNome}{(showTouchHud || isTouchDevice) ? '' : ' (U)'}
+                    </button>
+                  )}
+                </div>
+              )}
+              {previaEstrutura && (
+                <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-amber-300/60 bg-slate-950/70 p-1 shadow-2xl backdrop-blur-sm">
+                  {!hud.telhado && (
+                    <button
+                      onClick={() => setPainelTelhadoAberto(false)}
+                      aria-label="Esconder painel da prévia"
+                      className="min-h-[40px] touch-manipulation rounded-lg bg-slate-800/90 px-2 text-[11px] font-extrabold text-slate-200 active:scale-95"
+                    >
+                      🙈
+                    </button>
+                  )}
+                  <span className="px-1 text-[11px] font-extrabold text-amber-200">
+                    {previaEstrutura.info.estruturaId === 'telhado-inteligente'
+                      ? '🏠 Custa:'
+                      : `${previaEstrutura.info.emoji} ${previaEstrutura.info.nome} ·`}
+                    {(previaEstrutura.info.materiais?.length ?? 0) > 0 && (
+                      <>
+                        {' · '}
+                        {previaEstrutura.info.materiais!.map((m, i) => (
+                          <span
+                            key={m.itemId}
+                            className={
+                              !creativeMode && (inventory[m.itemId] || 0) < m.quantidade
+                                ? 'text-red-300'
+                                : 'text-emerald-300'
+                            }
+                          >
+                            {i > 0 ? ', ' : ''}
+                            {m.quantidade}x {getItemInfo(m.itemId)?.name || 'item'}
+                            {!creativeMode && ` (tem ${inventory[m.itemId] || 0})`}
+                          </span>
+                        ))}
+                      </>
+                    )}
+                  </span>
+                  <button
+                    onClick={handleConfirmarPrevia}
+                    className="min-h-[40px] touch-manipulation rounded-lg bg-emerald-600/95 px-2.5 text-[11px] font-extrabold text-white active:scale-95"
+                  >
+                    ✅ Construir{(showTouchHud || isTouchDevice) ? '' : ' (Enter)'}
+                  </button>
+                  <button
+                    onClick={handleCancelarPrevia}
+                    className="min-h-[40px] touch-manipulation rounded-lg bg-red-700/95 px-2.5 text-[11px] font-extrabold text-white active:scale-95"
+                  >
+                    ❌{(showTouchHud || isTouchDevice) ? '' : ' (Esc)'}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       {/* Bottom-Center: Nearby Prompts + Hearts/Hunger/Oxygen + Left-Hand Offhand & Hotbar */}
       {entered && (
         <div className="pointer-events-none fixed bottom-1.5 left-1/2 z-30 flex w-full max-w-[98vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3 sm:w-auto">
@@ -4011,94 +4144,6 @@ export default function App() {
               <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
               <span>📗 Abrir o Livro de Farms</span>
             </button>
-          )}
-
-          {hud.telhado && !hud.inVehicle && (
-            <div className="pointer-events-auto flex max-w-[98vw] flex-wrap items-center justify-center gap-1.5 rounded-xl border border-amber-400/60 bg-slate-950/95 px-2 py-1.5 shadow-2xl">
-              {previaEstrutura?.info.estruturaId !== 'telhado-inteligente' && (
-              <span className="w-full text-center text-xs font-extrabold text-amber-200 sm:w-auto">
-                🏠 {hud.telhado.modo === 'montador'
-                  ? `Montador · ${hud.telhado.materialNome} · ${hud.telhado.estiloNome}`
-                  : `Telhado de ${hud.telhado.materialNome} · ${hud.telhado.pecaNome}`}
-              </span>
-              )}
-              <button
-                onClick={() => engineRef.current?.ciclarTelhado('girar')}
-                className="min-h-[42px] touch-manipulation rounded-lg bg-amber-600 px-3.5 text-xs font-extrabold text-white hover:bg-amber-500 active:scale-95"
-              >
-                ↻ Girar{(showTouchHud || isTouchDevice) ? '' : ' (R)'}
-              </button>
-              <button
-                onClick={() => engineRef.current?.ciclarTelhado('inclinacao')}
-                className="min-h-[42px] touch-manipulation rounded-lg bg-sky-700 px-3.5 text-xs font-extrabold text-white hover:bg-sky-600 active:scale-95"
-              >
-                📐 {hud.telhado.inclinacaoNome}{(showTouchHud || isTouchDevice) ? '' : ' (Y)'}
-              </button>
-              {hud.telhado.modo === 'montador' ? (
-                <>
-                  <button
-                    onClick={() => engineRef.current?.ciclarTelhado('estilo')}
-                    className="min-h-[42px] touch-manipulation rounded-lg bg-emerald-700 px-3.5 text-xs font-extrabold text-white hover:bg-emerald-600 active:scale-95"
-                  >
-                    🏠 {hud.telhado.estiloNome}{(showTouchHud || isTouchDevice) ? '' : ' (U)'}
-                  </button>
-                  <button
-                    onClick={() => engineRef.current?.ciclarTelhado('material')}
-                    className="min-h-[42px] touch-manipulation rounded-lg bg-rose-700 px-3.5 text-xs font-extrabold text-white hover:bg-rose-600 active:scale-95"
-                  >
-                    🎨 {hud.telhado.materialNome}
-                  </button>
-                </>
-              ) : (
-                <button
-                  onClick={() => engineRef.current?.ciclarTelhado('peca')}
-                  className="min-h-[42px] touch-manipulation rounded-lg bg-emerald-700 px-3.5 text-xs font-extrabold text-white hover:bg-emerald-600 active:scale-95"
-                >
-                  🧩 {hud.telhado.pecaNome}{(showTouchHud || isTouchDevice) ? '' : ' (U)'}
-                </button>
-              )}
-            </div>
-          )}
-
-          {previaEstrutura && (
-            <div className="pointer-events-auto flex max-w-[98vw] flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-300/70 bg-slate-950/95 px-3 py-2 shadow-2xl">
-              <span className="w-full text-center text-xs font-extrabold text-amber-200 sm:w-auto">
-                {previaEstrutura.info.emoji} {previaEstrutura.info.nome} —{' '}
-                {previaEstrutura.info.largura}x{previaEstrutura.info.profundidade}
-                {(previaEstrutura.info.materiais?.length ?? 0) > 0 && (
-                  <>
-                    {' · Custa: '}
-                    {previaEstrutura.info.materiais!.map((m, i) => (
-                      <span
-                        key={m.itemId}
-                        className={
-                          !creativeMode && (inventory[m.itemId] || 0) < m.quantidade
-                            ? 'text-red-300'
-                            : 'text-emerald-300'
-                        }
-                      >
-                        {i > 0 ? ', ' : ''}
-                        {m.quantidade}x {getItemInfo(m.itemId)?.name || 'item'}
-                        {!creativeMode &&
-                          ` (tem ${inventory[m.itemId] || 0})`}
-                      </span>
-                    ))}
-                  </>
-                )}
-              </span>
-              <button
-                onClick={handleConfirmarPrevia}
-                className="min-h-[44px] touch-manipulation rounded-lg bg-emerald-600 px-4 text-sm font-extrabold text-white hover:bg-emerald-500 active:scale-95"
-              >
-                ✅ Construir aqui{(showTouchHud || isTouchDevice) ? '' : ' (Enter)'}
-              </button>
-              <button
-                onClick={handleCancelarPrevia}
-                className="min-h-[44px] touch-manipulation rounded-lg bg-red-700 px-4 text-sm font-extrabold text-white hover:bg-red-600 active:scale-95"
-              >
-                ❌ Cancelar{(showTouchHud || isTouchDevice) ? '' : ' (Esc)'}
-              </button>
-            </div>
           )}
 
           {!hud.inVehicle && (holdingFood || holdingPotion) && (

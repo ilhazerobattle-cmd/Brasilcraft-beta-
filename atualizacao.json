@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121173,
-  "marca": "telhado-hytale-3 · 12/12",
+  "versionCode": 2026121174,
+  "marca": "telhado-hytale-4 · 12/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "Painel do telhado arrumado no celular: trocar estilo, material, inclinacao ou giro com a previa aberta agora atualiza a previa fantasma e o custo na hora (antes o painel mudava mas a previa ficava a antiga e confirmar construia o errado). Botoes do painel maiores pra dedo, custo visivel no painel da previa com quanto voce tem, sem aviso cobrindo os botoes a cada toque. Telhado, pecas, receitas e Montador continuam os mesmos. Minerios intocados."
+  "novidades": "Painel do telhado pequeno na lateral da tela: nao tampa mais o meio do jogo. Barrinha fina e transparente com Girar, inclinacao, estilo e material; botao de esconder some com o painel e sobra so o botaozinho da casinha pra reabrir, inclusive com a previa aberta pra ver a casa sem nada na frente. A previa continua atualizando na hora ao trocar estilo/material e o custo continua no painel. Telhado, pecas, receitas e Montador continuam os mesmos. Minerios intocados."
 }
