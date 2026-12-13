@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121172,
-  "marca": "telhado-hytale-2 · 12/12",
+  "versionCode": 2026121173,
+  "marca": "telhado-hytale-3 · 12/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "Telhado estilo Hytale arrumado, sem cara de piramide: o estilo Camadas agora e duas aguas em camadas igual as casas do Hytale (suave so no beiral, 45 graus de corrida longa no meio e ingreme so no remate da cumeeira em telhado grande), com inclinacao continua sem degrau entre as fileiras, beiral com sombra e oitao aparecendo. Quatro aguas com plano continuo ate a cumeeira. Pecas, receitas e Montador de Telhado continuam os mesmos; telhados ja colocados continuam no lugar, so ganham o visual novo. Casas do Livro de Construcao ja nascem com o telhado arrumado. Minerios intocados."
+  "novidades": "Painel do telhado arrumado no celular: trocar estilo, material, inclinacao ou giro com a previa aberta agora atualiza a previa fantasma e o custo na hora (antes o painel mudava mas a previa ficava a antiga e confirmar construia o errado). Botoes do painel maiores pra dedo, custo visivel no painel da previa com quanto voce tem, sem aviso cobrindo os botoes a cada toque. Telhado, pecas, receitas e Montador continuam os mesmos. Minerios intocados."
 }

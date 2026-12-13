@@ -817,6 +817,9 @@ export class BrasilWorldEngine {
   private telhadoPecaForcada = -1;
   private telhadoMaterialMontador = 0;
   private telhadoEstiloIdx = 2; // Camadas Hytale
+  // Alvo da previa do Montador aberta: trocar estilo/material/
+  // inclinacao/giro no painel REGENERA a previa na mesma casa.
+  private montadorAlvo: { x: number; y: number; z: number } | null = null;
   private construcaoFila: {
     nome: string;
     emoji: string;
@@ -3777,7 +3780,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.aguasCavernaRemovidas > 0
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
-        : '🏠 Versão telhado-hytale-2: telhado estilo Hytale arrumado, sem cara de pirâmide — duas águas em camadas com inclinação contínua, beiral com sombra e Montador montando a casa inteira num clique com prévia fantasma.',
+        : '🏠 Versão telhado-hytale-3: painel do telhado arrumado — trocar estilo/material com a prévia aberta atualiza a prévia e o custo na hora, botões maiores pra dedo e custo visível no painel.',
     );
     this.pushHudSnapshot(true);
   }
@@ -4890,7 +4893,12 @@ export class BrasilWorldEngine {
     };
   }
 
-  /** Botoes/teclas do telhado: girar (R), inclinacao (Y), peca (U). */
+  /** Botoes/teclas do telhado: girar (R), inclinacao (Y), peca (U).
+   *  Sem toast a cada toque: o aviso cobria os botoes do painel no
+   *  celular e o proprio painel ja mostra o estado novo. Com a
+   *  previa do Montador aberta, trocar estilo/material/inclinacao/
+   *  giro REGENERA a previa na hora (antes o painel mudava mas a
+   *  previa — e o que confirmar construia/cobrava — ficava a antiga). */
   public ciclarTelhado = (
     acao: 'girar' | 'inclinacao' | 'peca' | 'material' | 'estilo',
   ): void => {
@@ -4899,38 +4907,21 @@ export class BrasilWorldEngine {
       this.heldBlock === ITEM_IDS.MONTADOR_TELHADO;
     if (acao === 'girar') {
       this.telhadoGiro = (this.telhadoGiro + 1) % 4;
-      this.callbacks.onPlayerStatusMsg?.(
-        montador
-          ? '🏠 Montador girado: a cumeeira troca de lado nas duas águas.'
-          : `🏠 Peça girada (${this.telhadoGiro * 90}°). R gira de novo.`,
-      );
     } else if (acao === 'inclinacao') {
       this.telhadoInclinacao = (this.telhadoInclinacao + 1) % 3;
-      this.callbacks.onPlayerStatusMsg?.(
-        `📐 Inclinação do telhado: ${TELHADO_INCLINACOES[this.telhadoInclinacao]}. ` +
-        'Camadas Hytale: suave só no beiral, 45° no meio e íngreme só no remate da cumeeira.',
-      );
     } else if (acao === 'material') {
       this.telhadoMaterialMontador = (this.telhadoMaterialMontador + 1) % 4;
-      this.callbacks.onPlayerStatusMsg?.(
-        `🎨 Material do Montador: ${TELHADO_MATERIAIS[this.telhadoMaterialMontador]}.`,
-      );
     } else if (acao === 'estilo' || montador) {
       this.telhadoEstiloIdx = (this.telhadoEstiloIdx + 1) % ESTILOS_TELHADO.length;
-      this.callbacks.onPlayerStatusMsg?.(
-        `🏠 Estilo do Montador: ${ESTILOS_TELHADO[this.telhadoEstiloIdx].nome}. ` +
-        'Mira no topo da parede e clica para ver a prévia.',
-      );
     } else {
       this.telhadoPecaForcada = this.telhadoPecaForcada >= 5
         ? -1 : this.telhadoPecaForcada + 1;
-      this.callbacks.onPlayerStatusMsg?.(
-        this.telhadoPecaForcada < 0
-          ? '🧩 Peça automática: o canto é detectado pelos vizinhos ao colocar.'
-          : `🧩 Peça forçada: ${TELHADO_PECAS[this.telhadoPecaForcada]}.`,
-      );
     }
     this.pushHudSnapshot(true);
+    if (this.previaAtual?.estruturaId === 'telhado-inteligente' &&
+        this.montadorAlvo && this.montadorNaMao()) {
+      this.usarMontadorTelhado(this.montadorAlvo, true);
+    }
   };
 
   private direcaoOlharTelhado(): number {
@@ -4945,15 +4936,18 @@ export class BrasilWorldEngine {
    * previa fantasma do telhado inteiro com beiral. Confirmar cobra
    * os itens de telhado do material e constroi em etapas.
    */
-  private usarMontadorTelhado(): boolean {
-    if (!this.targetBlock) {
+  private usarMontadorTelhado(
+    alvoForcado?: { x: number; y: number; z: number },
+    regenerando = false,
+  ): boolean {
+    if (!alvoForcado && !this.targetBlock) {
       this.callbacks.onPlayerStatusMsg?.(
         '🏠 Montador de Telhado: mira no TOPO da parede da casa e clica — ele monta o telhado inteiro com beiral.',
       );
       return true;
     }
     if (this.construcaoFila) return true;
-    const alvo = this.targetBlock;
+    const alvo = alvoForcado ?? this.targetBlock!;
     const alvoId = this.getBlockAt(alvo.x, alvo.y, alvo.z);
     let minX = alvo.x;
     let maxX = alvo.x;
@@ -5055,8 +5049,10 @@ export class BrasilWorldEngine {
       return true;
     }
 
-    const material = this.materialTelhadoNaMao()?.material ??
-      this.telhadoMaterialMontador;
+    const material = this.heldBlock === ITEM_IDS.MONTADOR_TELHADO
+      ? this.telhadoMaterialMontador
+      : (this.materialTelhadoNaMao()?.material ??
+        this.telhadoMaterialMontador);
     const estilo = ESTILOS_TELHADO[this.telhadoEstiloIdx].id;
     const largura = maxX - minX + 1;
     const profundidade = maxZ - minZ + 1;
@@ -5128,7 +5124,9 @@ export class BrasilWorldEngine {
     }
     if (finais.length === 0) {
       this.callbacks.onPlayerStatusMsg?.(
-        '🏠 Esse telhado já está pronto assim! Troca o material, estilo ou inclinação nos botões para refazer.',
+        regenerando
+          ? '🏠 Esse telhado já está pronto assim! A prévia continua a anterior.'
+          : '🏠 Esse telhado já está pronto assim! Troca o material, estilo ou inclinação nos botões para refazer.',
       );
       return true;
     }
@@ -5147,13 +5145,8 @@ export class BrasilWorldEngine {
       semFundacao: true,
     });
     if (!info) return true;
+    this.montadorAlvo = { x: alvo.x, y: alvo.y, z: alvo.z };
     this.callbacks.onPreviaTelhado?.(info);
-    const custo = listaMateriais
-      .map((m) => `${m.quantidade}x ${getItemInfo(m.itemId)?.name || 'item'}`)
-      .join(', ');
-    this.callbacks.onPlayerStatusMsg?.(
-      `🏠 Prévia do ${nome} com beiral! Custa ${custo}. Confirma para montar ou cancela.`,
-    );
     return true;
   }
 
@@ -5267,6 +5260,7 @@ export class BrasilWorldEngine {
       this.previaGrupo = null;
     }
     this.previaAtual = null;
+    this.montadorAlvo = null;
   };
 
   public temPreviaEstrutura = (): boolean => this.previaAtual !== null;

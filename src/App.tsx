@@ -3787,7 +3787,7 @@ export default function App() {
 
       {/* Bottom-Center: Nearby Prompts + Hearts/Hunger/Oxygen + Left-Hand Offhand & Hotbar */}
       {entered && (
-        <div className="pointer-events-none fixed bottom-1.5 left-1/2 z-20 flex w-full max-w-[98vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3 sm:w-auto">
+        <div className="pointer-events-none fixed bottom-1.5 left-1/2 z-30 flex w-full max-w-[98vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3 sm:w-auto">
           {npcDialog && (
             <div className="pointer-events-auto flex max-w-md items-start gap-2.5 rounded-xl border border-emerald-400/50 bg-slate-950/95 px-3.5 py-2.5 shadow-2xl">
               <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
@@ -4014,35 +4014,37 @@ export default function App() {
           )}
 
           {hud.telhado && !hud.inVehicle && (
-            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-amber-400/60 bg-slate-950/95 px-2 py-1.5 shadow-2xl">
-              <span className="text-[11px] font-extrabold text-amber-200">
+            <div className="pointer-events-auto flex max-w-[98vw] flex-wrap items-center justify-center gap-1.5 rounded-xl border border-amber-400/60 bg-slate-950/95 px-2 py-1.5 shadow-2xl">
+              {previaEstrutura?.info.estruturaId !== 'telhado-inteligente' && (
+              <span className="w-full text-center text-xs font-extrabold text-amber-200 sm:w-auto">
                 🏠 {hud.telhado.modo === 'montador'
                   ? `Montador · ${hud.telhado.materialNome} · ${hud.telhado.estiloNome}`
                   : `Telhado de ${hud.telhado.materialNome} · ${hud.telhado.pecaNome}`}
               </span>
+              )}
               <button
                 onClick={() => engineRef.current?.ciclarTelhado('girar')}
-                className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-amber-500"
+                className="min-h-[42px] touch-manipulation rounded-lg bg-amber-600 px-3.5 text-xs font-extrabold text-white hover:bg-amber-500 active:scale-95"
               >
-                ↻ Girar (R)
+                ↻ Girar{(showTouchHud || isTouchDevice) ? '' : ' (R)'}
               </button>
               <button
                 onClick={() => engineRef.current?.ciclarTelhado('inclinacao')}
-                className="rounded-lg bg-sky-700 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-sky-600"
+                className="min-h-[42px] touch-manipulation rounded-lg bg-sky-700 px-3.5 text-xs font-extrabold text-white hover:bg-sky-600 active:scale-95"
               >
-                📐 {hud.telhado.inclinacaoNome} (Y)
+                📐 {hud.telhado.inclinacaoNome}{(showTouchHud || isTouchDevice) ? '' : ' (Y)'}
               </button>
               {hud.telhado.modo === 'montador' ? (
                 <>
                   <button
                     onClick={() => engineRef.current?.ciclarTelhado('estilo')}
-                    className="rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-emerald-600"
+                    className="min-h-[42px] touch-manipulation rounded-lg bg-emerald-700 px-3.5 text-xs font-extrabold text-white hover:bg-emerald-600 active:scale-95"
                   >
-                    🏠 {hud.telhado.estiloNome} (U)
+                    🏠 {hud.telhado.estiloNome}{(showTouchHud || isTouchDevice) ? '' : ' (U)'}
                   </button>
                   <button
                     onClick={() => engineRef.current?.ciclarTelhado('material')}
-                    className="rounded-lg bg-rose-700 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-rose-600"
+                    className="min-h-[42px] touch-manipulation rounded-lg bg-rose-700 px-3.5 text-xs font-extrabold text-white hover:bg-rose-600 active:scale-95"
                   >
                     🎨 {hud.telhado.materialNome}
                   </button>
@@ -4050,31 +4052,51 @@ export default function App() {
               ) : (
                 <button
                   onClick={() => engineRef.current?.ciclarTelhado('peca')}
-                  className="rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-emerald-600"
+                  className="min-h-[42px] touch-manipulation rounded-lg bg-emerald-700 px-3.5 text-xs font-extrabold text-white hover:bg-emerald-600 active:scale-95"
                 >
-                  🧩 {hud.telhado.pecaNome} (U)
+                  🧩 {hud.telhado.pecaNome}{(showTouchHud || isTouchDevice) ? '' : ' (U)'}
                 </button>
               )}
             </div>
           )}
 
           {previaEstrutura && (
-            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-300/70 bg-slate-950/95 px-3 py-2 shadow-2xl">
-              <span className="text-xs font-extrabold text-amber-200">
+            <div className="pointer-events-auto flex max-w-[98vw] flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-300/70 bg-slate-950/95 px-3 py-2 shadow-2xl">
+              <span className="w-full text-center text-xs font-extrabold text-amber-200 sm:w-auto">
                 {previaEstrutura.info.emoji} {previaEstrutura.info.nome} —{' '}
                 {previaEstrutura.info.largura}x{previaEstrutura.info.profundidade}
+                {(previaEstrutura.info.materiais?.length ?? 0) > 0 && (
+                  <>
+                    {' · Custa: '}
+                    {previaEstrutura.info.materiais!.map((m, i) => (
+                      <span
+                        key={m.itemId}
+                        className={
+                          !creativeMode && (inventory[m.itemId] || 0) < m.quantidade
+                            ? 'text-red-300'
+                            : 'text-emerald-300'
+                        }
+                      >
+                        {i > 0 ? ', ' : ''}
+                        {m.quantidade}x {getItemInfo(m.itemId)?.name || 'item'}
+                        {!creativeMode &&
+                          ` (tem ${inventory[m.itemId] || 0})`}
+                      </span>
+                    ))}
+                  </>
+                )}
               </span>
               <button
                 onClick={handleConfirmarPrevia}
-                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-500"
+                className="min-h-[44px] touch-manipulation rounded-lg bg-emerald-600 px-4 text-sm font-extrabold text-white hover:bg-emerald-500 active:scale-95"
               >
-                ✅ Construir aqui (Enter)
+                ✅ Construir aqui{(showTouchHud || isTouchDevice) ? '' : ' (Enter)'}
               </button>
               <button
                 onClick={handleCancelarPrevia}
-                className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-red-600"
+                className="min-h-[44px] touch-manipulation rounded-lg bg-red-700 px-4 text-sm font-extrabold text-white hover:bg-red-600 active:scale-95"
               >
-                ❌ Cancelar (Esc)
+                ❌ Cancelar{(showTouchHud || isTouchDevice) ? '' : ' (Esc)'}
               </button>
             </div>
           )}
