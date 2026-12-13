@@ -583,6 +583,14 @@ export class BrasilWorldEngine {
   // as edicoes salvas (com split de string em cada uma) — com mundo
   // muito editado isso sozinho congelava o frame.
   private editsPorChunk = new Map<string, Map<string, number>>();
+  // Cache do ultimo chunk lido (cameras lisas): getBlockAt roda
+  // ~300x por frame (colisao, entidades, camera) e cada leitura
+  // montava chave de texto e consultava 2 mapas. Leituras seguidas
+  // no mesmo chunk (o caso comum) reusam dados/edicoes daqui.
+  private cacheBlocoCx = Number.NaN;
+  private cacheBlocoCz = Number.NaN;
+  private cacheBlocoData: Uint16Array | null = null;
+  private cacheBlocoEdicoes: Map<string, number> | null = null;
   private dimension: DimensionId = 'overworld';
   private blockEditsByDim = new Map<DimensionId, Map<string, number>>();
   // Energia da Brasa Viva: componentes colocados (placa, fio, pistao,
@@ -4390,6 +4398,9 @@ export class BrasilWorldEngine {
     }
     this.chunkMeshes.clear();
     this.chunkData.clear();
+    this.cacheBlocoCx = Number.NaN;
+    this.cacheBlocoData = null;
+    this.cacheBlocoEdicoes = null;
     this.chunkQueue = [];
     this.remeshQueue.clear();
     this.blockEdits.clear();
@@ -4468,8 +4479,14 @@ export class BrasilWorldEngine {
     // chunk cacheado de antes da limpeza: malha velha nao pode mostrar
     // agua de caverna que ja foi removida do mundo.
     this.chunkData.clear();
+    this.cacheBlocoCx = Number.NaN;
+    this.cacheBlocoData = null;
+    this.cacheBlocoEdicoes = null;
     this.carregarFluidos();
     this.chunkData.clear();
+    this.cacheBlocoCx = Number.NaN;
+    this.cacheBlocoData = null;
+    this.cacheBlocoEdicoes = null;
 
     // Spawn na Amazônia, longe da vila (o jogador nasce em (-70,-70)).
     this.pos.set(DIM_SPAWN.overworld.x, BASE_GROUND_Y + 2, DIM_SPAWN.overworld.z);
@@ -5046,6 +5063,9 @@ export class BrasilWorldEngine {
     }
     this.chunkMeshes.clear();
     this.chunkData.clear();
+    this.cacheBlocoCx = Number.NaN;
+    this.cacheBlocoData = null;
+    this.cacheBlocoEdicoes = null;
     this.chunkQueue = [];
     this.remeshQueue.clear();
     for (const m of this.mobs) { this.scene.remove(m.rig.group); descartarGrupo(m.rig.group); }
@@ -5325,6 +5345,11 @@ export class BrasilWorldEngine {
       this.editsPorChunk.set(ck, doChunk);
     }
     doChunk.set(key, blockId);
+    const ccx = Math.floor(ex / CHUNK_SIZE);
+    const ccz = Math.floor(ez / CHUNK_SIZE);
+    if (ccx === this.cacheBlocoCx && ccz === this.cacheBlocoCz) {
+      this.cacheBlocoEdicoes = doChunk;
+    }
   }
 
   /** Reconstroi o indice a partir do mapa atual (carga/troca de dimensao). */
@@ -5427,6 +5452,10 @@ export class BrasilWorldEngine {
         }
       }
       this.chunkData.set(key, data);
+      if (cx === this.cacheBlocoCx && cz === this.cacheBlocoCz) {
+        this.cacheBlocoData = data;
+        this.cacheBlocoEdicoes = this.editsPorChunk.get(key) ?? null;
+      }
       if (this.chunkData.size > 520) {
         const oldestKey = this.chunkData.keys().next().value;
         if (oldestKey && !this.chunkMeshes.has(oldestKey)) {
@@ -5442,17 +5471,23 @@ export class BrasilWorldEngine {
     const bz = Math.floor(wz);
     if (by < WORLD_Y_MIN) return BLOCK_IDS.STONE;
     if (by >= WORLD_HEIGHT) return BLOCK_IDS.AIR;
-
-    const editKey = `${bx},${by},${bz}`;
-    const edited = this.blockEdits.get(editKey);
-    if (edited !== undefined) return edited;
-
     const cx = Math.floor(bx / CHUNK_SIZE);
     const cz = Math.floor(bz / CHUNK_SIZE);
-    const data = this.ensureChunkData(cx, cz);
-    const lx = ((bx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-    const lz = ((bz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-    return data[((by - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
+    if (cx !== this.cacheBlocoCx || cz !== this.cacheBlocoCz || !this.cacheBlocoData) {
+      this.cacheBlocoCx = cx;
+      this.cacheBlocoCz = cz;
+      this.cacheBlocoData = this.ensureChunkData(cx, cz);
+      this.cacheBlocoEdicoes = this.editsPorChunk.get(this.chunkKey(cx, cz)) ?? null;
+    }
+    // Chunk sem nenhuma edicao (a maioria do mundo): nem monta a
+    // chave de texto da celula.
+    if (this.cacheBlocoEdicoes) {
+      const edited = this.cacheBlocoEdicoes.get(`${bx},${by},${bz}`);
+      if (edited !== undefined) return edited;
+    }
+    const lx = bx - cx * CHUNK_SIZE;
+    const lz = bz - cz * CHUNK_SIZE;
+    return this.cacheBlocoData[((by - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
   };
 
   /** Le bloco sem gerar chunk novo (varredura nao pode congelar). */
@@ -5462,14 +5497,30 @@ export class BrasilWorldEngine {
     const bz = Math.floor(wz);
     if (by < WORLD_Y_MIN) return BLOCK_IDS.STONE;
     if (by >= WORLD_HEIGHT) return BLOCK_IDS.AIR;
-    const edited = this.blockEdits.get(`${bx},${by},${bz}`);
-    if (edited !== undefined) return edited;
     const cx = Math.floor(bx / CHUNK_SIZE);
     const cz = Math.floor(bz / CHUNK_SIZE);
-    const data = this.chunkData.get(this.chunkKey(cx, cz));
+    let data: Uint16Array | null;
+    let edicoes: Map<string, number> | null;
+    if (cx === this.cacheBlocoCx && cz === this.cacheBlocoCz) {
+      data = this.cacheBlocoData;
+      edicoes = this.cacheBlocoEdicoes;
+    } else {
+      data = this.chunkData.get(this.chunkKey(cx, cz)) ?? null;
+      edicoes = this.editsPorChunk.get(this.chunkKey(cx, cz)) ?? null;
+      if (data) {
+        this.cacheBlocoCx = cx;
+        this.cacheBlocoCz = cz;
+        this.cacheBlocoData = data;
+        this.cacheBlocoEdicoes = edicoes;
+      }
+    }
+    if (edicoes) {
+      const edited = edicoes.get(`${bx},${by},${bz}`);
+      if (edited !== undefined) return edited;
+    }
     if (!data) return BLOCK_IDS.AIR;
-    const lx = ((bx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-    const lz = ((bz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+    const lx = bx - cx * CHUNK_SIZE;
+    const lz = bz - cz * CHUNK_SIZE;
     return data[((by - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
   };
 
@@ -11166,7 +11217,10 @@ export class BrasilWorldEngine {
         const desloc = this.vel.length() * dt;
         const subPassos = Math.max(1, Math.min(10, Math.ceil(desloc / 0.3)));
         for (let i = 0; i < subPassos; i++) {
-          this.updateFootPlayer(dt / subPassos, elapsed);
+          // Camera/personagem so no ultimo subpasso: posicionar a
+          // camera e animar o rig a cada subpasso (correndo/caindo
+          // eram 2-10x no mesmo frame) era lag nas tres visoes.
+          this.updateFootPlayer(dt / subPassos, elapsed, i === subPassos - 1, dt);
         }
       }
 
@@ -11751,6 +11805,54 @@ export class BrasilWorldEngine {
     this.sunLight.target.updateMatrixWorld();
   }
 
+  /**
+   * Sombra de entidade so perto (cameras lisas): a camera de sombra
+   * cobre ~34 blocos, mas todo rig (33+ pecinhas com castShadow)
+   * entrava na passada de sombra mesmo a 60 m — centenas de
+   * desenhos extras a cada redesenho do mapa, nas tres visoes.
+   * Longe, as pecas saem da sombra (visual igual: a sombra nem
+   * alcancava la); perto, volta tudo.
+   */
+  private sombraRigPorDistancia(group: THREE.Group, dist: number, detalhe = true) {
+    const perto = dist < 38;
+    // Detalhe longe: pecinha pequena (sapato, manga, olho, enfeite
+    // de chapeu) some alem de 26 m — a essa distancia ela tem 2-3
+    // pixels na tela, mas custava um desenho inteiro por peca, em
+    // dezenas de bichos/aldeoes na tela. Perto volta tudo.
+    const detalheCheio = !detalhe || dist <= 26;
+    const nomeVisivel = dist <= 42;
+    const estado = `${perto ? 1 : 0}${detalheCheio ? 1 : 0}${nomeVisivel ? 1 : 0}`;
+    if (group.userData.__lodEstado === estado) return;
+    group.userData.__lodEstado = estado;
+    let pecas = group.userData.__pecasSombra as THREE.Mesh[] | undefined;
+    let pequenas = group.userData.__pecasPequenas as { m: THREE.Mesh; visivel: boolean }[] | undefined;
+    let nomes = group.userData.__nomesRig as THREE.Sprite[] | undefined;
+    if (!pecas || !pequenas || !nomes) {
+      pecas = [];
+      pequenas = [];
+      nomes = [];
+      group.traverse((o) => {
+        if ((o as THREE.Sprite).isSprite) nomes!.push(o as THREE.Sprite);
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        if (m.castShadow) pecas!.push(m);
+        const geo = m.geometry as THREE.BufferGeometry;
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        const bb = geo.boundingBox;
+        if (bb) {
+          const maior = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z);
+          if (maior <= 0.28) pequenas!.push({ m, visivel: m.visible });
+        }
+      });
+      group.userData.__pecasSombra = pecas;
+      group.userData.__pecasPequenas = pequenas;
+      group.userData.__nomesRig = nomes;
+    }
+    for (const m of pecas) m.castShadow = perto;
+    for (const p of pequenas) p.m.visible = detalheCheio ? p.visivel : false;
+    for (const n of nomes) n.visible = nomeVisivel;
+  }
+
   private updateWorldProps(dt: number, elapsed: number) {
     this.atualizarAnimaisAmbiente(dt);
     // Rotate underwater shipwreck beacons
@@ -11867,6 +11969,7 @@ export class BrasilWorldEngine {
         continue;
       }
       npc.rig.group.visible = true;
+      this.sombraRigPorDistancia(npc.rig.group, distPlayer);
       let walking = false;
 
       if (distPlayer < 4.5 && !this.activeVehicleId) {
@@ -11947,7 +12050,10 @@ export class BrasilWorldEngine {
       npc.y = this.getWalkableGroundYStrict(npc.x, npc.z, npc.y) ?? npc.y;
       npc.rig.group.position.set(npc.x, npc.y, npc.z);
       npc.rig.group.rotation.y = npc.yaw;
-      npc.rig.animate(elapsed, walking, false, false, false);
+      // NPC longe anima 1 em cada 3 frames (nem da pra ver o passo).
+      if (distPlayer <= 24 || this.frameContador % 3 === 0) {
+        npc.rig.animate(elapsed, walking, false, false, false);
+      }
     }
 
     // 3D Capybaras gentle grounded wander (with 80m culling)
@@ -11958,6 +12064,7 @@ export class BrasilWorldEngine {
         continue;
       }
       cap.rig.group.visible = true;
+      this.sombraRigPorDistancia(cap.rig.group, Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z));
       // Longe do jogador, atualiza 1 em cada 3 frames (escalonado).
       if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > 24 && (this.frameContador + i) % 4 !== 0) continue;
       const nextAngle = cap.angle + stepDt * 0.42 * cap.dir;
@@ -11990,6 +12097,7 @@ export class BrasilWorldEngine {
         continue;
       }
       jac.rig.group.visible = true;
+      this.sombraRigPorDistancia(jac.rig.group, Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z));
       if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > 24 && (this.frameContador + i) % 4 !== 0) continue;
       const nextAngle = jac.angle + stepDt * 0.42 * 0.5 * jac.dir;
       const nx = jac.homeX + Math.cos(nextAngle) * 3.2;
@@ -12030,6 +12138,7 @@ export class BrasilWorldEngine {
         continue;
       }
       an.rig.group.visible = true;
+      this.sombraRigPorDistancia(an.rig.group, distJogador);
       // Longe (>38 m): IA/colisão 1 em cada 3 frames, escalonado por animal.
       // Perto (vila/farm) continua todo frame, igual a antes.
       if (distJogador > 24 && (this.frameContador + i) % 4 !== 0) continue;
@@ -12210,6 +12319,7 @@ export class BrasilWorldEngine {
         continue;
       }
       aq.rig.group.visible = true;
+      this.sombraRigPorDistancia(aq.rig.group, Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z));
       if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > 24 && (this.frameContador + i) % 4 !== 0) continue;
       const behavior = AQUATIC_BEHAVIOR[aq.kind];
       const nextAngle = aq.angle + stepDt * behavior.speed * aq.dir;
@@ -13633,6 +13743,7 @@ export class BrasilWorldEngine {
       // Otimizacao sem enfeiar: mob longe nao anima todo frame
       // (ninguem ve o detalhe), perto anima normal.
       if (Math.hypot(this.pos.x - m.x, this.pos.z - m.z) < 56 || this.frameContador % 6 === 0) {
+        this.sombraRigPorDistancia(m.rig.group, distPlayer);
         m.rig.animate(elapsed, walking, nowMs < m.hitFlashUntil,
           m.kind === 'skeleton' ? (m.aimBlend ?? 0)
           : (m.kind === 'vultrox' || m.kind === 'sombra') ? (m.ataqueAnim ?? 0) : 0);
@@ -14063,17 +14174,27 @@ export class BrasilWorldEngine {
     let camX = desiredX;
     let camY = desiredY;
     let camZ = desiredZ;
-    for (let i = 1; i <= 32; i++) {
-      const f = i / 32;
+    // Colisao barata (cameras lisas): passo de 0,2 bloco, sem reler
+    // a mesma celula e sem gerar chunk — antes eram 32 leituras com
+    // chave de texto + varredura do piso ate o chao, repetidas a
+    // cada subpasso da fisica no mesmo frame.
+    const passos = 20;
+    let celulaAnterior = '';
+    for (let i = 1; i <= passos; i++) {
+      const f = i / passos;
       const px = eyeX + (desiredX - eyeX) * f;
       const py = eyeY + (desiredY - eyeY) * f;
       const pz = eyeZ + (desiredZ - eyeZ) * f;
-      if (this.isSolidAt(Math.floor(px), Math.floor(py), Math.floor(pz))) {
-        const fb = Math.max(0, (i - 2) / 32);
-        camX = eyeX + (desiredX - eyeX) * fb;
-        camY = eyeY + (desiredY - eyeY) * fb;
-        camZ = eyeZ + (desiredZ - eyeZ) * fb;
-        break;
+      const celula = `${Math.floor(px)},${Math.floor(py)},${Math.floor(pz)}`;
+      if (celula !== celulaAnterior) {
+        celulaAnterior = celula;
+        if (this.isSolidAtSemGerar(Math.floor(px), Math.floor(py), Math.floor(pz))) {
+          const fb = Math.max(0, (i - 2) / passos);
+          camX = eyeX + (desiredX - eyeX) * fb;
+          camY = eyeY + (desiredY - eyeY) * fb;
+          camZ = eyeZ + (desiredZ - eyeZ) * fb;
+          break;
+        }
       }
       camX = px;
       camY = py;
@@ -14081,8 +14202,22 @@ export class BrasilWorldEngine {
     }
     // Piso local: só levanta se o chão logo abaixo da câmera (na
     // altura do personagem) estiver acima dela — nunca superfície.
-    const chaoLocal = this.getFloorBelow(camX, eyeY + 0.5, camZ);
-    if (chaoLocal <= eyeY + 0.5 && camY < chaoLocal + 0.3) camY = chaoLocal + 0.3;
+    // So varre a faixa que pode levantar a camera (do olho ate
+    // logo abaixo dela), nao a coluna inteira ate o chao.
+    {
+      const bx = Math.floor(camX);
+      const bz = Math.floor(camZ);
+      const topo = Math.floor(eyeY + 0.5);
+      const fundo = Math.max(Math.floor(camY - 0.3), topo - 4);
+      for (let yy = topo; yy >= fundo; yy--) {
+        const b = this.getBlockAtSemGerar(bx, yy, bz);
+        if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER) {
+          const chaoLocal = yy + 1;
+          if (chaoLocal <= eyeY + 0.5 && camY < chaoLocal + 0.3) camY = chaoLocal + 0.3;
+          break;
+        }
+      }
+    }
     // Teto da altura: no máximo ~2,6 acima do olho.
     camY = Math.min(camY, eyeY + 2.6);
     const alvo = _v1.set(camX, camY, camZ);
@@ -14091,12 +14226,12 @@ export class BrasilWorldEngine {
     if (this.camera.position.distanceTo(alvo) > dist * 1.9) {
       this.camera.position.copy(alvo);
     } else {
-      this.camera.position.lerp(alvo, 1 - Math.exp(-18 * dt));
+      this.camera.position.lerp(alvo, 1 - Math.exp(-30 * dt));
     }
     this.camera.lookAt(eyeX, eyeY - 0.22, eyeZ);
   }
 
-  private updateFootPlayer(dt: number, elapsed: number) {
+  private updateFootPlayer(dt: number, elapsed: number, atualizarCamera = true, dtFrame?: number) {
     const activeInput = !this.menuOpen && !this.chatFocused && !this.morto;
     let moveF = 0;
     let moveR = 0;
@@ -14200,6 +14335,7 @@ export class BrasilWorldEngine {
       this.onGround = true;
       this.fallPeakY = this.pos.y;
       const eyeY0 = this.pos.y + 1.62;
+      if (!atualizarCamera) return;
       if (this.cameraMode === 'first') {
         this.camera.position.set(this.pos.x, eyeY0, this.pos.z);
         this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
@@ -14215,7 +14351,7 @@ export class BrasilWorldEngine {
         this.localCharRig.animate(elapsed, false, false, false, false, false, {
           speed: 2.2, airborne: false, turn: 0,
         });
-        this.posicionarCameraTerceiraPessoa(this.pos.x, eyeY0, this.pos.z, dt);
+        this.posicionarCameraTerceiraPessoa(this.pos.x, eyeY0, this.pos.z, dtFrame ?? dt);
         this.fpHand.group.visible = false;
       }
       return;
@@ -14452,19 +14588,21 @@ export class BrasilWorldEngine {
     const eyeY = this.pos.y + (this.montadoEm && this.montariaControlada ? (this.montadoEm.kind === 'cavalo' ? 1.42 : 1.12) : 0) + 1.62 - 0.36 * (this.agacharBlend * this.agacharBlend * (3 - 2 * this.agacharBlend));
     const eyeZ = this.pos.z;
 
+    if (!atualizarCamera) return;
+    const dtCam = dtFrame ?? dt;
     if (this.cameraMode === 'first') {
       this.camera.position.set(eyeX, eyeY, eyeZ);
       this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-      const fovNovo = THREE.MathUtils.damp(this.camera.fov, this.fovPrimeiraPessoa + (sprinting && len > 0.2 ? 6 : 0), 8, dt);
-      if (Math.abs(fovNovo - this.camera.fov) > 0.01) {
+      const fovNovo = THREE.MathUtils.damp(this.camera.fov, this.fovPrimeiraPessoa + (sprinting && len > 0.2 ? 6 : 0), 8, dtCam);
+      if (Math.abs(fovNovo - this.camera.fov) > 0.05) {
         this.camera.fov = fovNovo;
         this.camera.updateProjectionMatrix();
       }
 
       if (speedXZ > 0.4 && this.onGround) {
-        this.walkPhase += dt * speedXZ * 1.4;
+        this.walkPhase += dtCam * speedXZ * 1.4;
       }
-      this.handSwing = Math.max(0, this.handSwing - dt * 4.5);
+      this.handSwing = Math.max(0, this.handSwing - dtCam * 4.5);
       // Montado em 1ª pessoa: mãos baixas na frente segurando as
       // rédeas, balançando no ritmo do trote/galope do animal.
       const montadoFp = Boolean(this.montadoEm && this.montariaControlada);
@@ -14478,12 +14616,12 @@ export class BrasilWorldEngine {
       this.localCharRig.group.visible = false;
     } else {
       // 3ª pessoa volta ao FOV normal (72): o FOV maior é só da 1ª.
-      const fovTerceira = THREE.MathUtils.damp(this.camera.fov, 72, 8, dt);
-      if (Math.abs(fovTerceira - this.camera.fov) > 0.01) {
+      const fovTerceira = THREE.MathUtils.damp(this.camera.fov, 72, 8, dtCam);
+      if (Math.abs(fovTerceira - this.camera.fov) > 0.05) {
         this.camera.fov = fovTerceira;
         this.camera.updateProjectionMatrix();
       }
-      this.posicionarCameraTerceiraPessoa(eyeX, eyeY, eyeZ, dt);
+      this.posicionarCameraTerceiraPessoa(eyeX, eyeY, eyeZ, dtCam);
       this.fpHand.group.visible = false;
       this.localCharRig.group.visible = true;
       this.localCharRig.group.position.copy(this.pos);
@@ -14492,11 +14630,11 @@ export class BrasilWorldEngine {
       this.localCharRig.head.rotation.x = -this.pitch * 0.6;
       // Curva montado: diferença de yaw por segundo (suavizada) para
       // o personagem inclinar para o lado da curva na animação.
-      if (this.montariaPrevYaw !== null && dt > 0) {
+      if (this.montariaPrevYaw !== null && dtCam > 0) {
         let dYaw = this.yaw - this.montariaPrevYaw;
         while (dYaw > Math.PI) dYaw -= Math.PI * 2;
         while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-        this.montariaTurnRate = THREE.MathUtils.damp(this.montariaTurnRate, dYaw / dt, 6, dt);
+        this.montariaTurnRate = THREE.MathUtils.damp(this.montariaTurnRate, dYaw / dtCam, 6, dtCam);
       }
       this.montariaPrevYaw = this.yaw;
       this.localCharRig.animate(
@@ -15061,7 +15199,9 @@ export class BrasilWorldEngine {
         rig.group.rotation.y = target.yaw + Math.PI;
         rig.head.rotation.x = -player.pitch * 0.6;
         // Jogador longe: animação de 3 em 3 frames (nem dá para ver).
-        const longeRemoto = Math.hypot(this.pos.x - target.x, this.pos.z - target.z) > this.distanciaCulling;
+        const distRemoto = Math.hypot(this.pos.x - target.x, this.pos.z - target.z);
+        this.sombraRigPorDistancia(rig.group, distRemoto, false);
+        const longeRemoto = distRemoto > this.distanciaCulling;
         if (!longeRemoto || this.frameContador % 3 === 0) {
           rig.animate(elapsed, player.walking, player.swimming, false, false);
         }

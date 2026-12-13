@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121199,
-  "marca": "veiculos-lisos · 13/12",
+  "versionCode": 2026121200,
+  "marca": "cameras-lisas · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "VEICULOS LISOS! O FPS caia pilotando o aviao e dirigindo: em velocidade o mundo novo chega sem parar na frente e a geracao de chunks comia o frame. Agora em velocidade o jogo prioriza os chunks da FRENTE, alivia o raio de visao com uma bruma leve (volta sozinho ao desacelerar), gasta menos tempo por frame montando chunk, a colisao do veiculo nao gera chunk na hora nem varre a coluna inteira, o campo de visao de velocidade tem teto e bichos/mobs/sombra/som do motor atualizam espacados. Vale pra aviao, carro, moto, barco - tudo. Grafico continua nitido do jeito equilibrado. Instala por cima pra nao perder o mundo!"
+  "novidades": "CAMERAS LISAS! O lag das tres visoes (1a, 2a e 3a pessoa) foi arrumado: a camera e o personagem nao sao mais reposicionados a cada subpasso da fisica (correndo ou caindo era 2 a 10 vezes no mesmo frame), a colisao da camera de 2a/3a pessoa ficou barata e ela acompanha mais firme, sem arrastar atras. E o peso que valia pras tres visoes caiu muito: bicho e aldeao longe nao desenha pecinha pequena nem sombra que nem alcancava la (perto continua tudo igual, com nome e detalhe), aldeao longe anima espacado e a leitura de bloco do mundo ficou com cache. Grafico continua nitido e veiculo continua liso. Instala por cima pra nao perder o mundo!"
 }
