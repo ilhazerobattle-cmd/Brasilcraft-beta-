@@ -623,6 +623,13 @@ export const ITEM_IDS = {
   QUEIJO: 330,
   SORVETE: 331,
   BANANA: 332,
+  ESCUDO_BRASIL: 333,
+  ESCUDO_ROXO_REAL: 334,
+  CAPACETE_BRASIL: 335,
+  CALCA_BRASIL: 336,
+  BOTAS_BRASIL: 337,
+  CALCA_DOURADA_LENDARIA: 338,
+  BOTAS_DOURADAS_LENDARIAS: 339,
 } as const;
 
 export const ITENS_TELHADO = [
@@ -1746,6 +1753,22 @@ for (const [id, name, hungerRestore, previewColor, accentColor] of FARM_FOODS) {
     id, name, kind: 'food', tier: 0, hungerRestore,
     saturationRestore: hungerRestore * 1.1, miningSpeed: 1, placeable: false,
     previewColor, accentColor,
+  };
+}
+
+const ARMADURAS_NOVAS: [number, string, ItemKind, ArmorSlotType | undefined, number, number, string, string][] = [
+  [ITEM_IDS.ESCUDO_BRASIL, 'Escudo do Brasil', 'shield', undefined, 6, 6, '#16a34a', '#facc15'],
+  [ITEM_IDS.ESCUDO_ROXO_REAL, 'Escudo Roxo Real', 'shield', undefined, 6, 8, '#7c3aed', '#facc15'],
+  [ITEM_IDS.CAPACETE_BRASIL, 'Capacete do Brasil', 'armor', 'helmet', 6, 8, '#22c55e', '#14532d'],
+  [ITEM_IDS.CALCA_BRASIL, 'Calça do Brasil', 'armor', 'leggings', 6, 9, '#22c55e', '#14532d'],
+  [ITEM_IDS.BOTAS_BRASIL, 'Botas do Brasil', 'armor', 'boots', 6, 6, '#22c55e', '#14532d'],
+  [ITEM_IDS.CALCA_DOURADA_LENDARIA, 'Calça Dourada Lendária', 'armor', 'leggings', 6, 10, '#facc15', '#92400e'],
+  [ITEM_IDS.BOTAS_DOURADAS_LENDARIAS, 'Botas Douradas Lendárias', 'armor', 'boots', 6, 7, '#facc15', '#92400e'],
+];
+for (const [id, name, kind, armorSlot, tier, defense, previewColor, accentColor] of ARMADURAS_NOVAS) {
+  ITEM_DEFS[id] = {
+    id, name, kind, tier, materialTier: 'gold', armorSlot, defense,
+    miningSpeed: 1, placeable: false, previewColor, accentColor,
   };
 }
 

@@ -4609,6 +4609,8 @@ export class BrasilWorldEngine {
     // Coração Dourado forja a Coroa Dourada no Crafting (Armaduras).
     this.spawnDroppedItem(ITEM_IDS.ESPADA_DOURADA_LENDARIA, 1, x + 0.6, y + 0.8, z, 0, 3.6, 0, true);
     this.spawnDroppedItem(ITEM_IDS.PEITORAL_DOURADO_LENDARIO, 1, x - 0.6, y + 0.8, z, 0, 3.6, 0, true);
+    this.spawnDroppedItem(ITEM_IDS.CALCA_DOURADA_LENDARIA, 1, x + 0.6, y + 0.8, z, 0, 3.6, 0, true);
+    this.spawnDroppedItem(ITEM_IDS.BOTAS_DOURADAS_LENDARIAS, 1, x, y + 0.8, z + 0.6, 0, 3.6, 0, true);
     this.spawnDroppedItem(ITEM_IDS.CORACAO_DOURADO, 1, x, y + 1.2, z, 0, 4.2, 0, true);
     this.spawnDroppedItem(ITEM_IDS.TOPAZ, 12, x + 0.3, y + 1.2, z, 0, 4.2, 0, true);
     this.spawnDroppedItem(ITEM_IDS.GOLD_COIN, 40, x - 0.3, y + 1.2, z, 0, 4.2, 0, true);

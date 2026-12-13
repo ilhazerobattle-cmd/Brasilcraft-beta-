@@ -708,7 +708,7 @@ export function GameModal({
     (getItemInfo(armor.leggings)?.defense || 0) +
     (getItemInfo(armor.boots)?.defense || 0) +
     (getItemInfo(offhandItem)?.kind === 'shield' ? getItemInfo(offhandItem)?.defense || 0 : 0);
-  const defesaPct = Math.max(0, Math.min(100, Math.round((totalDefense / 29) * 100)));
+  const defesaPct = Math.max(0, Math.min(100, Math.round((totalDefense / 37) * 100)));
 
   // --- Livro de Construção + Livro de Farms ---
   const renderLivroEstruturas = (livro: LivroEstrutura) => {

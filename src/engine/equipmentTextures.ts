@@ -1496,6 +1496,14 @@ function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
     for (const [x, y] of [[3,2],[11,2],[3,9],[11,9]] as [number, number][]) {
       px(ctx, x, y, shadeColor(accent, 0.55), 2, 2); // rebites
     }
+    if (itemId === ITEM_IDS.ESCUDO_BRASIL) {
+      px(ctx, 7, 4, '#facc15', 2, 2); px(ctx, 5, 6, '#facc15', 6, 2); px(ctx, 7, 8, '#facc15', 2, 2);
+      bolinha(ctx, 7.5, 7, 1.7, 1.7, '#2563eb');
+    }
+    if (itemId === ITEM_IDS.ESCUDO_ROXO_REAL) {
+      px(ctx, 5, 6, '#facc15', 6, 3); px(ctx, 5, 4, '#facc15', 1, 2); px(ctx, 7, 3, '#facc15', 2, 3); px(ctx, 10, 4, '#facc15', 1, 2);
+      px(ctx, 7, 7, '#dc2626', 2, 2);
+    }
     contorno(ctx, shadeColor(accent, 0.45));
   } else if (kind === 'armor') {
     if (info.armorSlot === 'helmet') {
@@ -1736,6 +1744,8 @@ export function getEquipmentCanvasTexture(itemId: number): THREE.CanvasTexture {
 }
 
 export function createArmorPlateTexture(mainColor: string, accentColor: string, kind: 'helmet' | 'chest' | 'boots'): THREE.CanvasTexture {
+  const estiloBrasil = mainColor === '#22c55e';
+  const estiloLava = accentColor === '#92400e' && (mainColor === '#facc15' || mainColor === '#fde047');
   const key = `${kind}:${mainColor}:${accentColor}`;
   const cached = armorTexCache.get(key);
   if (cached) return cached;
@@ -1780,6 +1790,27 @@ export function createArmorPlateTexture(mainColor: string, accentColor: string, 
     ctx.fillRect(rx, ry, 2, 2);
   }
 
+  if (estiloLava) {
+    // Lendaria de lava igual a imagem: crosta preta com rachaduras
+    // laranja/amarelas brilhando por cima da placa dourada.
+    ctx.fillStyle = '#1c1917';
+    for (const [x, y, w, h] of [[2,2,10,8],[18,4,11,7],[5,18,12,9],[20,20,10,9],[12,10,8,6]] as const) ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#ea580c';
+    for (const [x, y, w, h] of [[4,6,8,2],[20,8,9,2],[7,22,10,2],[22,24,8,2],[14,13,6,2],[10,2,2,10],[26,14,2,10]] as const) ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#fde047';
+    for (const [x, y] of [[6,6],[23,8],[10,22],[25,24],[16,13]] as const) ctx.fillRect(x, y, 3, 2);
+  }
+  if (estiloBrasil) {
+    // Brasil igual a imagem: verde com losango amarelo e circulo azul.
+    ctx.fillStyle = '#facc15';
+    for (const [x, y, w, h] of [[6,4,4,4],[22,4,4,4],[6,24,4,4],[22,24,4,4]] as const) ctx.fillRect(x, y, w, h);
+    if (kind === 'chest') {
+      ctx.fillRect(13, 6, 6, 4); ctx.fillRect(8, 10, 16, 7); ctx.fillRect(13, 17, 6, 4);
+      ctx.fillStyle = '#2563eb';
+      ctx.beginPath(); ctx.arc(16, 13.5, 4.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(14, 11, 2, 2); ctx.fillRect(18, 15, 2, 2);
+    }
+  }
   if (kind === 'chest') {
     // Emblema cheio em losango + cinto com fivela grande.
     ctx.fillStyle = accentColor;
