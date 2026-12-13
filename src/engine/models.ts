@@ -82,27 +82,61 @@ function texturaPixelAnimal(chave: string, base: string, padrao: PadraoAnimal, c
   let seed = 2166136261;
   for (const ch of id) { seed ^= ch.charCodeAt(0); seed = Math.imul(seed, 16777619); }
   const rand = () => { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return ((seed >>> 0) % 1000) / 1000; };
-  // Grade 16x16 de pixels grandes, igual à linguagem visual do Minecraft.
+  // Grade 16x16 de pixels grandes, igual à linguagem visual do
+  // Minecraft, com luz em cima do corpo e sombra embaixo (o bicho
+  // ganha volume) e desenho proprio de cada padrao.
+  const celula = new Map<string, number>();
+  const ruidoCelula = (x: number, y: number) => {
+    const k = `${Math.floor(x / 2)},${Math.floor(y / 2)}`;
+    if (!celula.has(k)) celula.set(k, rand());
+    return celula.get(k)!;
+  };
+  // Manchas redondas grandes com borda (vaca, cachorro, cabra) e
+  // rosetas (onca): centros fixos por especie via semente.
+  const centros: [number, number, number][] = [];
+  for (let i = 0; i < 5; i++) centros.push([2 + rand() * 12, 2 + rand() * 12, 2 + rand() * 2.2]);
   for (let y = 0; y < 16; y++) {
     for (let x = 0; x < 16; x++) {
-      let cor = sombrearCor(base, 0.9 + rand() * 0.18);
+      const luzCorpo = 1.07 - (y / 15) * 0.24; // lombo claro, barriga em sombra
+      let cor = sombrearCor(base, luzCorpo * (0.93 + ruidoCelula(x, y) * 0.14));
       if (padrao === 'manchas' && corPadrao) {
-        // Manchas blocadas grandes (vaca, onça, cachorro).
-        const mancha = (x > 2 && x < 7 && y > 3 && y < 8) || (x > 9 && x < 14 && y > 8 && y < 13) || (x > 10 && x < 13 && y > 1 && y < 5);
-        if (mancha && rand() > 0.18) cor = sombrearCor(corPadrao, 0.92 + rand() * 0.16);
+        let menor = 99;
+        for (const [cx, cy, r] of centros) menor = Math.min(menor, Math.hypot(x - cx, y - cy) / r);
+        if (chave.includes('onca')) {
+          // Roseta da onca: anel escuro com miolo da cor do pelo.
+          if (menor > 0.55 && menor < 1 && rand() > 0.15) cor = sombrearCor(corPadrao, 0.95 + rand() * 0.1);
+          else if (menor <= 0.55) cor = sombrearCor(base, 0.9 * luzCorpo);
+        } else if (menor < 1 && rand() > 0.12) {
+          cor = sombrearCor(corPadrao, (menor > 0.8 ? 0.82 : 0.98) * luzCorpo + rand() * 0.06);
+        }
       } else if (padrao === 'listras' && corPadrao) {
-        if ((x + (y > 8 ? 1 : 0)) % 5 === 0) cor = sombrearCor(corPadrao, 0.95 + rand() * 0.1);
+        // Listras grossas tortinhas (gato, tucunare, camarao).
+        const faixa = (x + Math.round(Math.sin(y * 0.7) * 1.2)) % 5;
+        if (faixa === 0) cor = sombrearCor(corPadrao, 0.92 * luzCorpo + rand() * 0.08);
+        else if (faixa === 1) cor = sombrearCor(base, 0.9 * luzCorpo);
       } else if (padrao === 'la') {
-        // Lã fofa: quadradinhos claros e sombras alternadas.
-        cor = sombrearCor(base, (x + y) % 2 === 0 ? 1.02 + rand() * 0.08 : 0.82 + rand() * 0.1);
+        // La fofa em cachos de 2x2: topo do cacho claro, sombra embaixo.
+        const cacho = ruidoCelula(x, y);
+        const topoCacho = y % 2 === 0;
+        cor = sombrearCor(base, luzCorpo * (topoCacho ? 1.02 + cacho * 0.1 : 0.8 + cacho * 0.1));
       } else if (padrao === 'penas') {
-        cor = sombrearCor(base, y % 3 === 2 ? 0.86 + rand() * 0.08 : 0.98 + rand() * 0.1);
+        // Penas em escadinha: fileiras desencontradas com sombra.
+        const fileira = Math.floor(y / 2);
+        const bordaPena = y % 2 === 1 && (x + fileira * 2) % 4 !== 3;
+        cor = sombrearCor(base, luzCorpo * (bordaPena ? 0.84 + rand() * 0.06 : 0.99 + ruidoCelula(x, y) * 0.1));
       } else if (padrao === 'escamas') {
-        cor = sombrearCor(base, (x + (y % 2)) % 3 === 0 ? 0.8 + rand() * 0.1 : 0.98 + rand() * 0.14);
-        if (corPadrao && y % 6 === 5) cor = sombrearCor(corPadrao, 0.95);
+        // Escamas em arco: meia-lua clara com sombra embaixo.
+        const fileira = Math.floor(y / 2);
+        const dentro = (x + (fileira % 2) * 2) % 4;
+        if (y % 2 === 1 && dentro !== 3) cor = sombrearCor(base, 0.78 * luzCorpo);
+        else if (dentro === 1 && y % 2 === 0) cor = sombrearCor(base, 1.12 * luzCorpo);
+        if (corPadrao && y >= 12) cor = sombrearCor(corPadrao, 0.9 * luzCorpo + rand() * 0.08);
       } else if (padrao === 'casco' && corPadrao) {
-        const placa = x % 5 !== 0 && y % 5 !== 0;
-        cor = sombrearCor(placa ? corPadrao : base, 0.9 + rand() * 0.18);
+        // Placas do casco com moldura escura e brilho no meio.
+        const placaX = x % 5, placaY = y % 5;
+        if (placaX === 0 || placaY === 0) cor = sombrearCor(base, 0.85 * luzCorpo);
+        else if (placaX === 2 && placaY === 2) cor = sombrearCor(corPadrao, 1.18 * luzCorpo);
+        else cor = sombrearCor(corPadrao, luzCorpo * (0.92 + ruidoCelula(x, y) * 0.14));
       }
       ctx.fillStyle = cor;
       ctx.fillRect(x * 2, y * 2, 2, 2);

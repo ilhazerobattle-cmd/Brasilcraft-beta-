@@ -196,6 +196,8 @@ export const TILE_INDEX = {
   BANDEIRA_BRASIL: 160,
   TAPETE_VERMELHO: 161,
   TRONO_REI: 162,
+  CROP_MILHO: 163,
+  CROP_MANDIOCA: 164,
 } as const;
 
 export const TELHADO_TILES = {
@@ -387,9 +389,9 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       if (faceDir === 'bottom') return TILE_INDEX.GRILL_SIDE;
       return TILE_INDEX.GRILL_FRONT;
     case BLOCK_IDS.CROP_MILHO:
-      return TILE_INDEX.CROP;
+      return TILE_INDEX.CROP_MILHO;
     case BLOCK_IDS.CROP_MANDIOCA:
-      return TILE_INDEX.CROP;
+      return TILE_INDEX.CROP_MANDIOCA;
     case BLOCK_IDS.CERCA:
       return TILE_INDEX.CERCA;
     case BLOCK_IDS.PORTAO:
@@ -650,29 +652,37 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   const ctx = canvas.getContext('2d')!;
 
   drawTile(ctx, TILE_INDEX.GRASS_TOP, (x, y) => {
-    const r = noiseByte(x, y, 1);
-    if (r > 0.82) return '#6fbc5e';
-    if (r < 0.2) return '#4a8f47';
-    return '#5da653';
+    const tufo = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 1);
+    const detalhe = noiseByte(x, y, 101);
+    if (detalhe > 0.94) return '#8fd97a'; // pontinha da folha no sol
+    if (tufo > 0.8) return detalhe > 0.5 ? '#6fbc5e' : '#63b356';
+    if (tufo < 0.18) return detalhe > 0.5 ? '#3e7d3c' : '#356e34'; // sombra entre tufos
+    if (tufo < 0.34) return '#4a8f47';
+    return detalhe > 0.72 ? '#68b45c' : '#5da653';
   });
 
+  const terraTorrao = (x: number, y: number, seed: number) => {
+    const torrao = noiseByte(Math.floor(x / 2), Math.floor(y / 2), seed);
+    const detalhe = noiseByte(x, y, seed + 50);
+    if (detalhe > 0.95) return '#c9b8a6'; // pedrinha
+    if (torrao > 0.82) return detalhe > 0.5 ? '#a65938' : '#9c5130';
+    if (torrao < 0.18) return detalhe > 0.5 ? '#5e2c17' : '#6b331d';
+    if (torrao < 0.34) return '#7a3e24';
+    return detalhe > 0.78 ? '#97522f' : '#8d482b';
+  };
   drawTile(ctx, TILE_INDEX.GRASS_SIDE, (x, y) => {
-    const edge = 3 + Math.floor(noiseByte(x, 0, 2) * 2.5);
+    const edge = 3 + Math.floor(noiseByte(Math.floor(x / 2), 0, 2) * 3.4);
     if (y < edge) {
-      return noiseByte(x, y, 3) > 0.65 ? '#68b45c' : '#4f9a4c';
+      if (y === edge - 1) return '#356e34'; // sombra da franja
+      if (y === 0) return noiseByte(x, y, 3) > 0.55 ? '#7cc96a' : '#68b45c';
+      return noiseByte(Math.floor(x / 2), y, 3) > 0.6 ? '#68b45c' : '#4f9a4c';
     }
-    const r = noiseByte(x, y, 4);
-    if (r > 0.85) return '#a15636';
-    if (r < 0.18) return '#6f361f';
-    return '#8d482b';
+    // Raizinha pendendo logo abaixo da franja.
+    if (y === edge && noiseByte(x, 0, 102) > 0.72) return '#4a8f47';
+    return terraTorrao(x, y, 4);
   });
 
-  drawTile(ctx, TILE_INDEX.DIRT, (x, y) => {
-    const r = noiseByte(x, y, 5);
-    if (r > 0.85) return '#a65938';
-    if (r < 0.2) return '#6b331d';
-    return '#8d482b';
-  });
+  drawTile(ctx, TILE_INDEX.DIRT, (x, y) => terraTorrao(x, y, 5));
 
   // Pedra lisa: MESMA pedra cinza dos blocos de minerio (grupinhos
   // de cinza), para a caverna ficar toda combinando, com umas
@@ -740,59 +750,75 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   desenharPorta(TILE_INDEX.PORTA_CIMA, true);
 
   drawTile(ctx, TILE_INDEX.SAND, (x, y) => {
-    const wave = Math.sin((x + y * 0.5) * 0.8) * 0.12;
-    const r = noiseByte(x, y, 7) + wave;
-    if (r > 0.78) return '#f2e1a7';
-    if (r < 0.25) return '#d6bd78';
+    const duna = Math.sin((y + Math.sin(x * 0.55) * 1.6) * 0.85);
+    const grao = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 7);
+    if (noiseByte(x, y, 103) > 0.97) return '#fff7e0'; // conchinha
+    if (duna > 0.72) return grao > 0.5 ? '#f6e7b4' : '#f2e1a7'; // crista da duna
+    if (duna < -0.72) return grao > 0.5 ? '#d6bd78' : '#cdb26e'; // sombra da duna
+    if (grao > 0.86) return '#f2e1a7';
+    if (grao < 0.16) return '#d9c27f';
     return '#e8d493';
   });
 
+  const cascaTronco = (x: number, y: number, seed: number,
+    clara: string, base: string, escura: string, sulco: string) => {
+    const coluna = Math.floor(x / 2);
+    if (x % 4 === 3) return sulco; // sulco fundo da casca
+    if (x % 4 === 0) return clara; // brilho da costela
+    const r = noiseByte(coluna, Math.floor(y / 3), seed);
+    if (r > 0.84) return clara;
+    if (r < 0.18) return escura;
+    return base;
+  };
   drawTile(ctx, TILE_INDEX.LOG_PAU_SIDE, (x, y) => {
-    const stripe = x % 3 === 0 ? 0.15 : 0;
-    const r = noiseByte(x, Math.floor(y / 2), 8) + stripe;
-    if (r > 0.7) return '#753927';
-    if (r < 0.25) return '#422016';
-    return '#5c3121';
+    // No do tronco: anel escuro com centro claro.
+    const dNo = Math.hypot(x - 4, y - 10);
+    if (dNo < 1.4) return '#2e150c';
+    if (dNo < 2.4) return '#7a4630';
+    return cascaTronco(x, y, 8, '#7a4630', '#5c3121', '#47241a', '#331a10');
   });
 
   drawTile(ctx, TILE_INDEX.LOG_PAU_TOP, (x, y) => {
     const d = Math.hypot(x - 7.5, y - 7.5);
-    if (d > 6.5) return '#4a261a';
-    return Math.floor(d) % 2 === 0 ? '#a85a3a' : '#854229';
+    if (d > 7.2) return '#331a10'; // casca
+    if (d > 6.2) return '#5c3121';
+    if (d < 1.4) return '#c47a4e'; // miolo
+    const anel = Math.floor(d * 1.35) % 2 === 0;
+    const detalhe = noiseByte(x, y, 104);
+    if (anel) return detalhe > 0.6 ? '#b56a42' : '#a85a3a';
+    return detalhe > 0.6 ? '#8f4c2f' : '#854229';
   });
 
-  drawTile(ctx, TILE_INDEX.LEAVES_GREEN, (x, y) => {
-    const r = noiseByte(x, y, 9);
-    if (r > 0.8) return '#55ad57';
-    if (r < 0.25) return '#2c6b34';
-    return '#3f9148';
-  });
-
-  drawTile(ctx, TILE_INDEX.LEAVES_IPE_YELLOW, (x, y) => {
-    const r = noiseByte(x, y, 10);
-    if (r > 0.78) return '#fde047';
-    if (r < 0.16) return '#b45309';
-    if (r < 0.32) return '#d99a06';
-    return '#f6c314';
-  });
-
-  drawTile(ctx, TILE_INDEX.LEAVES_IPE_PURPLE, (x, y) => {
-    const r = noiseByte(x, y, 11);
-    if (r > 0.78) return '#f0abfc';
-    if (r < 0.2) return '#701a75';
-    return '#c026d3';
-  });
+  const copaFolhas = (tile: number, cores: [string, string, string, string], seed: number) => {
+    drawTile(ctx, tile, (x, y) => {
+      const cacho = noiseByte(Math.floor(x / 2), Math.floor(y / 2), seed);
+      const detalhe = noiseByte(x, y, seed + 40);
+      const [brilho, clara, base, sombra] = cores;
+      if (detalhe > 0.95) return brilho; // folhinha no sol
+      if (cacho > 0.8) return detalhe > 0.45 ? clara : base;
+      if (cacho < 0.16) return sombra; // sombra funda da copa
+      if (cacho < 0.34) return detalhe > 0.5 ? base : sombra;
+      return detalhe > 0.74 ? clara : base;
+    });
+  };
+  copaFolhas(TILE_INDEX.LEAVES_GREEN, ['#8fd97a', '#55ad57', '#3f9148', '#265c2d'], 9);
+  copaFolhas(TILE_INDEX.LEAVES_IPE_YELLOW, ['#fef9c3', '#fde047', '#f6c314', '#b45309'], 10);
+  copaFolhas(TILE_INDEX.LEAVES_IPE_PURPLE, ['#fae8ff', '#f0abfc', '#c026d3', '#701a75'], 11);
 
   drawTile(ctx, TILE_INDEX.LOG_PALM_SIDE, (x, y) => {
-    const ring = y % 4 === 0;
-    const r = noiseByte(x, y, 12);
-    if (ring) return '#59422c';
-    return r > 0.6 ? '#9c7d5c' : '#826547';
+    if (y % 4 === 3) return '#4a3823'; // sombra do anel
+    if (y % 4 === 0) return '#b08f66'; // brilho do anel
+    if (x <= 1 || x >= 14) return '#6b5138'; // sombra da borda
+    const r = noiseByte(Math.floor(x / 2), y, 12);
+    return r > 0.72 ? '#9c7d5c' : r < 0.22 ? '#75593d' : '#826547';
   });
 
   drawTile(ctx, TILE_INDEX.LOG_PALM_TOP, (x, y) => {
     const d = Math.hypot(x - 7.5, y - 7.5);
-    return d > 6 ? '#59422c' : '#a88867';
+    if (d > 7.2) return '#4a3823';
+    if (d > 5.8) return '#6b5138';
+    if (d < 1.6) return '#c4a67e';
+    return noiseByte(x, y, 105) > 0.55 ? '#a88867' : '#96754f';
   });
 
   // Telha de barro: telhas grandes de terracota com brilho em cima
@@ -853,12 +879,23 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return '#2e333d';
   });
 
-  drawTile(ctx, TILE_INDEX.WOOD_PLANKS, (x, y) => {
-    if (y % 4 === 0) return '#593317';
-    if (x === 0 && Math.floor(y / 4) % 2 === 0) return '#593317';
-    if (x === 8 && Math.floor(y / 4) % 2 === 1) return '#593317';
-    return noiseByte(x, y, 17) > 0.65 ? '#b37544' : '#9c6234';
-  });
+  const tabuasMadeira = (tile: number, base: string, clara: string, escura: string, junta: string, seed: number) => {
+    drawTile(ctx, tile, (x, y) => {
+      const fileira = Math.floor(y / 4);
+      const emenda = fileira % 2 === 0 ? 0 : 8;
+      if (y % 4 === 3) return junta; // sombra embaixo da tábua
+      if (x === emenda) return junta; // emenda da tábua
+      if (y % 4 === 0) return clara; // brilho do topo
+      // Preguinho perto das pontas de cada tábua.
+      if (y % 4 === 1 && (x === (emenda + 2) % 16 || x === (emenda + 13) % 16)) return '#4b3a28';
+      // Veio da madeira correndo na horizontal.
+      const veio = noiseByte(Math.floor(x / 3), y, seed + fileira * 7);
+      if (veio > 0.86) return clara;
+      if (veio < 0.16) return escura;
+      return noiseByte(x, y, seed + 30) > 0.8 ? clara : base;
+    });
+  };
+  tabuasMadeira(TILE_INDEX.WOOD_PLANKS, '#9c6234', '#b9834f', '#7c4d29', '#593317', 17);
 
   // Bloco de ouro e esmeralda: moldura de ouro com relevo e a
   // esmeralda lapidada no meio, com facetas e brilho.
@@ -918,16 +955,22 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   // Água estilo Minecraft: azul #4c79d4 com listras de onda mais claras,
   // como a água do Minecraft (faixas horizontais que lembram ondas).
   drawTile(ctx, TILE_INDEX.WATER, (x, y) => {
-    const wave = (y % 4 === 0 && (x + Math.floor(y / 4)) % 3 !== 2) || (y % 4 === 2 && x % 5 === 0);
-    if (wave) return '#9ac2f2';
-    const r = noiseByte(x, y, 19);
-    return r > 0.6 ? '#577fd6' : '#4c79d4';
+    const onda = Math.sin((x / 16) * Math.PI * 4 + Math.floor(y / 4) * 1.7);
+    const faixa = (y + Math.round(onda)) % 4;
+    if (faixa === 0 && noiseByte(x, y, 106) > 0.2) return '#bfe0ff'; // crista da onda
+    if (faixa === 1) return '#9ac2f2';
+    const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 19);
+    return r > 0.62 ? '#577fd6' : '#4c79d4';
   });
 
   drawTile(ctx, TILE_INDEX.GLASS, (x, y) => {
-    if (x === 0 || x === 15 || y === 0 || y === 15) return '#e0f2fe';
-    if (x + y === 4 || x + y === 5) return '#ffffff';
-    return '#bae6fd';
+    // Moldura grossa de vidro com brilho, miolo clarinho e duas
+    // faixas de reflexo em diagonal.
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#f0f9ff';
+    if (x === 1 || x === 14 || y === 1 || y === 14) return '#bae6fd';
+    if (x + y === 7 || x + y === 8) return '#ffffff';
+    if (x + y === 17) return '#e0f2fe';
+    return '#d8f1fd';
   });
 
   // Cave Ores & Mountain Snow Peak
@@ -1707,22 +1750,29 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   // Cerca da farm: textura de madeira para o mourão e as travessas
   // (o chunkMesher monta a cerca de verdade, não um cubo cheio).
   drawTile(ctx, TILE_INDEX.CERCA, (x, y) => {
-    if (x % 4 === 0) return '#5d3413';
-    return noiseByte(x, Math.floor(y / 2), 70) > 0.5 ? '#a06a3b' : '#8a5a2b';
+    if (x % 4 === 3) return '#5d3413'; // sombra da tábua
+    if (x % 4 === 0) return '#b9834f'; // brilho da quina
+    const veio = noiseByte(x, Math.floor(y / 3), 70);
+    return veio > 0.78 ? '#a9713a' : veio < 0.2 ? '#7c4d29' : '#8a5a2b';
   });
   // Portão da farm: moldura com X de madeira e fundo transparente.
   drawTile(ctx, TILE_INDEX.PORTAO, (x, y) => {
-    if (x <= 1 || x >= 14 || y <= 1 || y >= 14) return '#854d0e';
-    if (Math.abs(x - y) <= 1 || Math.abs(x + y - 15) <= 1) return '#ca8a04';
+    if (x <= 1 || x >= 14 || y <= 1 || y >= 14) {
+      return (x === 0 || y === 0) ? '#a9713a' : '#6e451f'; // moldura com luz/sombra
+    }
+    if (Math.abs(x - y) <= 1 || Math.abs(x + y - 15) <= 1) {
+      return noiseByte(x, y, 107) > 0.5 ? '#a9713a' : '#8a5a2b'; // X de madeira
+    }
     return 'rgba(0,0,0,0)';
   });
   // Terra arada (topo): sulcos escuros em fileiras, terra úmida marrom
   // escura como a farmland do Minecraft.
   drawTile(ctx, TILE_INDEX.TERRA_ARADA, (x, y) => {
-    if (y % 4 === 0) return '#2e1a0c';
-    if (y % 4 === 2) return '#6b4423';
-    const r = noiseByte(x, y, 73);
-    return r > 0.82 ? '#7c5230' : r < 0.2 ? '#3b2110' : '#54331a';
+    if (y % 4 === 3) return '#241207'; // fundo do sulco
+    if (y % 4 === 0) return '#7c5230'; // crista do canteiro
+    const torrao = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 73);
+    if (noiseByte(x, y, 108) > 0.96) return '#8a5a2b'; // torrãozinho seco
+    return torrao > 0.8 ? '#63401f' : torrao < 0.2 ? '#3b2110' : '#54331a';
   });
   // Terra arada (lateral): terra com a faixa escura do sulco em cima.
   drawTile(ctx, TILE_INDEX.TERRA_ARADA_SIDE, (x, y) => {
@@ -1732,26 +1782,133 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   });
   // Broto: mudinha verde pequena, fundo transparente (lâminas cruzadas).
   drawTile(ctx, TILE_INDEX.BROTO, (x, y) => {
-    const caule = (x === 7 || x === 8) && y >= 9;
-    const folha = y >= 6 && y <= 9 && x >= 5 && x <= 10 && (x + y) % 2 === 0;
-    if (caule) return '#4d7c0f';
-    if (folha) return noiseByte(x, y, 74) > 0.5 ? '#84cc16' : '#65a30d';
+    const caule = (x === 7 || x === 8) && y >= 8;
+    // Duas folhinhas grandes abertas + brotinho no meio.
+    const folhaEsq = y >= 6 && y <= 9 && x >= 2 && x <= 6 && y >= 12 - x;
+    const folhaDir = y >= 6 && y <= 9 && x >= 9 && x <= 13 && y >= x - 4;
+    const brotinho = y >= 4 && y <= 7 && x >= 6 && x <= 9 && Math.abs(x - 7.5) <= (y - 3) / 2;
+    if (brotinho) return noiseByte(x, y, 74) > 0.45 ? '#a3e635' : '#84cc16';
+    if (folhaEsq || folhaDir) return noiseByte(x, y, 75) > 0.5 ? '#84cc16' : '#65a30d';
+    if (caule) return x === 7 ? '#65a30d' : '#4d7c0f';
     return 'rgba(0,0,0,0)';
   });
-  // Plantações maduras: plantinha cruzada com a cor da comida no topo.
-  const cropTiles: [number, string, number][] = [
-    [TILE_INDEX.CROP_TRIGO, '#eab308', 80],
-    [TILE_INDEX.CROP_CENOURA, '#f97316', 81],
-    [TILE_INDEX.CROP_BATATA, '#d6a35c', 82],
-    [TILE_INDEX.CROP_ABOBORA, '#ea580c', 83],
-    [TILE_INDEX.CROP_MELANCIA, '#22c55e', 84],
-    [TILE_INDEX.CROP_FEIJAO, '#a16207', 85],
-    [TILE_INDEX.CROP_ARROZ, '#fef9c3', 86],
-    [TILE_INDEX.CROP_TOMATE, '#ef4444', 87],
-  ];
-  for (const [tile, corComida, seed] of cropTiles) {
-    desenharPlanta(tile, corComida, seed);
-  }
+  // Plantações maduras: cada cultura com o desenho dela, igual as
+  // imagens do Gilberto — espiga de milho, raiz de mandioca, trigo
+  // dourado, ombro de cenoura, flor da batata, abóbora e melancia
+  // grandes no chão, vagens de feijão, cacho de arroz e tomates.
+  const folhaPlanta = (x: number, y: number, seed: number) =>
+    noiseByte(x, y, seed) > 0.55 ? '#65a30d' : '#4d7c0f';
+  // Milho: pé alto com folhas compridas e espiga amarela de palha.
+  drawTile(ctx, TILE_INDEX.CROP_MILHO, (x, y) => {
+    const espiga = x >= 9 && x <= 12 && y >= 4 && y <= 10;
+    if (espiga) {
+      if (x === 12 || y === 10) return '#65a30d'; // palha da espiga
+      return (x + y) % 2 === 0 ? '#fde047' : '#facc15'; // grãos
+    }
+    if ((x === 7 || x === 8) && y >= 2) return x === 7 ? '#65a30d' : '#4d7c0f';
+    const folhaEsq = y >= 4 && y <= 12 && x >= 7 - (y - 3) && x < 7;
+    const folhaDir = y >= 8 && y <= 14 && x <= 8 + (y - 7) && x > 8;
+    if (folhaEsq || folhaDir) return folhaPlanta(x, y, 401);
+    if (y <= 3 && x >= 6 && x <= 9) return '#d9c27f'; // pendão
+    return 'rgba(0,0,0,0)';
+  });
+  // Mandioca: folhas em leque no topo e raízes marrons na base.
+  drawTile(ctx, TILE_INDEX.CROP_MANDIOCA, (x, y) => {
+    const raiz = y >= 12 && ((x >= 3 && x <= 6) || (x >= 9 && x <= 12));
+    if (raiz) return (x + y) % 3 === 0 ? '#6e451f' : '#96622e';
+    if ((x === 7 || x === 8) && y >= 5) return x === 7 ? '#7c4d29' : '#5d3413';
+    const leque = y >= 1 && y <= 7 && Math.abs(x - 7.5) <= 1 + y * 0.95 && (x + y) % 2 === 0;
+    const folhaBaixo = y >= 8 && y <= 11 && ((x >= 2 && x < 7) || (x > 8 && x <= 13)) && (x + y) % 2 === 1;
+    if (leque || folhaBaixo) return folhaPlanta(x, y, 402);
+    return 'rgba(0,0,0,0)';
+  });
+  // Trigo: três hastes douradas com espigas cheias.
+  drawTile(ctx, TILE_INDEX.CROP_TRIGO, (x, y) => {
+    for (const hx of [3, 7, 11]) {
+      if (x === hx && y >= 6) return '#ca8a04';
+      if (Math.abs(x - (hx + 0.5)) <= 1.5 && y >= 1 && y <= 7) {
+        return (x + y) % 2 === 0 ? '#fde047' : '#eab308';
+      }
+    }
+    if (y >= 12 && (x + y) % 2 === 0) return '#a16207';
+    return 'rgba(0,0,0,0)';
+  });
+  // Cenoura: folhas verdes em leque e ombro laranja saindo da terra.
+  drawTile(ctx, TILE_INDEX.CROP_CENOURA, (x, y) => {
+    if (y >= 12 && x >= 5 && x <= 10) return (x + y) % 2 === 0 ? '#fb923c' : '#f97316';
+    const leque = y >= 2 && y <= 11 && Math.abs(x - 7.5) <= 0.8 + (11 - y) * 0.55 && (x + y) % 2 === 0;
+    if (leque) return folhaPlanta(x, y, 403);
+    return 'rgba(0,0,0,0)';
+  });
+  // Batata: moita verde com florzinhas brancas e batatinhas na base.
+  drawTile(ctx, TILE_INDEX.CROP_BATATA, (x, y) => {
+    if (y >= 13 && ((x >= 3 && x <= 5) || (x >= 10 && x <= 12))) return '#d6a35c';
+    const flor = (Math.abs(x - 4) <= 1 && Math.abs(y - 4) <= 1) ||
+      (Math.abs(x - 11) <= 1 && Math.abs(y - 6) <= 1) ||
+      (Math.abs(x - 7) <= 1 && Math.abs(y - 2) <= 1);
+    if (flor) return (x + y) % 2 === 0 ? '#ffffff' : '#fde047';
+    const moita = y >= 3 && y <= 13 && Math.abs(x - 7.5) <= 2 + (y - 3) * 0.45 && (x + y) % 2 === 0;
+    if (moita) return folhaPlanta(x, y, 404);
+    return 'rgba(0,0,0,0)';
+  });
+  // Abóbora: fruta grande laranja com gomos e cabinho verde.
+  drawTile(ctx, TILE_INDEX.CROP_ABOBORA, (x, y) => {
+    if (x >= 7 && x <= 8 && y >= 3 && y <= 5) return '#365314'; // cabinho
+    const fruta = Math.hypot((x - 7.5) / 6.4, (y - 10.5) / 5.2) < 1;
+    if (fruta) {
+      if (x % 3 === 0) return '#c2410c'; // gomo
+      return noiseByte(x, y, 405) > 0.6 ? '#fb923c' : '#ea580c';
+    }
+    const folha = y >= 5 && y <= 8 && ((x >= 1 && x <= 4) || (x >= 11 && x <= 14)) && (x + y) % 2 === 0;
+    if (folha) return folhaPlanta(x, y, 406);
+    return 'rgba(0,0,0,0)';
+  });
+  // Melancia: fruta verde listrada grande com rama.
+  drawTile(ctx, TILE_INDEX.CROP_MELANCIA, (x, y) => {
+    const fruta = Math.hypot((x - 7.5) / 6.8, (y - 10.5) / 5.2) < 1;
+    if (fruta) {
+      if (x % 3 === 0) return '#14532d'; // listra escura
+      return noiseByte(x, y, 407) > 0.6 ? '#4ade80' : '#22c55e';
+    }
+    const rama = y >= 3 && y <= 6 && ((x >= 2 && x <= 6 && y >= 8 - x) || (x >= 9 && x <= 13 && y >= x - 7));
+    if (rama) return folhaPlanta(x, y, 408);
+    return 'rgba(0,0,0,0)';
+  });
+  // Feijão: trepadeira com vagens compridas penduradas.
+  drawTile(ctx, TILE_INDEX.CROP_FEIJAO, (x, y) => {
+    const vagem = (x >= 3 && x <= 4 && y >= 6 && y <= 13) ||
+      (x >= 11 && x <= 12 && y >= 5 && y <= 12) ||
+      (x >= 7 && x <= 8 && y >= 9 && y <= 15);
+    if (vagem) return (x + y) % 3 === 0 ? '#65a30d' : '#84cc16';
+    if ((x === 7 || x === 8) && y >= 2) return '#4d7c0f';
+    const folha = y >= 2 && y <= 10 && Math.abs(x - 7.5) <= 1 + y * 0.7 && (x + y) % 2 === 0;
+    if (folha) return folhaPlanta(x, y, 409);
+    return 'rgba(0,0,0,0)';
+  });
+  // Arroz: hastes finas com cacho de grãos clarinhos pendendo.
+  drawTile(ctx, TILE_INDEX.CROP_ARROZ, (x, y) => {
+    for (const hx of [3, 7, 11]) {
+      if (x === hx && y >= 7) return '#65a30d';
+      if (Math.abs(x - (hx + 0.5)) <= 1.5 && y >= 2 && y <= 8 && (x + y) % 2 === 0) {
+        return noiseByte(x, y, 410) > 0.5 ? '#fef9c3' : '#e7e5b8';
+      }
+    }
+    const folha = y >= 9 && y <= 14 && ((x >= 1 && x < 7 && (x + y) % 2 === 0) || (x > 8 && x <= 14 && (x + y) % 2 === 1));
+    if (folha) return folhaPlanta(x, y, 411);
+    return 'rgba(0,0,0,0)';
+  });
+  // Tomate: pé com tomates vermelhos redondos e brilhantes.
+  drawTile(ctx, TILE_INDEX.CROP_TOMATE, (x, y) => {
+    const tomate = (cx: number, cy: number) => Math.hypot(x - cx, y - cy) <= 2.3;
+    if (tomate(4, 8) || tomate(11, 10) || tomate(7.5, 13)) {
+      if (noiseByte(x, y, 412) > 0.82) return '#fca5a5'; // brilho
+      return (x + y) % 2 === 0 ? '#ef4444' : '#dc2626';
+    }
+    if ((x === 7 || x === 8) && y >= 3) return '#365314';
+    const folha = y >= 2 && y <= 12 && Math.abs(x - 7.5) <= 1.5 + y * 0.5 && (x + y) % 2 === 0;
+    if (folha) return folhaPlanta(x, y, 413);
+    return 'rgba(0,0,0,0)';
+  });
 
   // --- Sistema de teto de casa: 4 materiais, textura propria ---
   // Fileiras de telha com sombra embaixo de cada fileira (a cunha do
@@ -1868,18 +2025,8 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return '#83898f';
   });
   // Tabuas escura e clara: veios de madeira com junta entre tabuas.
-  const desenharTabua = (tile: number, base: string, clara: string, escura: string, seed: number) => {
-    drawTile(ctx, tile, (x, y) => {
-      if (y % 4 === 3) return escura;
-      if ((x + Math.floor(y / 4) * 5) % 11 === 0) return escura;
-      const r = noiseByte(x, Math.floor(y / 2), seed);
-      if (r > 0.84) return clara;
-      if (r < 0.18) return escura;
-      return base;
-    });
-  };
-  desenharTabua(TILE_INDEX.TABUA_ESCURA, '#4a2c17', '#5d3a1e', '#2b180b', 95);
-  desenharTabua(TILE_INDEX.TABUA_CLARA, '#e7c98a', '#f3ddab', '#b98d4f', 96);
+  tabuasMadeira(TILE_INDEX.TABUA_ESCURA, '#4a2c17', '#5d3a1e', '#38200f', '#241207', 95);
+  tabuasMadeira(TILE_INDEX.TABUA_CLARA, '#e7c98a', '#f3ddab', '#cfa963', '#a87f42', 96);
   // Bloco de quartzo: coluna branca com capitel e base bem
   // marcados e sulcos verticais com sombra — desenho proprio.
   drawTile(ctx, TILE_INDEX.BLOCO_QUARTZO, (x, y) => {
@@ -2075,20 +2222,15 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   });
   // Terra vermelha: barro avermelhado com pedrinhas.
   drawTile(ctx, TILE_INDEX.TERRA_VERMELHA, (x, y) => {
-    const r = noiseByte(x, y, 332);
-    if (r > 0.93) return '#c9b8a6'; // pedrinha
-    if (r > 0.8) return '#b85c33';
-    if (r < 0.18) return '#843c1f';
-    return '#a34d2a';
+    const torrao = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 332);
+    if (noiseByte(x, y, 382) > 0.95) return '#c9b8a6'; // pedrinha
+    if (torrao > 0.8) return '#b85c33';
+    if (torrao < 0.18) return '#7c3519';
+    if (torrao < 0.34) return '#93431f';
+    return noiseByte(x, y, 383) > 0.8 ? '#ad552e' : '#a34d2a';
   });
   // Folha seca da caatinga: copa rala verde-amarelada com falhas.
-  drawTile(ctx, TILE_INDEX.FOLHA_SECA, (x, y) => {
-    const r = noiseByte(x, y, 333);
-    if (r > 0.88) return '#a8b85c';
-    if (r < 0.22) return '#55652a';
-    if (r < 0.34) return '#8a6d3b'; // folha seca marrom no meio
-    return '#7a8c3f';
-  });
+  copaFolhas(TILE_INDEX.FOLHA_SECA, ['#c2cf7d', '#a8b85c', '#7a8c3f', '#4c5a24'], 333);
   // Parede de taipa: barro amassado com varas de madeira aparecendo.
   drawTile(ctx, TILE_INDEX.PAREDE_TAIPA, (x, y) => {
     if (x % 5 === 2 && noiseByte(x, Math.floor(y / 3), 334) > 0.25) return '#6b4a2a'; // vara
@@ -2131,13 +2273,7 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return r > 0.75 ? '#b08d6b' : r < 0.25 ? '#6d543d' : '#8a6c4f';
   });
   // Musgo da caverna: verde vivo com manchas claras.
-  drawTile(ctx, TILE_INDEX.MUSGO_CAVERNA, (x, y) => {
-    const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 344);
-    if (r > 0.86) return '#86b84a';
-    if (r > 0.62) return '#5d9433';
-    if (r < 0.2) return '#2f5218';
-    return '#4d7c2a';
-  });
+  copaFolhas(TILE_INDEX.MUSGO_CAVERNA, ['#a3d165', '#86b84a', '#4d7c2a', '#2f5218'], 344);
   // Fruta brilhante pendurada: cacho laranja aceso com folha verde.
   drawTile(ctx, TILE_INDEX.FRUTA_BRILHANTE, (x, y) => {
     const cacho = (Math.abs(x - 7.5) <= 2.5 && y >= 4 && y <= 13) ||
