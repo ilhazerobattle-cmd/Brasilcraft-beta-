@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121197,
-  "marca": "grafico-nitido · 13/12",
+  "versionCode": 2026121198,
+  "marca": "fluido-nitido · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "GRAFICO NITIDO! O jogo estava desfocado porque a resolucao caia sozinha no Moto G9 e nunca voltava: areia e blocos de longe viravam borrao. Agora o grafico medio (padrao) renderiza bem mais perto da tela de verdade, o alto usa a tela cheia, e a resolucao automatica so alivia se o FPS cair abaixo de 20 - a 24 FPS fica nitido e nao prende mais no borrado. Areia e chao de longe tambem ficam mais legiveis (filtro de textura melhor). Instala por cima pra nao perder o mundo!"
+  "novidades": "FLUIDO E NITIDO! A atualizacao passada deixou o grafico nitido mas pesou e o jogo travou no Moto G9 - desculpa, mano. Agora o grafico medio (padrao) ficou no meio-termo certo pro teu aparelho: bem mais leve que o 1.6x que travava, mas longe do borrao de antes. Se o FPS cair, o jogo alivia rapidinho sozinho sem virar sopa desfocada, e quando o FPS sobe ele volta ao nitido sozinho. Sombra e filtro de textura tambem ficaram mais leves, e o Modo de Otimizacao alivia de verdade. Quem tem aparelho forte pode usar o Alto, que continua tela cheia. Instala por cima pra nao perder o mundo!"
 }

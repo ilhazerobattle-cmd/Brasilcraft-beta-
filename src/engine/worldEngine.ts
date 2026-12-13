@@ -1472,9 +1472,11 @@ export class BrasilWorldEngine {
     // Nitidez (pedido do Gilberto: "grafico ta desfocado"): o teto antigo
     // de 1.1x numa tela de DPR 2 renderizava a ~55% da tela e o navegador
     // esticava a imagem — areia e blocos de longe viravam borrao. O padrao
-    // (medio) nasce em 1.6x; quem segura o FPS e a escala dinamica com
-    // piso alto (ver aplicarQualidade/monitorarFps), nunca o borrao preso.
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
+    // (medio) nasce em 1.3x: 1.6x ficou nitido mas travou no Moto G9
+    // (Adreno 610), entao o padrao e o meio-termo fluido e legivel;
+    // quem segura o FPS e a escala dinamica com piso alto (ver
+    // aplicarQualidade/monitorarFps), nunca o borrao preso.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.3));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // Otimização: o mapa de sombra não é redesenhado a cada frame (o sol se
@@ -2741,15 +2743,19 @@ export class BrasilWorldEngine {
     if (!this.renderer) return;
     const cfg = this.configRender;
     const nivel = this.modoOtimizacao ? 2 : this.autoNivel;
-    // Grafico nitido: teto por preset perto da tela real (Moto G9 DPR 2):
-    // medio 1.6x, alto 2.0x (tela cheia), baixo 1.3x. O nivel automatico
-    // alivia em PORCENTAGEM do preset (antes era teto absoluto 0.95/0.85,
-    // menos da metade da tela = borrao) e a escala dinamica tem piso de
-    // 0.8: o pior caso do medio e 1.6*0.82*0.8 = 1.05x, nunca a sopa de
-    // 0.42x que prendia o jogo desfocado.
-    const baseDpr =
-      (cfg.graficos === 'alto' ? 2.0 : cfg.graficos === 'baixo' ? 1.3 : 1.6) *
-      cfg.escalaResolucao;
+    // Fluido e nitido: 1.6x no medio travou no Moto G9 do Gilberto
+    // ("ta travando o jogo"), entao o padrao desceu pro meio-termo que
+    // o Adreno 610 aguenta: medio 1.3x (34% menos pixels que 1.6x),
+    // baixo 1.15x, alto continua 2.0x (tela cheia, aparelho forte).
+    // O nivel automatico alivia em PORCENTAGEM do preset e a escala
+    // dinamica tem piso de 0.8: o pior caso do medio e
+    // 1.3*0.82*0.8 = 0.85x — legivel, nunca a sopa de 0.42x de antes.
+    // Modo de Otimizacao alivia de verdade: teto de 1.0x.
+    const baseDpr = Math.min(
+      (cfg.graficos === 'alto' ? 2.0 : cfg.graficos === 'baixo' ? 1.15 : 1.3) *
+        cfg.escalaResolucao,
+      this.modoOtimizacao ? 1.0 : 99,
+    );
     const fatorNivel = nivel === 2 ? 0.82 : nivel === 1 ? 0.92 : 1;
     const tetoDpr = baseDpr * fatorNivel * this.escalaDinamica;
     const dpr = this.isSoftwareGl
@@ -2770,7 +2776,7 @@ export class BrasilWorldEngine {
     this.renderer.domElement.style.filter = 'none';
     if (this.sunLight) {
       this.sunLight.castShadow = !this.isSoftwareGl && cfg.sombras && nivel < 2;
-      const tam = nivel === 1 || cfg.graficos === 'baixo' ? 512 : cfg.graficos === 'alto' ? 1536 : 1024;
+      const tam = nivel === 1 || cfg.graficos === 'baixo' ? 512 : cfg.graficos === 'alto' ? 1536 : 768;
       if (this.sunLight.shadow.mapSize.width !== tam) {
         this.sunLight.shadow.mapSize.set(tam, tam);
         this.sunLight.shadow.map?.dispose();
@@ -3495,20 +3501,20 @@ export class BrasilWorldEngine {
     }
     if (this.modoOtimizacao || this.menuOpen || dtReal <= 0) return;
     dtReal = Math.min(dtReal, 0.5); // teto só para a qualidade automática
-    // Reacao rapida SO em travamento de verdade (<20 FPS sustentado).
-    // O gatilho antigo (frame >24 ms) disparava a 24 FPS — o normal do
-    // Moto G9 — e derrubava a resolucao ate 0.5 em segundos, prendendo
-    // o jogo desfocado; a volta exigia >52 FPS, que o aparelho nao da.
-    // Agora 24 FPS fica nitido, o piso e 0.8 e a volta e realista.
+    // Reacao rapida em travamento, sem prender no borrao: o gatilho
+    // antigo (frame >24 ms) disparava a 24 FPS e derrubava ate 0.5, e
+    // a volta exigia >52 FPS. Agora alivia em degraus maiores e mais
+    // rapidos quando trava de verdade, com piso de 0.8, e volta ao
+    // nitido com FPS que o Moto G9 alcanca (>=25).
     this.frameMsEma = this.frameMsEma * 0.82 + dtReal * 1000 * 0.18;
     if (this.frameMsEma > 50 && dtReal * 1000 > 45) this.framesLentosSeguidos++;
     else this.framesLentosSeguidos = 0;
     const agoraMs = performance.now();
-    if (this.framesLentosSeguidos >= 6 && agoraMs - this.ultimoAjusteRapidoEm > 1500) {
+    if (this.framesLentosSeguidos >= 4 && agoraMs - this.ultimoAjusteRapidoEm > 800) {
       this.ultimoAjusteRapidoEm = agoraMs;
       this.framesLentosSeguidos = 0;
       if (this.escalaDinamica > 0.8) {
-        this.escalaDinamica = Math.max(0.8, this.escalaDinamica - 0.06);
+        this.escalaDinamica = Math.max(0.8, this.escalaDinamica - 0.1);
         this.aplicarQualidade();
       } else if (this.autoNivel < 2) {
         this.autoNivel++;
@@ -3522,20 +3528,20 @@ export class BrasilWorldEngine {
     this.fpsFrames = 0;
     this.fpsTempo = 0;
     const alvo = this.configRender.fpsMaximo > 0 ? this.configRender.fpsMaximo : 60;
-    if (fps < 16) {
+    if (fps < 18) {
       // Travando de verdade: alivia de uma vez, mas sem virar borrao.
       this.autoNivel = 2;
       this.escalaDinamica = Math.min(this.escalaDinamica, 0.85);
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
-    } else if (fps < 20) {
-      // Abaixo de 20 FPS alivia em degrau pequeno; entre 20 e 27 segura
+    } else if (fps < 22) {
+      // Abaixo de 22 FPS alivia em degrau; entre 22 e 25 segura
       // (histerese) e a 24 FPS do Moto G9 o grafico fica nitido.
-      if (this.escalaDinamica > 0.8) this.escalaDinamica = Math.max(0.8, this.escalaDinamica - 0.06);
+      if (this.escalaDinamica > 0.8) this.escalaDinamica = Math.max(0.8, this.escalaDinamica - 0.1);
       else if (this.autoNivel < 2) this.autoNivel++;
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
-    } else if (fps >= (alvo <= 30 ? 24 : 27) && (this.autoNivel > 0 || this.escalaDinamica < 1)) {
+    } else if (fps >= (alvo <= 30 ? 23 : 25) && (this.autoNivel > 0 || this.escalaDinamica < 1)) {
       this.fpsJanelasBoas++;
       if (this.fpsJanelasBoas >= 2) {
         // Volta o nitido em degraus com FPS que o aparelho alcanca:
