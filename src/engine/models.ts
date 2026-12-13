@@ -409,7 +409,14 @@ function createNameplateSprite(name: string): THREE.Sprite {
 }
 
 function disposeObjectGroup(group: THREE.Group) {
-  descartarGrupo(group);
+  // Esvazia o slot de verdade: sem remover os filhos, o modelo antigo
+  // continuava na mao/armadura mesmo com slot vazio (o Three re-sobe a
+  // geometria descartada no proximo frame) e itens empilhavam a cada troca.
+  while (group.children.length > 0) {
+    const child = group.children[0];
+    group.remove(child);
+    descartarGrupo(child);
+  }
 }
 
 /**

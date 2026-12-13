@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121177,
-  "marca": "ajustes-2 · 13/12",
+  "versionCode": 2026121178,
+  "marca": "ajustes-3 · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "AJUSTES 2 - mais bugs resolvidos: clicar/tocar na CAMA agora dorme e marca o spawn nela, sem abrir o bau ou a fornalha que estao perto/atras (vale o que voce tocou/mirou: cama, bau, fornalha, mesa e porta abrem eles mesmos, no toque, mouse, tecla E e controle). Cada FORNALHA e churrasqueira tem o PROPRIO conteudo agora (antes todas dividiam o mesmo minerio) e fundem em segundo plano. Abrir o menu/fornalha nao derruba mais a tela (tela branca corrigida). CHAT DE VOZ: microfone com captura crua para NAO mutar o som do jogo, desligar libera o microfone de verdade e o aviso diz a verdade (voz entre jogadores so no mundo online, perto um do outro). Placa, fio, cacto, cana e plantacao sem apoio caem como item em vez de flutuar. Pistao nao empurra portao. Circuito de Brasa Viva nao engasga mais o celular ao ligar/desligar. Fluido salvo nao vira fonte infinita ao reentrar. Voltar pelo portal devolve voce no mesmo lugar e direcao; montado nao atravessa portal. Cama em dimensao nao marca spawn errado. Bicho/mob que some libera a memoria de verdade (sessao longa mais leve)."
+  "novidades": "AJUSTES 3 - item fantasma na mao corrigido: trocar para um slot VAZIO agora deixa a mao vazia de verdade (antes o livro/item anterior continuava aparecendo na mao mesmo sem nada no slot). Trocar entre itens tambem nao empilha mais os modelos um em cima do outro. Vale para mao principal, mao esquerda/escudo, primeira e terceira pessoa, e para os outros jogadores que voce ve no online. De quebra, a armadura vestida tambem nao empilha mais peca antiga ao trocar."
 }
