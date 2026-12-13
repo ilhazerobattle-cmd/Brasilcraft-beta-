@@ -372,14 +372,12 @@ export default function App() {
   // tempos, no lobby e na partida, sem sair do jogo. Sem internet,
   // simplesmente não avisa e não trava nada.
   const [estadoAtualizacao, setEstadoAtualizacao] = useState<EstadoAtualizacao>({ tipo: 'verificando' });
-  const [avisoAtualizacaoFechado, setAvisoAtualizacaoFechado] = useState(false);
   const [baixandoAtualizacao, setBaixandoAtualizacao] = useState(false);
   // Tela de manutenção/atualizando com progresso real do download.
   const [progressoAtualizacao, setProgressoAtualizacao] = useState<{ estado: string; pct: number } | null>(null);
   const conferirAtualizacao = useCallback(async () => {
     const estado = await verificarAtualizacao();
     setEstadoAtualizacao(estado);
-    if (estado.tipo === 'nova') setAvisoAtualizacaoFechado(false);
   }, []);
   useEffect(() => {
     void conferirAtualizacao();
@@ -702,6 +700,7 @@ export default function App() {
     pointerLocked: false,
     mouseCaptured: false,
     weather: 'sol',
+    climaTemp: 28,
     collectedTrophies: [],
     boostActive: false,
     gamepadConnected: false,
@@ -3065,34 +3064,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Aviso de nova versão — aparece no lobby e na partida */}
-      {estadoAtualizacao.tipo === 'nova' && !avisoAtualizacaoFechado && (
-        <div className="fixed left-1/2 top-3 z-[150] w-[min(92vw,430px)] -translate-x-1/2 rounded-2xl border-2 border-emerald-300 bg-slate-950/95 p-3 text-center shadow-2xl">
-          <div className="text-base font-black text-white">✨ Nova versão disponível!</div>
-          <div className="mt-0.5 text-[12px] font-semibold text-emerald-200">
-            {estadoAtualizacao.info.marca}
-            {estadoAtualizacao.info.novidades ? ` — ${estadoAtualizacao.info.novidades}` : ''}
-          </div>
-          <div className="mt-2 flex gap-2">
-            <button
-              onClick={atualizarAgora}
-              className="flex-1 rounded-lg border border-emerald-300 bg-emerald-600 px-3 py-2 text-sm font-extrabold text-white active:scale-95"
-            >
-              {baixandoAtualizacao ? '⬇️ Baixando…' : '⬇️ Atualizar agora'}
-            </button>
-            <button
-              onClick={() => setAvisoAtualizacaoFechado(true)}
-              className="rounded-lg border border-white/20 bg-slate-900 px-3 py-2 text-sm font-bold text-slate-200 active:scale-95"
-            >
-              Depois
-            </button>
-          </div>
-          <div className="mt-1 text-[10px] text-slate-400">
-            Instala por cima e o mundo salvo fica. O Android pede um toque para confirmar.
-          </div>
-        </div>
-      )}
-
       {/* Pedido de teleporte recebido (/tpa) */}
       {entered && pedidoTp && (
         <div className="fixed left-1/2 top-3 z-[150] w-[min(92vw,430px)] -translate-x-1/2 rounded-2xl border-2 border-violet-300 bg-slate-950/95 p-3 text-center shadow-2xl">
@@ -3471,6 +3442,12 @@ export default function App() {
                 {timeLabel} ({hud.timePhase})
               </span>
             </div>
+            <div className="mt-0.5 flex items-center gap-1 text-[9px] font-semibold text-orange-200 sm:text-[10px]">
+              <span>
+                {hud.weather === 'tempestade' ? '⛈️' : hud.weather === 'chuva' ? '🌧️' : '☀️'}{' '}
+                {hud.climaTemp}° · {hud.biome.climaRotulo}
+              </span>
+            </div>
             <div className="mt-0.5 flex items-center gap-1 text-[9px] font-bold text-amber-300 sm:text-[10px]">
               <span>🏆 {hud.questLabel}</span>
             </div>
@@ -3560,9 +3537,12 @@ export default function App() {
                 onClick={() => openMenuTab('configuracoes')}
                 title="Configurações (gráficos, otimização, som e controles) sem sair do jogo"
                 aria-label="Configurações"
-                className="flex items-center gap-1 rounded-md border border-white/15 bg-slate-950/88 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
+                className="relative flex items-center gap-1 rounded-md border border-white/15 bg-slate-950/88 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
               >
                 <Settings className="h-3.5 w-3.5 text-sky-300" />
+                {estadoAtualizacao.tipo === 'nova' && (
+                  <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-black bg-emerald-400" aria-label="Atualização disponível" />
+                )}
                 <span className="hidden sm:inline">Configurações</span>
               </button>
               <button
@@ -4457,8 +4437,11 @@ export default function App() {
             >
               Jogar Agora
             </button>
-            <button onClick={() => setLobbyView('settings')} className={mcButton}>
+            <button onClick={() => setLobbyView('settings')} className={`${mcButton} relative`}>
               Configurações
+              {estadoAtualizacao.tipo === 'nova' && (
+                <span className="absolute right-2 top-2 h-3 w-3 rounded-full border-2 border-black bg-emerald-400" aria-label="Atualização disponível" />
+              )}
             </button>
           </div>
 
@@ -4467,9 +4450,6 @@ export default function App() {
             <span className="text-white/90">
               Mundo padrão: <span className="text-[#ffff55]">{savedWorlds[0].name}</span>{' '}
               <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
-            </span>
-            <span className="rounded border-4 border-[#55ffff] bg-black/85 px-3 py-2 text-base font-extrabold text-white sm:text-lg">
-              Versão: <span className="text-[#55ffff]">{VERSAO_ATUAL_MARCA}</span>
             </span>
             <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
               {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}

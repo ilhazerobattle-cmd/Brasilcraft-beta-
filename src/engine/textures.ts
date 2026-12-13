@@ -162,6 +162,23 @@ export const TILE_INDEX = {
   TELHADO_CUMEEIRA_MADEIRA: 129,
   TELHADO_CUMEEIRA_PEDRA: 130,
   TELHADO_CUMEEIRA_PALHA: 131,
+  // Sertao/deserto/cana (pedido do Gilberto).
+  CANA_LADO: 132,
+  CANA_TOPO_LADO: 133,
+  CANA_TOPO: 134,
+  CACTO_LADO: 135,
+  CACTO_TOPO: 136,
+  MANDACARU_LADO: 137,
+  MANDACARU_TOPO: 138,
+  XIQUE_LADO: 139,
+  XIQUE_TOPO: 140,
+  ARBUSTO_SECO: 141,
+  ARENITO: 142,
+  ARENITO_TOPO: 143,
+  TERRA_RACHADA: 144,
+  TERRA_VERMELHA: 145,
+  FOLHA_SECA: 146,
+  PAREDE_TAIPA: 147,
 } as const;
 
 export const TELHADO_TILES = {
@@ -403,6 +420,26 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.COGUMELO_SOMBRIO;
     case BLOCK_IDS.ALTAR_FINAL:
       return TILE_INDEX.ALTAR_FINAL;
+    case BLOCK_IDS.CANA_ACUCAR_BLOCO:
+      return faceDir === 'top' ? TILE_INDEX.CANA_TOPO : TILE_INDEX.CANA_LADO;
+    case BLOCK_IDS.CACTO:
+      return faceDir === 'side' ? TILE_INDEX.CACTO_LADO : TILE_INDEX.CACTO_TOPO;
+    case BLOCK_IDS.MANDACARU:
+      return faceDir === 'side' ? TILE_INDEX.MANDACARU_LADO : TILE_INDEX.MANDACARU_TOPO;
+    case BLOCK_IDS.XIQUE_XIQUE:
+      return faceDir === 'side' ? TILE_INDEX.XIQUE_LADO : TILE_INDEX.XIQUE_TOPO;
+    case BLOCK_IDS.ARBUSTO_SECO:
+      return TILE_INDEX.ARBUSTO_SECO;
+    case BLOCK_IDS.ARENITO:
+      return faceDir === 'side' ? TILE_INDEX.ARENITO : TILE_INDEX.ARENITO_TOPO;
+    case BLOCK_IDS.TERRA_RACHADA:
+      return TILE_INDEX.TERRA_RACHADA;
+    case BLOCK_IDS.TERRA_VERMELHA:
+      return TILE_INDEX.TERRA_VERMELHA;
+    case BLOCK_IDS.FOLHA_SECA:
+      return TILE_INDEX.FOLHA_SECA;
+    case BLOCK_IDS.PAREDE_TAIPA:
+      return TILE_INDEX.PAREDE_TAIPA;
     default:
       return TILE_INDEX.STONE;
   }
@@ -1878,6 +1915,137 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (x === 0 || x === 15 || y === 0 || y === 15) return '#475569';
     if (x >= 6 && x <= 9) return '#cbd5e1';
     return noiseByte(x, y, 142) > 0.5 ? '#94a3b8' : '#7d8aa0';
+  });
+
+  // --- Sertao/deserto/cana (pedido do Gilberto) ---
+  // Cana: gomos verdes grossos com no claro entre eles; o gomo do
+  // topo ganha folhas compridas saindo para os lados.
+  const desenharCana = (tile: number, comFolhas: boolean) => {
+    drawTile(ctx, tile, (x, y) => {
+      if (comFolhas && y <= 6) {
+        // Folhas: laminas verdes descendo em diagonal dos dois lados.
+        const folhaEsq = x <= 6 && y >= x - 1 && y <= x + 2;
+        const folhaDir = x >= 9 && y >= 14 - x && y <= 17 - x;
+        const folhaMeio = x >= 6 && x <= 9 && y <= 3;
+        if (folhaEsq || folhaDir || folhaMeio) {
+          return noiseByte(x, y, 301) > 0.5 ? '#4d9b2f' : '#3c7d24';
+        }
+        if (x < 4 || x > 11) return 'rgba(0,0,0,0)';
+      }
+      if (y % 5 === 4) return '#c9d66b'; // no da cana (anel claro)
+      if (y % 5 === 0) return '#7fae3a';
+      if (x <= 1 || x >= 14) return '#4c7a1e'; // sombra da borda
+      if (x >= 6 && x <= 9) return '#8fbf45'; // brilho no meio do gomo
+      const r = noiseByte(x, y, 302);
+      return r > 0.82 ? '#7db53c' : r < 0.18 ? '#5c8f2a' : '#6da334';
+    });
+  };
+  desenharCana(TILE_INDEX.CANA_LADO, false);
+  desenharCana(TILE_INDEX.CANA_TOPO_LADO, true);
+  drawTile(ctx, TILE_INDEX.CANA_TOPO, (x, y) => {
+    const d = Math.hypot(x - 7.5, y - 7.5);
+    if (d > 4.2) return 'rgba(0,0,0,0)';
+    if (d > 3.2) return '#4c7a1e';
+    return noiseByte(x, y, 303) > 0.5 ? '#d7e69a' : '#c9d66b';
+  });
+  // Cactos: costelas verticais com espinhos clarinhos nas quinas.
+  const desenharCacto = (
+    tile: number, base: string, clara: string, escura: string, seed: number,
+  ) => {
+    drawTile(ctx, tile, (x, y) => {
+      const costela = x % 4;
+      if (costela === 0) return escura; // sulco entre costelas
+      // Espinhos: pontinhos claros alinhados no sulco.
+      if (costela === 1 && y % 4 === 1) return '#e7f0c8';
+      if (costela === 2 && noiseByte(x, y, seed) > 0.35) return clara;
+      const r = noiseByte(x, y, seed + 1);
+      return r > 0.86 ? clara : r < 0.14 ? escura : base;
+    });
+  };
+  desenharCacto(TILE_INDEX.CACTO_LADO, '#2f7d32', '#43a047', '#1b4d1e', 310);
+  desenharCacto(TILE_INDEX.MANDACARU_LADO, '#3d8b4f', '#55a866', '#20512e', 312);
+  // Xique-xique: barrigudinho, costelas mais juntas e espinhos amarelos.
+  drawTile(ctx, TILE_INDEX.XIQUE_LADO, (x, y) => {
+    const costela = x % 3;
+    if (costela === 0) return '#2c6e3a';
+    if (costela === 1 && y % 3 === 1) return '#f2d24b'; // espinho amarelo
+    const r = noiseByte(x, y, 314);
+    return r > 0.8 ? '#63b56e' : r < 0.16 ? '#357a42' : '#4c9a57';
+  });
+  const desenharTopoCacto = (tile: number, base: string, escura: string, flor?: string) => {
+    drawTile(ctx, tile, (x, y) => {
+      const d = Math.hypot(x - 7.5, y - 7.5);
+      if (flor && d <= 2.6) return noiseByte(x, y, 315) > 0.4 ? flor : '#f6e27a';
+      if (Math.floor(d) % 2 === 0) return escura;
+      return noiseByte(x, y, 316) > 0.6 ? base : escura;
+    });
+  };
+  desenharTopoCacto(TILE_INDEX.CACTO_TOPO, '#43a047', '#1b4d1e');
+  desenharTopoCacto(TILE_INDEX.MANDACARU_TOPO, '#55a866', '#20512e', '#f8fafc');
+  desenharTopoCacto(TILE_INDEX.XIQUE_TOPO, '#63b56e', '#2c6e3a', '#f2c230');
+  // Arbusto seco: galhinhos marrons cruzados, fundo transparente.
+  drawTile(ctx, TILE_INDEX.ARBUSTO_SECO, (x, y) => {
+    const galho =
+      (Math.abs(x - 7.5) <= 1 && y >= 7) ||
+      (y >= 15 - Math.abs(x - 7.5) * 1.4 && y <= 16 - Math.abs(x - 7.5) * 1.4) ||
+      (y >= 11 - Math.abs(x - 4) && y <= 12 - Math.abs(x - 4) && x <= 8) ||
+      (y >= 11 - Math.abs(x - 11) && y <= 12 - Math.abs(x - 11) && x >= 7);
+    if (!galho) return 'rgba(0,0,0,0)';
+    return noiseByte(x, y, 320) > 0.55 ? '#9a7b4f' : '#6b532f';
+  });
+  // Arenito: camadas de areia prensada com faixa esculpida no meio.
+  drawTile(ctx, TILE_INDEX.ARENITO, (x, y) => {
+    if (y <= 1) return '#e8d493';
+    if (y === 2 || y === 13) return '#b89a5e';
+    if (y >= 6 && y <= 9 && (x % 4 === 0 || y === 6 || y === 9)) return '#c4a76b';
+    const r = noiseByte(x, y, 321);
+    return r > 0.82 ? '#e6cc96' : r < 0.18 ? '#c9ab72' : '#dcc08a';
+  });
+  drawTile(ctx, TILE_INDEX.ARENITO_TOPO, (x, y) => {
+    const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+    if (d > 6.5) return '#b89a5e';
+    if (d > 4.5 && d <= 5.5) return '#c4a76b';
+    const r = noiseByte(x, y, 322);
+    return r > 0.8 ? '#e6cc96' : '#dcc08a';
+  });
+  // Terra rachada do sertao: placas de barro seco separadas por
+  // rachaduras escuras, igual leito de acude seco.
+  drawTile(ctx, TILE_INDEX.TERRA_RACHADA, (x, y) => {
+    const placaX = Math.floor((x + (Math.floor(y / 5) % 2) * 3) / 5);
+    const placaY = Math.floor(y / 5);
+    const borda =
+      (x + (placaY % 2) * 3) % 5 === 4 || y % 5 === 4 ||
+      (noiseByte(placaX, placaY, 330) > 0.6 && (x + y) % 7 === 0);
+    if (borda) return '#5e3418'; // rachadura
+    const r = noiseByte(placaX * 3 + Math.floor(x / 2), placaY * 3 + Math.floor(y / 2), 331);
+    if (r > 0.78) return '#c07c46';
+    if (r < 0.2) return '#96562c';
+    return '#b06a3b';
+  });
+  // Terra vermelha: barro avermelhado com pedrinhas.
+  drawTile(ctx, TILE_INDEX.TERRA_VERMELHA, (x, y) => {
+    const r = noiseByte(x, y, 332);
+    if (r > 0.93) return '#c9b8a6'; // pedrinha
+    if (r > 0.8) return '#b85c33';
+    if (r < 0.18) return '#843c1f';
+    return '#a34d2a';
+  });
+  // Folha seca da caatinga: copa rala verde-amarelada com falhas.
+  drawTile(ctx, TILE_INDEX.FOLHA_SECA, (x, y) => {
+    const r = noiseByte(x, y, 333);
+    if (r > 0.88) return '#a8b85c';
+    if (r < 0.22) return '#55652a';
+    if (r < 0.34) return '#8a6d3b'; // folha seca marrom no meio
+    return '#7a8c3f';
+  });
+  // Parede de taipa: barro amassado com varas de madeira aparecendo.
+  drawTile(ctx, TILE_INDEX.PAREDE_TAIPA, (x, y) => {
+    if (x % 5 === 2 && noiseByte(x, Math.floor(y / 3), 334) > 0.25) return '#6b4a2a'; // vara
+    if (y % 6 === 5) return '#8f6a40'; // junta do barro
+    const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 335);
+    if (r > 0.8) return '#c69a68';
+    if (r < 0.18) return '#9c7447';
+    return '#b98a5a';
   });
 
   const atlasTexture = new THREE.CanvasTexture(canvas);

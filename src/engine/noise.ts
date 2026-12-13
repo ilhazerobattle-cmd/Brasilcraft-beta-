@@ -16,6 +16,7 @@ export type BiomeId =
   | 'cerrado'
   | 'mata-atlantica'
   | 'caatinga'
+  | 'deserto'
   | 'vulcao';
 
 // Vulcão do Sertão: bioma vulcânico fixo no sudoeste do mapa.
@@ -29,6 +30,14 @@ export interface BiomeInfo {
   name: string;
   subtitle: string;
   accent: string;
+  /** Clima proprio do bioma (pedido do Gilberto): temperatura tipica
+   *  de dia em graus, rotulo curto para o HUD, quanto chove em
+   *  relacao ao normal (1 = normal, 2 = chove o dobro, 0.1 = quase
+   *  nunca) e quantos graus esfria a noite. */
+  temperatura: number;
+  climaRotulo: string;
+  chanceChuva: number;
+  quedaNoite: number;
 }
 
 export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
@@ -37,66 +46,84 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     name: 'Vila Brasilis',
     subtitle: 'Praça, campinho e pista de pouso',
     accent: '#22c55e',
+    temperatura: 28, climaRotulo: 'Morno', chanceChuva: 1, quedaNoite: 6,
   },
   praia: {
     id: 'praia',
     name: 'Praia dos Coqueiros',
     subtitle: 'Areia dourada, mar azul e coqueirais',
     accent: '#06b6d4',
+    temperatura: 30, climaRotulo: 'Quente', chanceChuva: 0.8, quedaNoite: 4,
   },
   amazonia: {
     id: 'amazonia',
     name: 'Mata & Amazônia',
     subtitle: 'Ipês floridos, pau-brasil e rios',
     accent: '#eab308',
+    temperatura: 31, climaRotulo: 'Quente e úmido', chanceChuva: 2.2, quedaNoite: 4,
   },
   sertao: {
     id: 'sertao',
-    name: 'Sertão & Cerrado',
-    subtitle: 'Terra roxa, platôs e cavernas minerais',
+    name: 'Sertão',
+    subtitle: 'Caatinga, mandacaru e terra rachada',
     accent: '#ea580c',
+    temperatura: 36, climaRotulo: 'Quente e seco', chanceChuva: 0.12, quedaNoite: 10,
   },
   serra: {
     id: 'serra',
     name: 'Serra & Cordilheira',
     subtitle: 'Montanhas altas, picos nevados e araucárias',
     accent: '#10b981',
+    temperatura: 16, climaRotulo: 'Frio', chanceChuva: 0.9, quedaNoite: 7,
   },
   pantanal: {
     id: 'pantanal',
     name: 'Pantanal',
     subtitle: 'Planície alagada e rios de águas calmas',
     accent: '#0d9488',
+    temperatura: 30, climaRotulo: 'Quente e úmido', chanceChuva: 1.5, quedaNoite: 5,
   },
   pampa: {
     id: 'pampa',
     name: 'Pampa',
     subtitle: 'Campos do Sul e coxilhas',
     accent: '#65a30d',
+    temperatura: 20, climaRotulo: 'Fresco', chanceChuva: 0.9, quedaNoite: 6,
   },
   cerrado: {
     id: 'cerrado',
     name: 'Cerrado',
     subtitle: 'Savana com chapadas e buritis',
     accent: '#ca8a04',
+    temperatura: 29, climaRotulo: 'Quente e seco', chanceChuva: 0.45, quedaNoite: 8,
   },
   'mata-atlantica': {
     id: 'mata-atlantica',
     name: 'Mata Atlântica',
     subtitle: 'Floresta costeira de morros verdes',
     accent: '#15803d',
+    temperatura: 24, climaRotulo: 'Morno e úmido', chanceChuva: 1.6, quedaNoite: 5,
   },
   caatinga: {
     id: 'caatinga',
     name: 'Caatinga',
     subtitle: 'Sertão nordestino de terra seca',
     accent: '#b45309',
+    temperatura: 35, climaRotulo: 'Quente e seco', chanceChuva: 0.15, quedaNoite: 10,
+  },
+  deserto: {
+    id: 'deserto',
+    name: 'Deserto de Areia',
+    subtitle: 'Dunas, cactos e um oásis escondido',
+    accent: '#eab308',
+    temperatura: 42, climaRotulo: 'Calorão seco', chanceChuva: 0.02, quedaNoite: 15,
   },
   vulcao: {
     id: 'vulcao',
     name: 'Vulcão do Sertão',
     subtitle: 'Bioma vulcânico com lava, cinzas e cratera',
     accent: '#ea580c',
+    temperatura: 40, climaRotulo: 'Calor de vulcão', chanceChuva: 0.05, quedaNoite: 6,
   },
 };
 
@@ -253,6 +280,9 @@ function getBiomeAtSemCache(x: number, z: number): BiomeId {
   }
   // Bioma do vulcão (zona fixa): cone vulcânico com lava, independente do patch/noise
   if (Math.hypot(x - VOLCANO_CENTER.x, z - VOLCANO_CENTER.z) < VOLCANO_RADIUS + 4) return 'vulcao';
+  // Deserto de Areia (zona fixa, pedido do Gilberto): bem a oeste,
+  // depois do sertao. Dunas, cactos e o oasis em (-238,-24).
+  if (x <= -208 && z >= -190 && z <= 64) return 'deserto';
   // Keep main trophy & road landmarks predictable while adding seeded macro variation further out
   const distCore = Math.hypot(x, z);
   const warp = distCore > 145 ? (fbm2D((x + seedOffsetX) * 0.008, (z + seedOffsetZ) * 0.008, 2) - 0.5) * 40 : 0;
@@ -268,6 +298,7 @@ function getBiomeAtSemCache(x: number, z: number): BiomeId {
     if (patch < 0.27) return 'pantanal';
     if (patch < 0.33) return 'cerrado';
     if (patch < 0.37) return 'caatinga';
+    if (patch < 0.4) return 'deserto';
     if (patch >= 0.62 && patch <= 0.7) return 'mata-atlantica';
     if (patch > 0.72) return 'pampa';
   }
@@ -295,8 +326,10 @@ function getTerrainHeightSemCache(x: number, z: number): number {
   if (x >= 14 && x <= 54 && z >= -36 && z <= -16) {
     return BASE_GROUND_Y;
   }
-  // Flat Chapada do Sertão Outpost (-124..-102, 5..25)
-  if (x >= -124 && x <= -102 && z >= 5 && z <= 25) {
+  // Flat Chapada do Sertão Outpost (-124..-102, 5..25), menos o
+  // acude: a depressao da agua em (-106,22) nao pode ser achatada.
+  if (x >= -124 && x <= -102 && z >= 5 && z <= 25 &&
+      Math.hypot(x + 106, z - 22) >= 9) {
     return BASE_GROUND_Y + 1;
   }
   // Flat Mirante da Serra (-10..10, 120..138)
@@ -325,7 +358,11 @@ function getTerrainHeightSemCache(x: number, z: number): number {
     Math.hypot(distOutpostX, distOutpostZ) + 2,
     Math.hypot(distMiranteX, distMiranteZ) + 4,
   );
-  const blend = Math.min(1, distFlat / 15);
+  let blend = Math.min(1, distFlat / 15);
+  // O acude do sertao fica dentro do retangulo do posto, mas a
+  // agua dele nao pode ser achatada pelo plato: perto do acude o
+  // terreno natural (com a depressao da agua) manda.
+  if (Math.hypot(x + 106, z - 22) < 11) blend = 1;
 
   const sx = x + seedOffsetX;
   const sz = z + seedOffsetZ;
@@ -357,13 +394,47 @@ function getTerrainHeightSemCache(x: number, z: number): number {
     // nível da água, para o rio ter água (e peixe) de verdade — antes o
     // rio era só um vale seco e a ponte e o píer ficavam sobre terra.
     if (riverDist < 5 || farRiverDist < 5) targetH = Math.min(targetH, WATER_LEVEL - 3);
-    else if (riverDist < 8 || farRiverDist < 8) targetH = Math.min(targetH, WATER_LEVEL - 1.5);
+    else if (riverDist < 6.5 || farRiverDist < 6.5) {
+      // Beira baixa do rio (margem de areia/grama encostada na agua):
+      // e nela que a cana-de-acucar nasce, igual Minecraft.
+      targetH = Math.max(WATER_LEVEL + 0.5, Math.min(targetH, WATER_LEVEL + 1.5));
+    } else if (riverDist < 8.5 || farRiverDist < 8.5) {
+      targetH = Math.min(targetH, WATER_LEVEL + 3);
+    }
   } else if (biome === 'sertao') {
     const raw = BASE_GROUND_Y + 1 + (n1 - 0.32) * 20 + (macro - 0.5) * 10 + ridgeSignal * 16;
     targetH = raw > 25 ? Math.floor(raw / 3) * 3 + 2 : raw;
+    // Leito de rio seco: canal serpenteando pelo sertao, fundo de
+    // terra rachada (a agua so aparece quando chove de verdade).
+    if (x < -36) {
+      const leitoZ = 46 + Math.sin(x * 0.024) * 13;
+      const leitoDist = Math.abs(z - leitoZ);
+      if (leitoDist < 5) {
+        targetH = Math.min(targetH, BASE_GROUND_Y - 1 + leitoDist * 0.55);
+      }
+    }
+    // Acude do sertao: agua represada com verde em volta.
     const oasisDist = Math.hypot(x + 106, z - 22);
-    if (oasisDist < 7.5) {
-      targetH = Math.min(targetH, WATER_LEVEL - 1.5 + oasisDist * 0.45);
+    if (oasisDist < 11) {
+      targetH = Math.min(targetH, WATER_LEVEL - 2 + oasisDist * 0.38);
+    }
+  } else if (biome === 'deserto') {
+    // Dunas: ondas largas de areia com crista suave, sem montanha.
+    const duna = Math.sin(x * 0.055 + Math.sin(z * 0.021) * 2.4) * 2.6
+      + Math.sin(z * 0.037 + x * 0.012) * 1.7
+      + (n1 - 0.5) * 3.2;
+    targetH = BASE_GROUND_Y + 1.5 + duna;
+    // Perto da borda leste a duna abaixa para encontrar o sertao
+    // sem paredao (so na zona fixa; mancha de deserto longe daqui
+    // mantem a duna inteira).
+    if (x > -224 && z >= -190 && z <= 64) {
+      const t = Math.min(1, Math.max(0, (x + 224) / 16));
+      targetH = lerp(targetH, BASE_GROUND_Y + 1, t * 0.75);
+    }
+    // Oasis escondido: depressao com agua e palmeiras em (-238,-24).
+    const oasisDist = Math.hypot(x + 238, z + 24);
+    if (oasisDist < 13) {
+      targetH = Math.min(targetH, WATER_LEVEL - 2 + oasisDist * 0.32);
     }
   } else if (biome === 'serra') {
     // Tall dramatic cordilheira mountains up to Y ~ 56!
@@ -408,9 +479,10 @@ function getTerrainHeightSemCache(x: number, z: number): number {
   return Math.max(7, Math.min(WORLD_HEIGHT - 8, Math.round(lerp(BASE_GROUND_Y, targetH, blend))));
 }
 
-export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | 'mangueira' | 'jatoba' | null {
+export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | 'mangueira' | 'jatoba' | 'umbuzeiro' | null {
   // No vulcão não nasce árvore: só pedra vulcânica, cinzas e lava.
-  if (biome === 'vulcao') return null;
+  // No deserto tambem nao: so cacto e arbusto seco (oasis tem palmeira fixa).
+  if (biome === 'vulcao' || biome === 'deserto') return null;
   const r = hash2D(rx * 17 + 3, rz * 31 + 9);
   if (biome === 'vila') {
     if (rx >= -20 && rx <= 20 && rz >= -20 && rz <= 20) return null;
@@ -432,7 +504,10 @@ export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): 'ip
     return 'jatoba';
   }
   if (biome === 'sertao') {
-    return r < 0.65 ? 'ipe_purple' : 'ipe_yellow';
+    // Sertao de verdade: umbuzeiro/juazeiro retorcido de copa rala,
+    // ipe florido so de vez em quando.
+    if (r < 0.78) return 'umbuzeiro';
+    return r < 0.9 ? 'ipe_yellow' : 'ipe_purple';
   }
   if (biome === 'serra') {
     return r < 0.8 ? 'araucaria' : 'ipe_yellow';
@@ -452,7 +527,7 @@ export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): 'ip
     return r < 0.7 ? 'ipe_yellow' : 'mangueira';
   }
   if (biome === 'caatinga') {
-    return 'ipe_purple';
+    return r < 0.85 ? 'umbuzeiro' : 'ipe_yellow';
   }
   // Pampa: campo aberto, sem árvores
   return null;
@@ -497,7 +572,7 @@ function stampTree(
   tx: number,
   baseY: number,
   tz: number,
-  kind: 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | 'mangueira' | 'jatoba',
+  kind: 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | 'mangueira' | 'jatoba' | 'umbuzeiro',
 ) {
   if (kind === 'coqueiro') {
     const height = 6 + Math.floor(hash2D(tx, tz) * 3);
@@ -581,6 +656,32 @@ function stampTree(
         setLocal(blocks, cx, cz, tx + dx, topY + 1, tz + dz, BLOCK_IDS.LEAVES_GREEN, false);
         if (Math.abs(dx) + Math.abs(dz) <= 1) {
           setLocal(blocks, cx, cz, tx + dx, topY + 2, tz + dz, BLOCK_IDS.LEAVES_GREEN, false);
+        }
+      }
+    }
+    return;
+  }
+
+  // Umbuzeiro/juazeiro do sertao: tronco curto e retorcido (desvia
+  // para o lado no meio), copa rala e espalhada de folha seca.
+  if (kind === 'umbuzeiro') {
+    const desvio = hash2D(tx + 7, tz) > 0.5 ? 1 : -1;
+    let cx2 = tx;
+    const altura = 3 + Math.floor(hash2D(tx, tz + 3) * 2);
+    for (let i = 1; i <= altura; i++) {
+      if (i === altura) cx2 += desvio;
+      setLocal(blocks, cx, cz, cx2, baseY + i, tz, BLOCK_IDS.LOG_PAU_BRASIL);
+    }
+    const topY = baseY + altura;
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        const d = Math.abs(dx) + Math.abs(dz);
+        if (d > 3) continue;
+        // Copa rala: buracos no meio, igual caatinga na seca.
+        if (hash2D(cx2 + dx * 3, tz + dz * 3) < 0.32) continue;
+        setLocal(blocks, cx, cz, cx2 + dx, topY + 1, tz + dz, BLOCK_IDS.FOLHA_SECA, false);
+        if (d <= 1 && hash2D(cx2 + dx, tz + dz) > 0.4) {
+          setLocal(blocks, cx, cz, cx2 + dx, topY + 2, tz + dz, BLOCK_IDS.FOLHA_SECA, false);
         }
       }
     }
@@ -974,6 +1075,106 @@ function stampFarm(blocks: Uint16Array, cx: number, cz: number) {
 // da base + escavação da caverna + mar de lava, para a limpeza de
 // blocos bugados enxergar o vizinho do chunk ao lado sem gerar o chunk
 // vizinho (antes a borda do chunk ficava sem limpeza e com remendo).
+
+// ---- Sertao/deserto/cana (pedido do Gilberto) ----
+
+/** Mandacaru alto com bracos em L, igual o do sertao de verdade. */
+function stampMandacaru(blocks: Uint16Array, cx: number, cz: number, tx: number, baseY: number, tz: number) {
+  const altura = 3 + Math.floor(hash2D(tx * 3 + 1, tz * 5 + 2) * 3); // 3..5
+  for (let i = 1; i <= altura; i++) {
+    setLocal(blocks, cx, cz, tx, baseY + i, tz, BLOCK_IDS.MANDACARU);
+  }
+  // 1 ou 2 bracos: sai para o lado no meio e sobe.
+  const bracos = hash2D(tx + 11, tz + 7) > 0.45 ? 2 : 1;
+  const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (let b = 0; b < bracos; b++) {
+    const [dx, dz] = dirs[Math.floor(hash2D(tx + b * 7, tz + b * 13) * 4) % 4];
+    const saiY = baseY + 2 + b;
+    if (saiY >= baseY + altura) continue;
+    setLocal(blocks, cx, cz, tx + dx, saiY, tz + dz, BLOCK_IDS.MANDACARU, false);
+    const sobe = 1 + Math.floor(hash2D(tx + dx, tz + dz) * 2);
+    for (let i = 1; i <= sobe; i++) {
+      setLocal(blocks, cx, cz, tx + dx, saiY + i, tz + dz, BLOCK_IDS.MANDACARU, false);
+    }
+  }
+}
+
+/** Cacto do deserto: coluna de 1 a 3, as vezes com bracinho. */
+function stampCactoDeserto(blocks: Uint16Array, cx: number, cz: number, tx: number, baseY: number, tz: number) {
+  const altura = 1 + Math.floor(hash2D(tx * 7 + 3, tz * 3 + 5) * 3); // 1..3
+  for (let i = 1; i <= altura; i++) {
+    setLocal(blocks, cx, cz, tx, baseY + i, tz, BLOCK_IDS.CACTO);
+  }
+  if (altura >= 3 && hash2D(tx + 5, tz + 9) > 0.5) {
+    const dx = hash2D(tx, tz + 1) > 0.5 ? 1 : -1;
+    setLocal(blocks, cx, cz, tx + dx, baseY + 2, tz, BLOCK_IDS.CACTO, false);
+    setLocal(blocks, cx, cz, tx + dx, baseY + 3, tz, BLOCK_IDS.CACTO, false);
+  }
+}
+
+/** Casinha de taipa do sertao: parede de barro, telha de barro,
+ *  cerca torta em volta e mandacaru do lado. */
+function stampCasinhaTaipa(blocks: Uint16Array, cx: number, cz: number, hx: number, hz: number) {
+  const baseY = getTerrainHeight(hx + 2, hz + 2) + 1;
+  const w = 5;
+  const d = 4;
+  const h = 3;
+  // Terreiro de terra rachada em volta da casa.
+  for (let dx = -2; dx <= w + 1; dx++) {
+    for (let dz = -2; dz <= d + 1; dz++) {
+      setLocal(blocks, cx, cz, hx + dx, baseY - 1, hz + dz, BLOCK_IDS.TERRA_RACHADA);
+      for (let y = 0; y < h + 4; y++) {
+        if (dx >= 0 && dx < w && dz >= 0 && dz < d) continue;
+        setLocal(blocks, cx, cz, hx + dx, baseY + y, hz + dz, BLOCK_IDS.AIR);
+      }
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (let dx = 0; dx < w; dx++) {
+      for (let dz = 0; dz < d; dz++) {
+        const borda = dx === 0 || dx === w - 1 || dz === 0 || dz === d - 1;
+        if (!borda) {
+          setLocal(blocks, cx, cz, hx + dx, baseY + y, hz + dz, BLOCK_IDS.AIR);
+          continue;
+        }
+        if (dz === d - 1 && dx === 2 && y <= 1) {
+          setLocal(blocks, cx, cz, hx + dx, baseY + y, hz + dz,
+            y === 0 ? BLOCK_IDS.PORTA : BLOCK_IDS.PORTA_CIMA);
+          continue;
+        }
+        if (y === 1 && dz === d - 1 && (dx === 0 || dx === w - 1)) {
+          setLocal(blocks, cx, cz, hx + dx, baseY + y, hz + dz, BLOCK_IDS.GLASS);
+          continue;
+        }
+        setLocal(blocks, cx, cz, hx + dx, baseY + y, hz + dz, BLOCK_IDS.PAREDE_TAIPA);
+      }
+    }
+  }
+  // Telhado de telha de barro com beiral, duas camadas.
+  for (let dx = -1; dx <= w; dx++) {
+    for (let dz = -1; dz <= d; dz++) {
+      setLocal(blocks, cx, cz, hx + dx, baseY + h, hz + dz, BLOCK_IDS.CLAY_TILE);
+    }
+  }
+  for (let dx = 0; dx < w; dx++) {
+    for (let dz = 0; dz < d; dz++) {
+      setLocal(blocks, cx, cz, hx + dx, baseY + h + 1, hz + dz, BLOCK_IDS.CLAY_TILE);
+    }
+  }
+  setLocal(blocks, cx, cz, hx + 2, baseY + h - 1, hz + 1, BLOCK_IDS.LANTERN);
+  setLocal(blocks, cx, cz, hx + 1, baseY, hz + 1, BLOCK_IDS.CHEST);
+  // Cerca torta: mourões com falhas, do jeito do sertao.
+  for (let dx = -2; dx <= w + 1; dx++) {
+    for (const dz of [-2, d + 1]) {
+      if (dz === d + 1 && dx === 2) continue; // portaozinho aberto
+      if (hash2D(hx + dx * 3, hz + dz * 7) < 0.18) continue; // falha na cerca
+      setLocal(blocks, cx, cz, hx + dx, baseY, hz + dz, BLOCK_IDS.CERCA, false);
+    }
+  }
+  stampMandacaru(blocks, cx, cz, hx + w + 1, baseY - 1, hz + 1);
+  setLocal(blocks, cx, cz, hx - 2, baseY, hz + d, BLOCK_IDS.XIQUE_XIQUE, false);
+}
+
 function solidoNaturalGerado(wx: number, y: number, wz: number): boolean {
   if (y <= 0) return true;
   const h = getTerrainHeight(wx, wz);
@@ -1168,14 +1369,26 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         } else if (y < h - 3) {
           // Mais terra no mundo: a camada de terra desce até 8 blocos
           // abaixo da superfície (antes eram só 3) — o Brasil tem terra de sobra.
-          block = y >= h - 8 && biome !== 'praia' && biome !== 'vulcao' ? BLOCK_IDS.DIRT : BLOCK_IDS.STONE;
+          block = biome === 'deserto' && y >= h - 8
+            ? BLOCK_IDS.ARENITO
+            : y >= h - 8 && biome !== 'praia' && biome !== 'vulcao'
+              ? (biome === 'sertao' || biome === 'caatinga') && hash2D(wx + y, wz) > 0.45
+                ? BLOCK_IDS.TERRA_VERMELHA
+                : BLOCK_IDS.DIRT
+              : BLOCK_IDS.STONE;
         } else if (y < h) {
           if (biome === 'vulcao') {
             block = hash2D(wx * 3 + 1, wz * 3 + 2) > 0.45 ? BLOCK_IDS.BASALT : BLOCK_IDS.STONE;
           } else if (h >= 37 || steepCliff) {
-            block = BLOCK_IDS.STONE;
+            block = biome === 'deserto' ? BLOCK_IDS.ARENITO : BLOCK_IDS.STONE;
+          } else if (biome === 'deserto') {
+            // Areia fofa por cima, arenito prensado embaixo.
+            block = y >= h - 2 ? BLOCK_IDS.SAND : BLOCK_IDS.ARENITO;
           } else {
-            block = biome === 'praia' ? BLOCK_IDS.SAND : BLOCK_IDS.DIRT;
+            block = biome === 'praia' ? BLOCK_IDS.SAND
+              : (biome === 'sertao' || biome === 'caatinga') && hash2D(wx, wz + y) > 0.4
+                ? BLOCK_IDS.TERRA_VERMELHA
+                : BLOCK_IDS.DIRT;
           }
         } else if (y === h) {
           if (biome === 'vulcao') {
@@ -1190,8 +1403,29 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             block = xIslandGrass(wx, wz, h) ? BLOCK_IDS.GRASS : BLOCK_IDS.SAND;
           } else if (biome === 'pantanal' && h < WATER_LEVEL) {
             block = BLOCK_IDS.DIRT;
+          } else if (biome === 'deserto') {
+            // Duna de areia; afloramento de arenito de vez em quando
+            // e verde so na beira do oasis.
+            const oasisDist = Math.hypot(wx + 238, wz + 24);
+            if (oasisDist < 11 && h <= WATER_LEVEL + 2) {
+              block = oasisDist < 8.5 ? BLOCK_IDS.SAND : BLOCK_IDS.GRASS;
+            } else {
+              block = hash2D(wx * 3, wz * 3) > 0.93 ? BLOCK_IDS.ARENITO : BLOCK_IDS.SAND;
+            }
           } else if (biome === 'sertao' || biome === 'caatinga') {
-            block = hash2D(wx, wz) > 0.72 ? BLOCK_IDS.SAND : BLOCK_IDS.DIRT;
+            // Chao do sertao: terra rachada, terra vermelha e areia
+            // em manchas; verde so encostado no acude.
+            const acudeDist = Math.hypot(wx + 106, wz - 22);
+            if (biome === 'sertao' && acudeDist < 10.5 && h <= WATER_LEVEL + 2) {
+              block = acudeDist < 8 ? BLOCK_IDS.SAND : BLOCK_IDS.GRASS;
+            } else {
+              const mancha = fbm2D(wx * 0.045 + 77.7, wz * 0.045 - 33.3, 2);
+              const r = hash2D(wx, wz);
+              block = mancha > 0.62 ? BLOCK_IDS.SAND
+                : mancha < 0.38 ? BLOCK_IDS.TERRA_RACHADA
+                : r > 0.55 ? BLOCK_IDS.TERRA_VERMELHA
+                : BLOCK_IDS.TERRA_RACHADA;
+            }
           } else {
             block = BLOCK_IDS.GRASS;
           }
@@ -1599,7 +1833,8 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             setLocal(blocks, cx, cz, wx, h + 2, wz, BLOCK_IDS.LANTERN);
           }
         }
-        if (wx >= -122 && wx <= -106 && wz >= 10 && wz <= 20) {
+        if (wx >= -122 && wx <= -106 && wz >= 10 && wz <= 20 &&
+            Math.hypot(wx + 106, wz - 22) >= 9) {
           setLocal(blocks, cx, cz, wx, BASE_GROUND_Y + 1, wz, BLOCK_IDS.CALCADA);
         }
       }
@@ -1745,7 +1980,9 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         : biome === 'praia' ? 0.38
         : biome === 'cerrado' ? 0.24
         : biome === 'pantanal' ? 0.12
-        : biome === 'caatinga' ? 0.1
+        : biome === 'caatinga' ? 0.16
+        : biome === 'sertao' ? 0.18
+        : biome === 'deserto' ? 0
         : biome === 'pampa' ? 0.02
         : 0.24;
       const r = hash2D(wx * 13 + 7, wz * 29 - 11);
@@ -1760,6 +1997,115 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       if (treeType) {
         stampTree(blocks, cx, cz, jx, h, jz, treeType);
       }
+    }
+  }
+
+  yield; // fatia anti-congelamento
+  // 3b. Vegetacao do sertao/deserto + cana na margem da agua
+  // (pedido do Gilberto): mandacaru, xique-xique, arbusto seco e
+  // pedra solta na caatinga; cacto e arbusto seco nas dunas; cana
+  // em gomos encostada em rio/lago/acude. Deterministico por
+  // coluna (hash), com margem de 2 para o carimbo nao cortar na
+  // borda do chunk.
+  for (let wx = startX - 2; wx < startX + CHUNK_SIZE + 2; wx++) {
+    yield; // fatia anti-congelamento
+    for (let wz = startZ - 2; wz < startZ + CHUNK_SIZE + 2; wz++) {
+      if (wx >= -21 && wx <= 55 && wz >= -37 && wz <= 21) continue;
+      if (wz >= 4 && wz <= 11 && wx >= -122 && wx <= 74) continue; // estrada
+      if (wx >= -125 && wx <= -100 && wz >= 4 && wz <= 26) continue; // posto da chapada
+      const biome = getBiomeAt(wx, wz);
+      const h = getTerrainHeight(wx, wz);
+      if (h <= WATER_LEVEL || h >= 39) continue;
+      const r = hash2D(wx * 19 + 4, wz * 23 - 6);
+      if (biome === 'deserto') {
+        if (Math.hypot(wx + 238, wz + 24) < 13) {
+          // Beira do oasis: cana encostada na agua, no meio do deserto.
+          if (h <= WATER_LEVEL + 2 && r < 0.22) {
+            const alturaCana = 2 + Math.floor(hash2D(wx, wz + 2) * 2);
+            for (let i = 1; i <= alturaCana; i++) {
+              setLocal(blocks, cx, cz, wx, h + i, wz, BLOCK_IDS.CANA_ACUCAR_BLOCO, false);
+            }
+          }
+          continue;
+        }
+        if (r < 0.014) stampCactoDeserto(blocks, cx, cz, wx, h, wz);
+        else if (r < 0.02) setLocal(blocks, cx, cz, wx, h + 1, wz, BLOCK_IDS.XIQUE_XIQUE, false);
+        else if (r < 0.045) setLocal(blocks, cx, cz, wx, h + 1, wz, BLOCK_IDS.ARBUSTO_SECO, false);
+        continue;
+      }
+      if (biome === 'sertao' || biome === 'caatinga') {
+        if (biome === 'sertao' && Math.hypot(wx + 106, wz - 22) < 11) {
+          // Beira do acude: cana encostada na agua represada.
+          if (h <= WATER_LEVEL + 2 && r < 0.22) {
+            const alturaCana = 2 + Math.floor(hash2D(wx, wz + 2) * 2);
+            for (let i = 1; i <= alturaCana; i++) {
+              setLocal(blocks, cx, cz, wx, h + i, wz, BLOCK_IDS.CANA_ACUCAR_BLOCO, false);
+            }
+          }
+          continue;
+        }
+        if (r < 0.009) stampMandacaru(blocks, cx, cz, wx, h, wz);
+        else if (r < 0.02) setLocal(blocks, cx, cz, wx, h + 1, wz, BLOCK_IDS.XIQUE_XIQUE, false);
+        else if (r < 0.048) setLocal(blocks, cx, cz, wx, h + 1, wz, BLOCK_IDS.ARBUSTO_SECO, false);
+        else if (r < 0.053) setLocal(blocks, cx, cz, wx, h + 1, wz, BLOCK_IDS.PEDRA_QUEBRADA, false);
+        continue;
+      }
+      // Cana-de-acucar na margem: terra/grama/areia encostada na
+      // agua (rio, lago, lagoa do pantanal, canal), 2-3 gomos.
+      if (biome === 'praia' || biome === 'vulcao' || biome === 'serra') continue;
+      if (h > WATER_LEVEL + 2) continue;
+      const aguaDoLado =
+        getTerrainHeight(wx + 1, wz) <= WATER_LEVEL ||
+        getTerrainHeight(wx - 1, wz) <= WATER_LEVEL ||
+        getTerrainHeight(wx, wz + 1) <= WATER_LEVEL ||
+        getTerrainHeight(wx, wz - 1) <= WATER_LEVEL;
+      if (aguaDoLado && r < 0.42) {
+        const alturaCana = 2 + Math.floor(hash2D(wx + 3, wz) * 2);
+        for (let i = 1; i <= alturaCana; i++) {
+          setLocal(blocks, cx, cz, wx, h + i, wz, BLOCK_IDS.CANA_ACUCAR_BLOCO, false);
+        }
+      }
+    }
+  }
+
+  // 3c. Casinhas de taipa espalhadas pelo sertao (uma por celula
+  // grande, sorteada por hash; longe da estrada/posto/acude).
+  {
+    const CEL = 48;
+    const celX0 = Math.floor((startX - 12) / CEL);
+    const celX1 = Math.floor((startX + CHUNK_SIZE + 12) / CEL);
+    const celZ0 = Math.floor((startZ - 12) / CEL);
+    const celZ1 = Math.floor((startZ + CHUNK_SIZE + 12) / CEL);
+    for (let celX = celX0; celX <= celX1; celX++) {
+      for (let celZ = celZ0; celZ <= celZ1; celZ++) {
+        if (hash2D(celX * 31 + 7, celZ * 17 - 3) > 0.72) continue;
+        const hx = celX * CEL + 10 + Math.floor(hash2D(celX, celZ + 1) * 24);
+        const hz = celZ * CEL + 10 + Math.floor(hash2D(celX + 1, celZ) * 24);
+        const biomaCasa = getBiomeAt(hx + 2, hz + 2);
+        if (biomaCasa !== 'sertao' && biomaCasa !== 'caatinga') continue;
+        if (hz >= -2 && hz <= 30 && hx >= -140 && hx <= -90) continue; // posto/estrada
+        if (Math.hypot(hx + 106, hz - 22) < 26) continue; // acude
+        if (hx < -196) continue; // perto do deserto nao
+        stampCasinhaTaipa(blocks, cx, cz, hx, hz);
+      }
+    }
+  }
+
+  // Casinha de taipa garantida no sertao, perto do leito seco
+  // (para o Gilberto achar uma sem andar o mapa inteiro).
+  if (startX + CHUNK_SIZE >= -196 && startX <= -178 && startZ + CHUNK_SIZE >= 24 && startZ <= 42) {
+    stampCasinhaTaipa(blocks, cx, cz, -186, 32);
+  }
+
+  // 3d. Palmeiras do oasis do deserto e do acude do sertao.
+  if (startX + CHUNK_SIZE >= -252 && startX <= -224 && startZ + CHUNK_SIZE >= -38 && startZ <= -10) {
+    for (const [px, pz] of [[-246, -30], [-231, -31], [-247, -17], [-230, -16], [-239, -34]] as const) {
+      stampTree(blocks, cx, cz, px, getTerrainHeight(px, pz), pz, 'coqueiro');
+    }
+  }
+  if (startX + CHUNK_SIZE >= -120 && startX <= -92 && startZ + CHUNK_SIZE >= 8 && startZ <= 36) {
+    for (const [px, pz] of [[-114, 16], [-98, 27], [-112, 29]] as const) {
+      stampTree(blocks, cx, cz, px, getTerrainHeight(px, pz), pz, 'coqueiro');
     }
   }
 
@@ -2060,7 +2406,8 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Pier da Praia', x: 56, z: 4, desc: 'Areia, Buggy e Lancha Copacabana' },
   { name: 'Ilha do Farol', x: 124, z: 4, desc: 'Arquipélago no Oceano Atlântico' },
   { name: 'Rio Amazonas & Ponte', x: 4, z: -74, desc: 'Ponte amazônica, porto e floresta' },
-  { name: 'Chapada do Sertão', x: -112, z: 12, desc: 'Terra roxa, cânions e cavernas' },
+  { name: 'Chapada do Sertão', x: -112, z: 12, desc: 'Caatinga, mandacaru, terra rachada e açude' },
+  { name: 'Deserto de Areia', x: -230, z: -16, desc: 'Dunas, cactos e oásis escondido a oeste do sertão' },
   { name: 'Mirante da Serra', x: 2, z: 122, desc: 'Montanhas nevadas e araucárias' },
   { name: 'Pântano do Jacaré', x: 195, z: 175, desc: 'Pântano alagado com jacarés e capivaras' },
   { name: 'Vulcão do Sertão', x: -170, z: 150, desc: 'Bioma vulcânico com lava, cratera e pedra vulcânica' },

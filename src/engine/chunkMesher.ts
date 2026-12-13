@@ -251,7 +251,7 @@ function* buildChunkMeshSteps(
     BLOCK_IDS.BROTO, BLOCK_IDS.CROP_MILHO, BLOCK_IDS.CROP_MANDIOCA,
     BLOCK_IDS.CROP_TRIGO, BLOCK_IDS.CROP_CENOURA, BLOCK_IDS.CROP_BATATA,
     BLOCK_IDS.CROP_ABOBORA, BLOCK_IDS.CROP_MELANCIA, BLOCK_IDS.CROP_FEIJAO,
-    BLOCK_IDS.CROP_ARROZ, BLOCK_IDS.CROP_TOMATE,
+    BLOCK_IDS.CROP_ARROZ, BLOCK_IDS.CROP_TOMATE, BLOCK_IDS.ARBUSTO_SECO,
   ]);
 
 
@@ -280,6 +280,39 @@ function* buildChunkMeshSteps(
         const wx = startX + lx;
 
         // --- Blocos especiais estilo Minecraft ---
+        if (blockId === BLOCK_IDS.CANA_ACUCAR_BLOCO) {
+          // Cana: gomo verde encorpado no meio do bloco; o gomo do
+          // topo (sem cana em cima) ganha as folhas compridas.
+          const topo = blocoVizinho(wx, y + 1, wz) !== BLOCK_IDS.CANA_ACUCAR_BLOCO;
+          empurrarCaixa(lx + 0.28, y, lz + 0.28, lx + 0.72, y + 1, lz + 0.72, {
+            top: TILE_INDEX.CANA_TOPO,
+            bottom: TILE_INDEX.CANA_TOPO,
+            side: topo ? TILE_INDEX.CANA_TOPO_LADO : TILE_INDEX.CANA_LADO,
+          }, { pularFaces: new Set([1]) });
+          continue;
+        }
+        if (blockId === BLOCK_IDS.CACTO || blockId === BLOCK_IDS.MANDACARU ||
+            blockId === BLOCK_IDS.XIQUE_XIQUE) {
+          // Cactos encorpados (nada fininho): coluna grossa com
+          // respiro nas bordas igual ao cacto do Minecraft; o
+          // xique-xique e barrigudinho e mais baixo, com flor no topo.
+          const margem = blockId === BLOCK_IDS.CACTO ? 0.0625
+            : blockId === BLOCK_IDS.MANDACARU ? 0.1 : 0.14;
+          const altura = blockId === BLOCK_IDS.XIQUE_XIQUE ? 0.74 : 1;
+          const tileLado = blockId === BLOCK_IDS.CACTO ? TILE_INDEX.CACTO_LADO
+            : blockId === BLOCK_IDS.MANDACARU ? TILE_INDEX.MANDACARU_LADO
+            : TILE_INDEX.XIQUE_LADO;
+          const tileTopo = blockId === BLOCK_IDS.CACTO ? TILE_INDEX.CACTO_TOPO
+            : blockId === BLOCK_IDS.MANDACARU ? TILE_INDEX.MANDACARU_TOPO
+            : TILE_INDEX.XIQUE_TOPO;
+          empurrarCaixa(
+            lx + margem, y, lz + margem,
+            lx + 1 - margem, y + altura, lz + 1 - margem,
+            { top: tileTopo, bottom: tileTopo, side: tileLado },
+            { pularFaces: new Set([1]) },
+          );
+          continue;
+        }
         if (IDS_PLANTAS.has(blockId)) {
           // Plantinha cruzada (X), não cubo verde quadradão.
           const altura = blockId === BLOCK_IDS.BROTO ? 0.45

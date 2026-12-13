@@ -294,8 +294,8 @@ class SoundEngine {
       if (Math.random() < 0.55) this.playBemTeVi();
       else this.playTropicalBird();
       this.biomeTimer = 1.9 + Math.random() * 2.4;
-    } else if (biome === 'sertao') {
-      // Caatinga / Sertão: Grilos e cigarras
+    } else if (biome === 'sertao' || biome === 'caatinga' || biome === 'deserto') {
+      // Caatinga / Sertão / Deserto: Grilos e cigarras no calor
       const isEvening = timeOfDay < 0.22 || timeOfDay > 0.72;
       if (isEvening || Math.random() < 0.72) this.playCricket();
       else this.playCicada();

@@ -165,7 +165,25 @@ export const BLOCK_IDS = {
   // Telhado novo estilo Hytale: 4 materiais x 6 pecas x 3 inclinacoes
   // x 4 direcoes = 288 variantes, IDs 320..607 (chunk guarda 16 bits).
   TELHADO_HYTALE_BASE: 320,
+  // Sertao, deserto e cana (pedido do Gilberto): planta de cana na
+  // margem da agua, cactos que espetam, blocos do chao seco.
+  CANA_ACUCAR_BLOCO: 608,
+  CACTO: 609,
+  MANDACARU: 610,
+  XIQUE_XIQUE: 611,
+  ARBUSTO_SECO: 612,
+  ARENITO: 613,
+  TERRA_RACHADA: 614,
+  TERRA_VERMELHA: 615,
+  FOLHA_SECA: 616,
+  PAREDE_TAIPA: 617,
 } as const;
+
+/** Cactos que espetam quem encosta (igual Minecraft). */
+export function ehCacto(id: number): boolean {
+  return id === BLOCK_IDS.CACTO || id === BLOCK_IDS.MANDACARU ||
+    id === BLOCK_IDS.XIQUE_XIQUE;
+}
 
 /** Direcao do telhado ANTIGO: 0 norte (-z), 1 sul (+z), 2 leste (+x), 3 oeste (-x).
  *  Os IDs 80..95 sao so para converter mundo/inventario antigos: o
@@ -1871,6 +1889,9 @@ for (const [id, name, kind, tier, previewColor, accentColor, hungerRestore] of I
     placeable: false, previewColor, accentColor,
   };
 }
+// Cana-de-acucar planta de verdade: mira no chao do ladinho da agua
+// e ela cresce em gomos ate 3 de altura, igual Minecraft.
+ITEM_DEFS[ITEM_IDS.CANA_ACUCAR].placeable = true;
 
 // Telhado novo estilo Hytale: item unico por material + Montador.
 {
@@ -2050,6 +2071,18 @@ for (let id = BLOCK_IDS.PISTAO_N; id <= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_O; id++
 for (const crop of CROPS) {
   BLOCK_MINING[crop.cropBlock] = { hardness: 0.35, preferredTool: 'any', minPickaxeTier: 0 };
 }
+// Sertao/deserto/cana: planta quebra na mao; cacto dropa ele mesmo
+// para replantar na areia; arenito e terra rachada saem na pa/picareta.
+BLOCK_MINING[BLOCK_IDS.CANA_ACUCAR_BLOCO] = { hardness: 0.2, preferredTool: 'any', minPickaxeTier: 0, dropItemId: ITEM_IDS.CANA_ACUCAR };
+BLOCK_MINING[BLOCK_IDS.CACTO] = { hardness: 0.4, preferredTool: 'any', minPickaxeTier: 0 };
+BLOCK_MINING[BLOCK_IDS.MANDACARU] = { hardness: 0.4, preferredTool: 'any', minPickaxeTier: 0 };
+BLOCK_MINING[BLOCK_IDS.XIQUE_XIQUE] = { hardness: 0.35, preferredTool: 'any', minPickaxeTier: 0 };
+BLOCK_MINING[BLOCK_IDS.ARBUSTO_SECO] = { hardness: 0.15, preferredTool: 'any', minPickaxeTier: 0, dropItemId: ITEM_IDS.STICK };
+BLOCK_MINING[BLOCK_IDS.ARENITO] = { hardness: 0.9, preferredTool: 'pickaxe', minPickaxeTier: 0 };
+BLOCK_MINING[BLOCK_IDS.TERRA_RACHADA] = { hardness: 0.55, preferredTool: 'shovel', minPickaxeTier: 0 };
+BLOCK_MINING[BLOCK_IDS.TERRA_VERMELHA] = { hardness: 0.5, preferredTool: 'shovel', minPickaxeTier: 0 };
+BLOCK_MINING[BLOCK_IDS.FOLHA_SECA] = { hardness: 0.25, preferredTool: 'any', minPickaxeTier: 0 };
+BLOCK_MINING[BLOCK_IDS.PAREDE_TAIPA] = { hardness: 0.8, preferredTool: 'shovel', minPickaxeTier: 0 };
 
 /** Durabilidade máxima igual ao Minecraft (pedido do Gilberto):
  *  madeira 59, pedra 131, ferro 250, ouro 32 (pouca!), diamante 1561,
@@ -2731,6 +2764,28 @@ for (const crop of CROPS) {
     accentColor: crop.accentColor,
   };
 }
+// Sertao/deserto/cana (pedido do Gilberto).
+{
+  const novos: [number, string, boolean, boolean, string, string][] = [
+    // id, nome, transparente, solido, cor, destaque
+    [BLOCK_IDS.CANA_ACUCAR_BLOCO, 'Cana-de-Açúcar', true, false, '#65a30d', '#365314'],
+    [BLOCK_IDS.CACTO, 'Cacto do Deserto', true, true, '#2f7d32', '#1b4d1e'],
+    [BLOCK_IDS.MANDACARU, 'Mandacaru', true, true, '#3d8b4f', '#20512e'],
+    [BLOCK_IDS.XIQUE_XIQUE, 'Xique-Xique', true, true, '#4c9a57', '#e8c832'],
+    [BLOCK_IDS.ARBUSTO_SECO, 'Arbusto Seco', true, false, '#9a7b4f', '#6b532f'],
+    [BLOCK_IDS.ARENITO, 'Arenito', false, true, '#dcc08a', '#b89a5e'],
+    [BLOCK_IDS.TERRA_RACHADA, 'Terra Rachada do Sertão', false, true, '#b06a3b', '#7c4522'],
+    [BLOCK_IDS.TERRA_VERMELHA, 'Terra Vermelha', false, true, '#a34d2a', '#77331a'],
+    [BLOCK_IDS.FOLHA_SECA, 'Folha Seca da Caatinga', true, true, '#7a8c3f', '#55652a'],
+    [BLOCK_IDS.PAREDE_TAIPA, 'Parede de Taipa', false, true, '#b98a5a', '#7c5a36'],
+  ];
+  for (const [id, name, transparent, solid, previewColor, accentColor] of novos) {
+    BLOCK_DEFS[id] = {
+      id: id as BlockId, name, category: 'natural',
+      transparent, solid, previewColor, accentColor,
+    };
+  }
+}
 
 export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.GRASS,
@@ -2793,6 +2848,14 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.PISTAO_N,
   BLOCK_IDS.PISTAO_GRUDENTO_N,
   BLOCK_IDS.BRASA_VIVA_ORE,
+  BLOCK_IDS.CACTO,
+  BLOCK_IDS.MANDACARU,
+  BLOCK_IDS.XIQUE_XIQUE,
+  BLOCK_IDS.ARENITO,
+  BLOCK_IDS.TERRA_RACHADA,
+  BLOCK_IDS.TERRA_VERMELHA,
+  BLOCK_IDS.FOLHA_SECA,
+  BLOCK_IDS.PAREDE_TAIPA,
 ];
 
 export type WeatherKind = 'sol' | 'chuva' | 'tempestade';

@@ -34,6 +34,7 @@ import {
   TELHADO_PECAS,
   cabecaPistao,
   ehCabecaPistao,
+  ehCacto,
   ehComponenteEnergia,
   ehFioBrasaViva,
   ehPistao,
@@ -185,6 +186,8 @@ export interface HudSnapshot {
   /** Mouse preso/capturado ou livre ja virando a visao (aviso some). */
   mouseCaptured: boolean;
   weather: WeatherKind;
+  /** Clima do bioma agora: temperatura em graus (dia/noite) e rotulo. */
+  climaTemp: number;
   collectedTrophies: string[];
   boostActive: boolean;
   gamepadConnected: boolean;
@@ -331,6 +334,8 @@ const _dayCol = new THREE.Color(0x9fd0f2);
 const _sunsetCol = new THREE.Color(0xd9903f);
 const _nightCol = new THREE.Color(0x12203c);
 const _rainCol = new THREE.Color(0x7d8ea3);
+const _ceuCalorCol = new THREE.Color(0xf2e3c2); // ceu palido de calor do sertao/deserto
+const _ceuMataCol = new THREE.Color(0xbfe3d8); // ar umido esverdeado da mata
 const _stormCol = new THREE.Color(0x3d4c63);
 const _flashCol = new THREE.Color(0xdbeafe);
 const _skyCol = new THREE.Color();
@@ -579,6 +584,10 @@ export class BrasilWorldEngine {
   private weather: WeatherKind = 'sol';
   public autoWeather = true;
   private offlineWeatherTimer = 420;
+  // Clima por bioma: ultimo bioma visto (trocar de bioma acelera a
+  // reavaliacao do tempo) e timer do espinho do cacto.
+  private climaBiomaAtual = '';
+  private cactoTimer = 0;
   public autoTime = true;
   public manualTimeOfDay = 0.5;
   private offlineStartMs = Date.now();
@@ -2749,6 +2758,7 @@ export class BrasilWorldEngine {
   /** Bloco que a água/lava pode ocupar ao escorrer (ar e plantinha). */
   private fluidoPodeOcupar(id: number): boolean {
     return id === BLOCK_IDS.AIR || id === BLOCK_IDS.BROTO ||
+      id === BLOCK_IDS.CANA_ACUCAR_BLOCO || id === BLOCK_IDS.ARBUSTO_SECO ||
       CROP_BY_BLOCK[id] !== undefined ||
       id === BLOCK_IDS.PLANTA_DOURADA || id === BLOCK_IDS.COGUMELO_DOURADO ||
       id === BLOCK_IDS.PLANTA_SOMBRIA || id === BLOCK_IDS.COGUMELO_SOMBRIO;
@@ -5769,8 +5779,9 @@ export class BrasilWorldEngine {
         pampa: ['cavalo', 'vaca', 'ovelha', 'cabra', 'burro'],
         cerrado: ['cavalo', 'vaca', 'ovelha', 'cabra', 'galinha'],
         serra: ['cabra', 'ovelha', 'burro', 'cavalo'],
-        sertao: ['cabra', 'burro', 'porco', 'galinha'],
-        caatinga: ['cabra', 'burro', 'galinha', 'porco'],
+        sertao: ['cabra', 'cabra', 'burro', 'galinha'],
+        caatinga: ['cabra', 'cabra', 'burro', 'galinha'],
+        deserto: ['cabra', 'burro'],
         pantanal: ['pato', 'porco', 'cavalo', 'vaca', 'galinha'],
         vulcao: ['cabra', 'burro'],
       };
@@ -6966,6 +6977,37 @@ export class BrasilWorldEngine {
       this.sendWs({ type: 'block:set', x, y, z, blockId: BLOCK_IDS.AIR });
       return;
     }
+    // Colher cana: o gomo quebrado e os de cima caem como item
+    // (1 cana por gomo), igual Minecraft. O toco que fica continua
+    // crescendo se a plantacao estiver registrada na base.
+    if (prevId === BLOCK_IDS.CANA_ACUCAR_BLOCO) {
+      let gomos = 0;
+      let gy = y;
+      while (this.getBlockAt(x, gy, z) === BLOCK_IDS.CANA_ACUCAR_BLOCO) {
+        this.setBlockLocal(x, gy, z, BLOCK_IDS.AIR);
+        this.sendWs({ type: 'block:set', x, y: gy, z, blockId: BLOCK_IDS.AIR });
+        gomos++;
+        gy++;
+      }
+      // Toco que ficou embaixo volta a crescer (cana natural tambem).
+      let baseCana = y - 1;
+      while (baseCana > 0 && this.getBlockAt(x, baseCana - 1, z) === BLOCK_IDS.CANA_ACUCAR_BLOCO) baseCana--;
+      if (this.getBlockAt(x, baseCana, z) === BLOCK_IDS.CANA_ACUCAR_BLOCO) {
+        this.plantacoes.set(`${x},${baseCana},${z}`, {
+          cropBlock: BLOCK_IDS.CANA_ACUCAR_BLOCO,
+          plantedAt: Date.now(),
+        });
+        this.salvarPlantacoes();
+      }
+      soundEngine.playBreak();
+      this.addExhaustion(0.04);
+      this.spawnBlockDebris(x, y, z, prevId, 10);
+      this.spawnDroppedItem(ITEM_IDS.CANA_ACUCAR, gomos, x + 0.5, y + 0.6, z + 0.5, 0.2, 2.4, 0.1, true);
+      this.callbacks.onPlayerStatusMsg?.(
+        `🎋 Colheu ${gomos} cana-de-açúcar! Vira açúcar e papel no Crafting.`,
+      );
+      return;
+    }
     this.setBlockLocal(x, y, z, BLOCK_IDS.AIR);
     soundEngine.playBreak();
     this.addExhaustion(0.04);
@@ -7434,6 +7476,43 @@ export class BrasilWorldEngine {
       this.sendWs({ type: 'block:set', x, y: y + 1, z, blockId: BLOCK_IDS.BROTO });
       return;
     }
+    // Cana-de-acucar na mao: planta no chao do ladinho da agua e
+    // cresce em gomos ate 3 de altura, igual Minecraft.
+    if (this.heldBlock === ITEM_IDS.CANA_ACUCAR) {
+      const { x, y, z } = this.targetBlock;
+      const alvo = this.getBlockAt(x, y, z);
+      const soloOk = alvo === BLOCK_IDS.GRASS || alvo === BLOCK_IDS.DIRT ||
+        alvo === BLOCK_IDS.SAND || alvo === BLOCK_IDS.TERRA_ARADA ||
+        alvo === BLOCK_IDS.TERRA_VERMELHA;
+      const aguaDoLado =
+        this.getBlockAt(x + 1, y, z) === BLOCK_IDS.WATER ||
+        this.getBlockAt(x - 1, y, z) === BLOCK_IDS.WATER ||
+        this.getBlockAt(x, y, z + 1) === BLOCK_IDS.WATER ||
+        this.getBlockAt(x, y, z - 1) === BLOCK_IDS.WATER ||
+        this.getBlockAt(x + 1, y + 1, z) === BLOCK_IDS.WATER ||
+        this.getBlockAt(x - 1, y + 1, z) === BLOCK_IDS.WATER ||
+        this.getBlockAt(x, y + 1, z + 1) === BLOCK_IDS.WATER ||
+        this.getBlockAt(x, y + 1, z - 1) === BLOCK_IDS.WATER;
+      if (!soloOk || this.targetBlock.ny !== 1 || this.getBlockAt(x, y + 1, z) !== BLOCK_IDS.AIR) {
+        this.callbacks.onPlayerStatusMsg?.('Para plantar cana: mira no topo da grama, terra ou areia, com espaço livre em cima.');
+        return;
+      }
+      if (!aguaDoLado) {
+        this.callbacks.onPlayerStatusMsg?.('A cana precisa de água do ladinho! Planta encostada em rio, lago ou canal.');
+        return;
+      }
+      if (!this.callbacks.onBlockPlaced(this.heldBlock, 'main')) return;
+      this.setBlockLocal(x, y + 1, z, BLOCK_IDS.CANA_ACUCAR_BLOCO);
+      this.plantacoes.set(`${x},${y + 1},${z}`, {
+        cropBlock: BLOCK_IDS.CANA_ACUCAR_BLOCO,
+        plantedAt: Date.now(),
+      });
+      this.salvarPlantacoes();
+      soundEngine.playPlace();
+      this.callbacks.onPlayerStatusMsg?.('🎋 Cana plantada! Ela cresce em gomos até 3 de altura.');
+      this.sendWs({ type: 'block:set', x, y: y + 1, z, blockId: BLOCK_IDS.CANA_ACUCAR_BLOCO });
+      return;
+    }
     const mainInfo = getItemInfo(this.heldBlock);
     const offInfo = getItemInfo(this.offhandItem);
     let placeId = 0;
@@ -7485,6 +7564,26 @@ export class BrasilWorldEngine {
       this.setBlockLocal(tx, ty, tz, blocoColocado);
       soundEngine.playPlace();
       this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: blocoColocado });
+      return;
+    }
+
+    // Cacto/mandacaru/xique-xique: so planta em areia ou terra
+    // seca (ou em cima de outro cacto igual, para empilhar).
+    if (ehCacto(placeId)) {
+      const tx = this.targetBlock.x + this.targetBlock.nx;
+      const ty = this.targetBlock.y + this.targetBlock.ny;
+      const tz = this.targetBlock.z + this.targetBlock.nz;
+      const chao = this.getBlockAt(tx, ty - 1, tz);
+      const chaoOk = chao === BLOCK_IDS.SAND || chao === BLOCK_IDS.TERRA_RACHADA ||
+        chao === BLOCK_IDS.TERRA_VERMELHA || chao === placeId;
+      if (ty < 1 || ty >= WORLD_HEIGHT - 1 || this.getBlockAt(tx, ty, tz) !== BLOCK_IDS.AIR || !chaoOk) {
+        this.callbacks.onPlayerStatusMsg?.('🌵 Cacto só planta em areia ou terra seca do sertão, com espaço livre em cima.');
+        return;
+      }
+      if (!this.callbacks.onBlockPlaced(placeId, source)) return;
+      this.setBlockLocal(tx, ty, tz, placeId);
+      soundEngine.playPlace();
+      this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: placeId });
       return;
     }
 
@@ -8447,6 +8546,28 @@ export class BrasilWorldEngine {
         }
         continue;
       }
+      // Cana-de-acucar: sobe um gomo a cada ~40s ate 3 de altura
+      // (chuva do clima umido acelera). Colher o gomo de baixo
+      // derruba os de cima junto, igual Minecraft.
+      if (plantada.cropBlock === BLOCK_IDS.CANA_ACUCAR_BLOCO) {
+        if (atual !== BLOCK_IDS.CANA_ACUCAR_BLOCO) {
+          this.plantacoes.delete(chave);
+          this.salvarPlantacoes();
+          continue;
+        }
+        let topo = y;
+        while (this.getBlockAt(x, topo + 1, z) === BLOCK_IDS.CANA_ACUCAR_BLOCO) topo++;
+        const alturaCana = topo - y + 1;
+        const espera = this.weather === 'sol' ? 40 : 26;
+        if (alturaCana < 3 && (agora - plantada.plantedAt) / 1000 >= espera &&
+            this.getBlockAt(x, topo + 1, z) === BLOCK_IDS.AIR) {
+          this.setBlockLocal(x, topo + 1, z, BLOCK_IDS.CANA_ACUCAR_BLOCO);
+          this.sendWs({ type: 'block:set', x, y: topo + 1, z, blockId: BLOCK_IDS.CANA_ACUCAR_BLOCO });
+          plantada.plantedAt = agora;
+          this.salvarPlantacoes();
+        }
+        continue;
+      }
       const crop = CROP_BY_BLOCK[plantada.cropBlock];
       if (!crop) continue;
       // Água do lado ou embaixo: cresce o dobro de rápido.
@@ -8455,7 +8576,13 @@ export class BrasilWorldEngine {
         this.getBlockAt(x - 1, y - 1, z) === BLOCK_IDS.WATER ||
         this.getBlockAt(x, y - 1, z + 1) === BLOCK_IDS.WATER ||
         this.getBlockAt(x, y - 1, z - 1) === BLOCK_IDS.WATER;
-      const idade = (agora - plantada.plantedAt) / 1000 * (pertoDaAgua ? 2 : 1);
+      // Clima do bioma na plantacao: chuva faz crescer mais rapido;
+      // no sertao/deserto/cerrado sem agua do lado, cresce devagar.
+      const climaPlantacao = BIOME_CATALOG[getBiomeAt(x, z)];
+      const fatorClima = this.weather !== 'sol' ? 1.6
+        : !pertoDaAgua && climaPlantacao.chanceChuva < 0.5 ? 0.65
+        : 1;
+      const idade = (agora - plantada.plantedAt) / 1000 * (pertoDaAgua ? 2 : 1) * fatorClima;
       if (atual === BLOCK_IDS.BROTO && idade >= crop.growSeconds * 0.4) {
         this.setBlockLocal(x, y, z, plantada.cropBlock);
         // Milho cresce para 2 blocos de altura.
@@ -9634,24 +9761,51 @@ export class BrasilWorldEngine {
       this.attackCooldown = Math.max(0, this.attackCooldown - dt);
 
       if (this.playMode === 'offline' && this.autoWeather && !this.menuOpen) {
+        // Clima proprio de cada bioma (pedido do Gilberto): a chance
+        // e a duracao da chuva seguem o bioma onde o jogador esta.
+        // Amazonia/Pantanal/Mata Atlantica chovem mais; Cerrado
+        // pouco; Sertao/Caatinga rarissimo (quando chove e evento);
+        // Deserto praticamente nunca. A regra antiga continua: nada
+        // de chover toda hora — o sol longo e a base de tudo.
+        const biomaClima = getBiomeAt(this.pos.x, this.pos.z);
+        const clima = BIOME_CATALOG[biomaClima];
+        if (biomaClima !== this.climaBiomaAtual) {
+          const primeiro = this.climaBiomaAtual === '';
+          this.climaBiomaAtual = biomaClima;
+          if (!primeiro) {
+            // Entrou em outro bioma: o clima novo se mostra em
+            // 1-2 min em vez de esperar o timer inteiro.
+            this.offlineWeatherTimer = Math.min(this.offlineWeatherTimer, 55 + Math.random() * 65);
+            if (this.weather !== 'sol' && clima.chanceChuva < 0.1) {
+              // Chuva nao entra no deserto/vulcao: ela para rapidinho.
+              this.offlineWeatherTimer = Math.min(this.offlineWeatherTimer, 6);
+            }
+          }
+        }
         this.offlineWeatherTimer -= dt;
         if (this.offlineWeatherTimer <= 0) {
-          // Chuva bem rara (pedido do Gilberto: nao chover toda hora):
-          // sol longo de 7-12 min, so 25% de chance de chover depois;
-          // chuva curta e tempestade rarissima.
+          const mult = clima.chanceChuva;
           if (this.weather === 'sol') {
-            if (Math.random() < 0.25) {
+            const chance = Math.min(0.6, Math.max(0.004, 0.25 * mult));
+            if (Math.random() < chance) {
               this.setWeather('chuva', false);
-              this.offlineWeatherTimer = 60 + Math.random() * 40;
+              // Chuva dura mais onde o clima e umido.
+              this.offlineWeatherTimer = (55 + Math.random() * 45) * Math.min(1.8, 0.5 + mult * 0.6);
+              if (biomaClima === 'sertao' || biomaClima === 'caatinga') {
+                this.callbacks.onPlayerStatusMsg?.('🌧️ Chuva no sertão! Evento raro — a terra rachada agradece.');
+              } else if (biomaClima === 'deserto') {
+                this.callbacks.onPlayerStatusMsg?.('🌧️ Chuva no deserto?! Isso quase nunca acontece!');
+              }
             } else {
-              this.offlineWeatherTimer = 420 + Math.random() * 300;
+              // Sol longo, mais longo ainda no clima seco.
+              this.offlineWeatherTimer = (420 + Math.random() * 300) / Math.max(0.35, Math.sqrt(mult));
             }
-          } else if (this.weather === 'chuva' && Math.random() < 0.2) {
+          } else if (this.weather === 'chuva' && Math.random() < 0.2 * Math.min(1.5, mult)) {
             this.setWeather('tempestade', false);
             this.offlineWeatherTimer = 35 + Math.random() * 25;
           } else {
             this.setWeather('sol', false);
-            this.offlineWeatherTimer = 420 + Math.random() * 300;
+            this.offlineWeatherTimer = (420 + Math.random() * 300) / Math.max(0.35, Math.sqrt(mult));
           }
         }
       }
@@ -9712,6 +9866,37 @@ export class BrasilWorldEngine {
       } else {
         this.lavaBurnTimer = 0;
       }
+      // Espinho de cacto/mandacaru/xique-xique igual Minecraft:
+      // encostou, espetou (1 de dano a cada 0,5 s). Criativo nao.
+      if (!this.morto && !this.activeVehicleId && !this.creativeMode) {
+        let encostouCacto = false;
+        const pcx = Math.floor(this.pos.x);
+        const pcz = Math.floor(this.pos.z);
+        for (let dx = -1; dx <= 1 && !encostouCacto; dx++) {
+          for (let dz = -1; dz <= 1 && !encostouCacto; dz++) {
+            // Distancia do centro do jogador ate a caixa do bloco.
+            const pertoX = Math.max(pcx + dx, Math.min(this.pos.x, pcx + dx + 1));
+            const pertoZ = Math.max(pcz + dz, Math.min(this.pos.z, pcz + dz + 1));
+            if (Math.hypot(this.pos.x - pertoX, this.pos.z - pertoZ) > 0.42) continue;
+            for (const dy of [0, 1]) {
+              if (ehCacto(this.getBlockAt(pcx + dx, Math.floor(this.pos.y) + dy, pcz + dz))) {
+                encostouCacto = true;
+                break;
+              }
+            }
+          }
+        }
+        if (encostouCacto) {
+          this.cactoTimer += dt;
+          if (this.cactoTimer >= 0.5) {
+            this.cactoTimer = 0;
+            this.applyPlayerDamage(1, 'Você se espetou no cacto! 🌵');
+          }
+        } else {
+          this.cactoTimer = 0.45; // encostar de novo espeta quase na hora
+        }
+      }
+
       // Bolhinhas na superfície da lava por perto (mar de lava,
       // vulcão): de tempos em tempos, leve para qualquer celular.
       this.lavaBolhaTimer -= dt;
@@ -9969,6 +10154,19 @@ export class BrasilWorldEngine {
         window.setTimeout(() => {
           if (!this.disposed) soundEngine.playThunder();
         }, 250 + Math.random() * 650);
+      }
+    }
+
+    // Clima do bioma no ceu: sertao/deserto/caatinga com ceu palido
+    // de calor e luz mais forte; mata umida com ar esverdeado.
+    if (this.dimension === 'overworld' && daylight > 0.25 && this.weather === 'sol') {
+      const biomaCeu = getBiomeAt(this.pos.x, this.pos.z);
+      if (biomaCeu === 'deserto' || biomaCeu === 'sertao' || biomaCeu === 'caatinga') {
+        _skyCol.lerp(_ceuCalorCol, biomaCeu === 'deserto' ? 0.42 : 0.3);
+        weatherDim = Math.min(1.12, weatherDim * 1.08);
+        targetFog = Math.max(targetFog, 0.0042); // poeira/heat haze leve
+      } else if (biomaCeu === 'amazonia' || biomaCeu === 'mata-atlantica' || biomaCeu === 'pantanal') {
+        _skyCol.lerp(_ceuMataCol, 0.22);
       }
     }
 
@@ -12743,6 +12941,13 @@ export class BrasilWorldEngine {
     ];
 
     const t = this.getTimeOfDay();
+    // Temperatura do clima do bioma: cheia de dia, cai a noite
+    // (deserto/sertao esfriam muito), chuva refresca.
+    const solAlto = Math.max(0, Math.min(1, Math.sin((t - 0.25) * Math.PI * 2) * 1.4 + 0.35));
+    const climaTemp = Math.round(
+      biome.temperatura - biome.quedaNoite * (1 - solAlto)
+      - (this.weather === 'chuva' ? 3 : this.weather === 'tempestade' ? 5 : 0),
+    );
     this.callbacks.onHudUpdate({
       x: Math.round(this.pos.x),
       y: Math.round(this.pos.y),
@@ -12765,6 +12970,7 @@ export class BrasilWorldEngine {
       pointerLocked: this.pointerLocked,
       mouseCaptured: this.mouseCaptured,
       weather: this.weather,
+      climaTemp,
       collectedTrophies: Array.from(this.collectedTrophies),
       boostActive: performance.now() < this.boostUntil,
       gamepadConnected: this.gamepadConnected,

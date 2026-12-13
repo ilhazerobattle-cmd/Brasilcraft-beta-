@@ -17,8 +17,8 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121174;
-export const VERSAO_ATUAL_MARCA = 'telhado-hytale-4 · 12/12';
+export const VERSAO_ATUAL_CODIGO = 2026121175;
+export const VERSAO_ATUAL_MARCA = 'sertao-deserto · 13/12';
 
 const URL_VERSAO =
   'https://raw.githubusercontent.com/ilhazerobattle-cmd/Brasilcraft-beta-/main/atualizacao.json';
@@ -41,11 +41,20 @@ export type EstadoAtualizacao =
 /** Confere a última versão publicada. Sem internet não trava nada:
  *  devolve 'sem-internet' e o jogo segue normal, sem aviso. */
 export async function verificarAtualizacao(): Promise<EstadoAtualizacao> {
+  // Modo offline de verdade: sem internet, nem tenta esperar rede —
+  // o jogo abre e joga direto no mundo salvo.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { tipo: 'sem-internet' };
+  }
   try {
     // Cache-buster: o raw do GitHub guarda cache de alguns minutos.
+    // Timeout curto: rede pendurada nunca segura o lobby.
+    const controle = new AbortController();
+    const relogio = window.setTimeout(() => controle.abort(), 4000);
     const resp = await fetch(`${URL_VERSAO}?t=${Date.now()}`, {
       cache: 'no-store',
-    });
+      signal: controle.signal,
+    }).finally(() => window.clearTimeout(relogio));
     if (!resp.ok) return { tipo: 'sem-internet' };
     const dados = (await resp.json()) as Partial<InfoAtualizacao>;
     const codigo = Number(dados.versionCode);

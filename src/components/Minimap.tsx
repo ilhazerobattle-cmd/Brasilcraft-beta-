@@ -23,6 +23,13 @@ const BIOME_COLORS: Record<string, string> = {
   amazonia: '#15803d',
   sertao: '#9a4c28',
   serra: '#166534',
+  pantanal: '#0d9488',
+  pampa: '#65a30d',
+  cerrado: '#ca8a04',
+  'mata-atlantica': '#15803d',
+  caatinga: '#b45309',
+  deserto: '#e8d493',
+  vulcao: '#57534e',
 };
 
 export function Minimap({
