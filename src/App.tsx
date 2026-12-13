@@ -789,6 +789,16 @@ export default function App() {
       return Number.isFinite(v) && v >= 70 && v <= 100 ? v : 82;
     } catch { return 82; }
   });
+  // Brilho do jogo (igual o brilho do Minecraft): slider nas
+  // Configuracoes pra ver bem melhor a caverna. Padrao 50 = visual
+  // de sempre; fica salvo no aparelho e aplica na hora.
+  const [brilhoJogo, setBrilhoJogo] = useState<number>(() => {
+    try {
+      const salvo = localStorage.getItem('brasilcraft_brilho');
+      const v = salvo === null ? NaN : Number(salvo);
+      return Number.isFinite(v) && v >= 0 && v <= 100 ? v : 50;
+    } catch { return 50; }
+  });
   useEffect(() => {
     if (!entered) iniciarMusicaLobby();
   }, [entered]);
@@ -1992,6 +2002,7 @@ export default function App() {
         engineRef.current.setMouseSensitivity(sensMouse);
         engineRef.current.setPuloAutomatico(puloAutomatico);
         engineRef.current.setFovPrimeiraPessoa(fovPrimeiraPessoa);
+        engineRef.current.setBrilhoJogo(brilhoJogo / 100);
         engineRef.current.setModoOtimizacao(modoOtimizacao);
         engineRef.current.setArmor(armorRef.current);
         engineRef.current.setEncantamentos(encantamentosRef.current);
@@ -2022,6 +2033,7 @@ export default function App() {
       playerName,
       puloAutomatico,
       fovPrimeiraPessoa,
+      brilhoJogo,
       sensMouse,
       requestLandscapeFullscreen,
       serverUrl,
@@ -3418,6 +3430,30 @@ export default function App() {
           className="min-w-0 flex-1 accent-emerald-500"
         />
       </label>
+      <div className="mt-2 rounded-lg border border-amber-400/40 bg-amber-950/50 px-2.5 py-2">
+        <label className="block text-[12px] font-bold text-amber-100">
+          💡 Brilho do jogo: {brilhoJogo}%
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={brilhoJogo}
+            aria-label="Brilho do jogo"
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              setBrilhoJogo(v);
+              try { localStorage.setItem('brasilcraft_brilho', String(v)); } catch { /* sem espaço */ }
+              engineRef.current?.setBrilhoJogo(v / 100);
+            }}
+            className="mt-1 h-9 w-full accent-amber-400"
+          />
+        </label>
+        <div className="text-[11px] leading-snug text-amber-200/80">
+          Aumenta o brilho pra ver bem melhor a caverna e a noite, igual ao
+          Minecraft. 50% é o visual de sempre; fica salvo neste aparelho.
+        </div>
+      </div>
       <div className="mt-2 rounded-lg border border-sky-400/30 bg-sky-950/60 px-2 py-1.5 text-[11px] leading-snug text-sky-100">
         🖱️ <b>Diagnóstico do mouse:</b> {hud.mouseDiag}
         <div className="text-sky-300/80">Se o mouse não girar a visão, manda um print desta caixinha.</div>

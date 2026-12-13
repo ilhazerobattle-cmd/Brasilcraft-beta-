@@ -724,6 +724,18 @@ export class BrasilWorldEngine {
     this.fovPrimeiraPessoa = Math.max(70, Math.min(100, fov));
   }
   public getFovPrimeiraPessoa() { return this.fovPrimeiraPessoa; }
+  // Brilho do jogo (igual o brilho/gama do Minecraft, pedido do
+  // Gilberto pra ver bem melhor a caverna): 0..1, padrao 0.5 = o
+  // visual de sempre. Acima do padrao levanta o escuro (caverna e
+  // noite) sem lavar o dia la fora; abaixo escurece um pouco tudo.
+  private brilhoJogo = 0.5;
+  public setBrilhoJogo(v: number) {
+    this.brilhoJogo = Math.max(0, Math.min(1, v));
+    if (this.renderer) {
+      this.renderer.toneMappingExposure = 1.12 * (0.75 + this.brilhoJogo * 0.5);
+    }
+  }
+  public getBrilhoJogo() { return this.brilhoJogo; }
   private boostUntil = 0;
   private localCharRig!: CharacterRig;
   private fpHand!: ReturnType<typeof createFirstPersonHand>;
@@ -1425,7 +1437,7 @@ export class BrasilWorldEngine {
     // a curva de cor — a otimizacao (MSAA fora no celular, resolucao,
     // sombra espacada, nuvens mescladas) continua intacta.
     this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.12 * (0.75 + this.brilhoJogo * 0.5);
     // Desempenho: no celular, limitar a resolução de renderização a 1.25x
     // (antes 1.5x) e sombras menores — o jogo fica mais leve sem perder
     // quase nada de qualidade.
@@ -11133,8 +11145,16 @@ export class BrasilWorldEngine {
         this.camera.position, superficieY,
       );
     }
-    this.sunLight.intensity = (0.3 + daylight * 1.82) * weatherDim * caveDim + flashBoost;
-    this.hemiLight.intensity = (0.44 + daylight * 0.88) * weatherDim * Math.max(0.3, caveDim) + flashBoost * 0.4;
+    // Brilho do jogo acima do padrao: levanta o piso da luz no
+    // escuro (caverna funda e noite) pra enxergar bem melhor, sem
+    // mexer no dia la fora, onde a luz ja passa desse piso.
+    const brilhoExtra = Math.max(0, this.brilhoJogo - 0.5) * 2; // 0..1
+    const caveDimBrilho = caveDim + (1 - caveDim) * brilhoExtra * 0.75;
+    this.sunLight.intensity = (0.3 + daylight * 1.82) * weatherDim * caveDimBrilho + flashBoost;
+    this.hemiLight.intensity = Math.max(
+      (0.44 + daylight * 0.88) * weatherDim * Math.max(0.3, caveDimBrilho),
+      brilhoExtra * 0.8,
+    ) + flashBoost * 0.4;
     this.sunLight.position.set(this.pos.x + sunX * 55, Math.max(14, sunY * 75), this.pos.z + 25);
 
     // Update 3D Rain streaks anchored around camera
