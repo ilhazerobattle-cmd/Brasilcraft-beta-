@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121185,
-  "marca": "armaduras-lendarias · 13/12",
+  "versionCode": 2026121186,
+  "marca": "tocha-viva · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "ARMADURAS E EQUIPAMENTOS igual a imagem: Couro, Ferro, Ouro e Diamante com placa encorpada e brilho; conjunto do BRASIL completo (capacete, peitoral lendario com losango amarelo e circulo azul no peito, calca e botas - pecas novas com receita de ouro+esmeralda); ARMADURA LENDARIA DA DIMENSAO DOURADA completa com visual de lava/fogo (crosta preta com rachaduras laranja brilhando): Coroa Dourada, Peitoral, Calca e Botas Douradas Lendarias - derrotar o Guardiao Dourado agora dropa o conjunto inteiro. Escudos novos: Escudo do Brasil e Escudo Roxo Real com coroa dourada. Ferramentas, espadas e escudos com icone e visual na mao encorpados. Minerios intocados."
+  "novidades": "TOCHA COM LUZ MAIS VIVA: iluminacao da tocha mais forte e quente (laranja de fogo), com alcance maior e tremulando igual chama de verdade - na mao esquerda, na mao principal e colocada no chao ou na parede. Chama e fagulhas mais vivas, sem estourar a cor do jogo e sem deixar a caverna clara demais. O VULTROX continua apagando as tochas perto dele (reacendem sozinhas)."
 }

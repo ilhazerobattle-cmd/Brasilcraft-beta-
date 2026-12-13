@@ -10488,24 +10488,33 @@ export class BrasilWorldEngine {
         this.heldBlock === BLOCK_IDS.GOLD_EMERALD;
       const seguraTocha = ehTochaAcesa(this.heldBlock) || ehTochaAcesa(this.offhandItem);
       const inCave = this.pos.y < getTerrainHeight(Math.floor(this.pos.x), Math.floor(this.pos.z)) - 3;
-      const tremor = 0.92 + Math.sin(elapsed * 11) * 0.05 + Math.sin(elapsed * 23.7) * 0.03;
+      // Tremulacao viva de chama: respira devagar e treme rapido.
+      const tremor = 0.93 + Math.sin(elapsed * 5.3) * 0.02 +
+        Math.sin(elapsed * 11) * 0.07 + Math.sin(elapsed * 23.7) * 0.045;
       const vultroxPerto = this.mobs.some((m) => m.kind === 'vultrox' &&
         Math.hypot(m.x - this.pos.x, m.z - this.pos.z) < 9);
       if (seguraTocha) {
+        // Luz da tocha MAIS VIVA (pedido do Gilberto): mais forte,
+        // laranja quente de fogo, alcance maior e queda suave
+        // (decay menor) pra iluminar a caverna andando sem virar
+        // holofote nem estourar a cor natural do jogo.
         const fraqueza = vultroxPerto ? 0.42 + Math.abs(Math.sin(elapsed * 17)) * 0.3 : 1;
-        this.offhandLight.color.setHex(0xffb45e);
-        this.offhandLight.intensity = 2.85 * tremor * fraqueza;
-        this.offhandLight.distance = 15;
+        this.offhandLight.color.setHex(0xffa63d);
+        this.offhandLight.intensity = 4.15 * tremor * fraqueza;
+        this.offhandLight.distance = 19;
+        this.offhandLight.decay = 1.2;
         this.offhandLight.position.set(this.pos.x, this.pos.y + 1.45, this.pos.z);
       } else if (holdsLantern) {
         this.offhandLight.color.setHex(0xffedd5);
         this.offhandLight.intensity = 3.2 * tremor;
         this.offhandLight.distance = 18;
+        this.offhandLight.decay = 1.5;
         this.offhandLight.position.set(this.pos.x, this.pos.y + 1.45, this.pos.z);
       } else if (inCave) {
         this.offhandLight.color.setHex(0xffedd5);
         this.offhandLight.intensity = 1.05;
         this.offhandLight.distance = 11;
+        this.offhandLight.decay = 1.5;
         this.offhandLight.position.set(this.pos.x, this.pos.y + 1.45, this.pos.z);
       } else {
         this.offhandLight.intensity = 0;
@@ -11684,19 +11693,22 @@ export class BrasilWorldEngine {
       this.fontesLuz = fontes;
       // Candidatas: fontes do mundo, outros jogadores com tocha/
       // lampiao na mao e o VULTROX (brilho roxo dele).
-      type Cand = { x: number; y: number; z: number; cor: number; forca: number; dist: number; d: number };
+      type Cand = { x: number; y: number; z: number; cor: number; forca: number; dist: number; decay: number; d: number };
       const cands: Cand[] = fontes.map((f) => ({
         x: f.x, y: f.y, z: f.z,
-        cor: f.tipo === 'lava' ? 0xff7a1a : f.tipo === 'lampiao' ? 0xffedd5 : 0xffb45e,
-        forca: f.tipo === 'lampiao' ? 2.7 : f.tipo === 'lava' ? 2.5 : 2.55,
-        dist: f.tipo === 'lampiao' ? 15 : 14,
+        // Tocha colocada com a mesma luz viva da mao: laranja
+        // quente, mais forte e alcance maior (decay menor).
+        cor: f.tipo === 'lava' ? 0xff7a1a : f.tipo === 'lampiao' ? 0xffedd5 : 0xffa63d,
+        forca: f.tipo === 'lampiao' ? 2.7 : f.tipo === 'lava' ? 2.5 : 3.7,
+        dist: f.tipo === 'lampiao' ? 15 : f.tipo === 'lava' ? 14 : 18,
+        decay: f.tipo === 'tocha' ? 1.25 : 1.6,
         d: Math.hypot(f.x - this.pos.x, f.y - this.pos.y, f.z - this.pos.z),
       }));
       for (const p of this.remotePlayers.values()) {
         if (ehTochaAcesa(p.heldBlock) || ehTochaAcesa(p.offhandItem) ||
             p.heldBlock === BLOCK_IDS.LANTERN || p.offhandItem === BLOCK_IDS.LANTERN) {
           cands.push({
-            x: p.x, y: p.y + 1.45, z: p.z, cor: 0xffb45e, forca: 2.6, dist: 14,
+            x: p.x, y: p.y + 1.45, z: p.z, cor: 0xffa63d, forca: 3.8, dist: 18, decay: 1.25,
             d: Math.hypot(p.x - this.pos.x, p.z - this.pos.z),
           });
         }
@@ -11705,7 +11717,7 @@ export class BrasilWorldEngine {
         if (m.kind === 'vultrox' || m.kind === 'sombra') {
           cands.push({
             x: m.x, y: m.y + 1.5, z: m.z, cor: 0xa855f7,
-            forca: m.kind === 'vultrox' ? 2.3 : 1.2, dist: 12,
+            forca: m.kind === 'vultrox' ? 2.3 : 1.2, dist: 12, decay: 1.6,
             d: Math.hypot(m.x - this.pos.x, m.z - this.pos.z),
           });
         }
@@ -11724,28 +11736,36 @@ export class BrasilWorldEngine {
         luz.position.set(c.x, c.y, c.z);
         luz.color.setHex(c.cor);
         luz.distance = c.dist;
+        luz.decay = c.decay;
         luz.userData.base = c.forca;
       });
     }
-    // Tremulacao das chamas do mundo.
+    // Tremulacao viva das chamas do mundo (cada uma no seu ritmo).
     for (let i = 0; i < this.luzesMundo.length; i++) {
       const luz = this.luzesMundo[i];
       const base = Number(luz.userData.base || 0);
       luz.intensity = base
-        ? base * (0.9 + Math.sin(elapsed * 10 + i * 2.7) * 0.06 + Math.sin(elapsed * 23 + i) * 0.04)
+        ? base * (0.92 + Math.sin(elapsed * 5.1 + i * 1.9) * 0.02 +
+            Math.sin(elapsed * 10 + i * 2.7) * 0.08 + Math.sin(elapsed * 23 + i) * 0.05)
         : 0;
     }
-    // Chama + fumacinha das tochas colocadas perto e da mao.
+    // Chama + fumacinha das tochas colocadas perto e da mao:
+    // fagulhas maiores, mais quentes e um pouco mais frequentes
+    // (qualidade baixa continua leve, com menos particulas).
     this.chamaTimer -= dt;
     if (this.chamaTimer <= 0 && !this.menuOpen) {
       const poucas = this.modoOtimizacao || this.configRender.particulas === 'baixo';
-      this.chamaTimer = poucas ? 0.3 : 0.16;
+      this.chamaTimer = poucas ? 0.22 : 0.11;
+      const corChama = () => {
+        const r = Math.random();
+        return r > 0.62 ? '#ff8a1e' : r > 0.28 ? '#ffb020' : '#ffd23e';
+      };
       const perto = this.fontesLuz
         .filter((f) => f.tipo === 'tocha' && Math.hypot(f.x - this.pos.x, f.z - this.pos.z) < 16)
         .slice(0, poucas ? 3 : 7);
       for (const f of perto) {
         this.particulaQuadrada(f.x + (Math.random() - 0.5) * 0.14, f.y + 0.12, f.z + (Math.random() - 0.5) * 0.14,
-          Math.random() > 0.45 ? '#f97316' : '#facc15', 0.34, (Math.random() - 0.5) * 0.25, 0.75, (Math.random() - 0.5) * 0.25, 0.42);
+          corChama(), 0.42, (Math.random() - 0.5) * 0.25, 0.9, (Math.random() - 0.5) * 0.25, 0.5);
         if (Math.random() < 0.4) {
           this.particulaQuadrada(f.x, f.y + 0.3, f.z, '#78716c', 0.3,
             (Math.random() - 0.5) * 0.3, 0.95, (Math.random() - 0.5) * 0.3, 0.8);
@@ -11757,8 +11777,8 @@ export class BrasilWorldEngine {
         this.particulaQuadrada(
           this.pos.x + fx * 0.45 + (Math.random() - 0.5) * 0.12,
           this.pos.y + 1.55, this.pos.z + fz * 0.45 + (Math.random() - 0.5) * 0.12,
-          Math.random() > 0.45 ? '#f97316' : '#facc15', 0.32,
-          (Math.random() - 0.5) * 0.25, 0.8, (Math.random() - 0.5) * 0.25, 0.4,
+          corChama(), 0.4,
+          (Math.random() - 0.5) * 0.25, 0.95, (Math.random() - 0.5) * 0.25, 0.48,
         );
       }
     }

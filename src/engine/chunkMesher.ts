@@ -346,8 +346,8 @@ function* buildChunkMeshSteps(
             empurrarCaixa(lx + 0.39, y, lz + 0.39, lx + 0.61, y + 0.52, lz + 0.61, tilesGraveto, { pularFaces: new Set([1]) });
             empurrarCaixa(lx + 0.34, y + 0.52, lz + 0.34, lx + 0.66, y + 0.68, lz + 0.66, acesa ? tilesCarvao : tilesGraveto);
             if (acesa) {
-              empurrarCaixa(lx + 0.38, y + 0.68, lz + 0.38, lx + 0.62, y + 0.86, lz + 0.62, tilesChama, { brilho: 1.45 });
-              empurrarCaixa(lx + 0.44, y + 0.86, lz + 0.44, lx + 0.56, y + 0.97, lz + 0.56, tilesChama, { brilho: 1.6 });
+              empurrarCaixa(lx + 0.38, y + 0.68, lz + 0.38, lx + 0.62, y + 0.86, lz + 0.62, tilesChama, { brilho: 1.8 });
+              empurrarCaixa(lx + 0.44, y + 0.86, lz + 0.44, lx + 0.56, y + 0.97, lz + 0.56, tilesChama, { brilho: 2.0 });
             }
           } else {
             // Parede: [dx,dz] aponta da tocha para a parede.
@@ -371,8 +371,8 @@ function* buildChunkMeshSteps(
             if (acesa) {
               const cx = lx + 0.5 + dx * 0.06;
               const cz = lz + 0.5 + dz * 0.06;
-              empurrarCaixa(cx - 0.13, y + 0.7, cz - 0.13, cx + 0.13, y + 0.9, cz + 0.13, tilesChama, { brilho: 1.45 });
-              empurrarCaixa(cx - 0.07, y + 0.9, cz - 0.07, cx + 0.07, y + 1.0, cz + 0.07, tilesChama, { brilho: 1.6 });
+              empurrarCaixa(cx - 0.13, y + 0.7, cz - 0.13, cx + 0.13, y + 0.9, cz + 0.13, tilesChama, { brilho: 1.8 });
+              empurrarCaixa(cx - 0.07, y + 0.9, cz - 0.07, cx + 0.07, y + 1.0, cz + 0.07, tilesChama, { brilho: 2.0 });
             }
           }
           continue;

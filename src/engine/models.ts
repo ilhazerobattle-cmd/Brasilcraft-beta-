@@ -560,27 +560,28 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     g.add(board, rimTop, rimBot, boss);
   } else if (itemId === BLOCK_IDS.TOCHA || itemId === BLOCK_IDS.TOCHA_PAREDE_N || itemId === BLOCK_IDS.TOCHA_PAREDE_S || itemId === BLOCK_IDS.TOCHA_PAREDE_L || itemId === BLOCK_IDS.TOCHA_PAREDE_O) {
     // Tocha na mao igual Minecraft, encorpada: cabo grosso, cabeca
-    // de carvao e chama em dois degraus brilhando (emissivo).
+    // de carvao e chama viva em dois degraus brilhando (emissivo
+    // mais forte e cores quentes de fogo, pedido do Gilberto).
     const cabo = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.27, 0.07), handleMat);
     cabo.position.y = 0.1;
     const carvao = new THREE.Mesh(
       new THREE.BoxGeometry(0.12, 0.11, 0.12),
-      new THREE.MeshStandardMaterial({ color: '#292524', roughness: 0.9, emissive: '#7c2d12', emissiveIntensity: 0.55 }),
+      new THREE.MeshStandardMaterial({ color: '#292524', roughness: 0.9, emissive: '#9a3412', emissiveIntensity: 0.95 }),
     );
     carvao.position.y = 0.28;
     const chamaFora = new THREE.Mesh(
       new THREE.BoxGeometry(0.13, 0.15, 0.13),
-      new THREE.MeshBasicMaterial({ color: '#f97316', transparent: true, opacity: 0.92 }),
+      new THREE.MeshBasicMaterial({ color: '#ff8a1e', transparent: true, opacity: 0.95 }),
     );
     chamaFora.position.y = 0.4;
     const chamaDentro = new THREE.Mesh(
       new THREE.BoxGeometry(0.075, 0.18, 0.075),
-      new THREE.MeshBasicMaterial({ color: '#fde047' }),
+      new THREE.MeshBasicMaterial({ color: '#ffd23e' }),
     );
     chamaDentro.position.y = 0.42;
     const ponta = new THREE.Mesh(
       new THREE.BoxGeometry(0.055, 0.1, 0.055),
-      new THREE.MeshBasicMaterial({ color: '#fef08a' }),
+      new THREE.MeshBasicMaterial({ color: '#fff3a6' }),
     );
     ponta.position.y = 0.68;
     g.add(cabo, carvao, chamaFora, chamaDentro, ponta);
