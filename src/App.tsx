@@ -855,6 +855,8 @@ export default function App() {
     nearbyFurnaceKey: null,
     nearbyMesaKey: null,
     nearbyEncantamentoKey: null,
+    nearbyVitrolaKey: null,
+    vitrolaTocandoNome: null,
     hurtFlashAt: 0,
     questStage: 0,
     questLabel: 'Brasil Quest: entre na Dimensão Sombria',
@@ -4090,7 +4092,7 @@ export default function App() {
       <TouchGamepadHud
         visible={entered && !menuOpen && !chatOpen && !activeChest && !activeBau && showTouchHud}
         inVehicle={hud.inVehicle}
-        hasNearbyAction={Boolean(hud.nearbyVehicle || hud.nearbyChest || hud.nearbyBauKey || hud.nearbyFurnaceKey || hud.nearbyMesaKey || hud.nearbyNpc)}
+        hasNearbyAction={Boolean(hud.nearbyVehicle || hud.nearbyChest || hud.nearbyBauKey || hud.nearbyFurnaceKey || hud.nearbyMesaKey || hud.nearbyVitrolaKey || hud.nearbyNpc)}
         nearbyLabel={
           hud.nearbyVehicle
             ? 'Entrar (E)'
@@ -4098,7 +4100,9 @@ export default function App() {
               ? 'Abrir Baú (E)'
               : hud.nearbyFurnaceKey
                 ? 'Fornalha (E)'
-                : 'Falar (E)'
+                : hud.nearbyVitrolaKey
+                  ? 'Vitrola (E)'
+                  : 'Falar (E)'
         }
         creativeMode={creativeMode}
         isFlying={hud.isFlying}
@@ -4423,6 +4427,19 @@ export default function App() {
               className="pointer-events-auto flex items-center gap-2 rounded-lg border border-violet-400/60 bg-violet-950/95 px-3.5 py-1.5 text-xs font-bold text-violet-200 shadow-lg hover:bg-violet-900"
             >
               <span>[E] Abrir Mesa de Encantamento ✨</span>
+            </button>
+          )}
+
+          {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && !hud.nearbyFurnaceKey && !hud.nearbyMesaKey && !hud.nearbyEncantamentoKey && hud.nearbyVitrolaKey && (
+            <button
+              onClick={() => engineRef.current?.alternarVitrolaNaChave(hud.nearbyVitrolaKey!)}
+              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-green-400/60 bg-green-950/95 px-3.5 py-1.5 text-xs font-bold text-green-200 shadow-lg hover:bg-green-900"
+            >
+              <span>
+                {hud.vitrolaTocandoNome
+                  ? `[E] 🎵 Tocando: ${hud.vitrolaTocandoNome} — tocar para desligar`
+                  : '[E] 🎵 Ligar a Vitrola de Forró (discos do baú encostado)'}
+              </span>
             </button>
           )}
 

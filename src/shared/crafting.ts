@@ -74,6 +74,19 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 1,
   },
   {
+    id: 'rec-vitrola-forro',
+    name: 'Vitrola de Forró',
+    description: '4 Madeiras de Lei, 1 barra de ferro e 1 graveto (a agulha). Coloque em casa encostada num baú, guarde os discos colecionáveis no baú e toque na vitrola: ela toca os discos em sequência, passando pro próximo sozinha!',
+    category: 'especiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 4 },
+      { blockId: ITEM_IDS.IRON_INGOT, count: 1 },
+      { blockId: ITEM_IDS.STICK, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.VITROLA,
+    outputCount: 1,
+  },
+  {
     id: 'rec-mesa-encantamento',
     name: 'Mesa de Encantamento',
     description: 'Na grade 3x3 da Mesa de Construção: 4 basaltos, 2 diamantes e 1 topázio. Coloque no mundo e abra para encantar (força e velocidade) gastando 1 topázio.',

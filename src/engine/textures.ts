@@ -201,6 +201,10 @@ export const TILE_INDEX = {
   // Trave do campo igual da vida real: branco da trave e rede do gol.
   TRAVE_BRANCA: 165,
   REDE_GOL: 166,
+  // Vitrola de forro: caixa de madeira com corneta dourada (lado)
+  // e prato com disco em cima (topo).
+  VITROLA_LADO: 167,
+  VITROLA_TOPO: 168,
 } as const;
 
 export const TELHADO_TILES = {
@@ -498,6 +502,8 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
     case BLOCK_IDS.REDE_GOL:
     case BLOCK_IDS.REDE_GOL_TETO:
       return TILE_INDEX.REDE_GOL;
+    case BLOCK_IDS.VITROLA:
+      return faceDir === 'top' ? TILE_INDEX.VITROLA_TOPO : TILE_INDEX.VITROLA_LADO;
     default:
       return TILE_INDEX.STONE;
   }
@@ -2376,6 +2382,36 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (d < 4.8) return noiseByte(x, y, 354) > 0.45 ? '#fde047' : '#facc15';
     if (d < 7) return noiseByte(x, y, 355) > 0.5 ? '#fb923c' : '#f97316';
     return '#c2410c';
+  });
+
+  // Vitrola de forro (lado): caixa de madeira encorpada com corneta
+  // dourada grande no meio, botoes e pezinhos.
+  drawTile(ctx, TILE_INDEX.VITROLA_LADO, (x, y) => {
+    if (y >= 14) return x < 3 || x > 12 ? '#451a03' : '#5c381b';
+    if (x === 0 || x === 15 || y === 0) return '#5c381b';
+    if (y === 13) return '#78350f';
+    const d = Math.hypot(x - 7.5, y - 6.5);
+    if (d < 1.6) return '#451a03';
+    if (d < 3.2) return '#b45309';
+    if (d < 4.6) return (x + y) % 2 === 0 ? '#f59e0b' : '#d97706';
+    if (d < 5.4) return '#92400e';
+    if (y >= 11 && (x === 3 || x === 12)) return '#facc15';
+    const r = noiseByte(Math.floor(x / 2), y, 410);
+    return r > 0.72 ? '#a97c50' : r < 0.22 ? '#7c4d29' : '#92400e';
+  });
+  // Vitrola de forro (topo): prato preto com disco e rotulo verde,
+  // braco com agulha no canto.
+  drawTile(ctx, TILE_INDEX.VITROLA_TOPO, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#5c381b';
+    const d = Math.hypot(x - 6.5, y - 7.5);
+    if (d < 1.4) return '#f8fafc';
+    if (d < 2.8) return '#16a34a';
+    if (d < 6.2) return Math.floor(d * 2) % 2 === 0 ? '#1c1917' : '#292524';
+    if (d < 6.9) return '#44403c';
+    if (x >= 12 && y <= 3) return '#facc15';
+    if (x + y >= 16 && x >= 10 && y <= 6) return '#a8a29e';
+    const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 411);
+    return r > 0.7 ? '#a97c50' : '#8a5a2b';
   });
 
   const atlasTexture = new THREE.CanvasTexture(canvas);

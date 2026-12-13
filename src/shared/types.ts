@@ -215,6 +215,9 @@ export const BLOCK_IDS = {
   TRAVE_TRAVESSAO: 641,
   REDE_GOL: 642,
   REDE_GOL_TETO: 643,
+  // Vitrola de forro (pedido do Gilberto): bloco colocavel em casa
+  // que toca em sequencia os discos do bau encostado nela.
+  VITROLA: 644,
 } as const;
 
 /** Peca da trave do campo (poste/travessao/rede)? */
@@ -643,6 +646,14 @@ export const ITEM_IDS = {
   BOTAS_BRASIL: 337,
   CALCA_DOURADA_LENDARIA: 338,
   BOTAS_DOURADAS_LENDARIAS: 339,
+  // Discos colecionaveis da vitrola: premios de exploracao (vila,
+  // sertao, Capital, mina/masmorra, navio e VULTROX), nunca da Loja.
+  DISCO_FORRO_VILA: 340,
+  DISCO_BAIAO_SERTAO: 341,
+  DISCO_XOTE_CAPITAL: 342,
+  DISCO_FREVO_FESTA: 343,
+  DISCO_SAMBA_RIO: 344,
+  DISCO_BOSSA_PRAIA: 345,
 } as const;
 
 export const ITENS_TELHADO = [
@@ -1804,6 +1815,21 @@ for (const [id, name, hungerRestore, previewColor, accentColor] of COMIDAS_BR) {
   ITEM_DEFS[id] = {
     id, name, kind: 'food', tier: 0, hungerRestore,
     saturationRestore: hungerRestore * 1.15, miningSpeed: 1, placeable: false,
+    previewColor, accentColor,
+  };
+}
+
+const DISCOS_COLECIONAVEIS: [number, string, string, string][] = [
+  [ITEM_IDS.DISCO_FORRO_VILA, 'Disco: Forró da Vila', '#16a34a', '#14532d'],
+  [ITEM_IDS.DISCO_BAIAO_SERTAO, 'Disco: Baião do Sertão', '#d97706', '#78350f'],
+  [ITEM_IDS.DISCO_XOTE_CAPITAL, 'Disco: Xote da Capital', '#2563eb', '#1e3a8a'],
+  [ITEM_IDS.DISCO_FREVO_FESTA, 'Disco: Frevo da Festa', '#dc2626', '#7f1d1d'],
+  [ITEM_IDS.DISCO_SAMBA_RIO, 'Disco: Samba do Rio', '#7c3aed', '#4c1d95'],
+  [ITEM_IDS.DISCO_BOSSA_PRAIA, 'Disco: Bossa da Praia', '#0891b2', '#164e63'],
+];
+for (const [id, name, previewColor, accentColor] of DISCOS_COLECIONAVEIS) {
+  ITEM_DEFS[id] = {
+    id, name, kind: 'material', tier: 0, miningSpeed: 1, placeable: false,
     previewColor, accentColor,
   };
 }
@@ -3021,6 +3047,17 @@ for (const [id, name, solid] of [
   };
 }
 
+// Vitrola de forro: caixa de madeira encorpada, solida; tocar nela
+// liga/desliga a sequencia de discos do bau encostado (worldEngine).
+BLOCK_DEFS[BLOCK_IDS.VITROLA] = {
+  id: BLOCK_IDS.VITROLA, name: 'Vitrola de Forró', category: 'especial',
+  transparent: false, solid: true,
+  previewColor: '#92400e', accentColor: '#f59e0b',
+};
+BLOCK_MINING[BLOCK_IDS.VITROLA] = {
+  hardness: 1.0, preferredTool: 'axe', minPickaxeTier: 0,
+};
+
 export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.GRASS,
   BLOCK_IDS.DIRT,
@@ -3042,6 +3079,7 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.BANDEIRA_BRASIL,
   BLOCK_IDS.TAPETE_VERMELHO,
   BLOCK_IDS.TRONO_REI,
+  BLOCK_IDS.VITROLA,
   BLOCK_IDS.TRAVE_POSTE,
   BLOCK_IDS.TRAVE_TRAVESSAO,
   BLOCK_IDS.REDE_GOL,

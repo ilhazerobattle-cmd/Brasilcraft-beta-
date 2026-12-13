@@ -139,6 +139,27 @@ function desenharItemProprio(
   const info = getItemInfo(itemId);
   if (!info) return false;
 
+  // ---------- Discos colecionaveis da vitrola ----------
+  // Disco preto encorpado com sulcos, rotulo colorido de cada ritmo
+  // (a cor principal do item) e furinho no meio.
+  if (itemId >= I.DISCO_FORRO_VILA && itemId <= I.DISCO_BOSSA_PRAIA) {
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const d = Math.hypot(x - 7.5, y - 7.5);
+        if (d > 7.3) continue;
+        if (d < 1.1) { px(ctx, x, y, '#f8fafc'); continue; }
+        if (d < 3.1) { px(ctx, x, y, d < 2.2 ? hi : main); continue; }
+        const sulco = Math.floor(d * 2) % 2 === 0;
+        px(ctx, x, y, sulco ? '#1c1917' : '#33302c');
+      }
+    }
+    // Brilho diagonal no vinil.
+    for (const [x, y] of [[4, 3], [5, 3], [3, 4], [4, 4], [3, 5]] as const) px(ctx, x, y, '#78716c');
+    px(ctx, 7, 4, '#ffffff', 2, 1); // letrinha do rotulo
+    contorno(ctx, '#0c0a09');
+    return true;
+  }
+
   // ---------- Comidas brasileiras novas (estilo das imagens) ----------
   if (itemId === I.ESPETINHO) {
     linhaGorda(ctx, 2, 13, 13, 2, '#a97c50', 2);

@@ -53,6 +53,7 @@ import {
   type WeatherKind,
 } from '../shared/types.ts';
 import { soundEngine } from './audio.ts';
+import { TocadorVitrola, discosDoBau } from './vitrola.ts';
 import { buildChunkMesh, createChunkMeshBuilder, type ChunkMeshBuilder, type ChunkMeshGroup, disposeChunkMesh } from './chunkMesher.ts';
 import {
   createAnimalModel,
@@ -234,6 +235,10 @@ export interface HudSnapshot {
   nearbyMesaKey: string | null;
   /** Mesa de Encantamento perto/mirada (abrir para encantar). */
   nearbyEncantamentoKey: string | null;
+  /** Vitrola de Forró perto/mirada (ligar/desligar a sequência). */
+  nearbyVitrolaKey: string | null;
+  /** Vitrola tocando agora (nome do disco), para o botão do HUD. */
+  vitrolaTocandoNome: string | null;
   hurtFlashAt: number;
   questStage: number;
   questLabel: string;
@@ -765,6 +770,13 @@ export class BrasilWorldEngine {
   // guardado por mundo + dimensão + posição do bloco. Fica salvo
   // neste aparelho, como as edições de bloco e os pedidos da loja.
   private bausGuardados = new Map<string, Record<number, number>>();
+  // Vitrola de Forró: tocador da sequência de discos do baú
+  // encostado, posição dela e o disquinho 3D girando em cima.
+  private vitrolaTocador = new TocadorVitrola();
+  private vitrolaPos: { x: number; y: number; z: number; dim: string; bauKey: string } | null = null;
+  private vitrolaDiscoMesh: THREE.Group | null = null;
+  private vitrolaRotuloMesh: THREE.Mesh | null = null;
+  private vitrolaCheckAcc = 0;
   private collectedTrophies = new Set<string>();
   private soccerBall!: THREE.Mesh;
   private ballPos = new THREE.Vector3(-12, BASE_GROUND_Y + 1.36, -10);
@@ -1801,6 +1813,8 @@ export class BrasilWorldEngine {
       rig.group.rotation.y = ((h % 628) / 100);
 
       const loot: ShipwreckChestLoot[] = [
+        // Disco colecionavel da vitrola: premio de explorar o navio.
+        { itemId: ITEM_IDS.DISCO_BOSSA_PRAIA, count: 1 },
         { itemId: ITEM_IDS.GOLD_COIN, count: 4 + (h % 6) },
         { itemId: rarePool[(h + 1) % rarePool.length], count: 2 + (h % 3) },
         { itemId: rarePool[(h + 3) % rarePool.length], count: 1 + ((h >> 2) % 2) },
@@ -2299,6 +2313,8 @@ export class BrasilWorldEngine {
       // encostada no baú). Sem pointer lock, coloca ao soltar o
       // clique sem arrastar (onMouseUp); aqui só não abre nada.
       // Comida na mão principal e escudo continuam tendo prioridade.
+      const vitrolaMira = this.vitrolaNaMira();
+      if (vitrolaMira && this.alternarVitrola(vitrolaMira.x, vitrolaMira.y, vitrolaMira.z)) return;
       const mainInfo = getItemInfo(this.heldBlock);
       const comidaNaPrincipal = mainInfo?.kind === 'food' || mainInfo?.kind === 'potion';
       if (this.temItemDeColocarNaMao() && !comidaNaPrincipal && !this.hasShieldEquipped()) {
@@ -2463,6 +2479,8 @@ export class BrasilWorldEngine {
     } else if (this.codeIs(codigo, 'horn') && this.activeVehicleId) {
       soundEngine.playHorn();
     } else if (this.codeIs(codigo, 'place') && !this.activeVehicleId) {
+      const vitrolaMira = this.vitrolaNaMira();
+      if (vitrolaMira && this.alternarVitrola(vitrolaMira.x, vitrolaMira.y, vitrolaMira.z)) return;
       if (this.tentarAbrirLivro()) return;
       // Tecla de colocar com bloco na mão coloca; baú abre no E ou
       // clicando direto nele.
@@ -3545,6 +3563,164 @@ export class BrasilWorldEngine {
     return { ...(this.bausGuardados.get(bauKey) || {}) };
   }
 
+  // =====================================================================
+  // Vitrola de Forró (pedido do Gilberto): colocada em casa encostada
+  // num baú, toca EM SEQUÊNCIA os discos guardados nele, passando pro
+  // próximo sozinha. Tocar nela liga/desliga; o nome do disco aparece
+  // na tela; o volume cai com a distância; quebrar a vitrola ou o baú
+  // (ou sair do mundo) para a música.
+  // =====================================================================
+
+  /** Baú encostado na vitrola (6 lados), se houver. */
+  private bauEncostadoNaVitrola(x: number, y: number, z: number): string | null {
+    for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]] as const) {
+      const b = this.getBlockAt(x + dx, y + dy, z + dz);
+      if (b === BLOCK_IDS.CHEST || b === BLOCK_IDS.CARRINHO_BAU) {
+        return this.bauKey(x + dx, y + dy, z + dz);
+      }
+    }
+    return null;
+  }
+
+  /** Vitrola mirando (bloco alvo), se houver. */
+  private vitrolaNaMira(): { x: number; y: number; z: number } | null {
+    if (!this.targetBlock) return null;
+    const { x, y, z } = this.targetBlock;
+    return this.getBlockAt(x, y, z) === BLOCK_IDS.VITROLA ? { x, y, z } : null;
+  }
+
+  /** Liga/desliga a vitrola na posição (toque, E, botão do HUD). */
+  public alternarVitrola(x: number, y: number, z: number): boolean {
+    if (this.getBlockAt(x, y, z) !== BLOCK_IDS.VITROLA) return false;
+    this.handSwing = 1.0;
+    const atual = this.vitrolaPos;
+    if (atual && atual.x === x && atual.y === y && atual.z === z && atual.dim === this.dimension) {
+      this.pararVitrola();
+      this.callbacks.onPlayerStatusMsg?.('🎵 Vitrola desligada.');
+      this.pushHudSnapshot(true);
+      return true;
+    }
+    const bauKey = this.bauEncostadoNaVitrola(x, y, z);
+    if (!bauKey) {
+      this.callbacks.onPlayerStatusMsg?.(
+        '🎵 A vitrola precisa de um baú encostado nela: coloque o baú do ladinho, guarde os discos dentro e toque na vitrola!',
+      );
+      return true;
+    }
+    // Baú de estrutura ainda não aberto já nasce com o disco dele.
+    this.semearLootDaMina(bauKey);
+    this.semearLivroNasCasas(bauKey);
+    this.semearDiscosExploracao(bauKey);
+    const discos = discosDoBau(this.itensDoBau(bauKey));
+    if (discos.length === 0) {
+      this.callbacks.onPlayerStatusMsg?.(
+        '🎵 O baú encostado não tem disco nenhum. Ache discos explorando (vila, sertão, Capital, mina, navio...) e guarde no baú!',
+      );
+      return true;
+    }
+    this.vitrolaPos = { x, y, z, dim: this.dimension, bauKey };
+    this.vitrolaTocador.onTrocarDisco = (disco, indice, total) => {
+      this.callbacks.onPlayerStatusMsg?.(
+        `🎵 Tocando na vitrola (${indice + 1}/${total}): ${disco.nome.replace('Disco: ', '')} — ${disco.estilo}`,
+      );
+      this.atualizarDiscoGirando(disco.rotulo);
+      this.pushHudSnapshot(true);
+    };
+    if (!this.vitrolaTocador.iniciar(discos)) {
+      this.vitrolaPos = null;
+      return true;
+    }
+    this.mostrarDiscoGirando(x, y, z, discos[0].rotulo);
+    this.atualizarVolumeVitrola();
+    this.pushHudSnapshot(true);
+    return true;
+  }
+
+  /** Liga/desliga pela chave "x,y,z" do prompt do HUD. */
+  public alternarVitrolaNaChave(key: string): void {
+    const [x, y, z] = key.split(',').map(Number);
+    if ([x, y, z].every(Number.isFinite)) this.alternarVitrola(x, y, z);
+  }
+
+  private pararVitrola(): void {
+    this.vitrolaTocador.parar();
+    this.vitrolaPos = null;
+    if (this.vitrolaDiscoMesh) {
+      this.scene.remove(this.vitrolaDiscoMesh);
+      descartarGrupo(this.vitrolaDiscoMesh);
+      this.vitrolaDiscoMesh = null;
+      this.vitrolaRotuloMesh = null;
+    }
+  }
+
+  /** Disquinho 3D girando em cima da vitrola enquanto toca. */
+  private mostrarDiscoGirando(x: number, y: number, z: number, rotulo: string): void {
+    if (this.vitrolaDiscoMesh) {
+      this.scene.remove(this.vitrolaDiscoMesh);
+      descartarGrupo(this.vitrolaDiscoMesh);
+    }
+    const grupo = new THREE.Group();
+    const disco = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.36, 0.035, 24),
+      new THREE.MeshStandardMaterial({ color: '#1c1917', roughness: 0.45 }),
+    );
+    const rotuloMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.15, 0.15, 0.045, 20),
+      new THREE.MeshStandardMaterial({ color: rotulo, roughness: 0.6 }),
+    );
+    const agulha = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.05, 0.42),
+      new THREE.MeshStandardMaterial({ color: '#a8a29e', roughness: 0.4 }),
+    );
+    agulha.position.set(0.3, 0.05, -0.18);
+    agulha.rotation.y = 0.7;
+    grupo.add(disco, rotuloMesh, agulha);
+    grupo.position.set(x + 0.5, y + 1.04, z + 0.5);
+    this.scene.add(grupo);
+    this.vitrolaDiscoMesh = grupo;
+    this.vitrolaRotuloMesh = rotuloMesh;
+  }
+
+  private atualizarDiscoGirando(rotulo: string): void {
+    const mat = this.vitrolaRotuloMesh?.material as THREE.MeshStandardMaterial | undefined;
+    if (mat) mat.color.set(rotulo);
+  }
+
+  private atualizarVolumeVitrola(): void {
+    if (!this.vitrolaPos) return;
+    const d = Math.hypot(
+      this.pos.x - (this.vitrolaPos.x + 0.5),
+      this.pos.y - (this.vitrolaPos.y + 0.5),
+      this.pos.z - (this.vitrolaPos.z + 0.5),
+    );
+    const v = Math.max(0, 1 - d / 26);
+    this.vitrolaTocador.setVolume(0.95 * v * v);
+  }
+
+  /**
+   * A cada frame: disco girando. 4x por segundo: se a vitrola ou o
+   * baú sumiram (quebrados) ou o jogador trocou de dimensão, para;
+   * volume acompanha a distância.
+   */
+  private atualizarVitrola(dt: number): void {
+    if (!this.vitrolaPos) return;
+    if (this.vitrolaDiscoMesh) this.vitrolaDiscoMesh.rotation.y += dt * 4.2;
+    this.vitrolaCheckAcc += dt;
+    if (this.vitrolaCheckAcc < 0.25) return;
+    this.vitrolaCheckAcc = 0;
+    const { x, y, z, dim, bauKey } = this.vitrolaPos;
+    const [bx, by, bz] = (bauKey.split(':')[1] || '').split(',').map(Number);
+    const bauAindaLa = [bx, by, bz].every(Number.isFinite) &&
+      (this.getBlockAt(bx, by, bz) === BLOCK_IDS.CHEST ||
+       this.getBlockAt(bx, by, bz) === BLOCK_IDS.CARRINHO_BAU);
+    if (dim !== this.dimension || this.getBlockAt(x, y, z) !== BLOCK_IDS.VITROLA || !bauAindaLa) {
+      this.pararVitrola();
+      this.pushHudSnapshot(true);
+      return;
+    }
+    this.atualizarVolumeVitrola();
+  }
+
   /** Grava os itens de um baú e salva na hora (não some ao reentrar). */
   public definirItensDoBau(bauKey: string, itens: Record<number, number>): void {
     const limpos: Record<number, number> = {};
@@ -3673,9 +3849,73 @@ export class BrasilWorldEngine {
     this.salvarBaus();
   }
 
+  /**
+   * Discos colecionáveis da vitrola como prêmio de exploração
+   * (nunca da Loja), uma vez por baú e por mundo:
+   *  - Forró da Vila: baú de casa da Vila Brasilis;
+   *  - Baião do Sertão: baú de casinha de taipa do sertão;
+   *  - Xote da Capital: baús do salão real / da Capital;
+   *  - Samba do Rio: baú da mina abandonada ou da masmorra funda.
+   * (Bossa da Praia vem do navio naufragado e Frevo da Festa é drop
+   * raro do VULTROX.)
+   */
+  private semearDiscosExploracao(bauKey: string): void {
+    const partes = bauKey.split(':');
+    if (partes[0] !== 'overworld' || !partes[1]) return;
+    const [x, y, z] = partes[1].split(',').map(Number);
+    const bloco = this.getBlockAt(x, y, z);
+    if (bloco !== BLOCK_IDS.CHEST && bloco !== BLOCK_IDS.CARRINHO_BAU) return;
+    let disco = 0;
+    let onde = '';
+    if (x >= -24 && x <= 28 && z >= -24 && z <= 21) {
+      disco = ITEM_IDS.DISCO_FORRO_VILA; onde = 'baú da Vila Brasilis';
+    } else if (z >= -230 && z <= -105 && x >= -48 && x <= 48) {
+      disco = ITEM_IDS.DISCO_XOTE_CAPITAL; onde = 'baú da Capital do Brasil';
+    } else if (x >= -215 && x <= -75 && z >= -70 && z <= 90 && y >= 12) {
+      disco = ITEM_IDS.DISCO_BAIAO_SERTAO; onde = 'baú da casinha de taipa do sertão';
+    } else if (y >= 3 && y <= 10) {
+      const naMina = x >= -66 && x <= -34 && z >= 42 && z <= 62 && y <= 8;
+      let naMasmorra = false;
+      if (!naMina) {
+        for (let dx = -5; dx <= 5 && !naMasmorra; dx++) {
+          for (let dy = -2; dy <= 3 && !naMasmorra; dy++) {
+            for (let dz = -5; dz <= 5; dz++) {
+              if (this.getBlockAt(x + dx, y + dy, z + dz) === BLOCK_IDS.GERADOR_MONSTROS) {
+                naMasmorra = true; break;
+              }
+            }
+          }
+        }
+      }
+      if (naMina || naMasmorra) {
+        disco = ITEM_IDS.DISCO_SAMBA_RIO;
+        onde = naMasmorra ? 'baú da masmorra' : 'baú da mina abandonada';
+      }
+    }
+    if (!disco) return;
+    const chave = `brasilcraft_discos_${this.worldId}`;
+    let semeados: string[] = [];
+    try {
+      const raw = localStorage.getItem(chave);
+      if (raw) semeados = JSON.parse(raw) as string[];
+    } catch { /* segue sem registro */ }
+    if (semeados.includes(bauKey)) return;
+    semeados.push(bauKey);
+    try { localStorage.setItem(chave, JSON.stringify(semeados)); } catch { /* storage cheio */ }
+    const atual = { ...(this.bausGuardados.get(bauKey) || {}) };
+    atual[disco] = (atual[disco] || 0) + 1;
+    this.bausGuardados.set(bauKey, atual);
+    this.salvarBaus();
+    const nome = getItemInfo(disco)?.name.replace('Disco: ', '') || 'disco';
+    this.callbacks.onPlayerStatusMsg?.(
+      `🎵 Disco colecionável no ${onde}: ${nome}! Guarde no baú encostado na vitrola pra tocar.`,
+    );
+  }
+
   public abrirBau(bauKey: string): void {
     this.semearLootDaMina(bauKey);
     this.semearLivroNasCasas(bauKey);
+    this.semearDiscosExploracao(bauKey);
     this.miningHeld = false;
     this.rightMouseDown = false;
     this.exitPointerLock();
@@ -4316,6 +4556,8 @@ export class BrasilWorldEngine {
         this.eatHeldFood();
         return;
       }
+      const vitrolaMira = this.vitrolaNaMira();
+      if (vitrolaMira && this.alternarVitrola(vitrolaMira.x, vitrolaMira.y, vitrolaMira.z)) return;
       if (this.temItemDeColocarNaMao()) {
         this.placeBlockAtTarget();
         return;
@@ -6755,7 +6997,15 @@ export class BrasilWorldEngine {
       if (hitMob.kind === 'vultrox') {
         this.explodirRoxo(hitMob.x, hitMob.y, hitMob.z, 26);
         soundEngine.playVultroxGrito();
-        this.callbacks.onPlayerStatusMsg?.('👾 Você derrotou o VULTROX! Ele dropou o Fragmento Sombrio roxo — junta com um Frasco de Vidro pra fazer Poção de Velocidade.');
+        // Disco colecionavel raro: o Frevo da Festa as vezes cai dele.
+        const dropouFrevo = Math.random() < 0.35;
+        if (dropouFrevo) {
+          this.spawnDroppedItem(ITEM_IDS.DISCO_FREVO_FESTA, 1,
+            hitMob.x, hitMob.y + 0.8, hitMob.z, 0.8, 3.6, 0, true);
+        }
+        this.callbacks.onPlayerStatusMsg?.(dropouFrevo
+          ? '👾 Você derrotou o VULTROX! Ele dropou o Fragmento Sombrio e o disco raro Frevo da Festa 🎵 — guarda no baú da vitrola!'
+          : '👾 Você derrotou o VULTROX! Ele dropou o Fragmento Sombrio roxo — junta com um Frasco de Vidro pra fazer Poção de Velocidade.');
         // As sombras somem junto com o dono.
         for (const s of this.mobs.filter((m) => m.donoSombraId === hitMob.id)) {
           this.explodirRoxo(s.x, s.y, s.z, 10);
@@ -8515,9 +8765,11 @@ export class BrasilWorldEngine {
    * baú/fornalha aparece: o toque/clique é da cama.
    */
   private interativoValendo():
-    | { tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao'; key: string }
+    | { tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao' | 'vitrola'; key: string }
     | null {
     if (this.camaDaVilaNaMira()) return null;
+    const vitrolaMirada = this.vitrolaNaMira();
+    if (vitrolaMirada) return { tipo: 'vitrola', key: `${vitrolaMirada.x},${vitrolaMirada.y},${vitrolaMirada.z}` };
     const bauMirado = this.findTargetedBauKey();
     if (bauMirado) return { tipo: 'bau', key: bauMirado };
     const fornalhaMirada = this.findTargetedFurnaceKey();
@@ -8541,15 +8793,16 @@ export class BrasilWorldEngine {
     const px = Math.floor(this.pos.x);
     const py = Math.floor(this.pos.y);
     const pz = Math.floor(this.pos.z);
-    let melhor: { tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao'; key: string } | null = null;
+    let melhor: { tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao' | 'vitrola'; key: string } | null = null;
     let melhorDist = 12.25; // até 3,5 blocos do centro
     for (let dx = -3; dx <= 3; dx++) {
       for (let dy = -2; dy <= 3; dy++) {
         for (let dz = -3; dz <= 3; dz++) {
           const x = px + dx, y = py + dy, z = pz + dz;
           const b = this.getBlockAt(x, y, z);
-          let cand: { tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao'; key: string } | null = null;
-          if (b === BLOCK_IDS.CHEST || b === BLOCK_IDS.CARRINHO_BAU) cand = { tipo: 'bau', key: this.bauKey(x, y, z) };
+          let cand: { tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao' | 'vitrola'; key: string } | null = null;
+          if (b === BLOCK_IDS.VITROLA) cand = { tipo: 'vitrola', key: `${x},${y},${z}` };
+          else if (b === BLOCK_IDS.CHEST || b === BLOCK_IDS.CARRINHO_BAU) cand = { tipo: 'bau', key: this.bauKey(x, y, z) };
           else if (b === BLOCK_IDS.FURNACE) cand = { tipo: 'fornalha', key: this.fornalhaKey(x, y, z, false) };
           else if (b === BLOCK_IDS.GRILL) cand = { tipo: 'fornalha', key: this.fornalhaKey(x, y, z, true) };
           else if (b === BLOCK_IDS.MESA_CONSTRUCAO) cand = { tipo: 'mesa', key: `${x},${y},${z}` };
@@ -8804,7 +9057,11 @@ export class BrasilWorldEngine {
   }
 
   /** Abre o interativo certo pela chave (baú/fornalha/mesas). */
-  private abrirInterativo(tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao', key: string): void {
+  private abrirInterativo(tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao' | 'vitrola', key: string): void {
+    if (tipo === 'vitrola') {
+      this.alternarVitrolaNaChave(key);
+      return;
+    }
     if (tipo === 'bau') {
       this.abrirBau(key);
       return;
@@ -8836,6 +9093,9 @@ export class BrasilWorldEngine {
     const { x, y, z, bloco } = blocoHit;
     // Só interage de perto, igual ao E.
     if (Math.hypot(x + 0.5 - this.pos.x, y + 0.5 - this.pos.y, z + 0.5 - this.pos.z) > 6.5) return false;
+    if (bloco === BLOCK_IDS.VITROLA) {
+      return this.alternarVitrola(x, y, z);
+    }
     if (bloco === BLOCK_IDS.CHEST || bloco === BLOCK_IDS.CARRINHO_BAU) {
       this.abrirBau(this.bauKey(x, y, z));
       return true;
@@ -10283,6 +10543,7 @@ export class BrasilWorldEngine {
       this.pollGamepad(dt);
       // Som do ambiente 4x por segundo (era todo frame): passarinho,
       // vento e onda não precisam de 60 atualizações por segundo.
+      this.atualizarVitrola(dt);
       this.ambienceAcc += dt;
       if (this.ambienceAcc >= 0.25) {
         const currentBiome = getBiomeAt(this.pos.x, this.pos.z);
@@ -14032,6 +14293,7 @@ export class BrasilWorldEngine {
     const nearbyFurnaceKey = interativo?.tipo === 'fornalha' ? interativo.key : null;
     const nearbyMesaKey = interativo?.tipo === 'mesa' ? interativo.key : null;
     const nearbyEncantamentoKey = interativo?.tipo === 'encantamento' ? interativo.key : null;
+    const nearbyVitrolaKey = interativo?.tipo === 'vitrola' ? interativo.key : null;
     const nearbyNpc = inVehicle || nearbyVehicle || nearbyChest || interativo ? null : this.findNearbyNpc();
 
     const allPlayers: PlayerState[] = [
@@ -14124,6 +14386,8 @@ export class BrasilWorldEngine {
       nearbyFurnaceKey,
       nearbyMesaKey,
       nearbyEncantamentoKey,
+      nearbyVitrolaKey,
+      vitrolaTocandoNome: this.vitrolaTocador.discoAtual?.nome.replace('Disco: ', '') ?? null,
       hurtFlashAt: this.hurtFlashAt,
       questStage: this.getQuestStage(),
       questLabel: this.getQuestLabel(),
@@ -14134,6 +14398,7 @@ export class BrasilWorldEngine {
 
   public dispose() {
     this.disposed = true;
+    this.pararVitrola();
     this.exitPointerLock();
     document.documentElement.classList.remove('bc-mouse-sem-cursor');
     soundEngine.stopVehicleAudio();
