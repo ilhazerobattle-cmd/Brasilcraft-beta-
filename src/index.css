@@ -57,3 +57,11 @@
 html.bc-mouse-sem-cursor, html.bc-mouse-sem-cursor * {
   cursor: none !important;
 }
+
+/* Fome igual Minecraft: coxinhas tremem quando a saturação acaba
+   (o próximo esforço já tira coxinha de verdade). */
+@keyframes fome-treme {
+  from { transform: translateY(0); }
+  to { transform: translateY(1.5px); }
+}
+.fome-treme { animation: fome-treme 0.22s ease-in-out infinite alternate; }

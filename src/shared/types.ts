@@ -1635,9 +1635,9 @@ export const CROPS: CropDef[] = [
   { name: 'Mandioca', cropBlock: BLOCK_IDS.CROP_MANDIOCA, seedId: ITEM_IDS.SEMENTE_MANDIOCA, foodId: ITEM_IDS.MANDIOCA, growSeconds: 75, foodCount: 2, hungerRestore: 4, previewColor: '#a3e635', accentColor: '#365314' },
   { name: 'Trigo', cropBlock: BLOCK_IDS.CROP_TRIGO, seedId: ITEM_IDS.SEMENTE_TRIGO, foodId: ITEM_IDS.TRIGO, growSeconds: 60, foodCount: 2, hungerRestore: 2, previewColor: '#eab308', accentColor: '#a16207' },
   { name: 'Cenoura', cropBlock: BLOCK_IDS.CROP_CENOURA, seedId: ITEM_IDS.SEMENTE_CENOURA, foodId: ITEM_IDS.CENOURA, growSeconds: 60, foodCount: 3, hungerRestore: 3, previewColor: '#f97316', accentColor: '#15803d' },
-  { name: 'Batata', cropBlock: BLOCK_IDS.CROP_BATATA, seedId: ITEM_IDS.SEMENTE_BATATA, foodId: ITEM_IDS.BATATA, growSeconds: 60, foodCount: 3, hungerRestore: 2, previewColor: '#d6a35c', accentColor: '#92400e' },
+  { name: 'Batata', cropBlock: BLOCK_IDS.CROP_BATATA, seedId: ITEM_IDS.SEMENTE_BATATA, foodId: ITEM_IDS.BATATA, growSeconds: 60, foodCount: 3, hungerRestore: 1, previewColor: '#d6a35c', accentColor: '#92400e' },
   { name: 'Abóbora', cropBlock: BLOCK_IDS.CROP_ABOBORA, seedId: ITEM_IDS.SEMENTE_ABOBORA, foodId: ITEM_IDS.ABOBORA, growSeconds: 110, foodCount: 1, hungerRestore: 6, previewColor: '#ea580c', accentColor: '#365314' },
-  { name: 'Melancia', cropBlock: BLOCK_IDS.CROP_MELANCIA, seedId: ITEM_IDS.SEMENTE_MELANCIA, foodId: ITEM_IDS.MELANCIA, growSeconds: 110, foodCount: 2, hungerRestore: 5, previewColor: '#22c55e', accentColor: '#dc2626' },
+  { name: 'Melancia', cropBlock: BLOCK_IDS.CROP_MELANCIA, seedId: ITEM_IDS.SEMENTE_MELANCIA, foodId: ITEM_IDS.MELANCIA, growSeconds: 110, foodCount: 2, hungerRestore: 2, previewColor: '#22c55e', accentColor: '#dc2626' },
   { name: 'Feijão', cropBlock: BLOCK_IDS.CROP_FEIJAO, seedId: ITEM_IDS.SEMENTE_FEIJAO, foodId: ITEM_IDS.FEIJAO, growSeconds: 70, foodCount: 3, hungerRestore: 4, previewColor: '#7c2d12', accentColor: '#451a03' },
   { name: 'Arroz', cropBlock: BLOCK_IDS.CROP_ARROZ, seedId: ITEM_IDS.SEMENTE_ARROZ, foodId: ITEM_IDS.ARROZ, growSeconds: 70, foodCount: 3, hungerRestore: 4, previewColor: '#fef9c3', accentColor: '#a3a380' },
   { name: 'Tomate', cropBlock: BLOCK_IDS.CROP_TOMATE, seedId: ITEM_IDS.SEMENTE_TOMATE, foodId: ITEM_IDS.TOMATE, growSeconds: 65, foodCount: 3, hungerRestore: 3, previewColor: '#ef4444', accentColor: '#15803d' },
@@ -1674,9 +1674,9 @@ const FARM_FOODS: [number, string, number, string, string][] = [
   [ITEM_IDS.FRANGO_ASSADO, 'Frango Assado', 6, '#d97706', '#92400e'],
   [ITEM_IDS.OVO, 'Ovo', 2, '#fef3c7', '#f59e0b'],
   [ITEM_IDS.LEITE, 'Leite', 4, '#ffffff', '#cbd5e1'],
-  [ITEM_IDS.CARNEIRO_CRU, 'Carne de Carneiro Crua', 3, '#fca5a5', '#991b1b'],
-  [ITEM_IDS.CARNEIRO_ASSADO, 'Carne de Carneiro Assada', 7, '#78350f', '#451a03'],
-  [ITEM_IDS.PAO, 'Pão', 5, '#fcd34d', '#b45309'],
+  [ITEM_IDS.CARNEIRO_CRU, 'Carne de Carneiro Crua', 2, '#fca5a5', '#991b1b'],
+  [ITEM_IDS.CARNEIRO_ASSADO, 'Carne de Carneiro Assada', 6, '#78350f', '#451a03'],
+  [ITEM_IDS.PAO, 'Pão', 6, '#fcd34d', '#b45309'],
   [ITEM_IDS.BATATA_ASSADA, 'Batata Assada', 5, '#d6a35c', '#92400e'],
 ];
 for (const [id, name, hungerRestore, previewColor, accentColor] of FARM_FOODS) {
@@ -1867,11 +1867,11 @@ const ITENS_NOVOS: [number, string, ItemKind, number, string, string, number?][]
   [ITEM_IDS.BUSSOLA, 'Bússola', 'material', 0, '#334155', '#ef4444'],
   [ITEM_IDS.RELOGIO, 'Relógio', 'material', 0, '#facc15', '#92400e'],
   [ITEM_IDS.MAPA_ITEM, 'Mapa', 'material', 0, '#fef3c7', '#65a30d'],
-  [ITEM_IDS.MACA_DOURADA, 'Maçã Dourada', 'food', 0, '#facc15', '#b45309', 8],
+  [ITEM_IDS.MACA_DOURADA, 'Maçã Dourada', 'food', 0, '#facc15', '#b45309', 4],
   [ITEM_IDS.BOLO, 'Bolo', 'food', 0, '#f8fafc', '#dc2626', 10],
-  [ITEM_IDS.BISCOITO, 'Biscoito', 'food', 0, '#d6a35c', '#78350f', 3],
+  [ITEM_IDS.BISCOITO, 'Biscoito', 'food', 0, '#d6a35c', '#78350f', 2],
   [ITEM_IDS.TORTA_ABOBORA, 'Torta de Abóbora', 'food', 0, '#ea580c', '#facc15', 8],
-  [ITEM_IDS.ENSOPADO_COGUMELO, 'Ensopado de Cogumelo', 'food', 0, '#b45309', '#dc2626', 7],
+  [ITEM_IDS.ENSOPADO_COGUMELO, 'Ensopado de Cogumelo', 'food', 0, '#b45309', '#dc2626', 6],
   [ITEM_IDS.FRASCO_VIDRO, 'Frasco de Vidro', 'material', 0, '#bae6fd', '#38bdf8'],
   [ITEM_IDS.POLVORA, 'Pólvora', 'material', 0, '#57534e', '#1c1917'],
   [ITEM_IDS.REDSTONE, 'Pó de Redstone', 'material', 0, '#dc2626', '#7f1d1d'],
@@ -1938,6 +1938,38 @@ for (const crop of CROPS) {
     previewColor: crop.previewColor,
     accentColor: crop.accentColor,
   };
+}
+
+
+// Saturação das comidas igual ao Minecraft: comida boa (carne assada)
+// segura a fome por muito mais tempo que comida fraca (biscoito).
+{
+  const saturacaoMinecraft: Record<number, number> = {
+    [ITEM_IDS.BIFE_ASSADO]: 12.8,
+    [ITEM_IDS.PORCO_ASSADO]: 12.8,
+    [ITEM_IDS.COOKED_MEAT]: 12.8,
+    [ITEM_IDS.CARNEIRO_ASSADO]: 9.6,
+    [ITEM_IDS.MACA_DOURADA]: 9.6,
+    [ITEM_IDS.FRANGO_ASSADO]: 7.2,
+    [ITEM_IDS.PAO]: 7.2,
+    [ITEM_IDS.ENSOPADO_COGUMELO]: 7.2,
+    [ITEM_IDS.BATATA_ASSADA]: 6.0,
+    [ITEM_IDS.TORTA_ABOBORA]: 4.8,
+    [ITEM_IDS.CENOURA]: 3.6,
+    [ITEM_IDS.MACA]: 2.4,
+    [ITEM_IDS.BIFE_CRU]: 1.8,
+    [ITEM_IDS.PORCO_CRU]: 1.8,
+    [ITEM_IDS.RAW_MEAT]: 1.8,
+    [ITEM_IDS.FRANGO_CRU]: 1.2,
+    [ITEM_IDS.CARNEIRO_CRU]: 1.2,
+    [ITEM_IDS.MELANCIA]: 1.2,
+    [ITEM_IDS.BATATA]: 0.6,
+    [ITEM_IDS.RAW_FISH]: 0.4,
+    [ITEM_IDS.BISCOITO]: 0.4,
+  };
+  for (const [id, sat] of Object.entries(saturacaoMinecraft)) {
+    if (ITEM_DEFS[Number(id)]) ITEM_DEFS[Number(id)].saturationRestore = sat;
+  }
 }
 
 

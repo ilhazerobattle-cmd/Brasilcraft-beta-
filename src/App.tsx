@@ -1726,7 +1726,12 @@ export default function App() {
       dormindoRef.current = false;
       setDormindo(false);
       // Amanheceu/morreu/saiu no meio dos 1,9 s: não finge que dormiu.
-      if (engine.tentarDormirNaCama()) showToast(msgAcordou);
+      if (engine.tentarDormirNaCama()) {
+        // Dormiu: o ciclo volta pro automatico (preset congelado em
+        // Noite nao pode prender o jogo no escuro ao entrar de novo).
+        setTimePreset('auto');
+        showToast(msgAcordou);
+      }
     }, 1900);
   }, [showToast]);
 
@@ -1766,7 +1771,7 @@ export default function App() {
       // Salvamento: volta exatamente como estava (inventário, barra,
       // segunda mão, armadura, moedas, encantamentos, caixões).
       // Atualizar o jogo por cima não apaga nada disto.
-      let posSalva: { x: number; y: number; z: number; yaw?: number; pitch?: number; hp?: number; hunger?: number; dimension?: string } | null = null;
+      let posSalva: { x: number; y: number; z: number; yaw?: number; pitch?: number; hp?: number; hunger?: number; saturation?: number; timeOfDay?: number; dimension?: string } | null = null;
       let carregouSave = false;
       try {
         const chave = `brasilcraft_save_${world.id}_${clean.toLowerCase()}`;
@@ -2944,7 +2949,6 @@ export default function App() {
   const hasShield = mainInfo?.kind === 'shield' || offhandInfo?.kind === 'shield';
   const offhandCount = offhandItem === 0 ? '' : Math.min(PILHA_MAXIMA, creativeMode ? PILHA_MAXIMA : inventory[offhandItem] || 0);
   const heartsCount = Math.ceil(hud.hp / 2);
-  const hungerCount = Math.ceil(hud.hunger / 2);
   const bubblesCount = Math.ceil((hud.oxygen / Math.max(1, hud.maxOxygen)) * 10);
 
   // Configurações completas (as mesmas do lobby): uma fonte só, usada no
@@ -4507,14 +4511,25 @@ export default function App() {
                     title={`Fome: ${hud.hunger}/${hud.maxHunger} · Saturação ${hud.saturation.toFixed(1)}`}
                   >
                     {Array.from({ length: 10 }).map((_, idx) => {
-                      const filled = idx < hungerCount;
+                      // Meia coxinha igual Minecraft: cada ícone vale 2.
+                      const fracao = Math.max(0, Math.min(1, (hud.hunger - idx * 2) / 2));
+                      const treme = hud.saturation <= 0 && hud.hunger < hud.maxHunger;
                       return (
-                        <Utensils
+                        <span
                           key={idx}
-                          className={`h-2.5 w-2.5 sm:h-3 sm:w-3 ${
-                            filled ? 'text-amber-400' : 'text-slate-700'
-                          }`}
-                        />
+                          className={`relative inline-block h-2.5 w-2.5 sm:h-3 sm:w-3 ${treme ? 'fome-treme' : ''}`}
+                          style={treme ? { animationDelay: `${idx * 0.05}s` } : undefined}
+                        >
+                          <Utensils className="absolute inset-0 h-full w-full text-slate-700" />
+                          {fracao > 0 && (
+                            <span
+                              className="absolute inset-y-0 left-0 overflow-hidden"
+                              style={{ width: `${fracao * 100}%` }}
+                            >
+                              <Utensils className="h-2.5 w-2.5 text-amber-400 sm:h-3 sm:w-3" />
+                            </span>
+                          )}
+                        </span>
                       );
                     })}
                   </div>

@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121178,
-  "marca": "ajustes-3 · 13/12",
+  "versionCode": 2026121179,
+  "marca": "fome-minecraft · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "AJUSTES 3 - item fantasma na mao corrigido: trocar para um slot VAZIO agora deixa a mao vazia de verdade (antes o livro/item anterior continuava aparecendo na mao mesmo sem nada no slot). Trocar entre itens tambem nao empilha mais os modelos um em cima do outro. Vale para mao principal, mao esquerda/escudo, primeira e terceira pessoa, e para os outros jogadores que voce ve no online. De quebra, a armadura vestida tambem nao empilha mais peca antiga ao trocar."
+  "novidades": "FOME IGUAL MINECRAFT: correr, pular (mais ainda correndo), quebrar bloco, atacar e nadar gastam fome; tomar dano de ataque e cair de lugar alto tambem dao fome. Com 9 coxinhas ou mais a vida regenera gastando fome, barriga cheia com saturacao regenera rapidinho; fome zerada tira vida ate meio coracao; com 3 coxinhas ou menos nao da para correr. Comidas com valores do Minecraft (carne assada enche 4 coxinhas e segura a fome por muito tempo, pao 3, maca 2) e meia coxinha no HUD, que treme quando a saturacao acaba. Barriga cheia nao come, exceto maca dourada. E o bug de ficar preso na noite foi corrigido: o tempo anda sozinho, amanhece depois da noite e dormir na cama pula para a manha de verdade."
 }

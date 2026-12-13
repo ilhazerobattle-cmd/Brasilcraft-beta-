@@ -592,6 +592,10 @@ export class BrasilWorldEngine {
   public autoTime = true;
   public manualTimeOfDay = 0.5;
   private offlineStartMs = Date.now();
+  // Dormir no online pula o relogio DESTE jogador para a manha
+  // (o servidor nao tem voto de dormir); ceu, HUD e regra de dormir
+  // usam o mesmo relogio, entao nunca dessincronizam.
+  private sleepShiftMs = 0;
   private rainLines!: THREE.LineSegments;
   private rainPositions!: Float32Array;
   private lightningFlash = 0;
@@ -3740,6 +3744,8 @@ export class BrasilWorldEngine {
     serverUrl?: string;
   }) {
     this.playMode = opts.mode;
+    this.sleepShiftMs = 0;
+    this.offlineStartMs = Date.now();
     this.worldId = opts.worldId || (opts.mode === 'online' ? 'online-default' : 'offline-default');
     this.carregarCamasQuebradas();
     this.carregarBaus();
@@ -3965,26 +3971,27 @@ export class BrasilWorldEngine {
    * Dormir na cama: à noite, pula para a manhã (igual ao Minecraft).
    * Devolve true se dormiu; de dia devolve false (só marca o spawn).
    */
-  /** Da para dormir agora? (noite, mundo offline ou relogio manual) */
+  /** Da para dormir agora? Se esta escuro (noite), da - em qualquer
+   *  modo. Ceu, relogio do HUD e esta regra usam o mesmo getTimeOfDay. */
   public podeDormirAgora(): boolean {
     const t = this.getTimeOfDay();
-    const noite = t >= 0.8 || t < 0.25;
-    if (!noite) return false;
-    return !this.autoTime || this.playMode === 'offline';
+    return t >= 0.77 || t < 0.25;
   }
 
   public tentarDormirNaCama(): boolean {
     const t = this.getTimeOfDay();
-    const noite = t >= 0.8 || t < 0.25;
+    const noite = t >= 0.77 || t < 0.25;
     if (!noite) return false;
-    if (!this.autoTime) {
-      this.manualTimeOfDay = 0.32;
-    } else if (this.playMode === 'offline') {
-      // Relógio offline: rebobina o início para ser manhã (0,32 do dia).
-      this.offlineStartMs = Date.now() - (0.32 - 0.38) * DAY_CYCLE_SEC * 1000;
+    if (this.playMode === 'online' && this.autoTime) {
+      // Online: adianta o relogio deste jogador ate a manha (0,32).
+      const falta = ((0.32 - t) % 1 + 1) % 1;
+      this.sleepShiftMs += falta * DAY_CYCLE_SEC * 1000;
     } else {
-      // Online o relógio é do servidor: não dá para pular a noite aqui.
-      return false;
+      // Offline/manual: rebobina o relogio para ser manha (0,32) e
+      // volta pro automatico, senao o preset congelado (ex.: Noite)
+      // prendia o jogo na noite ao entrar de novo.
+      this.autoTime = true;
+      this.offlineStartMs = Date.now() - (0.32 - 0.38) * DAY_CYCLE_SEC * 1000;
     }
     // Acorda recuperado igual ao Minecraft: vida cheia.
     this.hp = this.maxHp;
@@ -7014,7 +7021,7 @@ export class BrasilWorldEngine {
           this.sendWs({ type: 'block:set', x: cx, y: cy, z: cz, blockId: BLOCK_IDS.AIR });
         }
         soundEngine.playBreak();
-        this.addExhaustion(0.04);
+        this.addExhaustion(0.01);
         this.spawnBlockDebris(x, y, z, molduraId, 12);
         this.spawnDroppedItem(mioloId, 1, x + 0.5, y + 0.7, z + 0.5, 0, 1.6, 0, true);
         this.callbacks.onPlayerStatusMsg?.('✨ Você desmontou o portal e pegou ele de volta!');
@@ -7024,7 +7031,7 @@ export class BrasilWorldEngine {
         // Moldura sozinha, sem portal: quebra normal, sem dropar portal.
         this.setBlockLocal(x, y, z, BLOCK_IDS.AIR);
         soundEngine.playBreak();
-        this.addExhaustion(0.04);
+        this.addExhaustion(0.01);
         this.spawnBlockDebris(x, y, z, prevId, 10);
         this.sendWs({ type: 'block:set', x, y, z, blockId: BLOCK_IDS.AIR });
         return;
@@ -7039,7 +7046,7 @@ export class BrasilWorldEngine {
       this.setBlockLocal(x, yBaixo, z, BLOCK_IDS.AIR);
       this.setBlockLocal(x, yBaixo + 1, z, BLOCK_IDS.AIR);
       soundEngine.playBreak();
-      this.addExhaustion(0.04);
+      this.addExhaustion(0.01);
       this.spawnBlockDebris(x, y, z, BLOCK_IDS.PORTA, 10);
       this.spawnDroppedItem(BLOCK_IDS.PORTA, 1, x + 0.5, yBaixo + 0.7, z + 0.5, 0, 1.6, 0, true);
       this.sendWs({ type: 'block:set', x, y: yBaixo, z, blockId: BLOCK_IDS.AIR });
@@ -7059,7 +7066,7 @@ export class BrasilWorldEngine {
         this.sendWs({ type: 'block:set', x: cab[0], y: cab[1], z: cab[2], blockId: BLOCK_IDS.AIR });
       }
       soundEngine.playBreak();
-      this.addExhaustion(0.04);
+      this.addExhaustion(0.01);
       this.spawnBlockDebris(x, y, z, BLOCK_IDS.BED, 12);
       this.spawnDroppedItem(
         BLOCK_IDS.BED, 1,
@@ -7116,7 +7123,7 @@ export class BrasilWorldEngine {
       this.setBlockLocal(baseX, baseY, baseZ, BLOCK_IDS.AIR);
       this.sendWs({ type: 'block:set', x: baseX, y: baseY, z: baseZ, blockId: BLOCK_IDS.AIR });
       soundEngine.playBreak();
-      this.addExhaustion(0.04);
+      this.addExhaustion(0.01);
       this.spawnBlockDebris(x, y, z, prevId, 10);
       this.spawnDroppedItem(
         grudento ? BLOCK_IDS.PISTAO_GRUDENTO_N : BLOCK_IDS.PISTAO_N,
@@ -7177,7 +7184,7 @@ export class BrasilWorldEngine {
       this.plantacoes.delete(chavePlantacao);
       this.salvarPlantacoes();
       soundEngine.playBreak();
-      this.addExhaustion(0.04);
+      this.addExhaustion(0.01);
       this.spawnBlockDebris(x, y, z, prevId, 10);
       if (madura) {
         this.spawnDroppedItem(cropColhida.foodId, cropColhida.foodCount, x + 0.5, y + 0.6, z + 0.5, 0.2, 2.4, 0.1, true);
@@ -7222,7 +7229,7 @@ export class BrasilWorldEngine {
         this.salvarPlantacoes();
       }
       soundEngine.playBreak();
-      this.addExhaustion(0.04);
+      this.addExhaustion(0.01);
       this.spawnBlockDebris(x, y, z, prevId, 10);
       this.spawnDroppedItem(ITEM_IDS.CANA_ACUCAR, gomos, x + 0.5, y + 0.6, z + 0.5, 0.2, 2.4, 0.1, true);
       this.callbacks.onPlayerStatusMsg?.(
@@ -7232,7 +7239,7 @@ export class BrasilWorldEngine {
     }
     this.setBlockLocal(x, y, z, BLOCK_IDS.AIR);
     soundEngine.playBreak();
-    this.addExhaustion(0.04);
+    this.addExhaustion(0.01);
     // Ferramenta na mão gasta durabilidade ao quebrar bloco.
     const ferramenta = getItemInfo(this.heldBlock);
     if (ferramenta && ['pickaxe', 'axe', 'shovel', 'sword'].includes(ferramenta.kind)) {
@@ -7348,7 +7355,7 @@ export class BrasilWorldEngine {
     const group = this.bedMeshes.get(casaId);
     if (group) group.visible = false;
     soundEngine.playBreak();
-    this.addExhaustion(0.04);
+    this.addExhaustion(0.01);
     this.spawnBlockDebris(Math.floor(x), BASE_GROUND_Y + 1, Math.floor(z), BLOCK_IDS.BED, 12);
     this.spawnDroppedItem(BLOCK_IDS.BED, 1, x, BASE_GROUND_Y + 1.6, z, 0, 1.2, 0, true);
     this.callbacks.onBedBroken?.(casaId);
@@ -8160,7 +8167,9 @@ export class BrasilWorldEngine {
       return true;
     }
     const food = usable;
-    if (!this.creativeMode && this.hunger >= this.maxHunger) {
+    // Barriga cheia não come — exceto maçã dourada, igual Minecraft.
+    const macaDourada = food.id === ITEM_IDS.MACA_DOURADA;
+    if (!this.creativeMode && !macaDourada && this.hunger >= this.maxHunger) {
       this.callbacks.onPlayerStatusMsg?.('Você já está com a fome cheia!');
       return false;
     }
@@ -8171,7 +8180,9 @@ export class BrasilWorldEngine {
     const restaurou = food.hungerRestore ?? 4;
     this.hunger = Math.min(this.maxHunger, this.hunger + restaurou);
     this.saturation = Math.min(this.hunger, this.saturation + (food.saturationRestore ?? 3));
-    this.hp = Math.min(this.maxHp, this.hp + Math.ceil(restaurou / 4));
+    // Comida não cura direto igual Minecraft: quem cura é a
+    // regeneração com a fome cheia. Maçã dourada é a exceção.
+    if (macaDourada) this.hp = Math.min(this.maxHp, this.hp + 4);
     this.handSwing = 0.9;
     soundEngine.playEat();
     // Carne/peixe cru: da para comer, mas com risco igual ao
@@ -8207,6 +8218,10 @@ export class BrasilWorldEngine {
 
   private applyPlayerDamage(rawDmg: number, deathReason: string, soundKind: 'hurt' | 'fall' = 'hurt') {
     if (this.creativeMode || this.morto) return;
+    // Tomar dano gasta fome (pedido do Gilberto, igual Minecraft):
+    // pancada de mob/flecha e queda de lugar alto dão fome. Quanto
+    // maior o dano, mais fome gasta.
+    if (rawDmg > 0) this.addExhaustion(Math.min(2.0, 0.1 + rawDmg * 0.15));
     // Armadura vestida gasta durabilidade ao tomar dano (não na queda).
     if (soundKind === 'hurt') {
       for (const id of [this.armor.helmet, this.armor.chestplate, this.armor.leggings, this.armor.boots]) {
@@ -8457,12 +8472,14 @@ export class BrasilWorldEngine {
     return {
       x: this.pos.x, y: this.pos.y, z: this.pos.z,
       yaw: this.yaw, pitch: this.pitch,
-      hp: this.hp, hunger: this.hunger, dimension: this.dimension,
+      hp: this.hp, hunger: this.hunger, saturation: this.saturation,
+      timeOfDay: this.getTimeOfDay(),
+      dimension: this.dimension,
     };
   }
 
   /** Volta para onde estava (save) com vida/fome salvas. */
-  public restaurarDoSave(d: { x: number; y: number; z: number; yaw?: number; pitch?: number; hp?: number; hunger?: number; dimension?: string }) {
+  public restaurarDoSave(d: { x: number; y: number; z: number; yaw?: number; pitch?: number; hp?: number; hunger?: number; saturation?: number; timeOfDay?: number; dimension?: string }) {
     if (d.dimension && d.dimension !== this.dimension) {
       this.enterDimension(d.dimension as DimensionId, Math.floor(d.x), Math.floor(d.z));
     }
@@ -8471,6 +8488,15 @@ export class BrasilWorldEngine {
     if (typeof d.pitch === 'number') this.pitch = d.pitch;
     if (typeof d.hp === 'number' && d.hp > 0) this.hp = Math.min(this.maxHp, d.hp);
     if (typeof d.hunger === 'number') this.hunger = Math.max(0, Math.min(this.maxHunger, d.hunger));
+    // Saturação salva junto; save antigo sem ela mantém o padrão.
+    if (typeof d.saturation === 'number') {
+      this.saturation = Math.max(0, Math.min(this.hunger, d.saturation));
+    }
+    // Horario salvo volta e continua andando (offline automatico).
+    if (typeof d.timeOfDay === 'number' && this.playMode === 'offline' && this.autoTime) {
+      const t = ((d.timeOfDay % 1) + 1) % 1;
+      this.offlineStartMs = Date.now() - (((t - 0.38) % 1 + 1) % 1) * DAY_CYCLE_SEC * 1000;
+    }
     this.vel.set(0, 0, 0);
     this.fallPeakY = this.pos.y;
     this.pushHudSnapshot(true);
@@ -10265,15 +10291,23 @@ export class BrasilWorldEngine {
         this.spawnBolhasLava();
       }
 
-      // Gentle Minecraft hunger regen & starvation
-      if (!this.morto && this.hp < this.maxHp && this.damageCooldown <= 0 && (this.creativeMode || this.hunger >= 18)) {
+      // Fome igual Minecraft: com 9+ coxinhas a vida regenera
+      // gastando fome; barriga cheia com saturação regenera rápido;
+      // fome zerada tira vida até meio coração (não mata de fome).
+      const podeRegenerar = !this.morto && this.hp < this.maxHp
+        && (this.creativeMode || this.hunger >= 18);
+      if (podeRegenerar) {
+        const rapido = this.creativeMode || (this.hunger >= this.maxHunger && this.saturation > 0);
         this.regenTimer += dt;
-        if (this.regenTimer >= 3.5) {
+        if (this.regenTimer >= (rapido ? 0.5 : 4.0) && this.damageCooldown <= 0) {
           this.regenTimer = 0;
           this.hp = Math.min(this.maxHp, this.hp + 1);
-          this.addExhaustion(1.2);
+          if (!this.creativeMode) this.addExhaustion(rapido ? 4.0 : 6.0);
         }
-      } else if (!this.morto && !this.creativeMode && this.hunger === 0) {
+      } else {
+        this.regenTimer = 0;
+      }
+      if (!this.morto && !this.creativeMode && this.hunger === 0) {
         this.starveTimer += dt;
         if (this.starveTimer >= 4.0) {
           this.starveTimer = 0;
@@ -10281,8 +10315,11 @@ export class BrasilWorldEngine {
             this.hp -= 1;
             this.hurtFlashAt = performance.now();
             soundEngine.playHurt();
+            this.pushHudSnapshot(true);
           }
         }
+      } else {
+        this.starveTimer = 0;
       }
 
       // Offhand & main-hand lantern dynamic lighting + subtle cave visibility
@@ -10441,12 +10478,12 @@ export class BrasilWorldEngine {
       const elapsedSec = (Date.now() - this.offlineStartMs) / 1000;
       return (0.38 + elapsedSec / DAY_CYCLE_SEC) % 1;
     }
-    const serverNow = Date.now() + this.worldTimeOffset;
+    const serverNow = Date.now() + this.worldTimeOffset + this.sleepShiftMs;
     return (serverNow / (DAY_CYCLE_SEC * 1000) + 0.45) % 1;
   }
 
   private getTimePhaseLabel(t: number): string {
-    if (t < 0.06 || t >= 0.95) return 'Meia-noite';
+    if (t < 0.03 || t >= 0.97) return 'Meia-noite';
     if (t < 0.2) return 'Madrugada';
     if (t < 0.3) return 'Amanhecer';
     if (t < 0.46) return 'Manhã';
@@ -12461,9 +12498,13 @@ export class BrasilWorldEngine {
     this.vel.z = THREE.MathUtils.damp(this.vel.z, wishZ, 14, dt);
 
     const speedXZ = Math.hypot(this.vel.x, this.vel.z);
-    if (!this.isFlying && speedXZ > 0.6) {
-      if (inWater) this.addExhaustion(0.08 * dt);
-      else if (sprinting) this.addExhaustion(0.14 * dt);
+    // Fome igual Minecraft: exaustão por METRO andado (correr gasta
+    // bastante, nadar pouco, andar quase nada). Montado não gasta.
+    if (!this.isFlying && !montadoControlado && speedXZ > 0.6) {
+      const metros = speedXZ * dt;
+      if (inWater || inLava) this.addExhaustion(0.01 * metros);
+      else if (sprinting && this.onGround) this.addExhaustion(0.1 * metros);
+      else if (this.onGround) this.addExhaustion(0.002 * metros);
     }
 
     if (this.isFlying && this.creativeMode) {
@@ -12492,7 +12533,8 @@ export class BrasilWorldEngine {
       if (wantUp && this.onGround) {
         this.vel.y = montadoControlado ? 10.4 : boosted ? 11.2 : 8.6;
         this.onGround = false;
-        this.addExhaustion(0.06);
+        // Pular gasta fome; pular correndo gasta bem mais (Minecraft).
+        if (!montadoControlado) this.addExhaustion(sprinting ? 0.2 : 0.05);
       }
       this.vel.y -= 23 * dt;
       // Velocidade final da queda: sem teto, cair de muito alto
@@ -12526,7 +12568,7 @@ export class BrasilWorldEngine {
       // para o jogador na parede (só sobe pulando na mão).
       const alturaDegrauX = (this.findCollisionTopY(nextX, this.pos.y, this.pos.z) ?? this.pos.y) - this.pos.y;
       this.vel.y = Math.max(this.vel.y, alturaDegrauX > 0.55 && this.puloAutomatico && !inWater && !inLava ? 8.2 : 5.5);
-      if (alturaDegrauX > 0.55) this.onGround = false;
+      if (alturaDegrauX > 0.55) { this.onGround = false; if (this.puloAutomatico && !inWater && !inLava) this.addExhaustion(sprinting ? 0.2 : 0.05); }
     } else {
       this.vel.x = 0;
     }
@@ -12542,7 +12584,7 @@ export class BrasilWorldEngine {
       this.pos.z = nextZ;
       const alturaDegrauZ = (this.findCollisionTopY(this.pos.x, this.pos.y, nextZ) ?? this.pos.y) - this.pos.y;
       this.vel.y = Math.max(this.vel.y, alturaDegrauZ > 0.55 && this.puloAutomatico && !inWater && !inLava ? 8.2 : 5.5);
-      if (alturaDegrauZ > 0.55) this.onGround = false;
+      if (alturaDegrauZ > 0.55) { this.onGround = false; if (this.puloAutomatico && !inWater && !inLava) this.addExhaustion(sprinting ? 0.2 : 0.05); }
     } else {
       this.vel.z = 0;
     }
