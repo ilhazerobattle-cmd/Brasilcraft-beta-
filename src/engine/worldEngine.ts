@@ -1469,10 +1469,12 @@ export class BrasilWorldEngine {
     // sombra espacada, nuvens mescladas) continua intacta.
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.12 * (0.75 + this.brilhoJogo * 0.5);
-    // Desempenho: no celular, limitar a resolução de renderização a 1.25x
-    // (antes 1.5x) e sombras menores — o jogo fica mais leve sem perder
-    // quase nada de qualidade.
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.1));
+    // Nitidez (pedido do Gilberto: "grafico ta desfocado"): o teto antigo
+    // de 1.1x numa tela de DPR 2 renderizava a ~55% da tela e o navegador
+    // esticava a imagem — areia e blocos de longe viravam borrao. O padrao
+    // (medio) nasce em 1.6x; quem segura o FPS e a escala dinamica com
+    // piso alto (ver aplicarQualidade/monitorarFps), nunca o borrao preso.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // Otimização: o mapa de sombra não é redesenhado a cada frame (o sol se
@@ -2712,7 +2714,8 @@ export class BrasilWorldEngine {
    */
   public setModoOtimizacao(on: boolean) {
     this.modoOtimizacao = on;
-    if (on) this.autoNivel = 0;
+    this.autoNivel = 0;
+    this.escalaDinamica = 1;
     this.aplicarQualidade();
     this.aplicarRaioChunks();
   }
@@ -2725,6 +2728,10 @@ export class BrasilWorldEngine {
   /** Configuração de Renderização: aplica na hora, sem sair do jogo. */
   public setConfigRenderizacao(cfg: ConfigRenderizacao) {
     this.configRender = { ...cfg };
+    // Trocar de preset comeca nitido: o alivio automatico antigo nao
+    // pode prender o preset novo no borrao.
+    this.autoNivel = 0;
+    this.escalaDinamica = 1;
     this.renderDistanceEscolhida = Math.max(2, Math.min(7, Math.round(cfg.distanciaChunks)));
     this.aplicarQualidade();
     this.aplicarRaioChunks();
@@ -2734,14 +2741,19 @@ export class BrasilWorldEngine {
     if (!this.renderer) return;
     const cfg = this.configRender;
     const nivel = this.modoOtimizacao ? 2 : this.autoNivel;
-    const tetoDpr =
-      (nivel === 2
-        ? 0.85
-        : nivel === 1
-          ? 0.95
-          : (cfg.graficos === 'alto' ? 1.35 : cfg.graficos === 'baixo' ? 1.0 : 1.2) * cfg.escalaResolucao) * this.escalaDinamica;
+    // Grafico nitido: teto por preset perto da tela real (Moto G9 DPR 2):
+    // medio 1.6x, alto 2.0x (tela cheia), baixo 1.3x. O nivel automatico
+    // alivia em PORCENTAGEM do preset (antes era teto absoluto 0.95/0.85,
+    // menos da metade da tela = borrao) e a escala dinamica tem piso de
+    // 0.8: o pior caso do medio e 1.6*0.82*0.8 = 1.05x, nunca a sopa de
+    // 0.42x que prendia o jogo desfocado.
+    const baseDpr =
+      (cfg.graficos === 'alto' ? 2.0 : cfg.graficos === 'baixo' ? 1.3 : 1.6) *
+      cfg.escalaResolucao;
+    const fatorNivel = nivel === 2 ? 0.82 : nivel === 1 ? 0.92 : 1;
+    const tetoDpr = baseDpr * fatorNivel * this.escalaDinamica;
     const dpr = this.isSoftwareGl
-      ? Math.max(0.55, this.escalaDinamica)
+      ? Math.min(1.25, tetoDpr)
       : Math.min(window.devicePixelRatio, tetoDpr);
     // Só redimensiona se a resolução mudou de verdade: setSize a
     // cada ajuste da qualidade automática realocava o canvas e
@@ -3483,19 +3495,20 @@ export class BrasilWorldEngine {
     }
     if (this.modoOtimizacao || this.menuOpen || dtReal <= 0) return;
     dtReal = Math.min(dtReal, 0.5); // teto só para a qualidade automática
-    // Reacao rapida: a janela de 0,9 s demorava para aliviar e a camera
-    // em 1a pessoa ficava dando lag virando. Frame lento seguido baixa
-    // a resolucao dinamica em degrau pequeno (quase nao se ve); a volta
-    // ao bonito continua lenta, pela janela normal abaixo.
+    // Reacao rapida SO em travamento de verdade (<20 FPS sustentado).
+    // O gatilho antigo (frame >24 ms) disparava a 24 FPS — o normal do
+    // Moto G9 — e derrubava a resolucao ate 0.5 em segundos, prendendo
+    // o jogo desfocado; a volta exigia >52 FPS, que o aparelho nao da.
+    // Agora 24 FPS fica nitido, o piso e 0.8 e a volta e realista.
     this.frameMsEma = this.frameMsEma * 0.82 + dtReal * 1000 * 0.18;
-    if (this.frameMsEma > 26 && dtReal * 1000 > 24) this.framesLentosSeguidos++;
+    if (this.frameMsEma > 50 && dtReal * 1000 > 45) this.framesLentosSeguidos++;
     else this.framesLentosSeguidos = 0;
     const agoraMs = performance.now();
-    if (this.framesLentosSeguidos >= 4 && agoraMs - this.ultimoAjusteRapidoEm > 450) {
+    if (this.framesLentosSeguidos >= 6 && agoraMs - this.ultimoAjusteRapidoEm > 1500) {
       this.ultimoAjusteRapidoEm = agoraMs;
       this.framesLentosSeguidos = 0;
-      if (this.escalaDinamica > 0.5) {
-        this.escalaDinamica = Math.max(0.5, this.escalaDinamica - 0.12);
+      if (this.escalaDinamica > 0.8) {
+        this.escalaDinamica = Math.max(0.8, this.escalaDinamica - 0.06);
         this.aplicarQualidade();
       } else if (this.autoNivel < 2) {
         this.autoNivel++;
@@ -3509,25 +3522,25 @@ export class BrasilWorldEngine {
     this.fpsFrames = 0;
     this.fpsTempo = 0;
     const alvo = this.configRender.fpsMaximo > 0 ? this.configRender.fpsMaximo : 60;
-    if (fps < 18) {
-      // Celular fraco/travando: alivia de uma vez, sem esperar congelar.
+    if (fps < 16) {
+      // Travando de verdade: alivia de uma vez, mas sem virar borrao.
       this.autoNivel = 2;
-      this.escalaDinamica = Math.min(this.escalaDinamica, 0.7);
+      this.escalaDinamica = Math.min(this.escalaDinamica, 0.85);
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
-    } else if (fps < Math.min(28, alvo * 0.8)) {
-      // Primeiro baixa a resolução em degrau suave (quase não se vê);
-      // só depois mexe no nível (sombra/culling/água).
-      if (this.escalaDinamica > 0.7) this.escalaDinamica = Math.max(0.7, this.escalaDinamica - 0.1);
+    } else if (fps < 20) {
+      // Abaixo de 20 FPS alivia em degrau pequeno; entre 20 e 27 segura
+      // (histerese) e a 24 FPS do Moto G9 o grafico fica nitido.
+      if (this.escalaDinamica > 0.8) this.escalaDinamica = Math.max(0.8, this.escalaDinamica - 0.06);
       else if (this.autoNivel < 2) this.autoNivel++;
-      else if (this.escalaDinamica > 0.6) this.escalaDinamica = 0.6;
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
-    } else if (fps > Math.min(52, alvo * 0.92) && (this.autoNivel > 0 || this.escalaDinamica < 1)) {
+    } else if (fps >= (alvo <= 30 ? 24 : 27) && (this.autoNivel > 0 || this.escalaDinamica < 1)) {
       this.fpsJanelasBoas++;
       if (this.fpsJanelasBoas >= 2) {
-        // Volta o bonito em degraus: primeiro resolução, depois nível.
-        if (this.escalaDinamica < 1) this.escalaDinamica = Math.min(1, this.escalaDinamica + 0.1);
+        // Volta o nitido em degraus com FPS que o aparelho alcanca:
+        // primeiro resolucao, depois nivel.
+        if (this.escalaDinamica < 1) this.escalaDinamica = Math.min(1, this.escalaDinamica + 0.05);
         else if (this.autoNivel > 0) this.autoNivel--;
         this.fpsJanelasBoas = 0;
         this.aplicarQualidade();

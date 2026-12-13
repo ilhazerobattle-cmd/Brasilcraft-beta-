@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121196,
-  "marca": "fisica-agua · 13/12",
+  "versionCode": 2026121197,
+  "marca": "grafico-nitido · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "FISICA DA AGUA E DA LAVA IGUAL MINECRAFT! Quebrou bloco do lado ou embaixo da agua, ela escorre pro buraco e cai igual la: cachoeira, espalha no chao ficando mais baixinha conforme se afasta da fonte e para na distancia certa, sem esvaziar o rio/lago. Cavar a margem ou o fundo do rio agora funciona de verdade (antes a regra da caverna seca barrava a agua embaixo do nivel do rio e ela ficava parede parada) - e a caverna com teto continua seca, sem agua dentro. Balde despejado vira fonte que escorre; recolher a fonte ou tampar faz o escorrimento secar nivel por nivel ate sumir, igual Minecraft. LAVA igual, so que bem mais lenta e espalhando menos. Agua encontrando lava vira pedra vulcanica solida. Instala por cima pra nao perder o mundo!"
+  "novidades": "GRAFICO NITIDO! O jogo estava desfocado porque a resolucao caia sozinha no Moto G9 e nunca voltava: areia e blocos de longe viravam borrao. Agora o grafico medio (padrao) renderiza bem mais perto da tela de verdade, o alto usa a tela cheia, e a resolucao automatica so alivia se o FPS cair abaixo de 20 - a 24 FPS fica nitido e nao prende mais no borrado. Areia e chao de longe tambem ficam mais legiveis (filtro de textura melhor). Instala por cima pra nao perder o mundo!"
 }

@@ -139,7 +139,7 @@ import {
 // Baixo = bem leve, Médio = padrão otimizado do Moto G9, Alto = bonito.
 const PRESETS_RENDER: Record<ConfigRenderizacao['graficos'], ConfigRenderizacao> = {
   baixo: {
-    distanciaChunks: 3, graficos: 'baixo', sombras: false, escalaResolucao: 0.7,
+    distanciaChunks: 3, graficos: 'baixo', sombras: false, escalaResolucao: 0.85,
     particulas: 'baixo', nuvens: true, aguaBonita: false, distanciaEntidades: 48, fpsMaximo: 30,
   },
   medio: { ...CONFIG_RENDER_PADRAO },
