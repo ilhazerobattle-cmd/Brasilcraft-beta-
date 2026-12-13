@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK_IDS, ehCabecaPistao, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhado, ehTelhadoNovo, infoPistao, infoTelhadoNovo, placaPressaoBase, telhadoBase } from '../shared/types.ts';
+import { BLOCK_IDS, ehCabecaPistao, ehFunil, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhado, ehTelhadoNovo, infoPistao, infoTelhadoNovo, placaPressaoBase, telhadoBase } from '../shared/types.ts';
 
 // 16x16 grid of 16x16 pixel tiles = 256x256 texture atlas
 const TILE_PX = 16;
@@ -205,6 +205,9 @@ export const TILE_INDEX = {
   // e prato com disco em cima (topo).
   VITROLA_LADO: 167,
   VITROLA_TOPO: 168,
+  // Funil de ferro: lateral com rebite e boca escura por cima.
+  FUNIL_LADO: 169,
+  FUNIL_TOPO: 170,
 } as const;
 
 export const TELHADO_TILES = {
@@ -504,6 +507,14 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.REDE_GOL;
     case BLOCK_IDS.VITROLA:
       return faceDir === 'top' ? TILE_INDEX.VITROLA_TOPO : TILE_INDEX.VITROLA_LADO;
+    case BLOCK_IDS.FUNIL:
+    case BLOCK_IDS.FUNIL_N:
+    case BLOCK_IDS.FUNIL_S:
+    case BLOCK_IDS.FUNIL_L:
+    case BLOCK_IDS.FUNIL_O:
+      return faceDir === 'top' ? TILE_INDEX.FUNIL_TOPO : TILE_INDEX.FUNIL_LADO;
+    case BLOCK_IDS.ALCAPAO:
+      return TILE_INDEX.WOOD_PLANKS;
     default:
       return TILE_INDEX.STONE;
   }
@@ -2424,6 +2435,25 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (x + y >= 16 && x >= 10 && y <= 6) return '#a8a29e';
     const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 411);
     return r > 0.7 ? '#a97c50' : '#8a5a2b';
+  });
+
+  // Funil de ferro (lado): chapa cinza com rebite nos cantos e
+  // faixa escura embaixo, igual ao hopper do Minecraft.
+  drawTile(ctx, TILE_INDEX.FUNIL_LADO, (x, y) => {
+    if (y >= 13) return '#374151';
+    if (x === 0 || x === 15 || y === 0) return '#4b5563';
+    if ((x === 2 || x === 13) && (y === 2 || y === 10)) return '#d1d5db';
+    if (y === 11) return '#4b5563';
+    const r = noiseByte(x, y, 420);
+    return r > 0.75 ? '#9ca3af' : r < 0.2 ? '#5b6470' : '#6b7280';
+  });
+  // Funil (topo): boca quadrada escura no meio com borda de ferro.
+  drawTile(ctx, TILE_INDEX.FUNIL_TOPO, (x, y) => {
+    const borda = Math.min(x, y, 15 - x, 15 - y);
+    if (borda === 0) return '#4b5563';
+    if (borda === 1) return '#9ca3af';
+    if (borda === 2) return '#5b6470';
+    return noiseByte(x, y, 421) > 0.5 ? '#111827' : '#1f2937';
   });
 
   const atlasTexture = new THREE.CanvasTexture(canvas);

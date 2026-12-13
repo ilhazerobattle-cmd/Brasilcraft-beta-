@@ -218,7 +218,37 @@ export const BLOCK_IDS = {
   // Vitrola de forro (pedido do Gilberto): bloco colocavel em casa
   // que toca em sequencia os discos do bau encostado nela.
   VITROLA: 644,
+  // Funil (hopper) igual Minecraft: item/base apontando pra baixo e
+  // variantes apontando pro lado (N=-z, S=+z, L=+x, O=-x), que e a
+  // direcao do bau onde ele despeja. Quebrar devolve o funil base.
+  FUNIL: 645,
+  FUNIL_N: 646,
+  FUNIL_S: 647,
+  FUNIL_L: 648,
+  FUNIL_O: 649,
+  // Alcapao da mob-trap: piso de madeira que segura o jogador, mas
+  // mob noturno pisa e cai direto (armadilha classica da farm).
+  ALCAPAO: 650,
 } as const;
+
+/** Funil colocado (qualquer direcao)? */
+export function ehFunil(id: number): boolean {
+  return id >= BLOCK_IDS.FUNIL && id <= BLOCK_IDS.FUNIL_O;
+}
+/** Direcao do funil: -1 baixo, 0 N, 1 S, 2 L, 3 O. */
+export function direcaoFunil(id: number): number {
+  return ehFunil(id) ? id - BLOCK_IDS.FUNIL - 1 : -1;
+}
+/** Vetor da direcao do funil (para onde ele despeja). */
+export function vetorFunil(id: number): [number, number, number] {
+  switch (direcaoFunil(id)) {
+    case 0: return [0, 0, -1];
+    case 1: return [0, 0, 1];
+    case 2: return [1, 0, 0];
+    case 3: return [-1, 0, 0];
+    default: return [0, -1, 0];
+  }
+}
 
 /** Peca da trave do campo (poste/travessao/rede)? */
 export function ehTraveGol(id: number): boolean {
@@ -3058,6 +3088,30 @@ BLOCK_MINING[BLOCK_IDS.VITROLA] = {
   hardness: 1.0, preferredTool: 'axe', minPickaxeTier: 0,
 };
 
+// Funil (hopper): boca larga de ferro em cima e caninho apontando
+// pro bau. Transparente pro mesher desenhar a forma; solido pra
+// andar em cima e pra segurar item caido na boca.
+for (const id of [BLOCK_IDS.FUNIL, BLOCK_IDS.FUNIL_N, BLOCK_IDS.FUNIL_S,
+  BLOCK_IDS.FUNIL_L, BLOCK_IDS.FUNIL_O]) {
+  BLOCK_DEFS[id] = {
+    id: id as BlockId, name: 'Funil', category: 'especial',
+    transparent: true, solid: true,
+    previewColor: '#6b7280', accentColor: '#374151',
+  };
+  BLOCK_MINING[id] = {
+    hardness: 1.2, preferredTool: 'pickaxe', minPickaxeTier: 0,
+    dropItemId: BLOCK_IDS.FUNIL,
+  };
+}
+BLOCK_DEFS[BLOCK_IDS.ALCAPAO] = {
+  id: BLOCK_IDS.ALCAPAO as BlockId, name: 'Alçapão da Mob-Trap', category: 'especial',
+  transparent: true, solid: true,
+  previewColor: '#a16207', accentColor: '#713f12',
+};
+BLOCK_MINING[BLOCK_IDS.ALCAPAO] = {
+  hardness: 0.8, preferredTool: 'axe', minPickaxeTier: 0,
+};
+
 export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.GRASS,
   BLOCK_IDS.DIRT,
@@ -3080,6 +3134,8 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.TAPETE_VERMELHO,
   BLOCK_IDS.TRONO_REI,
   BLOCK_IDS.VITROLA,
+  BLOCK_IDS.FUNIL,
+  BLOCK_IDS.ALCAPAO,
   BLOCK_IDS.TRAVE_POSTE,
   BLOCK_IDS.TRAVE_TRAVESSAO,
   BLOCK_IDS.REDE_GOL,

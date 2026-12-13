@@ -35,6 +35,9 @@ import {
   cabecaPistao,
   ehCabecaPistao,
   ehCacto,
+  ehFunil,
+  vetorFunil,
+  tamanhoDaPilha,
   ehTocha,
   ehTochaAcesa,
   ehTochaApagada,
@@ -317,6 +320,12 @@ export interface WorldCallbacks {
   onPreviaTelhado?: (info: PreviaEstruturaInfo) => void;
   /** Balde encheu/esvaziou: troca 1 unidade de fromId por toId na mão (main/offhand). */
   onBucketSwap?: (fromId: number, toId: number, source: 'main' | 'offhand') => boolean;
+  /** Jogador ganhou XP (matou mob): App soma, sobe de nivel e salva. */
+  onGanharXp?: (quantidade: number, motivo: string) => void;
+  /** Funil embaixo de fornalha: espia o item pronto (sem tirar). */
+  onFunilEspiarFornalha?: (furnaceKey: string) => number;
+  /** Funil puxa 1 item pronto da fornalha. True se tirou. */
+  onFunilPuxarFornalha?: (furnaceKey: string, itemId: number) => boolean;
 }
 
 const BASE_CHUNK_RADIUS = 5; // 11x11 chunks (176x176 blocks) around player on hardware GPU
@@ -410,6 +419,17 @@ interface NightMobEntity {
   strafeTimer?: number;
   // Pulo ao subir degrau (zumbi/esqueleto): progresso 0..1 do arco.
   puloT?: number;
+  // Queda (mob-trap): velocidade vertical e altura de onde caiu.
+  vy?: number;
+  quedaDe?: number;
+  // Vagar no escuro (mob-trap): direcao e tempo da andanca aleatoria.
+  vagarDir?: number;
+  vagarTimer?: number;
+  vagando?: boolean;
+  // Perseguicao: desvio lateral quando preso em bloco + som ambiente.
+  desvioTimer?: number;
+  desvioLado?: number;
+  somTimer?: number;
   // VULTROX — Guardiao da Escuridao: recargas das habilidades.
   habilidadeCd?: number;
   teleporteCd?: number;
@@ -567,6 +587,10 @@ export class BrasilWorldEngine {
   private componentesEnergia = new Map<string, { x: number; y: number; z: number; id: number }>();
   private portasEnergia = new Set<string>();
   private energiaTimer = 0;
+  // Funis colocados indexados pela posicao (igual componentes de
+  // energia): o tick do funil nao varre o mundo inteiro.
+  private funis = new Map<string, { x: number; y: number; z: number; id: number }>();
+  private funilTimer = 0.4;
   private placasAtivas = new Set<string>();
   private animacoesPistao: {
     chave: string; x: number; y: number; z: number; direcao: number;
@@ -2616,6 +2640,17 @@ export class BrasilWorldEngine {
     return this.voice.toggle();
   }
 
+  /** Configuracao: ativar/desativar o chat de voz na hora.
+   *  Desativado libera o microfone e para de ouvir os outros. */
+  public setChatVozPermitido(on: boolean) {
+    this.voice.setPermitido(on);
+    this.pushHudSnapshot(true);
+  }
+
+  public chatVozPermitido(): boolean {
+    return this.voice.permitido;
+  }
+
   public setWeather(weather: WeatherKind, broadcast = true) {
     this.weather = weather;
     soundEngine.setWeatherAudio(weather);
@@ -3631,9 +3666,102 @@ export class BrasilWorldEngine {
     return `${this.dimension}:${x},${y},${z}`;
   }
 
-  /** Itens guardados num baú (cópia — o App devolve com definirItensDoBau). */
+  /** Posicao a partir da chave do bau (dim:x,y,z). */
+  private posDaChaveBau(bauKey: string): { dim: string; x: number; y: number; z: number } | null {
+    const partes = bauKey.split(':');
+    if (partes.length < 2) return null;
+    const [x, y, z] = partes[1].split(',').map(Number);
+    if (![x, y, z].every(Number.isFinite)) return null;
+    return { dim: partes[0], x, y, z };
+  }
+
+  /** Outra metade do bau duplo (bau encostado do lado), se houver.
+   *  So vale na dimensao atual, onde da pra ler o bloco vizinho. */
+  private parceiroBau(x: number, y: number, z: number): [number, number, number] | null {
+    if (this.getBlockAt(x, y, z) !== BLOCK_IDS.CHEST) return null;
+    for (const [dx, dz] of [[-1, 0], [0, -1], [1, 0], [0, 1]] as const) {
+      if (this.getBlockAt(x + dx, y, z + dz) === BLOCK_IDS.CHEST) {
+        return [x + dx, y, z + dz];
+      }
+    }
+    return null;
+  }
+
+  /** Chave canonica do bau (a menor das duas metades do duplo). */
+  private chaveCanonicaBau(bauKey: string): string {
+    const pos = this.posDaChaveBau(bauKey);
+    if (!pos || pos.dim !== this.dimension) return bauKey;
+    const par = this.parceiroBau(pos.x, pos.y, pos.z);
+    if (!par) return bauKey;
+    const outra = this.bauKey(par[0], par[1], par[2]);
+    return bauKey < outra ? bauKey : outra;
+  }
+
+  /** E bau duplo? (duas metades encostadas) */
+  public bauEhDuplo(bauKey: string): boolean {
+    const pos = this.posDaChaveBau(bauKey);
+    return Boolean(pos && pos.dim === this.dimension &&
+      this.parceiroBau(pos.x, pos.y, pos.z));
+  }
+
+  /** Capacidade em pilhas: bau simples 27, duplo 54 (Minecraft). */
+  public capacidadeBau(bauKey: string): number {
+    return this.bauEhDuplo(bauKey) ? 54 : 27;
+  }
+
+  /** Pilhas ocupadas por um conteudo (pilha de 64; ferramenta 1). */
+  public pilhasDoConteudo(itens: Record<number, number>): number {
+    let pilhas = 0;
+    for (const [id, qtd] of Object.entries(itens)) {
+      if (qtd > 0) pilhas += Math.ceil(qtd / tamanhoDaPilha(Number(id)));
+    }
+    return pilhas;
+  }
+
+  /** Quantos deste item ainda cabem no bau (respeita pilhas). */
+  public quantoCabeNoBau(bauKey: string, itemId: number): number {
+    const itens = this.itensDoBau(bauKey);
+    const tam = tamanhoDaPilha(itemId);
+    const jaTem = itens[itemId] || 0;
+    const espacoNaPilha = jaTem > 0 ? (tam - (jaTem % tam)) % tam : 0;
+    const pilhasLivres = Math.max(0, this.capacidadeBau(bauKey) - this.pilhasDoConteudo(itens));
+    return espacoNaPilha + pilhasLivres * tam;
+  }
+
+  /** Guarda item no bau respeitando a capacidade. Devolve quantos entraram. */
+  public guardarNoBau(bauKey: string, itemId: number, quantidade: number): number {
+    const cabe = Math.min(quantidade, this.quantoCabeNoBau(bauKey, itemId));
+    if (cabe <= 0) return 0;
+    const itens = this.itensDoBau(bauKey);
+    itens[itemId] = (itens[itemId] || 0) + cabe;
+    this.definirItensDoBau(bauKey, itens);
+    return cabe;
+  }
+
+  /** Itens guardados num baú (cópia — o App devolve com definirItensDoBau).
+   *  Bau duplo: junta as duas metades e normaliza o save numa chave
+   *  so (a canonica), sem perder item de save antigo. */
   public itensDoBau(bauKey: string): Record<number, number> {
-    return { ...(this.bausGuardados.get(bauKey) || {}) };
+    const pos = this.posDaChaveBau(bauKey);
+    if (!pos || pos.dim !== this.dimension) {
+      return { ...(this.bausGuardados.get(bauKey) || {}) };
+    }
+    const par = this.parceiroBau(pos.x, pos.y, pos.z);
+    if (!par) return { ...(this.bausGuardados.get(bauKey) || {}) };
+    const outraKey = this.bauKey(par[0], par[1], par[2]);
+    const canonica = bauKey < outraKey ? bauKey : outraKey;
+    const secundaria = canonica === bauKey ? outraKey : bauKey;
+    const junto: Record<number, number> = { ...(this.bausGuardados.get(canonica) || {}) };
+    const resto = this.bausGuardados.get(secundaria);
+    if (resto && Object.keys(resto).length > 0) {
+      for (const [id, qtd] of Object.entries(resto)) {
+        if (qtd > 0) junto[Number(id)] = (junto[Number(id)] || 0) + qtd;
+      }
+      this.bausGuardados.set(canonica, junto);
+      this.bausGuardados.delete(secundaria);
+      this.salvarBaus();
+    }
+    return { ...junto };
   }
 
   // =====================================================================
@@ -3794,7 +3922,8 @@ export class BrasilWorldEngine {
     this.atualizarVolumeVitrola();
   }
 
-  /** Grava os itens de um baú e salva na hora (não some ao reentrar). */
+  /** Grava os itens de um baú e salva na hora (não some ao reentrar).
+   *  Bau duplo grava sempre na chave canonica das duas metades. */
   public definirItensDoBau(bauKey: string, itens: Record<number, number>): void {
     const limpos: Record<number, number> = {};
     for (const [id, qtd] of Object.entries(itens)) {
@@ -3802,9 +3931,86 @@ export class BrasilWorldEngine {
       const n = Math.floor(Number(qtd));
       if (itemId > 0 && n > 0) limpos[itemId] = n;
     }
-    if (Object.keys(limpos).length > 0) this.bausGuardados.set(bauKey, limpos);
-    else this.bausGuardados.delete(bauKey);
+    const canonica = this.chaveCanonicaBau(bauKey);
+    if (Object.keys(limpos).length > 0) this.bausGuardados.set(canonica, limpos);
+    else this.bausGuardados.delete(canonica);
+    if (canonica !== bauKey) this.bausGuardados.delete(bauKey);
     this.salvarBaus();
+  }
+
+  // =====================================================================
+  // Funil (hopper) igual Minecraft: puxa item caido em cima da boca
+  // e item do bau/fornalha de cima, despeja no bau pra onde aponta
+  // (baixo ou lado), 1 item por vez, respeitando pilhas/capacidade.
+  // Com a mob-trap: o drop cai no funil e vai pro bau sozinho.
+  // =====================================================================
+  private atualizarFunis(dt: number) {
+    if (this.menuOpen) return;
+    this.funilTimer -= dt;
+    if (this.funilTimer > 0) return;
+    this.funilTimer = 0.4;
+    if (this.funis.size === 0) return;
+    for (const f of [...this.funis.values()]) {
+      if (Math.hypot(f.x - this.pos.x, f.z - this.pos.z) > 36 ||
+          Math.abs(f.y - this.pos.y) > 28) continue;
+      const idAtual = this.getBlockAt(f.x, f.y, f.z);
+      if (!ehFunil(idAtual)) continue;
+      const [dx, dy, dz] = vetorFunil(idAtual);
+      const alvoX = f.x + dx, alvoY = f.y + dy, alvoZ = f.z + dz;
+      const alvoBloco = this.getBlockAt(alvoX, alvoY, alvoZ);
+      if (alvoBloco !== BLOCK_IDS.CHEST && alvoBloco !== BLOCK_IDS.CARRINHO_BAU) continue;
+      const bauKey = this.bauKey(alvoX, alvoY, alvoZ);
+
+      // 1) Item caido em cima da boca entra direto no bau.
+      let mexeu = false;
+      for (const [dropId, ent] of [...this.droppedItems.entries()]) {
+        const s = ent.state;
+        if (Math.floor(s.x) !== f.x || Math.floor(s.z) !== f.z) continue;
+        if (s.y < f.y + 0.4 || s.y > f.y + 2.2) continue;
+        const guardou = this.guardarNoBau(bauKey, s.itemId, s.count);
+        if (guardou <= 0) continue;
+        mexeu = true;
+        if (guardou >= s.count) {
+          this.sendWs({ type: 'item:pickup', id: dropId });
+          this.removeDroppedItem(dropId);
+        } else {
+          s.count -= guardou;
+        }
+        break;
+      }
+      if (mexeu) continue;
+
+      // 2) Bau de cima: desce 1 item pro bau ligado.
+      const acima = this.getBlockAt(f.x, f.y + 1, f.z);
+      if (acima === BLOCK_IDS.CHEST || acima === BLOCK_IDS.CARRINHO_BAU) {
+        const fonteKey = this.bauKey(f.x, f.y + 1, f.z);
+        if (this.chaveCanonicaBau(fonteKey) !== this.chaveCanonicaBau(bauKey)) {
+          const fonte = this.itensDoBau(fonteKey);
+          for (const [idStr, qtd] of Object.entries(fonte)) {
+            if (qtd <= 0) continue;
+            const itemId = Number(idStr);
+            if (this.guardarNoBau(bauKey, itemId, 1) > 0) {
+              fonte[itemId] = qtd - 1;
+              if (fonte[itemId] <= 0) delete fonte[itemId];
+              this.definirItensDoBau(fonteKey, fonte);
+            }
+            break;
+          }
+        }
+        continue;
+      }
+
+      // 3) Fornalha/churrasqueira de cima: puxa o item pronto.
+      if (acima === BLOCK_IDS.FURNACE || acima === BLOCK_IDS.GRILL) {
+        const furnaceKey = this.fornalhaKey(f.x, f.y + 1, f.z, acima === BLOCK_IDS.GRILL);
+        const pronto = this.callbacks.onFunilEspiarFornalha?.(furnaceKey) || 0;
+        if (pronto > 0 && this.quantoCabeNoBau(bauKey, pronto) > 0) {
+          if (this.callbacks.onFunilPuxarFornalha?.(furnaceKey, pronto)) {
+            this.guardarNoBau(bauKey, pronto, 1);
+          }
+        }
+      }
+    }
   }
 
   /** Abre um baú de madeira: som, sai do pointer lock e chama a tela. */
@@ -4150,6 +4356,7 @@ export class BrasilWorldEngine {
     this.blockEdits.clear();
     this.editsPorChunk.clear();
     this.componentesEnergia.clear();
+    this.funis.clear();
     this.portasEnergia.clear();
     this.placasAtivas.clear();
     for (const a of this.animacoesPistao) { this.scene.remove(a.group); descartarGrupo(a.group); }
@@ -5064,6 +5271,12 @@ export class BrasilWorldEngine {
     } else {
       this.componentesEnergia.delete(key);
     }
+    if (ehFunil(blockId)) {
+      const [ex, ey, ez] = key.split(',').map(Number);
+      this.funis.set(key, { x: ex, y: ey, z: ez, id: blockId });
+    } else {
+      this.funis.delete(key);
+    }
     const [ex, , ez] = key.split(',').map(Number);
     const ck = this.chunkKey(Math.floor(ex / CHUNK_SIZE), Math.floor(ez / CHUNK_SIZE));
     let doChunk = this.editsPorChunk.get(ck);
@@ -5092,6 +5305,10 @@ export class BrasilWorldEngine {
       if (ehComponenteEnergia(v)) {
         const [ex, ey, ez] = k.split(',').map(Number);
         this.componentesEnergia.set(k, { x: ex, y: ey, z: ez, id: v });
+      }
+      if (ehFunil(v)) {
+        const [ex, ey, ez] = k.split(',').map(Number);
+        this.funis.set(k, { x: ex, y: ey, z: ez, id: v });
       }
     }
   }
@@ -5216,6 +5433,30 @@ export class BrasilWorldEngine {
     return data[((by - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
   };
 
+  /** Bau removido: duplo passa o conteudo pra metade que ficou
+   *  (volta a ser bau simples sem perder item); simples derruba
+   *  tudo no chao. */
+  private aoRemoverBau(bx: number, by: number, bz: number) {
+    const key = this.bauKey(bx, by, bz);
+    const itens = this.itensDoBau(key);
+    const par = this.parceiroBau(bx, by, bz);
+    this.bausGuardados.delete(key);
+    if (par) {
+      const parKey = this.bauKey(par[0], par[1], par[2]);
+      this.bausGuardados.delete(parKey);
+      if (Object.keys(itens).length > 0) this.bausGuardados.set(parKey, itens);
+      this.salvarBaus();
+      return;
+    }
+    for (const [id, qtd] of Object.entries(itens)) {
+      if (qtd > 0) {
+        this.spawnDroppedItem(Number(id), qtd, bx + 0.5, by + 0.7, bz + 0.5,
+          (Math.random() - 0.5) * 0.6, 1.6, (Math.random() - 0.5) * 0.6, true);
+      }
+    }
+    this.salvarBaus();
+  }
+
   private setBlockLocal(wx: number, wy: number, wz: number, blockId: number) {
     blockId = telhadoEquivalente(blockId);
     const bx = Math.floor(wx);
@@ -5224,21 +5465,10 @@ export class BrasilWorldEngine {
     if (by <= WORLD_Y_MIN || by >= WORLD_HEIGHT - 1) return;
 
     // Baú de madeira apagado por cima (dono/online/fluido): o que
-    // estava guardado cai no chão, não some. Ao quebrar segurando o
-    // botão, finishBreakBlock já derrubou e limpou antes daqui.
+    // estava guardado cai no chão, não some — exceto bau duplo:
+    // quebrando uma metade, o conteudo fica na outra metade.
     if (blockId !== BLOCK_IDS.CHEST && this.getBlockAt(bx, by, bz) === BLOCK_IDS.CHEST) {
-      const key = this.bauKey(bx, by, bz);
-      const guardados = this.bausGuardados.get(key);
-      if (guardados) {
-        for (const [id, qtd] of Object.entries(guardados)) {
-          if (qtd > 0) {
-            this.spawnDroppedItem(Number(id), qtd, bx + 0.5, by + 0.7, bz + 0.5,
-              (Math.random() - 0.5) * 0.6, 1.6, (Math.random() - 0.5) * 0.6, true);
-          }
-        }
-        this.bausGuardados.delete(key);
-        this.salvarBaus();
-      }
+      this.aoRemoverBau(bx, by, bz);
     }
 
     // Caverna seca absoluta: nenhum caminho (edição remota/online,
@@ -5297,6 +5527,11 @@ export class BrasilWorldEngine {
     }
     switch (id) {
       case BLOCK_IDS.CHEST: return { sx: 0.94, sy: 0.92, sz: 0.94, ox: 0, oy: -0.04, oz: 0 };
+      case BLOCK_IDS.FUNIL:
+      case BLOCK_IDS.FUNIL_N:
+      case BLOCK_IDS.FUNIL_S:
+      case BLOCK_IDS.FUNIL_L:
+      case BLOCK_IDS.FUNIL_O: return { sx: 1.01, sy: 1.01, sz: 1.01, ox: 0, oy: 0, oz: 0 };
       case BLOCK_IDS.BED:
       case BLOCK_IDS.BED_CABECEIRA: return { sx: 0.98, sy: 0.58, sz: 0.98, ox: 0, oy: -0.21, oz: 0 };
       case BLOCK_IDS.MESA_FUSAO: return { sx: 0.98, sy: 0.92, sz: 0.98, ox: 0, oy: -0.04, oz: 0 };
@@ -7022,6 +7257,12 @@ export class BrasilWorldEngine {
     }
     hitMob.hp -= dmg;
     hitMob.hitFlashUntil = performance.now() + 200;
+    {
+      const distSom = Math.hypot(this.pos.x - hitMob.x, this.pos.z - hitMob.z);
+      const volSom = Math.max(0, 1 - distSom / 26);
+      if (hitMob.hp <= 0) soundEngine.playMobDeath(hitMob.kind, volSom);
+      else if (dmg > 0) soundEngine.playMobHurt(hitMob.kind, volSom);
+    }
     this.alvoBar = {
       name: hitMob.kind === 'vultrox' ? '👾 VULTROX — Guardião da Escuridão'
         : hitMob.kind === 'sombra' ? 'Sombra do Vultrox'
@@ -7041,6 +7282,14 @@ export class BrasilWorldEngine {
     hitMob.vz = (kz / klen) * kbForce;
 
     if (hitMob.hp <= 0) {
+      // XP igual Minecraft: mob noturno 5, Vultrox 50, chefao bem mais.
+      const xpMob = hitMob.kind === 'finalboss' ? 200
+        : hitMob.kind === 'boss' ? 100
+        : hitMob.kind === 'goldboss' ? 150
+        : hitMob.kind === 'vultrox' ? 50
+        : hitMob.kind === 'sombra' ? 3 : 5;
+      this.callbacks.onGanharXp?.(xpMob, 'mob');
+      this.particulasXp(hitMob.x, hitMob.y + 0.9, hitMob.z);
       if (hitMob.kind === 'boss') this.handleBossDefeated(hitMob.x, hitMob.y, hitMob.z);
       else if (hitMob.kind === 'finalboss') this.handleFinalBossDefeated(hitMob.x, hitMob.y, hitMob.z);
       else if (hitMob.kind === 'goldboss') this.handleGoldBossDefeated(hitMob.x, hitMob.y, hitMob.z);
@@ -7154,6 +7403,8 @@ export class BrasilWorldEngine {
     if (an.hp > 0) return true;
 
     // Abatido: dropa a comida (e a lã da cor dela, se for ovelha).
+    this.callbacks.onGanharXp?.(2, 'animal');
+    this.particulasXp(an.x, an.y + 0.9, an.z);
     an.morto = true;
     an.respawnTimer = 50 + Math.random() * 40;
     an.rig.group.visible = false;
@@ -7584,8 +7835,11 @@ export class BrasilWorldEngine {
       this.energiaTimer = Math.min(this.energiaTimer, 0.02);
       return;
     }
-    // Quebrar um baú de madeira derruba tudo que estava guardado nele.
-    if (prevId === BLOCK_IDS.CHEST || prevId === BLOCK_IDS.CARRINHO_BAU) {
+    // Quebrar um baú derruba o guardado; no bau duplo, quebrando
+    // uma metade o conteudo fica na outra (bau simples de novo).
+    if (prevId === BLOCK_IDS.CHEST) {
+      this.aoRemoverBau(x, y, z);
+    } else if (prevId === BLOCK_IDS.CARRINHO_BAU) {
       const key = this.bauKey(x, y, z);
       const guardados = this.bausGuardados.get(key);
       if (guardados) {
@@ -8503,6 +8757,40 @@ export class BrasilWorldEngine {
           : '✨ Fio de Brasa Viva colocado! Ligue a placa até a porta ou o pistão.',
       );
       this.energiaTimer = Math.min(this.energiaTimer, 0.02);
+      return;
+    }
+
+    // Funil igual Minecraft: nasce apontando pro bloco clicado.
+    // Mirando no bau (topo ou lateral), ja nasce ligado nele;
+    // mirando no chao, aponta pra baixo.
+    if (ehFunil(placeId)) {
+      const tx = this.targetBlock.x + this.targetBlock.nx;
+      const ty = this.targetBlock.y + this.targetBlock.ny;
+      const tz = this.targetBlock.z + this.targetBlock.nz;
+      const { nx, ny, nz } = this.targetBlock;
+      const variante = ny !== 0 ? BLOCK_IDS.FUNIL
+        : nz === 1 ? BLOCK_IDS.FUNIL_N
+        : nz === -1 ? BLOCK_IDS.FUNIL_S
+        : nx === 1 ? BLOCK_IDS.FUNIL_O
+        : BLOCK_IDS.FUNIL_L;
+      const noJogador = tx === Math.floor(this.pos.x) && tz === Math.floor(this.pos.z) &&
+        (ty === Math.floor(this.pos.y) || ty === Math.floor(this.pos.y) + 1);
+      if (ty <= WORLD_Y_MIN || ty >= WORLD_HEIGHT - 1 || noJogador ||
+          (this.getBlockAt(tx, ty, tz) !== BLOCK_IDS.AIR &&
+           this.getBlockAt(tx, ty, tz) !== BLOCK_IDS.BROTO)) {
+        this.callbacks.onPlayerStatusMsg?.('🔽 O funil precisa de espaço livre: mira no baú ou no chão onde ele vai ficar.');
+        return;
+      }
+      if (!this.callbacks.onBlockPlaced(BLOCK_IDS.FUNIL, source)) return;
+      this.setBlockLocal(tx, ty, tz, variante);
+      soundEngine.playPlace();
+      this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: variante });
+      const alvoBloco = this.getBlockAt(this.targetBlock.x, this.targetBlock.y, this.targetBlock.z);
+      this.callbacks.onPlayerStatusMsg?.(
+        alvoBloco === BLOCK_IDS.CHEST || alvoBloco === BLOCK_IDS.CARRINHO_BAU
+          ? '🔽 Funil ligado no baú! Item que cair na boca dele vai pro baú sozinho.'
+          : '🔽 Funil colocado! Aponta ele pra um baú: coloca mirando no baú pra ligar.',
+      );
       return;
     }
 
@@ -10924,6 +11212,7 @@ export class BrasilWorldEngine {
       this.updateNightMobs(dt, elapsed, daylight);
       this.updateFlechas(dt);
       this.updateDroppedItems(dt, elapsed);
+      this.atualizarFunis(dt);
       this.updateArvoresCaindo(dt);
       this.updateRemoteEntities(dt, elapsed);
       this.updateParticles(dt);
@@ -12257,6 +12546,39 @@ export class BrasilWorldEngine {
     return false;
   }
 
+  /** Orbezinhos verdes de XP subindo de onde o mob caiu. */
+  private particulasXp(x: number, y: number, z: number) {
+    for (let i = 0; i < 7; i++) {
+      this.particulaQuadrada(
+        x + (Math.random() - 0.5) * 0.7, y + Math.random() * 0.4,
+        z + (Math.random() - 0.5) * 0.7,
+        i % 2 ? '#a3e635' : '#4ade80', 0.13,
+        (Math.random() - 0.5) * 0.7, 1.5 + Math.random() * 0.8,
+        (Math.random() - 0.5) * 0.7, 0.85,
+      );
+    }
+  }
+
+  /** Escuro de verdade? Teto solido por cima (caixa/plataforma da
+   *  mob-trap) ou caverna, sem luz perto. E o que faz mob noturno
+   *  spawnar na farm mesmo de dia. */
+  private ehEscuroPraSpawn(bx: number, by: number, bz: number): boolean {
+    let tetoY = -1;
+    for (let y = by + 2; y <= Math.min(WORLD_HEIGHT - 2, by + 5); y++) {
+      if (this.isSolidAt(bx, y, bz)) { tetoY = y; break; }
+    }
+    if (tetoY < 0) return false;
+    // Copa de arvore nao e escuro de verdade (de dia embaixo dela
+    // nao nasce mob): teto tem que ser fechado 3x3 e sem folha.
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const b = this.getBlockAt(bx + dx, tetoY, bz + dz);
+      if (!this.isSolidAt(bx + dx, tetoY, bz + dz) ||
+          b === BLOCK_IDS.LEAVES_GREEN || b === BLOCK_IDS.LEAVES_IPE_YELLOW ||
+          b === BLOCK_IDS.LEAVES_IPE_PURPLE) return false;
+    }
+    return !this.temLuzPerto(bx, by, bz, 6);
+  }
+
   private geradorCd = 0;
 
   /** Gerador de monstros da masmorra: com o jogador perto (até 16
@@ -12476,40 +12798,61 @@ export class BrasilWorldEngine {
       // nasciam nem andavam) e na mina abandonada. Várias tentativas
       // de lugar, longe do jogador para não nascer na cara, com teto
       // de mobs para não lotar nem pesar em nenhum celular.
-      const tetoMobs = playerInCave ? 9 : 7;
-      if (this.dimension === 'overworld' && (isNight || playerInCave) && this.mobs.length < tetoMobs && !this.creativeMode && !this.morto) {
-        const tentativas = playerInCave ? 48 : 3;
+      const tetoMobs = playerInCave ? 9 : 8;
+      // Spawn por ESCURIDAO (mob-trap): plataforma/caixa escura que o
+      // jogador construir spawna mob noturno a qualquer hora, igual
+      // Minecraft — nao so de noite la fora. Teto de mobs segura o
+      // Moto G9.
+      if (this.dimension === 'overworld' && this.mobs.length < tetoMobs && !this.creativeMode && !this.morto) {
+        const tentativas = 60;
+        let nascidosNoCiclo = 0;
         for (let t = 0; t < tentativas; t++) {
           const angle = Math.random() * Math.PI * 2;
-          const dist = 9 + Math.random() * 12;
+          // Parte das tentativas perto: quem espera EMBAIXO da farm
+          // (22 blocos abaixo) tambem spawna mob na caixa escura.
+          // Perto so vale no escuro (nao nasce mob na cara a noite).
+          const dist = Math.random() < 0.45 ? 3 + Math.random() * 7 : 9 + Math.random() * 12;
           const sx = this.pos.x + Math.cos(angle) * dist;
           const sz = this.pos.z + Math.sin(angle) * dist;
           const bx = Math.floor(sx);
           const bz = Math.floor(sz);
           // Procura chão com 2 blocos livres perto da altura do
           // jogador (na caverna, o chão dela; na superfície, o dela).
+          // Procura chao com 2 livres numa faixa alta (a plataforma
+          // da farm fica ~22 blocos acima de quem espera embaixo),
+          // preferindo chao ESCURO (teto por cima, sem luz perto).
           let surfY = -1;
-          const yTopo = Math.min(WORLD_HEIGHT - 3, Math.floor(this.pos.y + 2));
-          const yFundo = Math.max(2, Math.floor(this.pos.y - 7));
+          let surfYEscuro = -1;
+          const yTopo = Math.min(WORLD_HEIGHT - 3, Math.floor(this.pos.y + 28));
+          const yFundo = Math.max(WORLD_Y_MIN + 2, Math.floor(this.pos.y - 7));
           for (let y = yTopo; y >= yFundo; y--) {
             if (this.isSolidAt(bx, y, bz) && !this.isSolidAt(bx, y + 1, bz) && !this.isSolidAt(bx, y + 2, bz)) {
-              surfY = y + 1;
-              break;
+              if (surfY < 0) surfY = y + 1;
+              // Chao escuro bem abaixo do jogador (caverna) so conta
+              // se ele estiver na caverna: senao a farm no alto
+              // perdia todo spawn pra caverna embaixo da terra.
+              if ((y + 1 >= this.pos.y - 2 || playerInCave) &&
+                  this.ehEscuroPraSpawn(bx, y + 1, bz)) { surfYEscuro = y + 1; break; }
+              if (y < this.pos.y - 2 && !playerInCave) break;
             }
           }
-          if (surfY < 2) continue;
+          const escuro = surfYEscuro >= 0;
+          if (escuro) surfY = surfYEscuro;
+          if (surfY <= WORLD_Y_MIN + 1) continue;
           const pe = this.getBlockAt(bx, surfY, bz);
           const chao = this.getBlockAt(bx, surfY - 1, bz);
           if (pe === BLOCK_IDS.WATER || pe === BLOCK_IDS.LAVA || chao === BLOCK_IDS.LAVA) continue;
           const insideCave = surfY < getTerrainHeight(bx, bz) - 3;
-          if (!isNight && !insideCave) continue;
+          if (!isNight && !insideCave && !escuro) continue;
+          if (dist < 9 && !escuro) continue;
           // Tocha/lampião, fruta brilhante e lava seguram o spawn
           // perto, igual Minecraft: caverna iluminada é caverna segura.
-          if (insideCave && this.temLuzPerto(bx, surfY, bz, 6)) continue;
-          if (!insideCave && surfY <= WATER_LEVEL) continue;
+          if (insideCave && !escuro && this.temLuzPerto(bx, surfY, bz, 6)) continue;
+          if (!insideCave && !escuro && surfY <= WATER_LEVEL) continue;
           // Proteção da Vila Brasilis: mob hostil não nasce dentro da
-          // muralha (na superfície; caverna embaixo continua perigosa).
-          if (!insideCave && dentroDaVilaProtegida(sx, sz)) continue;
+          // muralha — mas a caixa escura da farm do jogador spawna
+          // mesmo dentro da vila, igual Minecraft.
+          if (!insideCave && !escuro && dentroDaVilaProtegida(sx, sz)) continue;
           const roll = Math.random();
           // Na caverna os três tipos giram em rodízio (esqueleto de
           // arco, zumbi e aranha): nenhum fica de fora por azar do
@@ -12537,7 +12880,10 @@ export class BrasilWorldEngine {
             hitFlashUntil: 0,
             burnTimer: 0,
           });
-          break;
+          nascidosNoCiclo++;
+          // Caixa escura da farm enche de verdade: ate 3 por ciclo
+          // no escuro (teto de mobs continua segurando o celular).
+          if (!escuro || nascidosNoCiclo >= 3 || this.mobs.length >= tetoMobs) break;
         }
       }
     }
@@ -12603,7 +12949,7 @@ export class BrasilWorldEngine {
         if (m.kind === 'vultrox') this.habilidadesVultrox(m, stepDt, distPlayer);
         else m.ataqueAnim = Math.max(0, (m.ataqueAnim || 0) - stepDt * 2.2);
       }
-      if (distPlayer > 48 && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss') {
+      if (Math.hypot(distPlayer, this.pos.y - m.y) > 44 && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss') {
         this.scene.remove(m.rig.group); descartarGrupo(m.rig.group);
         this.mobs.splice(i, 1);
         continue;
@@ -12617,7 +12963,12 @@ export class BrasilWorldEngine {
       const bz = Math.floor(m.z);
       const by = Math.floor(m.y);
       const inWater = m.y <= WATER_LEVEL || this.getBlockAt(bx, by + 1, bz) === BLOCK_IDS.WATER;
-      const underRoof = this.isSolidAt(bx, by + 2, bz) || this.isSolidAt(bx, by + 3, bz);
+      // Teto em qualquer altura acima protege do sol (camara da
+      // mob-trap embaixo da caixa nao queima o mob enfraquecido).
+      let underRoof = false;
+      for (let ry = by + 2; ry <= Math.min(WORLD_HEIGHT - 2, by + 26); ry++) {
+        if (this.isSolidAt(bx, ry, bz)) { underRoof = true; break; }
+      }
       // Mob dentro da lava queima até morrer, igual ao Minecraft
       // (bosses são imunes: Boitatá é cobra de fogo).
       const naLavaMob =
@@ -12663,6 +13014,18 @@ export class BrasilWorldEngine {
       }
 
       m.attackCd = Math.max(0, m.attackCd - stepDt);
+      if (m.kind === 'zombie' || m.kind === 'skeleton' || m.kind === 'spider') {
+        m.somTimer = (m.somTimer ?? (2 + Math.random() * 6)) - stepDt;
+        if ((m.somTimer ?? 0) <= 0) {
+          m.somTimer = 4.5 + Math.random() * 6;
+          const vol = Math.max(0, 1 - distPlayer / 26);
+          if (vol > 0.03) {
+            if (m.kind === 'zombie') soundEngine.playZombieGroan(vol);
+            else if (m.kind === 'skeleton') soundEngine.playSkeletonRattle(vol);
+            else soundEngine.playSpiderHiss(vol);
+          }
+        }
+      }
       // Investida do Guardião Dourado: de tempos em tempos ele avança
       // de uma vez para cima do jogador, com rastro dourado.
       if (m.kind === 'goldboss' && !this.activeVehicleId && distPlayer > 4 && distPlayer < 13 && Math.abs(this.pos.y - m.y) < 3) {
@@ -12695,7 +13058,43 @@ export class BrasilWorldEngine {
       // ao Minecraft. Longe demais aproxima, perto demais recua, na
       // distância boa anda de lado puxando o arco e solta a flecha.
       let esqueletoMirando = false;
-      if (m.kind === 'skeleton' && !this.activeVehicleId && !this.creativeMode && !this.morto && distPlayer < 22) {
+      // Mob-trap: jogador esperando bem embaixo da caixa escura —
+      // o mob nao enxerga ele e VAGA pela plataforma igual
+      // Minecraft, ate cair no buraco/canal da farm.
+      const vagarNoEscuro =
+        (m.kind === 'zombie' || m.kind === 'skeleton' || m.kind === 'spider') &&
+        Math.abs(this.pos.y - m.y) > 6 && distPlayer < 30 &&
+        !this.temLinhaDeVisao(m.x, m.y + 1.5, m.z, this.pos.x, this.pos.y + 1.1, this.pos.z);
+      m.vagando = vagarNoEscuro;
+      if (vagarNoEscuro) {
+        m.vagarTimer = (m.vagarTimer ?? 0) - stepDt;
+        if ((m.vagarTimer ?? 0) <= 0 || m.vagarDir === undefined) {
+          m.vagarTimer = 1.1 + Math.random() * 1.8;
+          let melhorDir = Math.random() * Math.PI * 2;
+          let melhorNota = -1;
+          for (let k = 0; k < 6; k++) {
+            const dir = Math.random() * Math.PI * 2;
+            let nota = 0;
+            for (let passo = 1; passo <= 4; passo++) {
+              const ax = m.x + Math.sin(dir) * passo;
+              const az = m.z + Math.cos(dir) * passo;
+              if (this.isSolidAt(Math.floor(ax), Math.floor(m.y + 0.2), Math.floor(az)) ||
+                  this.isSolidAt(Math.floor(ax), Math.floor(m.y + 1.2), Math.floor(az))) break;
+              nota++;
+              // Buraco/alcapao na frente: caminho da farm, nota alta.
+              const abaixo = this.getBlockAt(Math.floor(ax), Math.floor(m.y - 0.1), Math.floor(az));
+              if (!this.isSolidAt(Math.floor(ax), Math.floor(m.y - 0.1), Math.floor(az)) ||
+                  abaixo === BLOCK_IDS.ALCAPAO) nota += 3;
+            }
+            if (nota > melhorNota) { melhorNota = nota; melhorDir = dir; }
+          }
+          m.vagarDir = melhorDir;
+        }
+        moveX += Math.sin(m.vagarDir) * 3.1 * stepDt;
+        moveZ += Math.cos(m.vagarDir) * 3.1 * stepDt;
+        m.yaw = m.vagarDir;
+        walking = true;
+      } else if (m.kind === 'skeleton' && !this.activeVehicleId && !this.creativeMode && !this.morto && distPlayer < 34) {
         const dx = this.pos.x - m.x;
         const dz = this.pos.z - m.z;
         m.yaw = Math.atan2(dx, dz);
@@ -12744,7 +13143,7 @@ export class BrasilWorldEngine {
         }
         const alvoMira = esqueletoMirando && temVisao ? Math.min(1, 0.35 + ((m.drawTimer ?? 0) / 0.85) * 0.65) : 0;
         m.aimBlend = (m.aimBlend ?? 0) + (alvoMira - (m.aimBlend ?? 0)) * Math.min(1, stepDt * 7);
-      } else if (!this.activeVehicleId && distPlayer < (m.kind === 'boss' || m.kind === 'finalboss' ? 34 : 22)) {
+      } else if (!this.activeVehicleId && distPlayer < 34) {
         const dx = this.pos.x - m.x;
         const dz = this.pos.z - m.z;
         m.yaw = Math.atan2(dx, dz);
@@ -12756,9 +13155,19 @@ export class BrasilWorldEngine {
           const furia = this.weather === 'tempestade' || this.weather === 'chuva';
           const speed = m.kind === 'vultrox' ? (furia ? 4.5 : 3.55)
             : m.kind === 'sombra' ? 3.95
-            : m.kind === 'spider' ? 3.8 : m.kind === 'boss' ? 2.7 : m.kind === 'finalboss' ? 3.6 : m.kind === 'goldboss' ? 2.8 : 2.9;
-          moveX += (dx / Math.max(0.1, distPlayer)) * speed * stepDt;
-          moveZ += (dz / Math.max(0.1, distPlayer)) * speed * stepDt;
+            : m.kind === 'spider' ? 3.8 : m.kind === 'boss' ? 2.7 : m.kind === 'finalboss' ? 3.6 : m.kind === 'goldboss' ? 2.8 : 3.05;
+          const ux = dx / Math.max(0.1, distPlayer);
+          const uz = dz / Math.max(0.1, distPlayer);
+          moveX += ux * speed * stepDt;
+          moveZ += uz * speed * stepDt;
+          // Preso em bloco perseguindo: desvia de lado pra contornar
+          // (sem ficar parado atacando de cima pra baixo).
+          if ((m.desvioTimer ?? 0) > 0) {
+            m.desvioTimer = (m.desvioTimer ?? 0) - stepDt;
+            const lado = m.desvioLado ?? 1;
+            moveX += -uz * lado * speed * 0.95 * stepDt;
+            moveZ += ux * lado * speed * 0.95 * stepDt;
+          }
           walking = true;
         }
       }
@@ -12823,6 +13232,17 @@ export class BrasilWorldEngine {
         } else {
           m.presoTimer = 0;
         }
+      } else if (((m.vy ?? 0) < -0.5 ||
+          this.getBlockAt(Math.floor(m.x), Math.floor(m.y - 0.1), Math.floor(m.z)) === BLOCK_IDS.ALCAPAO) &&
+          (m.kind === 'zombie' || m.kind === 'skeleton' || m.kind === 'spider')) {
+        // Caindo (mob-trap): continua andando no ar na direcao do
+        // jogador, sem atravessar parede do canal.
+        const livreNoAr = (tx: number, tz: number) =>
+          !this.isSolidAt(Math.floor(tx), Math.floor(m.y + 0.2), Math.floor(tz)) &&
+          !this.isSolidAt(Math.floor(tx), Math.floor(m.y + 1.2), Math.floor(tz));
+        if (livreNoAr(nx, nz)) { m.x = nx; m.z = nz; }
+        else if (livreNoAr(nx, m.z)) m.x = nx;
+        else if (livreNoAr(m.x, nz)) m.z = nz;
       } else {
       const stepY = this.tryEntityStepY(nx, nz, m.y, m.y, raioMob, { atualX: m.x, atualZ: m.z, modoAgua: 'nadar', segueAlvo: true });
       if (stepY !== null) {
@@ -12849,10 +13269,23 @@ export class BrasilWorldEngine {
       // Deslizar para o lado sem sair do lugar nao conta como mover:
       // encostado no degrau/parede ele esta preso e precisa pular/escalar.
       moveu = Math.hypot(m.x - xAntes, m.z - zAntes) > 0.001;
+      if (m.vagando && !moveu) m.vagarTimer = 0;
+      if (walking && !moveu && !m.vagando &&
+          (m.kind === 'zombie' || m.kind === 'skeleton' || m.kind === 'spider')) {
+        m.presoTimer = (m.presoTimer || 0) + stepDt;
+        if ((m.presoTimer || 0) > 0.35 && (m.desvioTimer ?? 0) <= 0) {
+          m.presoTimer = 0;
+          // Mesmo lado ate contornar (alternar cancelava o desvio).
+          m.desvioTimer = 1.7;
+          if (m.desvioLado === undefined) m.desvioLado = Math.random() < 0.5 ? -1 : 1;
+        }
+      } else if (moveu) {
+        m.presoTimer = 0;
+      }
       // Aranha escala parede e zumbi/esqueleto pulam o degrau, igual
       // ao Minecraft (pedido do Gilberto: nao ficar preso na terra).
       const compMov = Math.hypot(moveX, moveZ);
-      if (walking && compMov > 0.0001 && (m.kind === 'spider' || m.kind === 'zombie' || m.kind === 'skeleton')) {
+      if (walking && compMov > 0.0001 && (m.vy ?? 0) >= -0.5 && (m.kind === 'spider' || m.kind === 'zombie' || m.kind === 'skeleton')) {
         const dirX = moveX / compMov;
         const dirZ = moveZ / compMov;
         const frenteX = m.x + dirX * 0.62;
@@ -12911,6 +13344,67 @@ export class BrasilWorldEngine {
           if (moveu && m.y > yAntes + 0.55 && m.puloT === undefined) m.puloT = 0;
         }
       }
+      // MOB-TRAP: mob andando pra cima de buraco fundo ENTRA no
+      // buraco e cai (o passo normal rejeitava queda > 1,65 e a
+      // farm nunca funcionava). Cai com gravidade e toma dano de
+      // queda igual Minecraft (altura - 3), mas a queda sozinha
+      // NUNCA mata zumbi/esqueleto/aranha: fica com pelo menos
+      // 1 de vida pra pessoa finalizar com um golpe e ganhar XP.
+      if (m.kind === 'zombie' || m.kind === 'skeleton' || m.kind === 'spider') {
+        const chaoAbaixo = (tx: number, tz: number, deY: number): number => {
+          for (let yy = Math.floor(deY - 0.1); yy >= WORLD_Y_MIN; yy--) {
+            // Alcapao nao segura mob noturno: pisa e cai direto.
+            if (this.getBlockAt(Math.floor(tx), yy, Math.floor(tz)) === BLOCK_IDS.ALCAPAO) continue;
+            if (this.isSolidAt(Math.floor(tx), yy, Math.floor(tz))) return yy + 1;
+          }
+          return WORLD_Y_MIN + 1;
+        };
+        const chaoAqui = chaoAbaixo(m.x, m.z, m.y);
+        const naAguaQueda = this.getBlockAt(Math.floor(m.x), Math.floor(m.y), Math.floor(m.z)) === BLOCK_IDS.WATER;
+        if (!moveu && walking && (m.vy ?? 0) >= -0.5 && chaoAqui >= m.y - 0.6) {
+          // Bloqueado pelo buraco na frente? Entra nele.
+          const chaoFrente = chaoAbaixo(nx, nz, m.y);
+          const frenteLivre =
+            !this.isSolidAt(Math.floor(nx), Math.floor(m.y + 0.2), Math.floor(nz)) &&
+            !this.isSolidAt(Math.floor(nx), Math.floor(m.y + 1.2), Math.floor(nz));
+          if (frenteLivre && chaoFrente < m.y - 1.65) {
+            m.x = nx;
+            m.z = nz;
+            moveu = true;
+          }
+        }
+        const chaoAgora = chaoAbaixo(m.x, m.z, m.y);
+        if (naAguaQueda) {
+          m.vy = 0;
+          m.quedaDe = undefined;
+        } else if (m.y > chaoAgora + 0.01) {
+          if (m.quedaDe === undefined) m.quedaDe = m.y;
+          m.vy = Math.max(-26, (m.vy ?? 0) - 24 * stepDt);
+          m.y += m.vy * stepDt;
+          walking = true;
+          if (m.y <= chaoAgora + 0.01) {
+            m.y = chaoAgora;
+            const alturaQueda = (m.quedaDe ?? chaoAgora) - chaoAgora;
+            const danoQueda = Math.floor(alturaQueda) - 3;
+            if (danoQueda > 0 && m.hp > 1) {
+              m.hp = Math.max(1, m.hp - danoQueda);
+              m.hitFlashUntil = nowMs + 220;
+              soundEngine.playHitMob();
+              this.spawnBlockDebris(Math.floor(m.x), Math.floor(m.y), Math.floor(m.z), BLOCK_IDS.STONE, 7);
+              this.alvoBar = {
+                name: m.kind === 'skeleton' ? 'Esqueleto' : m.kind === 'spider' ? 'Aranha' : 'Zumbi',
+                hp: m.hp, maxHp: m.maxHp, ate: nowMs + 4000,
+              };
+              this.pushHudSnapshot(true);
+            }
+            m.vy = 0;
+            m.quedaDe = undefined;
+          }
+        } else {
+          m.vy = 0;
+          m.quedaDe = undefined;
+        }
+      }
       // Chefão gigante fica dentro da arena da Dimensão Sombria: o
       // centro é travado para a cauda comprida não entrar na parede.
       if (this.dimension === 'sombria' && (m.kind === 'boss' || m.kind === 'finalboss')) {
@@ -12931,7 +13425,7 @@ export class BrasilWorldEngine {
       }
 
       // Melee attack against player (mitigated by Shield Blocking + equipped Armor)
-      if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 7.0 : m.kind === 'finalboss' ? 11.0 : m.kind === 'goldboss' ? 3.4 : m.kind === 'vultrox' ? 2.35 : m.kind === 'sombra' ? 1.7 : 1.65) && Math.abs(this.pos.y - m.y) < (m.kind === 'finalboss' ? 9 : m.kind === 'boss' ? 6 : 2.6) && m.attackCd <= 0 && this.damageCooldown <= 0) {
+      if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 7.0 : m.kind === 'finalboss' ? 11.0 : m.kind === 'goldboss' ? 3.4 : m.kind === 'vultrox' ? 2.35 : m.kind === 'sombra' ? 1.7 : 1.65) && Math.abs(this.pos.y - m.y) < (m.kind === 'finalboss' ? 9 : m.kind === 'boss' ? 6 : 2.2) && m.attackCd <= 0 && this.damageCooldown <= 0) {
         m.attackCd = m.kind === 'vultrox' ? 1.4 : 1.25;
         if (m.kind === 'vultrox' || m.kind === 'sombra') {
           m.ataqueAnim = 1;

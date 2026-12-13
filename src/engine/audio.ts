@@ -793,6 +793,26 @@ class SoundEngine {
     osc.stop(now + 0.095);
   }
 
+  /** Subiu de nivel (XP): arpejinho alegre igual Minecraft. */
+  public playLevelUp() {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [659, 880, 1319].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.09);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.09 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.34);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.09);
+      osc.stop(now + i * 0.09 + 0.36);
+    });
+  }
+
   /** Grito sombrio do VULTROX: grave, descendo, com eco de duas vozes. */
   public playVultroxGrito() {
     const ctx = this.ensureCtx();
@@ -1046,6 +1066,106 @@ class SoundEngine {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.09);
+  }
+
+  /** Gemido de zumbi estilo Minecraft (sintetizado, original):
+   *  voz grave arrastada com tremida. vol 0..1 pela distancia. */
+  public playZombieGroan(vol = 1) {
+    const ctx = this.ensureCtx();
+    if (!ctx || vol <= 0.02) return;
+    const now = ctx.currentTime;
+    const base = 82 + Math.random() * 36;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(base * 1.25, now);
+    osc.frequency.exponentialRampToValueAtTime(base, now + 0.32);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.82, now + 0.72);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 11 + Math.random() * 5;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = base * 0.16;
+    lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 520; filter.Q.value = 2.2;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.14 * vol, now + 0.09);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+    osc.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+    osc.start(now); lfo.start(now); osc.stop(now + 0.8); lfo.stop(now + 0.8);
+  }
+
+  /** Osso chacoalhando do esqueleto: cliques secos filtrados. */
+  public playSkeletonRattle(vol = 1) {
+    const ctx = this.ensureCtx();
+    if (!ctx || vol <= 0.02) return;
+    const now = ctx.currentTime;
+    const cliques = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < cliques; i++) {
+      const t = now + i * (0.07 + Math.random() * 0.05);
+      const dur = 0.045;
+      const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let j = 0; j < ch.length; j++) ch[j] = (Math.random() * 2 - 1) * Math.exp((-j / ctx.sampleRate) * 90);
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass'; filter.frequency.value = 1700 + Math.random() * 1400; filter.Q.value = 5;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.16 * vol, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+      src.start(t);
+    }
+  }
+
+  /** Chiado da aranha. */
+  public playSpiderHiss(vol = 1) {
+    const ctx = this.ensureCtx();
+    if (!ctx || vol <= 0.02) return;
+    const now = ctx.currentTime;
+    const dur = 0.4;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) {
+      const t = i / ctx.sampleRate;
+      ch[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * Math.min(1, t / dur)) * 0.7;
+    }
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass'; filter.frequency.value = 3200;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.07 * vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+    src.start(now);
+  }
+
+  /** Mob apanhou: gemido curto do zumbi / osso do esqueleto. */
+  public playMobHurt(kind: string, vol = 1) {
+    if (kind === 'skeleton') this.playSkeletonRattle(Math.min(1, vol * 1.1));
+    else if (kind === 'spider') this.playSpiderHiss(vol);
+    else if (kind === 'zombie') this.playZombieGroan(Math.min(1, vol * 0.85));
+  }
+
+  /** Mob morreu: gemido caindo / ossos desmontando. */
+  public playMobDeath(kind: string, vol = 1) {
+    const ctx = this.ensureCtx();
+    if (!ctx || vol <= 0.02) return;
+    if (kind === 'skeleton') { this.playSkeletonRattle(vol); return; }
+    if (kind === 'spider') { this.playSpiderHiss(vol); return; }
+    if (kind !== 'zombie') return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(150, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.65);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 460;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.15 * vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+    osc.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+    osc.start(now); osc.stop(now + 0.72);
   }
 
   public playVehicleBump(strength = 1) {

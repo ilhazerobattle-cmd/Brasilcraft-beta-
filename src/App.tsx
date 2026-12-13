@@ -526,6 +526,12 @@ export default function App() {
     id: string; x: number; y: number; z: number; dimension: string;
     itens: Record<number, number>; criadoEm: number;
   };
+  // XP e nivel igual Minecraft: matar mob/animal da XP, a barrinha
+  // verde enche e sobe de nivel. Fica salvo no mundo.
+  const [xpJogador, setXpJogador] = useState<{ nivel: number; xp: number }>({ nivel: 0, xp: 0 });
+  const xpRef = useRef(xpJogador);
+  xpRef.current = xpJogador;
+  const xpProximoNivel = (nivel: number) => 7 + nivel * 2;
   const [caixoes, setCaixoes] = useState<CaixaoMorte[]>([]);
   const caixoesRef = useRef(caixoes);
   caixoesRef.current = caixoes;
@@ -589,6 +595,7 @@ export default function App() {
         durabilidade: durabilidadeRef.current,
         encantamentos: encantamentosRef.current,
         caixoes: caixoesRef.current,
+        xpJogador: xpRef.current,
         furnace: furnaceRef.current,
         fornalhas: fornalhasRef.current,
         jogador: enteredRef.current
@@ -667,7 +674,7 @@ export default function App() {
   const [menuDefaultTab, setMenuDefaultTab] = useState<MenuTab>('crafting');
   const [activeChest, setActiveChest] = useState<ShipwreckInfo | null>(null);
   // Baú de madeira aberto (casa ou colocado): guardar/tirar itens.
-  const [activeBau, setActiveBau] = useState<{ key: string; itens: Record<number, number> } | null>(null);
+  const [activeBau, setActiveBau] = useState<{ key: string; itens: Record<number, number>; duplo?: boolean; capacidade?: number } | null>(null);
   const activeBauRef = useRef(activeBau);
   activeBauRef.current = activeBau;
   // Livro Guia dos Portais aberto (página atual da leitura).
@@ -799,6 +806,43 @@ export default function App() {
       return Number.isFinite(v) && v >= 0 && v <= 100 ? v : 50;
     } catch { return 50; }
   });
+  // Configuracoes novas: chat de voz e comandos no mundo.
+  // Padrao ATIVADO (comportamento de hoje); escolha fica salva.
+  const [chatVozAtivado, setChatVozAtivado] = useState<boolean>(() => {
+    try { return localStorage.getItem('brasilcraft_chat_voz') !== '0'; }
+    catch { return true; }
+  });
+  const [comandosAtivados, setComandosAtivados] = useState<boolean>(() => {
+    try { return localStorage.getItem('brasilcraft_comandos') !== '0'; }
+    catch { return true; }
+  });
+  const comandosAtivadosRef = useRef(comandosAtivados);
+  comandosAtivadosRef.current = comandosAtivados;
+  useEffect(() => {
+    engineRef.current?.setChatVozPermitido(chatVozAtivado);
+  }, [chatVozAtivado, entered]);
+  const alternarChatVoz = () => {
+    setChatVozAtivado((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('brasilcraft_chat_voz', next ? '1' : '0'); } catch { /* sem storage */ }
+      engineRef.current?.setChatVozPermitido(next);
+      showToast(next
+        ? '🎙️ Chat de voz ATIVADO nas Configurações. Toca no microfone pra falar.'
+        : '🎙️ Chat de voz DESATIVADO: microfone liberado e você não ouve os outros.');
+      return next;
+    });
+  };
+  const alternarComandos = () => {
+    setComandosAtivados((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('brasilcraft_comandos', next ? '1' : '0'); } catch { /* sem storage */ }
+      showToast(next
+        ? '⌨️ Comandos no mundo ATIVADOS: /darouro, /tpa e os outros voltaram.'
+        : '⌨️ Comandos no mundo DESATIVADOS: comando digitado no chat não executa.');
+      return next;
+    });
+  };
+
   useEffect(() => {
     if (!entered) iniciarMusicaLobby();
   }, [entered]);
@@ -1241,8 +1285,12 @@ export default function App() {
     const bau = activeBauRef.current;
     if (!bau) return;
     const tenho = inventoryRef.current[itemId] || 0;
-    const mover = Math.min(quantidade, tenho);
-    if (mover <= 0) return;
+    const cabe = engineRef.current?.quantoCabeNoBau(bau.key, itemId) ?? quantidade;
+    const mover = Math.min(quantidade, tenho, cabe);
+    if (mover <= 0) {
+      showToast(bau.duplo ? '🧰 Baú duplo cheio! Tira alguma coisa ou faz outro baú.' : '🧰 Baú cheio! Coloca outro baú do lado pra virar baú duplo com o dobro de espaço.');
+      return;
+    }
     const itens = { ...bau.itens, [itemId]: (bau.itens[itemId] || 0) + mover };
     engineRef.current?.definirItensDoBau(bau.key, itens);
     setInventory((prev) => ({ ...prev, [itemId]: Math.max(0, (prev[itemId] || 0) - mover) }));
@@ -1251,7 +1299,7 @@ export default function App() {
       setOffhandItem((prev) => (prev === itemId ? 0 : prev));
     }
     setActiveBau({ ...bau, itens });
-  }, []);
+  }, [showToast]);
 
   const transferirDoBau = useCallback(
     (itemId: number, quantidade: number) => {
@@ -1660,7 +1708,52 @@ export default function App() {
         setLivroPagina(0);
       },
       onOpenBau: (bauKey) => {
-        setActiveBau({ key: bauKey, itens: engine.itensDoBau(bauKey) });
+        setActiveBau({
+          key: bauKey,
+          itens: engine.itensDoBau(bauKey),
+          duplo: engine.bauEhDuplo(bauKey),
+          capacidade: engine.capacidadeBau(bauKey),
+        });
+      },
+      onGanharXp: (quantidade) => {
+        setXpJogador((prev) => {
+          let { nivel, xp } = prev;
+          xp += quantidade;
+          let subiu = false;
+          while (xp >= xpProximoNivel(nivel)) {
+            xp -= xpProximoNivel(nivel);
+            nivel += 1;
+            subiu = true;
+          }
+          const novo = { nivel, xp };
+          xpRef.current = novo;
+          if (subiu) {
+            showToast(`⭐ Você subiu para o nível ${nivel}!`);
+            soundEngine.playLevelUp();
+          }
+          return novo;
+        });
+      },
+      onFunilEspiarFornalha: (furnaceKey) => {
+        const f = fornalhasRef.current[furnaceKey] ||
+          (furnaceRef.current?.key === furnaceKey ? furnaceRef.current : null);
+        return f && f.outputCount > 0 ? f.outputItem : 0;
+      },
+      onFunilPuxarFornalha: (furnaceKey, itemId) => {
+        const atual = fornalhasRef.current[furnaceKey] ||
+          (furnaceRef.current?.key === furnaceKey ? furnaceRef.current : null);
+        if (!atual || atual.outputItem !== itemId || atual.outputCount <= 0) return false;
+        const novo: FurnaceState = {
+          ...atual,
+          outputCount: atual.outputCount - 1,
+          outputItem: atual.outputCount - 1 <= 0 ? 0 : atual.outputItem,
+        };
+        fornalhasRef.current = { ...fornalhasRef.current, [furnaceKey]: novo };
+        if (furnaceRef.current?.key === furnaceKey) {
+          furnaceRef.current = novo;
+          setFurnace(novo);
+        }
+        return true;
       },
       onOpenFurnace: (furnaceKey) => {
         abrirFornalhaRef.current(furnaceKey);
@@ -1903,6 +1996,10 @@ export default function App() {
             if (dados.durabilidade) { durabilidadeRef.current = dados.durabilidade; setDurabilidade(dados.durabilidade); }
             if (dados.encantamentos) { encantamentosRef.current = dados.encantamentos; setEncantamentos(dados.encantamentos); }
             if (Array.isArray(dados.caixoes)) { caixoesRef.current = dados.caixoes; setCaixoes(dados.caixoes); }
+            if (dados.xpJogador && typeof dados.xpJogador.nivel === 'number') {
+              const xpSalvo = { nivel: Math.max(0, Math.floor(dados.xpJogador.nivel)), xp: Math.max(0, Math.floor(dados.xpJogador.xp || 0)) };
+              xpRef.current = xpSalvo; setXpJogador(xpSalvo);
+            } else { xpRef.current = { nivel: 0, xp: 0 }; setXpJogador({ nivel: 0, xp: 0 }); }
             {
               // Fornalhas por posição; save antigo (uma fornalha
               // global) migra sem perder o conteúdo.
@@ -1943,6 +2040,7 @@ export default function App() {
         armorRef.current = semArmadura; setArmor(semArmadura);
         encantamentosRef.current = {}; setEncantamentos({});
         caixoesRef.current = []; setCaixoes([]);
+        xpRef.current = { nivel: 0, xp: 0 }; setXpJogador({ nivel: 0, xp: 0 });
         const vazia = fornalhaVazia('menu');
         fornalhasRef.current = {};
         furnaceRef.current = vazia; setFurnace(vazia);
@@ -2903,6 +3001,12 @@ export default function App() {
     e.preventDefault();
     const txt = chatDraft.trim();
     if (txt) {
+      // Configuracao: comandos desativados = nao executa e avisa.
+      if (txt.startsWith('/') && !comandosAtivadosRef.current) {
+        const aviso = '⌨️ Comandos estão desativados nas Configurações. Ativa lá pra usar comando no mundo.';
+        showToast(aviso);
+        mensagemSistemaChat(aviso);
+      } else {
       // Comandos de teleporte (/tp, /tpa, /tpaccept, /tpdeny, /ajuda).
       const comandoTp = interpretarComandoTp(txt);
       if (comandoTp) {
@@ -2983,6 +3087,7 @@ export default function App() {
         engineRef.current?.sendChat(txt);
       }
       }
+      }
     }
     setChatDraft('');
     setChatOpen(false);
@@ -3006,6 +3111,10 @@ export default function App() {
   };
 
   const handleToggleVoice = async () => {
+    if (!chatVozAtivado) {
+      showToast('🎙️ Chat de voz está desativado nas Configurações. Ativa lá pra falar.');
+      return;
+    }
     if (!engineRef.current) return;
     const ok = await engineRef.current.toggleVoiceChat();
     if (!ok && !hud.voiceActive) {
@@ -3116,6 +3225,47 @@ export default function App() {
         }`}
       >
         {modoOtimizacao ? '🚀 Modo de Otimização: LIGADO' : 'Modo de Otimização: Desligado'}
+      </button>
+    </div>
+
+    {/* Chat de voz + Comandos no mundo: interruptores grandes */}
+    <div className="rounded-xl border-2 border-violet-400/60 bg-slate-950/80 p-3">
+      <div className="text-sm font-extrabold text-white">🎙️ Chat de Voz</div>
+      <p className="mt-0.5 text-[11px] text-slate-400">
+        Desativado, o microfone nem liga (sem pedir permissão), o botão de voz
+        some da tela e você não ouve os outros. Vale na hora, sem reiniciar.
+      </p>
+      <button
+        onClick={alternarChatVoz}
+        aria-pressed={chatVozAtivado}
+        aria-label={chatVozAtivado ? 'Desativar chat de voz' : 'Ativar chat de voz'}
+        className={`mt-2 min-h-[56px] w-full rounded-xl border-2 px-3 py-3 text-base font-extrabold ${
+          chatVozAtivado
+            ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
+            : 'border-white/20 bg-slate-900 text-slate-300'
+        }`}
+      >
+        {chatVozAtivado ? '🎙️ Chat de Voz: ATIVADO' : '🔇 Chat de Voz: DESATIVADO'}
+      </button>
+    </div>
+    <div className="rounded-xl border-2 border-amber-400/60 bg-slate-950/80 p-3">
+      <div className="text-sm font-extrabold text-white">⌨️ Comandos no Mundo</div>
+      <p className="mt-0.5 text-[11px] text-slate-400">
+        Desativado, comando digitado no chat (ex.: /darouro, /tpa) não executa
+        e o jogo avisa. Ativado, funciona como sempre — comando de Dono
+        continua só pro dono.
+      </p>
+      <button
+        onClick={alternarComandos}
+        aria-pressed={comandosAtivados}
+        aria-label={comandosAtivados ? 'Desativar comandos no mundo' : 'Ativar comandos no mundo'}
+        className={`mt-2 min-h-[56px] w-full rounded-xl border-2 px-3 py-3 text-base font-extrabold ${
+          comandosAtivados
+            ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
+            : 'border-white/20 bg-slate-900 text-slate-300'
+        }`}
+      >
+        {comandosAtivados ? '⌨️ Comandos: ATIVADOS' : '⌨️ Comandos: DESATIVADOS'}
       </button>
     </div>
 
@@ -4003,6 +4153,7 @@ export default function App() {
                 <Camera className="h-3.5 w-3.5 text-sky-400" />
                 <span className="font-mono-hud text-[10px] font-bold text-sky-200">{CAMERA_SHORT[hud.cameraMode]}</span>
               </button>
+              {chatVozAtivado && (
               <button
                 onClick={handleToggleVoice}
                 title="Chat de Voz por Aproximação"
@@ -4020,6 +4171,7 @@ export default function App() {
                   <MicOff className="h-3.5 w-3.5 text-slate-400" />
                 )}
               </button>
+              )}
               <button
                 onClick={cycleTouchHud}
                 title={`Botões na tela: ${touchHudMode === 'auto' ? 'automático' : touchHudMode === 'on' ? 'ligados' : 'desligados'} (trocar)`}
@@ -4733,6 +4885,21 @@ export default function App() {
                   </button>
                 )}
               </div>
+
+              {/* Barra de XP verde + nivel, igual Minecraft */}
+              {!creativeMode && (
+                <div className="pointer-events-none flex w-56 max-w-[70vw] items-center gap-1.5" title={`Nível ${xpJogador.nivel} · XP ${xpJogador.xp}/${xpProximoNivel(xpJogador.nivel)}`}>
+                  <span className="rounded bg-slate-950/80 px-1 text-[11px] font-extrabold text-lime-300" style={{ textShadow: '1px 1px 0 rgba(0,0,0,0.9)' }}>
+                    {xpJogador.nivel}
+                  </span>
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full border border-black/60 bg-slate-800/90">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-lime-500 to-lime-300 transition-[width] duration-300"
+                      style={{ width: `${Math.min(100, (xpJogador.xp / xpProximoNivel(xpJogador.nivel)) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Nome do item na mão (aparece ao pegar/trocar, igual ao Minecraft) */}
               <div className="pointer-events-none flex h-6 items-end justify-center">
@@ -5530,12 +5697,16 @@ export default function App() {
       {/* Baú de madeira: guardar / tirar itens (salvo naquele mundo) */}
       {activeBau && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3">
-          <div className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-2xl border border-amber-400/50 bg-slate-900 p-4 shadow-2xl sm:p-5">
+          <div className={`flex max-h-[92vh] w-full ${activeBau.duplo ? 'max-w-3xl' : 'max-w-lg'} flex-col rounded-2xl border border-amber-400/50 bg-slate-900 p-4 shadow-2xl sm:p-5`}>
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
               <div>
-                <h3 className="font-display text-sm font-bold text-white sm:text-base">🧰 Baú de Madeira</h3>
+                <h3 className="font-display text-sm font-bold text-white sm:text-base">{activeBau.duplo ? '🧰🧰 Baú Duplo' : '🧰 Baú de Madeira'}</h3>
                 <p className="text-[11px] text-amber-300">
                   Toque em Guardar para pôr no baú e em Tirar para pegar de volta. Fica salvo neste mundo.
+                  {activeBau.duplo
+                    ? ' Dois baús lado a lado: o dobro de espaço!'
+                    : ' Coloca outro baú do lado pra virar baú duplo.'}
+                  {' '}Pilhas: {engineRef.current?.pilhasDoConteudo(activeBau.itens) ?? 0}/{activeBau.capacidade ?? 27}
                 </p>
               </div>
               <button
@@ -5756,6 +5927,7 @@ export default function App() {
         worldMode={hud.worldMode}
         worldSeed={hud.worldSeed}
         collectedTrophies={hud.collectedTrophies}
+        xpJogador={xpJogador}
         nameLocked={Boolean(lockedNick)}
         savedWorlds={savedWorlds}
         activeWorldId={activeWorldId}

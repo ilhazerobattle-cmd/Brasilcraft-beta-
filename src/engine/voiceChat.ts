@@ -54,6 +54,23 @@ export class ProximityVoiceManager {
   private updateCounter = 0;
 
   public active = false;
+  // Configuracao do jogador: chat de voz desativado = microfone
+  // nem liga (sem pedir permissao) e nao ouve os outros.
+  public permitido = true;
+
+  public setPermitido(on: boolean) {
+    this.permitido = on;
+    if (!on) {
+      this.stop();
+      for (const [, entry] of this.peers) {
+        try { entry.source?.disconnect(); } catch { /* fechando */ }
+        try { entry.pc.close(); } catch { /* fechando */ }
+        entry.audioEl.srcObject = null;
+      }
+      this.peers.clear();
+      this.nearbySpeakers = [];
+    }
+  }
   public speaking = false;
   public nearbySpeakers: { id: string; name: string; distance: number }[] = [];
 
@@ -163,6 +180,7 @@ export class ProximityVoiceManager {
   }
 
   public async start(): Promise<boolean> {
+    if (!this.permitido) return false;
     if (this.active) return true;
     if (!navigator.mediaDevices?.getUserMedia) {
       return false;
@@ -330,6 +348,7 @@ export class ProximityVoiceManager {
   }
 
   public syncPeers(remotePlayers: Map<string, PlayerState>) {
+    if (!this.permitido) return;
     // Cleanup departed players
     for (const [pid, entry] of this.peers.entries()) {
       if (!remotePlayers.has(pid)) {
@@ -363,6 +382,7 @@ export class ProximityVoiceManager {
   }
 
   public async handleSignal(fromId: string, signal: VoiceSignalPayload) {
+    if (!this.permitido) return;
     const peer = this.getOrCreatePeer(fromId);
     if (!peer) return;
     const { pc } = peer;

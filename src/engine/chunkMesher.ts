@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK_DEFS, BLOCK_IDS, TELHADO_PECA, direcaoTocha, ehCabecaPistao, ehTochaAcesa, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhadoNovo, ehTocha, infoPistao, infoTelhadoNovo, placaPressaoBase } from '../shared/types.ts';
+import { BLOCK_DEFS, BLOCK_IDS, TELHADO_PECA, direcaoFunil, direcaoTocha, ehCabecaPistao, ehFunil, ehTochaAcesa, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhadoNovo, ehTocha, infoPistao, infoTelhadoNovo, placaPressaoBase } from '../shared/types.ts';
 import { CHUNK_SIZE, WORLD_HEIGHT, WORLD_Y_MIN } from './noise.ts';
 import { getBlockFaceTile, getTileUVRect, TELHADO_TILES, TILE_INDEX, type WorldMaterials } from './textures.ts';
 
@@ -674,12 +674,65 @@ function* buildChunkMeshSteps(
           }
           continue;
         }
+        if (blockId === BLOCK_IDS.ALCAPAO) {
+          // Alcapao: placa de madeira fina no topo, com vao embaixo.
+          empurrarCaixa(lx, y + 0.8, lz, lx + 1, y + 1, lz + 1, {
+            top: TILE_INDEX.WOOD_PLANKS, bottom: TILE_INDEX.WOOD_PLANKS,
+            side: TILE_INDEX.WOOD_PLANKS,
+          });
+          continue;
+        }
+        if (ehFunil(blockId)) {
+          // Funil igual Minecraft: boca larga aberta em cima (4
+          // paredes de ferro), funil afunilando no meio e caninho
+          // apontando pra direcao do bau (baixo ou lado).
+          const tilesFunil = {
+            top: TILE_INDEX.FUNIL_TOPO, bottom: TILE_INDEX.FUNIL_LADO,
+            side: TILE_INDEX.FUNIL_LADO,
+          };
+          const e = 0.14;
+          // Paredes da boca (altura 0.62..1)
+          empurrarCaixa(lx, y + 0.62, lz, lx + 1, y + 1, lz + e, tilesFunil);
+          empurrarCaixa(lx, y + 0.62, lz + 1 - e, lx + 1, y + 1, lz + 1, tilesFunil);
+          empurrarCaixa(lx, y + 0.62, lz + e, lx + e, y + 1, lz + 1 - e, tilesFunil);
+          empurrarCaixa(lx + 1 - e, y + 0.62, lz + e, lx + 1, y + 1, lz + 1 - e, tilesFunil);
+          // Fundo escuro da boca (item cai e some pra dentro)
+          empurrarCaixa(lx + e, y + 0.58, lz + e, lx + 1 - e, y + 0.64, lz + 1 - e, {
+            top: TILE_INDEX.FUNIL_TOPO, bottom: TILE_INDEX.FUNIL_LADO, side: TILE_INDEX.FUNIL_LADO,
+          });
+          // Corpo afunilando
+          empurrarCaixa(lx + 0.18, y + 0.3, lz + 0.18, lx + 0.82, y + 0.62, lz + 0.82, tilesFunil);
+          // Caninho na direcao de saida
+          const dirF = direcaoFunil(blockId);
+          if (dirF < 0) {
+            empurrarCaixa(lx + 0.36, y, lz + 0.36, lx + 0.64, y + 0.32, lz + 0.64, tilesFunil);
+          } else {
+            const dirsF: [number, number][] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+            const [dx, dz] = dirsF[dirF];
+            const cx = lx + 0.5 + dx * 0.5;
+            const cz = lz + 0.5 + dz * 0.5;
+            empurrarCaixa(
+              Math.min(lx + 0.36, cx - 0.14), y + 0.08, Math.min(lz + 0.36, cz - 0.14),
+              Math.max(lx + 0.64, cx + 0.14), y + 0.36, Math.max(lz + 0.64, cz + 0.14),
+              tilesFunil,
+            );
+          }
+          continue;
+        }
         if (blockId === BLOCK_IDS.CHEST) {
           // Baú fechado um pouquinho menor que o bloco, igual ao
           // Minecraft: tampa por cima, fechadura só na frente e
           // lateral de madeira com cintas. Abrir continua igual
           // (toque/E), a colisão continua o bloco inteiro.
-          empurrarCaixa(lx + 0.04, y, lz + 0.04, lx + 0.96, y + 0.9, lz + 0.96, {
+          // Bau duplo: bau encostado em outro bau estica ate a
+          // emenda e os dois viram um bau largo so, igual Minecraft.
+          const parX1 = blocoVizinho(wx + 1, y, wz) === BLOCK_IDS.CHEST;
+          const parX0 = blocoVizinho(wx - 1, y, wz) === BLOCK_IDS.CHEST;
+          const parZ1 = blocoVizinho(wx, y, wz + 1) === BLOCK_IDS.CHEST;
+          const parZ0 = blocoVizinho(wx, y, wz - 1) === BLOCK_IDS.CHEST;
+          empurrarCaixa(
+            parX0 ? lx : lx + 0.04, y, parZ0 ? lz : lz + 0.04,
+            parX1 ? lx + 1 : lx + 0.96, y + 0.9, parZ1 ? lz + 1 : lz + 0.96, {
             top: TILE_INDEX.CHEST_TOP,
             bottom: TILE_INDEX.CHEST_SIDE,
             side: TILE_INDEX.CHEST_SIDE,

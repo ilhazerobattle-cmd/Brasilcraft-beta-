@@ -139,6 +139,7 @@ interface GameModalProps {
   worldMode: 'offline' | 'online';
   worldSeed: string;
   collectedTrophies: string[];
+  xpJogador?: { nivel: number; xp: number };
   nameLocked: boolean;
   savedWorlds: SavedWorldMeta[];
   activeWorldId: string | null;
@@ -230,6 +231,7 @@ export function GameModal({
   worldMode,
   worldSeed,
   collectedTrophies,
+  xpJogador,
   nameLocked,
   savedWorlds,
   activeWorldId,
@@ -699,9 +701,9 @@ export function GameModal({
 
   const vidaPct = Math.max(0, Math.min(100, Math.round((vida / Math.max(1, vidaMax)) * 100)));
   const fomePct = Math.max(0, Math.min(100, Math.round((fome / Math.max(1, fomeMax)) * 100)));
-  // Sem sistema de XP de jogador: nivel = progresso dos trofeus.
-  const nivelJogador = 1 + collectedTrophies.length;
-  const nivelPct = Math.round((collectedTrophies.length / 5) * 100);
+  // Nivel de XP igual Minecraft (matar mob/animal, mob-trap).
+  const nivelJogador = xpJogador?.nivel ?? 0;
+  const nivelPct = Math.round(((xpJogador?.xp ?? 0) / (7 + nivelJogador * 2)) * 100);
   const totalDefense =
     (getItemInfo(armor.helmet)?.defense || 0) +
     (getItemInfo(armor.chestplate)?.defense || 0) +
@@ -2068,7 +2070,7 @@ export function GameModal({
                   <div className="h-full rounded-full bg-emerald-400" style={{ width: `${Math.max(4, nivelPct)}%` }} />
                 </div>
                 <div className="mt-1 text-[11px] text-slate-400">
-                  O nível sobe com os Troféus do Brasil ({collectedTrophies.length}/5).
+                  O nível sobe com XP: mata mob noturno (5 XP) e animal (2 XP) — monta uma mob-trap! Troféus do Brasil: {collectedTrophies.length}/5.
                 </div>
               </div>
               {[
