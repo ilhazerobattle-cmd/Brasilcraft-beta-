@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121193,
-  "marca": "hud-quebrar · 13/12",
+  "versionCode": 2026121194,
+  "marca": "rocha-mae · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "ARRUMADO O BUG DE QUEBRAR CAMA, BAU E TOCHA: no fundo da caverna nova nao dava pra quebrar cama, bau, tocha nem nenhum bloco la embaixo (ficou uma trava antiga de quando o fundo do mundo era mais alto) - agora quebra tudo normal, so a rocha-mae continua inquebravel. E agora segurar o dedo na tela sobre o bloco tambem quebra ele, igual ao Minecraft de celular: toque rapido continua abrindo o bau e dormindo na cama, segurar quebra. O botao Quebrar do HUD tambem nao muda mais de lugar quando aparece o botao de abrir bau/fornalha. Instala por cima pra nao perder o mundo!"
+  "novidades": "NA ROCHA-MAE NAO COLOCA NADA: agora nao da pra colocar bloco, tocha, bau, cama nem nenhum item em cima da rocha-mae do fundo da caverna - tentar colocar avisa na tela e nao gasta o item. Colocar em cima da pedra profunda do lado continua normal, e o que ja estava colocado la continua no teu mundo. Instala por cima pra nao perder o mundo!"
 }

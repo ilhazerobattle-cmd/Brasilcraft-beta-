@@ -753,6 +753,8 @@ export class BrasilWorldEngine {
   private olharAmaldicoadoAte = 0;
   private vultroxSpawnTimer = 18;
   private handSwing = 0;
+  // Aviso de nao colocar na rocha-mae: nao repetir a cada clique segurado.
+  private avisoRochaMaeEm = 0;
   private walkPhase = 0;
 
   // Mining & 3D Dropped Items
@@ -8002,6 +8004,12 @@ export class BrasilWorldEngine {
     const ty = target.blockId === BLOCK_IDS.WATER || target.blockId === BLOCK_IDS.LAVA ? target.y : target.y + target.ny;
     const tz = target.blockId === BLOCK_IDS.WATER || target.blockId === BLOCK_IDS.LAVA ? target.z : target.z + target.nz;
     if (ty <= WORLD_Y_MIN || ty >= WORLD_HEIGHT - 1) return true;
+    // Nada em cima da rocha-mae: nem despejar balde nela.
+    if (target.blockId === BLOCK_IDS.ROCHA_MAE ||
+        this.getBlockAt(tx, ty - 1, tz) === BLOCK_IDS.ROCHA_MAE) {
+      this.avisarRochaMae();
+      return true;
+    }
     const existing = this.getBlockAt(tx, ty, tz);
     if (existing !== BLOCK_IDS.AIR && existing !== BLOCK_IDS.WATER && existing !== BLOCK_IDS.LAVA) {
       this.callbacks.onPlayerStatusMsg?.('Não dá para despejar aí — mire num lugar livre.');
@@ -8052,6 +8060,14 @@ export class BrasilWorldEngine {
     );
   }
 
+  /** Aviso curto (com respiro) de que nada vai em cima da rocha-mae. */
+  private avisarRochaMae() {
+    const agora = performance.now();
+    if (agora - this.avisoRochaMaeEm < 1800) return;
+    this.avisoRochaMaeEm = agora;
+    this.callbacks.onPlayerStatusMsg?.('🪨 Na rocha-mãe não coloca nada! Coloca em cima da pedra profunda do lado.');
+  }
+
   private placeBlockAtTarget() {
     if (this.morto) return;
     // Balde na mão: o clique de usar enche (água/lava) ou despeja, não coloca bloco.
@@ -8063,6 +8079,24 @@ export class BrasilWorldEngine {
     if (!this.temItemDeColocarNaMao() && this.camaColocadaNaMira()) return;
     this.handSwing = 1.0;
     if (!this.targetBlock) return;
+    // Pedido do Gilberto: NADA em cima da rocha-mae (bedrock do
+    // fundo) - nem bloco, nem tocha, nem bau, nem cama. Mirando
+    // nela (qualquer face) ou com a celula de destino bem em cima
+    // dela, nao coloca e nao gasta o item. Em cima da pedra
+    // profunda normal, encostado de lado, continua normal. O que
+    // ja estava colocado la antes continua no save, sem apagar.
+    if (this.temItemDeColocarNaMao() ||
+        this.heldBlock === ITEM_IDS.MONTADOR_TELHADO ||
+        this.offhandItem === ITEM_IDS.MONTADOR_TELHADO) {
+      const destinoX = this.targetBlock.x + this.targetBlock.nx;
+      const destinoY = this.targetBlock.y + this.targetBlock.ny;
+      const destinoZ = this.targetBlock.z + this.targetBlock.nz;
+      if (this.getBlockAt(this.targetBlock.x, this.targetBlock.y, this.targetBlock.z) === BLOCK_IDS.ROCHA_MAE ||
+          this.getBlockAt(destinoX, destinoY - 1, destinoZ) === BLOCK_IDS.ROCHA_MAE) {
+        this.avisarRochaMae();
+        return;
+      }
+    }
     // Montador de Telhado na mao: clique monta a previa do telhado
     // inteiro da casa mirada (nao coloca bloco solto).
     if (this.heldBlock === ITEM_IDS.MONTADOR_TELHADO ||
@@ -8292,6 +8326,11 @@ export class BrasilWorldEngine {
       const pby = Math.floor(this.pos.y);
       const noJogador = (bx: number, bz: number) =>
         bx === pbx && bz === pbz && (ty === pby || ty === pby + 1);
+      if (this.getBlockAt(tx, ty - 1, tz) === BLOCK_IDS.ROCHA_MAE ||
+          this.getBlockAt(cx, ty - 1, cz) === BLOCK_IDS.ROCHA_MAE) {
+        this.avisarRochaMae();
+        return;
+      }
       if (ty <= WORLD_Y_MIN || ty >= WORLD_HEIGHT - 1 || !livre(tx, tz) || !livre(cx, cz) ||
           noJogador(tx, tz) || noJogador(cx, cz)) {
         this.callbacks.onPlayerStatusMsg?.(
@@ -8382,6 +8421,12 @@ export class BrasilWorldEngine {
         const chao = this.getBlockAt(c.x, by - 1, c.z);
         return chao !== BLOCK_IDS.AIR && chao !== BLOCK_IDS.WATER && chao !== BLOCK_IDS.LAVA;
       });
+      if (celulas.filter((c) => c.y === by).some(
+        (c) => this.getBlockAt(c.x, by - 1, c.z) === BLOCK_IDS.ROCHA_MAE,
+      )) {
+        this.avisarRochaMae();
+        return;
+      }
       if (!cabe) {
         this.callbacks.onPlayerStatusMsg?.(
           '✨ O portal com moldura precisa de espaço livre de 4 de largura x 5 de altura, com chão embaixo. Mira num lugar aberto!',
@@ -8509,6 +8554,10 @@ export class BrasilWorldEngine {
     const pbz = Math.floor(this.pos.z);
     const pby = Math.floor(this.pos.y);
     if (tx === pbx && tz === pbz && (ty === pby || ty === pby + 1)) return;
+    if (this.getBlockAt(tx, ty - 1, tz) === BLOCK_IDS.ROCHA_MAE) {
+      this.avisarRochaMae();
+      return;
+    }
 
     if (!this.callbacks.onBlockPlaced(placeId, source)) return;
 
