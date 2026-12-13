@@ -282,14 +282,22 @@ function* buildChunkMeshSteps(
 
         // --- Blocos especiais estilo Minecraft ---
         if (blockId === BLOCK_IDS.CANA_ACUCAR_BLOCO) {
-          // Cana: gomo verde encorpado no meio do bloco; o gomo do
-          // topo (sem cana em cima) ganha as folhas compridas.
+          // Cana-de-açúcar igual Minecraft: duas lâminas cruzadas (X)
+          // de talos verdes com nós, altura cheia do bloco (empilha
+          // até 3). O gomo do topo ganha as folhas compridas.
           const topo = blocoVizinho(wx, y + 1, wz) !== BLOCK_IDS.CANA_ACUCAR_BLOCO;
-          empurrarCaixa(lx + 0.28, y, lz + 0.28, lx + 0.72, y + 1, lz + 0.72, {
-            top: TILE_INDEX.CANA_TOPO,
-            bottom: TILE_INDEX.CANA_TOPO,
-            side: topo ? TILE_INDEX.CANA_TOPO_LADO : TILE_INDEX.CANA_LADO,
-          }, { pularFaces: new Set([1]) });
+          const tile = topo ? TILE_INDEX.CANA_TOPO_LADO : TILE_INDEX.CANA_LADO;
+          const m = 0.05;
+          empurrarQuad(
+            [[lx + m, y, lz + m], [lx + 1 - m, y, lz + 1 - m],
+             [lx + 1 - m, y + 1, lz + 1 - m], [lx + m, y + 1, lz + m]],
+            tile, 0.98, [0, 1, 0], undefined, true,
+          );
+          empurrarQuad(
+            [[lx + 1 - m, y, lz + m], [lx + m, y, lz + 1 - m],
+             [lx + m, y + 1, lz + 1 - m], [lx + 1 - m, y + 1, lz + m]],
+            tile, 0.9, [0, 1, 0], undefined, true,
+          );
           continue;
         }
         if (blockId === BLOCK_IDS.CACTO || blockId === BLOCK_IDS.MANDACARU ||

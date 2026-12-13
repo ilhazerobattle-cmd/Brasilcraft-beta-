@@ -759,12 +759,19 @@ function desenharItemProprio(
     return true;
   }
   if (itemId === I.CANA_ACUCAR) {
-    for (const ox of [4, 7, 10]) {
-      px(ctx, ox, 4, '#65a30d', 2, 11);
-      px(ctx, ox, 7, '#365314', 2, 1);
-      px(ctx, ox, 11, '#365314', 2, 1);
+    // Igual à cana do mundo: talos verde-claro com nós marcados e
+    // folhas compridas no topo, igual Minecraft.
+    for (const ox of [3, 7, 11]) {
+      px(ctx, ox, 4, '#82c74c', 2, 11);
+      px(ctx, ox, 4, '#558f31', 1, 11);
+      px(ctx, ox + 1, 4, '#a8dc72', 1, 11);
+      px(ctx, ox, 7, '#4e8f2e', 2, 1);
+      px(ctx, ox, 11, '#4e8f2e', 2, 1);
+      px(ctx, ox, 8, '#c4e88f', 2, 1);
+      px(ctx, ox, 12, '#c4e88f', 2, 1);
     }
-    px(ctx, 3, 1, '#84cc16', 3, 3); px(ctx, 10, 1, '#84cc16', 3, 3);
+    px(ctx, 1, 2, '#5da83a', 3, 2); px(ctx, 12, 2, '#5da83a', 3, 2);
+    px(ctx, 6, 1, '#478c2b', 1, 3); px(ctx, 9, 1, '#478c2b', 1, 3);
     return true;
   }
   if (itemId === I.ACUCAR) {

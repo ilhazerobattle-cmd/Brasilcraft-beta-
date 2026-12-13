@@ -127,6 +127,13 @@ import { blocosDaCasa, CHAO_DA_VILA_Y, listarCasasDaVila, posicaoCama } from './
 import { buildServerWsUrl } from './serverUrl.ts';
 import { CeuBonito } from './ceu.ts';
 import {
+  aplicarBrilhoSolNaAgua,
+  aplicarCausticasNoFundo,
+  criarUniformesAguaSol,
+  RaiosSolDentroDaAgua,
+  type UniformesAguaSol,
+} from './aguaSol.ts';
+import {
   transformarPlanta,
   type BlocoPlanta,
   type EstruturaPlanta,
@@ -494,6 +501,10 @@ export class BrasilWorldEngine {
   private materials!: WorldMaterials;
   private sunLight!: THREE.DirectionalLight;
   private ceu: CeuBonito | null = null;
+  // Água com raio de sol: uniformes compartilhados do brilho na
+  // superfície + cáusticas no fundo, e os feixes de luz submersos.
+  private uniformesAguaSol: UniformesAguaSol = criarUniformesAguaSol(WATER_LEVEL + 0.86);
+  private raiosAgua: RaiosSolDentroDaAgua | null = null;
   private hemiLight!: THREE.HemisphereLight;
   private isSoftwareGl = false;
   private frameId = 0;
@@ -1489,6 +1500,13 @@ export class BrasilWorldEngine {
     this.scene.add(this.ceu.group);
 
     this.materials = createWorldMaterials(this.renderer);
+    // Raio de sol na água: brilho/cintilação na superfície calma e na
+    // cascata, luz dançando no fundo e feixes ao mergulhar (aguaSol.ts).
+    aplicarBrilhoSolNaAgua(this.materials.waterMaterial, this.uniformesAguaSol, 'calma');
+    aplicarBrilhoSolNaAgua(this.materials.waterFlowMaterial, this.uniformesAguaSol, 'escorrendo');
+    aplicarCausticasNoFundo(this.materials.opaqueMaterial, this.uniformesAguaSol);
+    this.raiosAgua = new RaiosSolDentroDaAgua();
+    this.scene.add(this.raiosAgua.group);
 
     const boxEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.01, 1.01, 1.01));
     this.highlightBox = new THREE.LineSegments(
@@ -2691,6 +2709,10 @@ export class BrasilWorldEngine {
         agua.roughness = bonita ? 0.12 : 0.9;
         agua.needsUpdate = true;
       }
+      // Raio de sol na água: qualidade Leve/otimização mantém só o
+      // reflexo simples (sem cintilação/feixes); normal/alto completo.
+      this.uniformesAguaSol.uQualidadeAgua.value =
+        bonita && cfg.graficos !== 'baixo' ? 1 : 0;
     }
   }
 
@@ -11047,6 +11069,70 @@ export class BrasilWorldEngine {
     // Dia claro igual ao Minecraft: sol e luz do ceu fortes de dia;
     // a noite cai para um luar enxergavel (nunca preto total) e a
     // caverna continua escura pelo caveDim, com a lava aparecendo.
+    // --- Raio de sol na água (brilho, cáusticas e feixes) ---
+    {
+      const u = this.uniformesAguaSol;
+      u.uTempoAgua.value = elapsed;
+      const sunYAgua = this.dimension === 'sombria' ? -0.65
+        : this.dimension === 'tesouro' ? 0.6 : sunY;
+      u.uSolDirAgua.value.set(sunX * 0.92, sunYAgua, 0.39).normalize();
+      // Forte de dia, dourado e forte no pôr do sol, some de noite e
+      // quase some na chuva forte/tempestade e dentro de caverna.
+      const porDoSol = Math.max(0, 1 - Math.abs(sunYAgua) / 0.34);
+      const climaSol = this.weather === 'sol' ? 1 : this.weather === 'chuva' ? 0.16 : 0.04;
+      // Céu aberto sobre a cabeça = sol cheio na água, mesmo em
+      // vale/serra (o caveDim pela altura do terreno apagava o
+      // brilho em rio de serra). Teto de verdade = caverna, apaga.
+      let ceuAberto = true;
+      for (let dy = 2; dy <= 9; dy++) {
+        const acima = this.getBlockAt(this.pos.x, this.pos.y + dy, this.pos.z);
+        if (BLOCK_DEFS[acima]?.solid) { ceuAberto = false; break; }
+      }
+      const forcaSol = THREE.MathUtils.clamp(
+        (daylight * 0.92 + porDoSol * 0.55) * climaSol * (ceuAberto ? 1 : caveDim), 0, 1.15,
+      ) * (this.dimension === 'sombria' ? 0 : 1);
+      u.uSolForcaAgua.value = forcaSol;
+      u.uSolCorAgua.value.setRGB(1, 0.96 - porDoSol * 0.34, 0.86 - porDoSol * 0.52);
+      // Cáusticas só perto da água de verdade (dentro, na beira ou
+      // voando sobre ela): caverna seca abaixo do nível do rio não
+      // ganha luz dançando falsa.
+      let pertoDaAgua = this.isPlayerInWater() || this.isHeadUnderwater();
+      if (!pertoDaAgua) {
+        for (let dy = 1; dy <= 7 && !pertoDaAgua; dy++) {
+          pertoDaAgua = this.getBlockAt(this.pos.x, this.pos.y - dy, this.pos.z) === BLOCK_IDS.WATER;
+        }
+      }
+      u.uCausticaForca.value = pertoDaAgua ? 1 : 0;
+      // Feixes de luz: só com a cabeça submersa e qualidade normal+.
+      const submerso = this.isHeadUnderwater() && !this.morto;
+      let superficieY = WATER_LEVEL + 0.86;
+      if (pertoDaAgua) {
+        // Superfície real da água perto do jogador (rio/lago no nível
+        // do mundo, mas também açude, fosso da Capital e piscina
+        // elevada): acha a água na coluna do jogador e sobe até o topo.
+        let y = Math.floor(this.pos.y + 1.55);
+        if (this.getBlockAt(this.pos.x, y, this.pos.z) !== BLOCK_IDS.WATER) {
+          for (let dy = 1; dy <= 9; dy++) {
+            if (this.getBlockAt(this.pos.x, y - dy, this.pos.z) === BLOCK_IDS.WATER) {
+              y -= dy;
+              break;
+            }
+          }
+        }
+        if (this.getBlockAt(this.pos.x, y, this.pos.z) === BLOCK_IDS.WATER) {
+          while (y < WORLD_HEIGHT - 1
+            && this.getBlockAt(this.pos.x, y + 1, this.pos.z) === BLOCK_IDS.WATER) y++;
+          superficieY = y + 0.86;
+          u.uNivelAguaSol.value = superficieY;
+        }
+      }
+      this.raiosAgua?.atualizar(
+        dt, elapsed,
+        submerso && u.uQualidadeAgua.value > 0.5,
+        forcaSol, u.uSolCorAgua.value, u.uSolDirAgua.value,
+        this.camera.position, superficieY,
+      );
+    }
     this.sunLight.intensity = (0.3 + daylight * 1.82) * weatherDim * caveDim + flashBoost;
     this.hemiLight.intensity = (0.44 + daylight * 0.88) * weatherDim * Math.max(0.3, caveDim) + flashBoost * 0.4;
     this.sunLight.position.set(this.pos.x + sunX * 55, Math.max(14, sunY * 75), this.pos.z + 25);

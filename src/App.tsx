@@ -529,6 +529,9 @@ export default function App() {
   const [caixoes, setCaixoes] = useState<CaixaoMorte[]>([]);
   const caixoesRef = useRef(caixoes);
   caixoesRef.current = caixoes;
+  // Caixãozinho da morte aberto na tela (botão de pegar os itens).
+  const [caixaoAbertoId, setCaixaoAbertoId] = useState<string | null>(null);
+  const [avisoCaixao, setAvisoCaixao] = useState<string | null>(null);
   // Fornalha entra no save: fechar o app com minério/combustível
   // dentro não pode perder tudo (já foi descontado do inventário).
   const furnaceRef = useRef<FurnaceState | null>(null);
@@ -1257,6 +1260,92 @@ export default function App() {
     [ensureInHotbar],
   );
 
+  // Botão "Pegar todos os itens" do caixãozinho da morte: transfere
+  // tudo de uma vez. Armadura volta direto pro corpo se o slot dela
+  // estiver livre; o resto entra na mochila/barra respeitando as
+  // pilhas (quantoCabe). O que não couber FICA no caixãozinho e a
+  // tela avisa quantos itens ficaram.
+  const pegarTodosDoCaixao = useCallback(() => {
+    const caixao = caixoesRef.current.find((c) => c.id === caixaoAbertoId);
+    if (!caixao) { setCaixaoAbertoId(null); return; }
+    const inv = { ...inventoryRef.current };
+    const armadura: ArmorLoadout = { ...armorRef.current };
+    let segundaMao = offhandRef.current;
+    const resto: Record<number, number> = {};
+    let pegou = 0;
+    let vestiu = 0;
+    const entradas = Object.entries(caixao.itens)
+      .map(([idStr, qtd]) => [Number(idStr), Math.floor(qtd)] as [number, number])
+      .filter(([id, qtd]) => id > 0 && qtd > 0)
+      .sort((a, b) => a[0] - b[0]);
+    // 1) Armadura primeiro: peça com slot livre volta vestida (não
+    //    ocupa quadradinho da mochila). Conjunto completo também.
+    const pendentes: [number, number][] = [];
+    for (const [id, qtd] of entradas) {
+      let restante = qtd;
+      const info = getItemInfo(id);
+      if (info?.armorSet) {
+        const set = info.armorSet;
+        const slotsLivres = !armadura.helmet && !armadura.chestplate
+          && !armadura.leggings && !armadura.boots;
+        if (slotsLivres && restante > 0) {
+          armadura.helmet = set.helmet;
+          armadura.chestplate = set.chestplate;
+          armadura.leggings = set.leggings;
+          armadura.boots = set.boots;
+          if (!segundaMao && set.shield) segundaMao = set.shield;
+          restante -= 1;
+          pegou += 1;
+          vestiu += 4;
+        }
+      } else if (info?.kind === 'armor' && info.armorSlot) {
+        if (!armadura[info.armorSlot] && restante > 0) {
+          armadura[info.armorSlot] = id;
+          restante -= 1;
+          pegou += 1;
+          vestiu += 1;
+        }
+      }
+      if (restante > 0) pendentes.push([id, restante]);
+    }
+    // 2) O resto pra mochila/barra, respeitando pilha de 64 e os
+    //    36 quadradinhos; o que não couber fica no caixãozinho.
+    for (const [id, qtd] of pendentes) {
+      const cabe = Math.min(qtd, quantoCabe(inv, id));
+      if (cabe > 0) { inv[id] = (inv[id] || 0) + cabe; pegou += cabe; ensureInHotbar(id); }
+      if (qtd - cabe > 0) resto[id] = qtd - cabe;
+    }
+    const ficaram = Object.values(resto).reduce((a, b) => a + b, 0);
+    inventoryRef.current = inv;
+    setInventory(inv);
+    armorRef.current = armadura;
+    setArmor(armadura);
+    engineRef.current?.setArmor(armadura);
+    if (segundaMao !== offhandRef.current) {
+      offhandRef.current = segundaMao;
+      setOffhandItem(segundaMao);
+    }
+    const novos = ficaram > 0
+      ? caixoesRef.current.map((c) => (c.id === caixao.id ? { ...c, itens: resto } : c))
+      : caixoesRef.current.filter((c) => c.id !== caixao.id);
+    caixoesRef.current = novos;
+    setCaixoes(novos);
+    engineRef.current?.mostrarCaixoes(novos);
+    if (ficaram > 0) {
+      // Fica aberto mostrando o resto e quantos ficaram.
+      const aviso = pegou > 0
+        ? `Pegou ${pegou} ${pegou === 1 ? 'item' : 'itens'}${vestiu > 0 ? ` (${vestiu} de armadura já vestida)` : ''}. Ficaram ${ficaram} ${ficaram === 1 ? 'item' : 'itens'} no caixãozinho — mochila cheia. Esvazia um pouco e aperta o botão de novo.`
+        : `Mochila cheia! Ficaram ${ficaram} ${ficaram === 1 ? 'item' : 'itens'} no caixãozinho. Esvazia um pouco e aperta o botão de novo.`;
+      setAvisoCaixao(aviso);
+      showToast(`⚰️ ${aviso}`);
+    } else {
+      setAvisoCaixao(null);
+      setCaixaoAbertoId(null);
+      showToast(`⚰️ Pegou ${pegou} ${pegou === 1 ? 'item' : 'itens'} do caixãozinho!${vestiu > 0 ? ` Armadura de volta no corpo (${vestiu} ${vestiu === 1 ? 'peça' : 'peças'}).` : ''}`);
+    }
+    salvarRef.current();
+  }, [caixaoAbertoId, ensureInHotbar, showToast]);
+
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
@@ -1319,6 +1408,7 @@ export default function App() {
         // Botao B do controle: fecha a tela aberta (igual voltar).
         setLivroPagina(null);
         setActiveBau(null);
+        setCaixaoAbertoId(null);
         setActiveChest(null);
         setChatOpen(false);
         engine.setChatFocused(false);
@@ -1517,29 +1607,13 @@ export default function App() {
         engine.setMenuOpen(true);
       },
       onAbrirCaixao: (caixaoId) => {
+        // Abre a tela do caixãozinho com a lista dos itens e o
+        // botão grande "Pegar todos os itens" (antes pegava tudo
+        // direto ao encostar, sem botão nenhum).
         const caixao = caixoesRef.current.find((c) => c.id === caixaoId);
         if (!caixao) return;
-        const inv = { ...inventoryRef.current };
-        const resto: Record<number, number> = {};
-        let pegou = 0;
-        for (const [idStr, qtd] of Object.entries(caixao.itens)) {
-          const id = Number(idStr);
-          const cabe = Math.min(qtd, quantoCabe(inv, id));
-          if (cabe > 0) { inv[id] = (inv[id] || 0) + cabe; pegou += cabe; ensureInHotbar(id); }
-          if (qtd - cabe > 0) resto[id] = qtd - cabe;
-        }
-        inventoryRef.current = inv;
-        setInventory(inv);
-        const novos = Object.keys(resto).length > 0
-          ? caixoesRef.current.map((c) => (c.id === caixaoId ? { ...c, itens: resto } : c))
-          : caixoesRef.current.filter((c) => c.id !== caixaoId);
-        caixoesRef.current = novos;
-        setCaixoes(novos);
-        engine.mostrarCaixoes(novos);
-        showToast(pegou > 0
-          ? `⚰️ Pegou ${pegou} itens do caixãozinho!${Object.keys(resto).length ? ' O resto ficou lá (mochila cheia).' : ''}`
-          : '⚰️ Mochila cheia! Esvazia um pouco e volta no caixãozinho.');
-        salvarRef.current();
+        setAvisoCaixao(null);
+        setCaixaoAbertoId(caixaoId);
       },
       // O dono tocou numa casa/cama no mundo (ou qualquer jogador tocou numa cama).
       onPickCasaOuCama: (alvo) => {
@@ -1681,7 +1755,7 @@ export default function App() {
     // depois de morrer e apertar Jogar de novo.
     const algumaTelaAberta = Boolean(
       menuOpen || chatOpen || activeChest || activeBau || livroPagina !== null ||
-      trocaAberta || fusaoAberta || dormindo || causaMorte ||
+      trocaAberta || fusaoAberta || dormindo || causaMorte || caixaoAbertoId ||
       mapaAberto || painelDonoAberto || creditsOpen || victoryOpen,
     );
     engineRef.current?.setTelaAbertaControle(algumaTelaAberta);
@@ -1691,7 +1765,7 @@ export default function App() {
     }
     // Voltou ao jogo: cursor some e a visao gira de novo na hora.
     engineRef.current?.refixarMouseAoVoltar();
-  }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina, trocaAberta, fusaoAberta, dormindo, causaMorte, mapaAberto, painelDonoAberto, creditsOpen, victoryOpen]);
+  }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina, trocaAberta, fusaoAberta, dormindo, causaMorte, caixaoAbertoId, mapaAberto, painelDonoAberto, creditsOpen, victoryOpen]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1759,6 +1833,7 @@ export default function App() {
       setCreativeMode(targetMode === 'creative');
       setActiveChest(null);
       setActiveBau(null);
+      setCaixaoAbertoId(null);
       setCausaMorte(null);
       setPreviaEstrutura(null);
       engineRef.current?.cancelarPreviaEstrutura();
@@ -3566,7 +3641,7 @@ export default function App() {
           {ultimoCaixao && (
             <div className="mt-3 max-w-md rounded-xl bg-black/50 px-4 py-2 text-sm font-bold text-amber-200">
               ⚰️ Teus itens ficaram num caixãozinho em X {ultimoCaixao.x}, Z {ultimoCaixao.z}.
-              Volta lá e aperta E nele para pegar de volta!
+              Volta lá, aperta E nele e toca em "Pegar todos os itens" para pegar de volta!
             </div>
           )}
           <div className="mt-10 flex w-full max-w-xs flex-col gap-3">
@@ -4090,7 +4165,7 @@ export default function App() {
 
       {/* Mobile & Emulator Touch HUD */}
       <TouchGamepadHud
-        visible={entered && !menuOpen && !chatOpen && !activeChest && !activeBau && showTouchHud}
+        visible={entered && !menuOpen && !chatOpen && !activeChest && !activeBau && !caixaoAbertoId && showTouchHud}
         inVehicle={hud.inVehicle}
         hasNearbyAction={Boolean(hud.nearbyVehicle || hud.nearbyChest || hud.nearbyBauKey || hud.nearbyFurnaceKey || hud.nearbyMesaKey || hud.nearbyVitrolaKey || hud.nearbyNpc)}
         nearbyLabel={
@@ -5522,6 +5597,86 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Caixãozinho da morte: lista os itens e o botão grande de pegar tudo */}
+      {caixaoAbertoId && (() => {
+        const caixao = caixoes.find((c) => c.id === caixaoAbertoId);
+        if (!caixao) return null;
+        const itensCaixao = Object.entries(caixao.itens)
+          .filter(([, q]) => q > 0)
+          .sort((a, b) => Number(a[0]) - Number(b[0]));
+        const totalCaixao = itensCaixao.reduce((a, [, q]) => a + q, 0);
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3">
+            <div className="flex max-h-[94dvh] w-full max-w-lg flex-col rounded-2xl border border-amber-400/50 bg-slate-900 p-3 shadow-2xl sm:p-4">
+              <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                <div>
+                  <h3 className="font-display text-base font-bold text-white sm:text-lg">⚰️ Caixãozinho da morte</h3>
+                  <p className="text-xs text-amber-300">
+                    Teus itens de quando tu morreu: {totalCaixao} {totalCaixao === 1 ? 'item' : 'itens'}.
+                    Armadura volta vestida se o slot estiver livre.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setCaixaoAbertoId(null)}
+                  aria-label="Fechar caixãozinho"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-300 hover:bg-white/10"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="mt-2 min-h-[52px] flex-1 space-y-1.5 overflow-y-auto pr-1">
+                {itensCaixao.length === 0 ? (
+                  <p className="rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-sm text-slate-400">
+                    Caixãozinho vazio — já pegou tudo.
+                  </p>
+                ) : itensCaixao.map(([idStr, qtd]) => {
+                  const itemId = Number(idStr);
+                  const info = getItemInfo(itemId);
+                  if (!info) return null;
+                  const vaiProCorpo = Boolean(
+                    (info.kind === 'armor' && info.armorSlot && !armor[info.armorSlot])
+                    || (info.armorSet && !armor.helmet && !armor.chestplate && !armor.leggings && !armor.boots),
+                  );
+                  return (
+                    <div key={itemId} className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/20 bg-slate-950 px-3 py-1.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <ItemIcon itemId={itemId} sizeClass="h-7 w-7" />
+                        <span className="truncate text-sm font-bold text-white">{info.name}</span>
+                        {vaiProCorpo && (
+                          <span className="shrink-0 rounded bg-sky-500/20 px-1.5 py-0.5 text-[11px] font-extrabold text-sky-300">vai pro corpo</span>
+                        )}
+                      </div>
+                      <span className="shrink-0 rounded bg-amber-500/20 px-2 py-0.5 text-sm font-extrabold text-amber-300">x{qtd}</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {avisoCaixao && (
+                <p className="mt-2 shrink-0 rounded-xl border border-red-400/40 bg-red-950/60 px-3 py-1.5 text-[13px] font-bold leading-snug text-red-200">
+                  ⚠️ {avisoCaixao}
+                </p>
+              )}
+
+              <button
+                onClick={pegarTodosDoCaixao}
+                disabled={totalCaixao === 0}
+                className="mt-3 flex min-h-[58px] w-full shrink-0 items-center justify-center gap-2 rounded-2xl border-2 border-emerald-300 bg-emerald-600 px-4 py-3 text-lg font-black text-white shadow-2xl active:scale-[0.98] disabled:opacity-40 sm:text-xl"
+              >
+                ⚰️ Pegar todos os itens{totalCaixao > 0 ? ` (${totalCaixao})` : ''}
+              </button>
+              <button
+                onClick={() => setCaixaoAbertoId(null)}
+                className="mt-2 flex min-h-[44px] w-full shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-slate-800 px-4 py-2 text-base font-extrabold text-white active:scale-[0.98]"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Unified Menu Modal */}
       <GameModal

@@ -2146,27 +2146,39 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return noiseByte(x, y, 142) > 0.5 ? '#94a3b8' : '#7d8aa0';
   });
 
-  // --- Sertao/deserto/cana (pedido do Gilberto) ---
-  // Cana: gomos verdes grossos com no claro entre eles; o gomo do
-  // topo ganha folhas compridas saindo para os lados.
+  // --- Cana-de-açúcar igual Minecraft (pedido do Gilberto) ---
+  // Talos verdes claros em lâminas cruzadas (chunkMesher desenha o X):
+  // fundo transparente, três talos encorpados com nós/gomos marcados
+  // (anel escuro + risquinho claro) e folhinhas saindo dos nós. O
+  // gomo do topo ganha folhas compridas apontando para cima/lados.
   const desenharCana = (tile: number, comFolhas: boolean) => {
+    const talos: [number, number][] = [[1, 3], [6, 8], [11, 13]];
     drawTile(ctx, tile, (x, y) => {
-      if (comFolhas && y <= 6) {
-        // Folhas: laminas verdes descendo em diagonal dos dois lados.
-        const folhaEsq = x <= 6 && y >= x - 1 && y <= x + 2;
-        const folhaDir = x >= 9 && y >= 14 - x && y <= 17 - x;
-        const folhaMeio = x >= 6 && x <= 9 && y <= 3;
+      // Folhas compridas do topo: lâminas diagonais dos talos.
+      if (comFolhas) {
+        const folhaEsq = x <= 6 && y <= 7 && Math.abs(y - (7 - x)) <= 1;
+        const folhaDir = x >= 9 && y <= 7 && Math.abs(y - (x - 8)) <= 1;
+        const folhaMeio = (x === 6 || x === 8) && y <= 4;
         if (folhaEsq || folhaDir || folhaMeio) {
-          return noiseByte(x, y, 301) > 0.5 ? '#4d9b2f' : '#3c7d24';
+          return noiseByte(x, y, 301) > 0.5 ? '#5da83a' : '#478c2b';
         }
-        if (x < 4 || x > 11) return 'rgba(0,0,0,0)';
       }
-      if (y % 5 === 4) return '#c9d66b'; // no da cana (anel claro)
-      if (y % 5 === 0) return '#7fae3a';
-      if (x <= 1 || x >= 14) return '#4c7a1e'; // sombra da borda
-      if (x >= 6 && x <= 9) return '#8fbf45'; // brilho no meio do gomo
-      const r = noiseByte(x, y, 302);
-      return r > 0.82 ? '#7db53c' : r < 0.18 ? '#5c8f2a' : '#6da334';
+      for (const [x0, x1] of talos) {
+        if (x < x0 || x > x1) continue;
+        // Nó do gomo: anel escuro com luzinha embaixo, a cada 5px.
+        if (y % 5 === 4) return x === x0 ? '#3f7423' : '#4e8f2e';
+        if (y % 5 === 0 && y > 0) return '#c4e88f';
+        if (x === x0) return '#558f31'; // sombra da borda do talo
+        if (x === x1) return '#a8dc72'; // brilho do outro lado
+        const r = noiseByte(x, y, 302);
+        return r > 0.82 ? '#93d65c' : r < 0.18 ? '#6fb53f' : '#82c74c';
+      }
+      // Folhinha curta saindo do nó do talo do meio.
+      if ((y === 8 && (x === 4 || x === 5)) || (y === 13 && (x === 9 || x === 10))
+        || (y === 3 && (x === 4 || x === 10))) {
+        return '#5da83a';
+      }
+      return 'rgba(0,0,0,0)';
     });
   };
   desenharCana(TILE_INDEX.CANA_LADO, false);
@@ -2174,7 +2186,7 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   drawTile(ctx, TILE_INDEX.CANA_TOPO, (x, y) => {
     const d = Math.hypot(x - 7.5, y - 7.5);
     if (d > 4.2) return 'rgba(0,0,0,0)';
-    if (d > 3.2) return '#4c7a1e';
+    if (d > 3.2) return '#4e8f2e';
     return noiseByte(x, y, 303) > 0.5 ? '#d7e69a' : '#c9d66b';
   });
   // Cactos: costelas verticais com espinhos clarinhos nas quinas.
