@@ -3462,7 +3462,7 @@ export class BrasilWorldEngine {
               }
             }
           }
-          if (performance.now() - inicioScan > 1.5) break;
+          if (performance.now() - inicioScan > 1) break;
         }
         if (this.fluidScanColuna >= totalColunas) {
           this.fluidScanColuna = -1;
@@ -3478,7 +3478,7 @@ export class BrasilWorldEngine {
       let processadas = 0;
       for (const [key, cel] of this.fluidQueue) {
         if (processadas >= 160) break;
-        if (processadas > 0 && performance.now() - agora > 4) break;
+        if (processadas > 0 && performance.now() - agora > 2.5) break;
         if (cel.at > agora) continue;
         this.fluidQueue.delete(key);
         this.atualizarCelulaFluido(cel.x, cel.y, cel.z);
@@ -3836,7 +3836,7 @@ export class BrasilWorldEngine {
 
   /** Vitrola mirando (bloco alvo), se houver. */
   private vitrolaNaMira(): { x: number; y: number; z: number } | null {
-    if (!this.targetBlock) return null;
+    if (!this.targetBlock || !this.alvoNoAlcance()) return null;
     const { x, y, z } = this.targetBlock;
     return this.getBlockAt(x, y, z) === BLOCK_IDS.VITROLA ? { x, y, z } : null;
   }
@@ -6667,7 +6667,12 @@ export class BrasilWorldEngine {
       [5, 0], [-5, 0], [0, 5], [0, -5], [6, 3], [-6, -3],
     ];
     for (const [ox, oz] of offsets) {
-      const floorY = this.getSurfaceY(x + ox, z + oz);
+      // Sem gerar chunk: procurar água não pode congelar o frame.
+      let floorY = BASE_GROUND_Y + 1;
+      for (let yy = WORLD_HEIGHT - 2; yy >= 1; yy--) {
+        const b = this.getBlockAtSemGerar(x + ox, yy, z + oz);
+        if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER) { floorY = yy + 1; break; }
+      }
       if (floorY <= WATER_LEVEL - 0.8) {
         return { x: x + ox, z: z + oz, floorY };
       }
@@ -6785,7 +6790,7 @@ export class BrasilWorldEngine {
     const teto = this.modoOtimizacao || this.autoNivel >= 2 ? 9 : 13;
     const alvo = Math.max(4, Math.min(teto, teto - Math.floor(perto40 / 3)));
     const vivosAmbiente = this.animals.filter((a) => a.ambiente && !a.morto).length;
-    let nascer = Math.min(4, alvo - vivosAmbiente);
+    let nascer = Math.min(1, alvo - vivosAmbiente); // 1 rig por tick: montar 4 num frame dava pico de lag
     for (let tentativa = 0; tentativa < 14 && nascer > 0; tentativa++) {
       const ang = Math.random() * Math.PI * 2;
       const dist = 12 + Math.random() * 19;
@@ -6855,7 +6860,7 @@ export class BrasilWorldEngine {
     // Aquáticos ambiente: só se tiver água de verdade por perto.
     const aqAlvo = this.modoOtimizacao || this.autoNivel >= 2 ? 4 : 6;
     const aqVivos = this.aquatics.filter((a) => a.ambiente).length;
-    let aqNascer = Math.min(2, aqAlvo - aqVivos);
+    let aqNascer = Math.min(1, aqAlvo - aqVivos);
     for (let tentativa = 0; tentativa < 8 && aqNascer > 0; tentativa++) {
       const ang = Math.random() * Math.PI * 2;
       const dist = 14 + Math.random() * 22;
@@ -6946,7 +6951,9 @@ export class BrasilWorldEngine {
     const startY = Math.min(WORLD_HEIGHT - 3, Math.floor(refY + 0.95));
     const endY = Math.max(1, Math.floor(refY - 2.6));
     for (let y = startY; y >= endY; y--) {
-      if (this.isSolidAt(bx, y, bz) && !this.isSolidAt(bx, y + 1, bz) && !this.isSolidAt(bx, y + 2, bz)) {
+      // Sem gerar chunk: passo de bicho/NPC/mob em chunk não gerado
+      // gerava o chunk inteiro síncrono no frame (pico de lag).
+      if (this.isSolidAtSemGerar(bx, y, bz) && !this.isSolidAtSemGerar(bx, y + 1, bz) && !this.isSolidAtSemGerar(bx, y + 2, bz)) {
         return y + 1;
       }
     }
@@ -6956,8 +6963,8 @@ export class BrasilWorldEngine {
   /** Tem água nos pés/corpo neste ponto, com os pés na altura feetY? */
   private aguaNosPes(x: number, feetY: number, z: number): boolean {
     return (
-      this.getBlockAt(x, feetY + 0.35, z) === BLOCK_IDS.WATER ||
-      this.getBlockAt(x, feetY + 0.95, z) === BLOCK_IDS.WATER
+      this.getBlockAtSemGerar(x, feetY + 0.35, z) === BLOCK_IDS.WATER ||
+      this.getBlockAtSemGerar(x, feetY + 0.95, z) === BLOCK_IDS.WATER
     );
   }
 
@@ -7005,13 +7012,13 @@ export class BrasilWorldEngine {
           const bx = Math.floor(nx + ox);
           const bz = Math.floor(nz + oz);
           if (
-            this.isSolidAt(bx, Math.floor(pesNaAgua), bz) ||
-            this.isSolidAt(bx, Math.floor(pesNaAgua + 1), bz)
+            this.isSolidAtSemGerar(bx, Math.floor(pesNaAgua), bz) ||
+            this.isSolidAtSemGerar(bx, Math.floor(pesNaAgua + 1), bz)
           ) {
             return null;
           }
           for (const by of [Math.floor(pesNaAgua), Math.floor(pesNaAgua + 1)]) {
-            const bloco = this.getBlockAt(bx, by, bz);
+            const bloco = this.getBlockAtSemGerar(bx, by, bz);
             if (
               bloco === BLOCK_IDS.CERCA ||
               bloco === BLOCK_IDS.PORTAO ||
@@ -7046,14 +7053,14 @@ export class BrasilWorldEngine {
       const bz = Math.floor(sz);
       // Corpo (pés e cabeça) livre de bloco sólido: parede, casa,
       // baú, fornalha, mesa, cama — nada atravessa.
-      if (this.isSolidAt(bx, Math.floor(centerY), bz) || this.isSolidAt(bx, Math.floor(centerY + 1), bz)) {
+      if (this.isSolidAtSemGerar(bx, Math.floor(centerY), bz) || this.isSolidAtSemGerar(bx, Math.floor(centerY + 1), bz)) {
         return null;
       }
       // Cerca, portão e porta fechada barram mesmo não sendo cubo
       // cheio (a cerca tem 1,5 de altura igual ao Minecraft) — e
       // também não servem de degrau: pisar em cima deles não pode.
       for (const by of [Math.floor(centerY - 1), Math.floor(centerY), Math.floor(centerY + 1)]) {
-        const bloco = this.getBlockAt(bx, by, bz);
+        const bloco = this.getBlockAtSemGerar(bx, by, bz);
         if (
           bloco === BLOCK_IDS.CERCA ||
           bloco === BLOCK_IDS.PORTAO ||
@@ -9283,8 +9290,15 @@ export class BrasilWorldEngine {
     return grill ? `grill:${this.dimension}:${x},${y},${z}` : `${this.dimension}:${x},${y},${z}`;
   }
 
+  /** Alcance de interação estilo Minecraft: só abre/usar de perto
+   *  (~4,8 blocos do olho até o bloco mirado). Antes o alcance era
+   *  6,5 e o baú/fornalha/cama abria de longe (bug do Gilberto). */
+  private alvoNoAlcance(): boolean {
+    return Boolean(this.targetBlock && (this.targetBlock.dist ?? 99) <= 4.8);
+  }
+
   private findTargetedFurnaceKey(): string | null {
-    if (this.targetBlock) {
+    if (this.targetBlock && this.alvoNoAlcance()) {
       const { x, y, z } = this.targetBlock;
       const bloco = this.getBlockAt(x, y, z);
       if (bloco === BLOCK_IDS.FURNACE) return this.fornalhaKey(x, y, z, false);
@@ -9296,7 +9310,7 @@ export class BrasilWorldEngine {
 
   /** Mesa de Construção na mira (bloco alvo), se houver. */
   private findTargetedMesaKey(): string | null {
-    if (this.targetBlock) {
+    if (this.targetBlock && this.alvoNoAlcance()) {
       const { x, y, z } = this.targetBlock;
       if (this.getBlockAt(x, y, z) === BLOCK_IDS.MESA_CONSTRUCAO) return `${x},${y},${z}`;
     }
@@ -9304,7 +9318,7 @@ export class BrasilWorldEngine {
   }
 
   private findTargetedEncantamentoKey(): string | null {
-    if (this.targetBlock) {
+    if (this.targetBlock && this.alvoNoAlcance()) {
       const { x, y, z } = this.targetBlock;
       if (this.getBlockAt(x, y, z) === BLOCK_IDS.MESA_ENCANTAMENTO) return `${x},${y},${z}`;
     }
@@ -9312,43 +9326,19 @@ export class BrasilWorldEngine {
   }
 
   private findTargetedFusaoKey(): string | null {
-    if (this.targetBlock) {
+    if (this.targetBlock && this.alvoNoAlcance()) {
       const { x, y, z } = this.targetBlock;
       if (this.getBlockAt(x, y, z) === BLOCK_IDS.MESA_FUSAO) return `${x},${y},${z}`;
     }
     return null;
   }
 
-  /** Linha de visão do olho do jogador até o centro do bloco. */
-  private temVisaoPara(bx: number, by: number, bz: number): boolean {
-    const ox = this.pos.x, oy = this.pos.y + 1.62, oz = this.pos.z;
-    const dx = bx + 0.5 - ox, dy = by + 0.5 - oy, dz = bz + 0.5 - oz;
-    const dist = Math.hypot(dx, dy, dz);
-    if (dist < 0.01) return true;
-    const passos = Math.ceil(dist / 0.1);
-    let prev = '';
-    for (let i = 3; i < passos; i++) {
-      const t = i / passos;
-      const cx = Math.floor(ox + dx * t), cy = Math.floor(oy + dy * t), cz = Math.floor(oz + dz * t);
-      if (cx === bx && cy === by && cz === bz) return true;
-      const cell = `${cx},${cy},${cz}`;
-      if (cell === prev) continue;
-      prev = cell;
-      const b = this.getBlockAt(cx, cy, cz);
-      if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER) return false;
-    }
-    return true;
-  }
-
   /**
    * Bloco interativo que vale agora (botão [E] da tela / tecla E /
-   * controle): o MIRADO ganha sempre; sem mira em interativo, vale o
-   * MAIS PERTO do jogador entre baú/fornalha/mesas. Antes cada tipo
-   * tinha sua busca por proximidade com prioridade fixa (baú primeiro)
-   * e ordem de varredura — encostado na cama da casa, o botão abria o
-   * baú ou a fornalha do outro canto em vez do que ele queria.
-   * Mirando na cama da vila (modelo 3D, sem bloco), nenhum prompt de
-   * baú/fornalha aparece: o toque/clique é da cama.
+   * controle): SÓ o bloco MIRADO e dentro do alcance curto. Mirando
+   * no baú abre só o baú; na fornalha só a fornalha; na cama nenhum
+   * prompt de baú/fornalha aparece. Sem mira em interativo, nada
+   * abre (antes o "mais perto" abria o do lado sem mirar nele).
    */
   private interativoValendo():
     | { tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao' | 'vitrola'; key: string }
@@ -9366,47 +9356,11 @@ export class BrasilWorldEngine {
     if (encMirada) return { tipo: 'encantamento', key: encMirada };
     const fusaoMirada = this.findTargetedFusaoKey();
     if (fusaoMirada) return { tipo: 'fusao', key: fusaoMirada };
-    // Mirando na cama colocada ou numa porta, o E/toque é delas —
-    // nenhum interativo "perto" rouba (era o bug da cama).
-    if (this.targetBlock) {
-      const bAlvo = this.getBlockAt(this.targetBlock.x, this.targetBlock.y, this.targetBlock.z);
-      if (
-        bAlvo === BLOCK_IDS.BED || bAlvo === BLOCK_IDS.BED_CABECEIRA ||
-        bAlvo === BLOCK_IDS.PORTA || bAlvo === BLOCK_IDS.PORTA_CIMA ||
-        bAlvo === BLOCK_IDS.PORTA_ABERTA || bAlvo === BLOCK_IDS.PORTA_ABERTA_CIMA
-      ) return null;
-    }
-    const px = Math.floor(this.pos.x);
-    const py = Math.floor(this.pos.y);
-    const pz = Math.floor(this.pos.z);
-    let melhor: { tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao' | 'vitrola'; key: string } | null = null;
-    let melhorDist = 12.25; // até 3,5 blocos do centro
-    for (let dx = -3; dx <= 3; dx++) {
-      for (let dy = -2; dy <= 3; dy++) {
-        for (let dz = -3; dz <= 3; dz++) {
-          const x = px + dx, y = py + dy, z = pz + dz;
-          const b = this.getBlockAt(x, y, z);
-          let cand: { tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao' | 'vitrola'; key: string } | null = null;
-          if (b === BLOCK_IDS.VITROLA) cand = { tipo: 'vitrola', key: `${x},${y},${z}` };
-          else if (b === BLOCK_IDS.CHEST || b === BLOCK_IDS.CARRINHO_BAU) cand = { tipo: 'bau', key: this.bauKey(x, y, z) };
-          else if (b === BLOCK_IDS.FURNACE) cand = { tipo: 'fornalha', key: this.fornalhaKey(x, y, z, false) };
-          else if (b === BLOCK_IDS.GRILL) cand = { tipo: 'fornalha', key: this.fornalhaKey(x, y, z, true) };
-          else if (b === BLOCK_IDS.MESA_CONSTRUCAO) cand = { tipo: 'mesa', key: `${x},${y},${z}` };
-          else if (b === BLOCK_IDS.MESA_ENCANTAMENTO) cand = { tipo: 'encantamento', key: `${x},${y},${z}` };
-          else if (b === BLOCK_IDS.MESA_FUSAO) cand = { tipo: 'fusao', key: `${x},${y},${z}` };
-          if (!cand) continue;
-          // Sem visão direta (parede no meio) não vale: nada de abrir
-          // baú/fornalha através da parede da casa.
-          if (!this.temVisaoPara(x, y, z)) continue;
-          const d = (x + 0.5 - this.pos.x) ** 2 + (y + 0.5 - this.pos.y) ** 2 + (z + 0.5 - this.pos.z) ** 2;
-          if (d < melhorDist) {
-            melhorDist = d;
-            melhor = cand;
-          }
-        }
-      }
-    }
-    return melhor;
+    // SÓ o mirado vale (pedido do Gilberto): sem mira em interativo,
+    // nada abre — antes o "mais perto" abria o baú/fornalha do lado
+    // mesmo mirando no chão ou na cama, e ainda varria 294 células
+    // com linha de visão a cada atualização do HUD (lag).
+    return null;
   }
 
   /** Encantamento da Mesa de Encantamento: forca (dano dobrado) e
@@ -9536,7 +9490,7 @@ export class BrasilWorldEngine {
 
   /** Baú de madeira na mira (bloco alvo), se houver. */
   private findTargetedBauKey(): string | null {
-    if (this.targetBlock) {
+    if (this.targetBlock && this.alvoNoAlcance()) {
       const { x, y, z } = this.targetBlock;
       const b = this.getBlockAt(x, y, z);
       if (b === BLOCK_IDS.CHEST || b === BLOCK_IDS.CARRINHO_BAU) return this.bauKey(x, y, z);
@@ -9627,7 +9581,7 @@ export class BrasilWorldEngine {
       new THREE.Vector3(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp),
     );
     const cama = this.camaDaVilaNoRaio(ray);
-    if (!cama || cama.dist > 6.5) return null;
+    if (!cama || cama.dist > 4.8) return null;
     if (this.targetBlock && (this.targetBlock.dist ?? 0) < cama.dist - 0.01) return null;
     return { casaId: cama.casaId };
   }
@@ -9637,7 +9591,7 @@ export class BrasilWorldEngine {
     const casa = listarCasasDaVila().find((c) => c.id === casaId);
     if (!casa) return false;
     const pos = posicaoCama(casa);
-    if (Math.hypot(pos.x - this.pos.x, pos.z - this.pos.z) > 7) return false;
+    if (Math.hypot(pos.x - this.pos.x, pos.z - this.pos.z) > 5) return false;
     this.callbacks.onPickCasaOuCama?.({ tipo: 'cama', casaId });
     return true;
   }
@@ -9672,13 +9626,13 @@ export class BrasilWorldEngine {
     const blocoHit = this.primeiroBlocoNoRaio(ray.origin, ray.direction, 14);
     const camaHit = this.camaDaVilaNoRaio(ray);
     if (camaHit && (!blocoHit || camaHit.dist < blocoHit.dist - 0.01)) {
-      if (camaHit.dist > 8) return false;
+      if (camaHit.dist > 5) return false;
       return this.clicarCamaDaVila(camaHit.casaId);
     }
     if (!blocoHit) return false;
     const { x, y, z, bloco } = blocoHit;
-    // Só interage de perto, igual ao E.
-    if (Math.hypot(x + 0.5 - this.pos.x, y + 0.5 - this.pos.y, z + 0.5 - this.pos.z) > 6.5) return false;
+    // Só interage de perto, igual ao E (~5 blocos do centro).
+    if (Math.hypot(x + 0.5 - this.pos.x, y + 0.5 - this.pos.y, z + 0.5 - this.pos.z) > 5) return false;
     if (bloco === BLOCK_IDS.VITROLA) {
       return this.alternarVitrola(x, y, z);
     }
@@ -9732,7 +9686,7 @@ export class BrasilWorldEngine {
       this.callbacks.onPlayerStatusMsg?.('🛏️ Só dá para dormir e marcar spawn em cama no mundo normal!');
       return true;
     }
-    if (Math.hypot(x + 0.5 - this.pos.x, y + 0.5 - this.pos.y, z + 0.5 - this.pos.z) > 6.5) {
+    if (Math.hypot(x + 0.5 - this.pos.x, y + 0.5 - this.pos.y, z + 0.5 - this.pos.z) > 5) {
       return false;
     }
     const [px, py, pz] = metades.pe;
@@ -9748,7 +9702,7 @@ export class BrasilWorldEngine {
 
   /** Cama colocada na mira (para usar com botão direito / E / controle). */
   private camaColocadaNaMira(): boolean {
-    if (!this.targetBlock) return false;
+    if (!this.targetBlock || !this.alvoNoAlcance()) return false;
     const { x, y, z } = this.targetBlock;
     const b = this.getBlockAt(x, y, z);
     if (b !== BLOCK_IDS.BED && b !== BLOCK_IDS.BED_CABECEIRA) return false;
@@ -10703,7 +10657,7 @@ export class BrasilWorldEngine {
    *  metades juntas. Fechada e solida (mob nao atravessa); aberta
    *  deixa passar. */
   private alternarPortaNaMira(): boolean {
-    if (!this.targetBlock) return false;
+    if (!this.targetBlock || !this.alvoNoAlcance()) return false;
     return this.alternarPortaEm(this.targetBlock.x, this.targetBlock.y, this.targetBlock.z);
   }
 
@@ -10734,6 +10688,18 @@ export class BrasilWorldEngine {
       this.exitCurrentVehicle();
       return true;
     }
+    // Alvo MIRADO ganha do veículo perto: mirando na cama/baú/
+    // fornalha, o E usa ele — antes entrava no fusca da vila que
+    // estava do lado (bug: "abre outra coisa sem estar perto dela").
+    if (this.alternarPortaNaMira()) return true;
+    if (this.camaColocadaNaMira()) return true;
+    const camaVilaMirada = this.camaDaVilaNaMira();
+    if (camaVilaMirada) return this.clicarCamaDaVila(camaVilaMirada.casaId);
+    const interativoMirado = this.interativoValendo();
+    if (interativoMirado) {
+      this.abrirInterativo(interativoMirado.tipo, interativoMirado.key);
+      return true;
+    }
     const near = this.findNearbyVehicle();
     if (near) {
       this.miningHeld = false;
@@ -10752,24 +10718,12 @@ export class BrasilWorldEngine {
       this.pushHudSnapshot(true);
       return true;
     }
-    if (this.alternarPortaNaMira()) return true;
-    if (this.camaColocadaNaMira()) return true;
-    // Cama da vila na mira: E dorme/marca spawn — nunca abre o
-    // baú/fornalha que está perto ou atrás dela.
-    const camaVila = this.camaDaVilaNaMira();
-    if (camaVila) return this.clicarCamaDaVila(camaVila.casaId);
     if (this.interagirFarm()) return true;
     const chest = this.findNearbyChest();
     if (chest) {
       this.exitPointerLock();
       soundEngine.playChestOpen();
       this.callbacks.onOpenChest?.(chest);
-      return true;
-    }
-    // Mirado ganha; senão o interativo mais perto com visão direta.
-    const interativo = this.interativoValendo();
-    if (interativo) {
-      this.abrirInterativo(interativo.tipo, interativo.key);
       return true;
     }
     const caixaoId = this.caixaoPerto();
@@ -11387,7 +11341,7 @@ export class BrasilWorldEngine {
       const velAtual = this.velocidadeAtual();
       this.processChunkQueue(
         velAtual > 45 ? 2.2 : velAtual > 24 ? 2.8
-          : this.modoOtimizacao || this.autoNivel >= 1 ? 3.5 : 5,
+          : this.modoOtimizacao || this.autoNivel >= 1 ? 2.6 : 3.2,
       );
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
@@ -11918,6 +11872,12 @@ export class BrasilWorldEngine {
 
     // Campinho Soccer Ball physics (fixed on the ground, bounces off walls & goalposts)
     const stepDt = Math.min(dt, 0.05);
+    // Bola longe do jogador e parada: sem física (ela varria a coluna
+    // do chão todo frame mesmo com o jogador do outro lado do mapa).
+    const bolaLongeParada =
+      Math.hypot(this.pos.x - this.ballPos.x, this.pos.z - this.ballPos.z) > this.distanciaCulling &&
+      Math.hypot(this.ballVel.x, this.ballVel.z) < 0.05;
+    if (!bolaLongeParada) {
     this.ballKickCooldown = Math.max(0, this.ballKickCooldown - stepDt);
     const distBall = Math.hypot(this.pos.x - this.ballPos.x, this.pos.z - this.ballPos.z);
     if (this.ballKickCooldown <= 0 && distBall < 1.15 && Math.abs(this.pos.y + 0.36 - this.ballPos.y) < 1.45) {
@@ -11964,6 +11924,7 @@ export class BrasilWorldEngine {
     this.soccerBall.position.copy(this.ballPos);
     this.soccerBall.rotation.x += this.ballVel.z * stepDt * 2.2;
     this.soccerBall.rotation.z -= this.ballVel.x * stepDt * 2.2;
+    }
 
     // 3D Brazilian NPCs AI (grounded with obstacle collision & 80m distance culling)
     for (const npc of this.npcs) {
@@ -12051,7 +12012,7 @@ export class BrasilWorldEngine {
         }
       }
 
-      npc.y = this.getWalkableGroundYStrict(npc.x, npc.z, npc.y) ?? npc.y;
+      if (walking) npc.y = this.getWalkableGroundYStrict(npc.x, npc.z, npc.y) ?? npc.y;
       npc.rig.group.position.set(npc.x, npc.y, npc.z);
       npc.rig.group.rotation.y = npc.yaw;
       // NPC longe anima 1 em cada 3 frames (nem da pra ver o passo).
@@ -15261,11 +15222,19 @@ export class BrasilWorldEngine {
       quedaNoite: 0,
     };
     const inVehicle = this.activeVehicleId ? this.vehicles.get(this.activeVehicleId) ?? null : null;
-    const nearbyVehicle = inVehicle ? null : this.findNearbyVehicle();
-    const nearbyChest = inVehicle || nearbyVehicle ? null : this.findNearbyChest();
-    // Um prompt só: o interativo que vale (mirado, senão o mais
-    // perto). Mirando na cama, nenhum prompt de baú/fornalha aparece.
-    const interativo = inVehicle || nearbyVehicle || nearbyChest ? null : this.interativoValendo();
+    // Prompt do alvo mirado ganha do veículo perto (igual ao E).
+    const interativoMiradoHud = inVehicle ? null : this.interativoValendo();
+    // Mirando na cama/porta o prompt é delas, não do veículo do lado.
+    const mirandoCamaOuPorta = !inVehicle && (this.camaDaVilaNaMira() !== null ||
+      (this.alvoNoAlcance() && this.targetBlock !== null &&
+        [BLOCK_IDS.BED, BLOCK_IDS.BED_CABECEIRA, BLOCK_IDS.PORTA, BLOCK_IDS.PORTA_CIMA,
+         BLOCK_IDS.PORTA_ABERTA, BLOCK_IDS.PORTA_ABERTA_CIMA]
+          .includes(this.getBlockAt(this.targetBlock.x, this.targetBlock.y, this.targetBlock.z) as never)));
+    const nearbyVehicle = inVehicle || interativoMiradoHud || mirandoCamaOuPorta ? null : this.findNearbyVehicle();
+    const nearbyChest = inVehicle || nearbyVehicle || interativoMiradoHud ? null : this.findNearbyChest();
+    // Um prompt só: o interativo mirado e de perto. Mirando na cama
+    // ou longe, nenhum prompt de baú/fornalha aparece.
+    const interativo = nearbyChest ? null : interativoMiradoHud;
     const nearbyBauKey = interativo?.tipo === 'bau' ? interativo.key : null;
     const nearbyFurnaceKey = interativo?.tipo === 'fornalha' ? interativo.key : null;
     const nearbyMesaKey = interativo?.tipo === 'mesa' ? interativo.key : null;

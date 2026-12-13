@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121201,
-  "marca": "sem-nome-npc · 13/12",
+  "versionCode": 2026121202,
+  "marca": "interacao-perto · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "SEM NOME NA CABECA DOS NPCS! Aldeao, cidadao da Capital, Rei do Brasil, Seu Pantaneiro e todos os NPCs nao tem mais o nome flutuando em cima da cabeca: o mundo fica mais limpo e realista. Conversar continua igual: ao falar com um NPC, o nome e a profissao aparecem dentro da caixinha de conversa. Jogador de verdade online continua com o nome na cabeca pra voce reconhecer quem e quem. Instala por cima pra nao perder o mundo!"
+  "novidades": "INTERACAO CERTA E SO DE PERTO! Mirando no bau abre so o bau, na fornalha so a fornalha, na cama so a cama: nada abre de longe nem abre a coisa do lado sem voce mirar nela. O aviso [E] so aparece mirando no alvo certo e pertinho dele, e o E nao entra mais no carro do lado quando voce esta mirando na cama ou no bau. E menos lag: o jogo nao trava mais gerando pedaco do mundo no meio do frame, os bichos nascem espalhados e a fila do mundo pesa menos em cada frame. Instala por cima pra nao perder o mundo!"
 }
