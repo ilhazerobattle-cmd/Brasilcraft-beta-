@@ -409,13 +409,32 @@ function createNameplateSprite(name: string): THREE.Sprite {
 }
 
 function disposeObjectGroup(group: THREE.Group) {
-  while (group.children.length > 0) {
-    const ch = group.children[0] as THREE.Mesh;
-    if (ch.geometry) ch.geometry.dispose();
-    if (Array.isArray(ch.material)) ch.material.forEach((m) => m.dispose());
-    else if (ch.material) ch.material.dispose();
-    group.remove(ch);
-  }
+  descartarGrupo(group);
+}
+
+/**
+ * Libera geometria/material de um grupo inteiro (bicho, mob, NPC,
+ * jogador remoto, pistão...). Sem isto, cada despawn vazava dezenas
+ * de geometrias na GPU e a sessão longa ia pesando no celular.
+ * A textura (map) é cache compartilhado: NÃO dispõe — só a do
+ * sprite de nome, que é criada por jogador.
+ */
+export function descartarGrupo(raiz: THREE.Object3D) {
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
+  raiz.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) geos.add(mesh.geometry);
+    const material = (obj as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    if (Array.isArray(material)) material.forEach((m) => mats.add(m));
+    else if (material) mats.add(material);
+    if ((obj as THREE.Sprite).isSprite) {
+      const sm = (obj as THREE.Sprite).material;
+      if (sm?.map) sm.map.dispose();
+    }
+  });
+  geos.forEach((g) => g.dispose());
+  mats.forEach((m) => m.dispose());
 }
 
 export function createHeldVisualMesh(itemId: number): THREE.Group {

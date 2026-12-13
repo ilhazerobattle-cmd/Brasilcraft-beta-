@@ -168,11 +168,15 @@ export class ProximityVoiceManager {
       return false;
     }
     try {
+      // Captura CRUA, sem filtros: com echoCancellation/noiseSuppression
+      // o Android trata a captura como ligação de voz e MUTA o som do
+      // jogo (lição do Apex Drop BR). Sem filtro, o jogo continua
+      // tocando junto com a voz.
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
         },
         video: false,
       });
@@ -202,6 +206,9 @@ export class ProximityVoiceManager {
 
       const enviar = this.streamParaEnviar() ?? stream;
       for (const [, peer] of this.peers) {
+        // Sem duplicar sender ao religar o microfone.
+        const jaTem = peer.pc.getSenders().some((sd) => sd.track && sd.track.kind === 'audio');
+        if (jaTem) continue;
         for (const track of enviar.getAudioTracks()) {
           peer.pc.addTrack(track, enviar);
         }
@@ -218,6 +225,13 @@ export class ProximityVoiceManager {
   public stop() {
     this.active = false;
     this.speaking = false;
+    // Tira a voz dos peers e libera o stream: desligar é desligar
+    // (o Android solta o microfone e o som do jogo volta ao normal).
+    for (const [, peer] of this.peers) {
+      for (const sender of peer.pc.getSenders()) {
+        try { peer.pc.removeTrack(sender); } catch { /* peer fechando */ }
+      }
+    }
     if (this.localStream) {
       for (const track of this.localStream.getTracks()) {
         track.stop();

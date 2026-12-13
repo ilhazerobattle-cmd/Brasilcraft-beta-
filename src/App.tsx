@@ -531,6 +531,11 @@ export default function App() {
   // Fornalha entra no save: fechar o app com minério/combustível
   // dentro não pode perder tudo (já foi descontado do inventário).
   const furnaceRef = useRef<FurnaceState | null>(null);
+  // Cada fornalha/churrasqueira tem o PRÓPRIO conteúdo, guardado pela
+  // chave (dimensão + posição). Antes era um estado global só: abrir
+  // outra fornalha mostrava o minério da primeira.
+  const fornalhasRef = useRef<Record<string, FurnaceState>>({});
+  const abrirFornalhaRef = useRef<(key: string) => void>(() => {});
   const [ultimoCaixao, setUltimoCaixao] = useState<{ x: number; z: number } | null>(null);
   const [trocaAberta, setTrocaAberta] = useState(false);
   const [trocaAldeao, setTrocaAldeao] = useState('Aldeão Bibliotecário');
@@ -562,6 +567,13 @@ export default function App() {
           if (anteriorValido) jogadorAnterior = parsed.jogador ?? null;
         } catch { /* save quebrado: não destrói o backup */ }
       }
+      // A fornalha aberta entra no mapa antes de salvar (todas vão).
+      if (furnaceRef.current) {
+        fornalhasRef.current = {
+          ...fornalhasRef.current,
+          [furnaceRef.current.key]: furnaceRef.current,
+        };
+      }
       const dados = {
         versao: 1,
         salvoEm: Date.now(),
@@ -574,6 +586,7 @@ export default function App() {
         encantamentos: encantamentosRef.current,
         caixoes: caixoesRef.current,
         furnace: furnaceRef.current,
+        fornalhas: fornalhasRef.current,
         jogador: enteredRef.current
           ? engineRef.current?.dadosParaSalvar() ?? jogadorAnterior
           : jogadorAnterior,
@@ -682,6 +695,42 @@ export default function App() {
     smeltProgress: 0,
   });
   furnaceRef.current = furnace;
+
+  // --- Fornalhas por posição (cada uma com seu conteúdo) ---
+  const fornalhaVazia = (key: string): FurnaceState => ({
+    key, inputItem: 0, inputCount: 0, fuelItem: 0, fuelCount: 0,
+    outputItem: 0, outputCount: 0, burnLeft: 0, burnTotal: 0, smeltProgress: 0,
+  });
+  // Chave antiga (sem dimensão) vira overworld na migração do save.
+  const normalizarChaveFornalha = (key: string): string => {
+    if (/^grill:-?\d+,-?\d+,-?\d+$/.test(key)) return `grill:overworld:${key.slice(6)}`;
+    if (/^-?\d+,-?\d+,-?\d+$/.test(key)) return `overworld:${key}`;
+    return key;
+  };
+  const abrirFornalha = useCallback((keyBruta: string) => {
+    const key = normalizarChaveFornalha(keyBruta);
+    const mapa = { ...fornalhasRef.current };
+    // Guarda a que estava aberta antes de trocar.
+    if (furnaceRef.current) mapa[furnaceRef.current.key] = furnaceRef.current;
+    let alvo = mapa[key];
+    if (!alvo) {
+      // Migração: o conteúdo global antigo (chave 'menu') vai para a
+      // primeira fornalha de verdade que o jogador abrir.
+      const legado = mapa['menu'];
+      const legadoTemAlgo = legado && (legado.inputCount > 0 || legado.fuelCount > 0 || legado.outputCount > 0);
+      if (legadoTemAlgo && key !== 'menu') {
+        alvo = { ...legado, key };
+        delete mapa['menu'];
+      } else {
+        alvo = fornalhaVazia(key);
+      }
+    }
+    mapa[key] = alvo;
+    fornalhasRef.current = mapa;
+    furnaceRef.current = alvo;
+    setFurnace(alvo);
+  }, []);
+  abrirFornalhaRef.current = abrirFornalha;
 
   const [muted, setMuted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -886,57 +935,59 @@ export default function App() {
     }
   }, [landscapeLock]);
 
-  // Furnace continuous smelting loop (250ms tick)
+  // Fornalhas fundem em segundo plano (tick 250ms): TODAS as que têm
+  // conteúdo, não só a aberta — igual ao Minecraft.
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setFurnace((prev) => {
-        if (prev.burnLeft <= 0 && (prev.inputCount <= 0 || prev.fuelCount <= 0)) {
-          if (prev.smeltProgress > 0) return { ...prev, smeltProgress: 0 };
-          return prev;
-        }
-        const dt = 0.25;
-        let { inputItem, inputCount, fuelItem, fuelCount, outputItem, outputCount, burnLeft, burnTotal, smeltProgress } = prev;
-        const recipe = FURNACE_RECIPES.find((r) => r.inputId === inputItem);
-        const canSmelt = Boolean(recipe && inputCount > 0 && (outputItem === 0 || outputItem === recipe.outputId));
-
-        if (canSmelt && burnLeft <= 0 && fuelCount > 0 && FURNACE_FUELS[fuelItem]) {
-          fuelCount -= 1;
-          burnTotal = FURNACE_FUELS[fuelItem];
-          burnLeft = burnTotal;
-          if (fuelCount === 0) fuelItem = 0;
-        }
-
-        if (burnLeft > 0) {
-          burnLeft = Math.max(0, burnLeft - dt);
-          if (canSmelt && recipe) {
-            smeltProgress += dt;
-            if (smeltProgress >= FURNACE_SMELT_SECONDS) {
-              smeltProgress = 0;
-              inputCount -= 1;
-              if (inputCount === 0) inputItem = 0;
-              outputItem = recipe.outputId;
-              outputCount += recipe.outputCount;
-            }
-          } else {
+    const passoFornalha = (prev: FurnaceState): FurnaceState => {
+      if (prev.burnLeft <= 0 && (prev.inputCount <= 0 || prev.fuelCount <= 0)) {
+        if (prev.smeltProgress > 0) return { ...prev, smeltProgress: 0 };
+        return prev;
+      }
+      const dt = 0.25;
+      let { inputItem, inputCount, fuelItem, fuelCount, outputItem, outputCount, burnLeft, burnTotal, smeltProgress } = prev;
+      const recipe = FURNACE_RECIPES.find((r) => r.inputId === inputItem);
+      const canSmelt = Boolean(recipe && inputCount > 0 && (outputItem === 0 || outputItem === recipe.outputId));
+      if (canSmelt && burnLeft <= 0 && fuelCount > 0 && FURNACE_FUELS[fuelItem]) {
+        fuelCount -= 1;
+        burnTotal = FURNACE_FUELS[fuelItem];
+        burnLeft = burnTotal;
+        if (fuelCount === 0) fuelItem = 0;
+      }
+      if (burnLeft > 0) {
+        burnLeft = Math.max(0, burnLeft - dt);
+        if (canSmelt && recipe) {
+          smeltProgress += dt;
+          if (smeltProgress >= FURNACE_SMELT_SECONDS) {
             smeltProgress = 0;
+            inputCount -= 1;
+            if (inputCount === 0) inputItem = 0;
+            outputItem = recipe.outputId;
+            outputCount += recipe.outputCount;
           }
         } else {
           smeltProgress = 0;
         }
-
-        return {
-          ...prev,
-          inputItem,
-          inputCount,
-          fuelItem,
-          fuelCount,
-          outputItem,
-          outputCount,
-          burnLeft,
-          burnTotal,
-          smeltProgress,
-        };
-      });
+      } else {
+        smeltProgress = 0;
+      }
+      return { ...prev, inputItem, inputCount, fuelItem, fuelCount, outputItem, outputCount, burnLeft, burnTotal, smeltProgress };
+    };
+    const timer = window.setInterval(() => {
+      const atual = furnaceRef.current;
+      const mapa: Record<string, FurnaceState> = { ...fornalhasRef.current };
+      if (atual) mapa[atual.key] = atual;
+      let mudou = false;
+      for (const [key, f] of Object.entries(mapa)) {
+        if (f.burnLeft <= 0 && f.inputCount <= 0 && f.smeltProgress <= 0) continue;
+        const novo = passoFornalha(f);
+        if (novo !== f) { mapa[key] = novo; mudou = true; }
+      }
+      if (!mudou) return;
+      fornalhasRef.current = mapa;
+      if (atual && mapa[atual.key] && mapa[atual.key] !== atual) {
+        furnaceRef.current = mapa[atual.key];
+        setFurnace(mapa[atual.key]);
+      }
     }, 250);
     return () => clearInterval(timer);
   }, []);
@@ -1524,7 +1575,7 @@ export default function App() {
         setActiveBau({ key: bauKey, itens: engine.itensDoBau(bauKey) });
       },
       onOpenFurnace: (furnaceKey) => {
-        setFurnace((prev) => ({ ...prev, key: furnaceKey }));
+        abrirFornalhaRef.current(furnaceKey);
         setMenuDefaultTab('fornalha');
         setMenuOpen(true);
         engine.setMenuOpen(true);
@@ -1661,18 +1712,21 @@ export default function App() {
 
   // Dormir na cama igual ao Minecraft: a noite, tela de dormindo e
   // acorda de manha recuperado; de dia avisa que so a noite.
+  const dormindoRef = useRef(false);
   const dormirNaCama = useCallback((msgAcordou: string, msgDia: string) => {
     const engine = engineRef.current;
-    if (!engine) return;
+    if (!engine || dormindoRef.current) return;
     if (!engine.podeDormirAgora()) {
       showToast(msgDia);
       return;
     }
+    dormindoRef.current = true;
     setDormindo(true);
     window.setTimeout(() => {
-      engine.tentarDormirNaCama();
+      dormindoRef.current = false;
       setDormindo(false);
-      showToast(msgAcordou);
+      // Amanheceu/morreu/saiu no meio dos 1,9 s: não finge que dormiu.
+      if (engine.tentarDormirNaCama()) showToast(msgAcordou);
     }, 1900);
   }, [showToast]);
 
@@ -1755,7 +1809,30 @@ export default function App() {
             if (dados.durabilidade) { durabilidadeRef.current = dados.durabilidade; setDurabilidade(dados.durabilidade); }
             if (dados.encantamentos) { encantamentosRef.current = dados.encantamentos; setEncantamentos(dados.encantamentos); }
             if (Array.isArray(dados.caixoes)) { caixoesRef.current = dados.caixoes; setCaixoes(dados.caixoes); }
-            if (dados.furnace && typeof dados.furnace === 'object') { furnaceRef.current = dados.furnace; setFurnace(dados.furnace); }
+            {
+              // Fornalhas por posição; save antigo (uma fornalha
+              // global) migra sem perder o conteúdo.
+              const mapa: Record<string, FurnaceState> = {};
+              if (dados.fornalhas && typeof dados.fornalhas === 'object') {
+                for (const [k, v] of Object.entries(dados.fornalhas as Record<string, FurnaceState>)) {
+                  if (v && typeof v === 'object') {
+                    const nk = normalizarChaveFornalha(k);
+                    mapa[nk] = { ...v, key: nk };
+                  }
+                }
+              }
+              if (dados.furnace && typeof dados.furnace === 'object') {
+                const nk = normalizarChaveFornalha(String(dados.furnace.key || 'menu'));
+                if (!mapa[nk]) mapa[nk] = { ...dados.furnace, key: nk };
+              }
+              fornalhasRef.current = mapa;
+              const chaveAtual = dados.furnace?.key
+                ? normalizarChaveFornalha(String(dados.furnace.key))
+                : 'menu';
+              const atual = mapa[chaveAtual] ?? fornalhaVazia('menu');
+              furnaceRef.current = atual;
+              setFurnace(atual);
+            }
             if (dados.jogador && typeof dados.jogador.x === 'number') posSalva = dados.jogador;
           }
         }
@@ -1772,8 +1849,9 @@ export default function App() {
         armorRef.current = semArmadura; setArmor(semArmadura);
         encantamentosRef.current = {}; setEncantamentos({});
         caixoesRef.current = []; setCaixoes([]);
-        const fornalhaVazia = { key: 'menu', inputItem: 0, inputCount: 0, fuelItem: 0, fuelCount: 0, outputItem: 0, outputCount: 0, burnLeft: 0, burnTotal: 0, smeltProgress: 0 };
-        furnaceRef.current = fornalhaVazia; setFurnace(fornalhaVazia);
+        const vazia = fornalhaVazia('menu');
+        fornalhasRef.current = {};
+        furnaceRef.current = vazia; setFurnace(vazia);
       }
       // Em cada mundo a pessoa tem um livro: na primeira vez que
       // entra neste mundo, nasce com o Guia dos Portais e das
@@ -2823,7 +2901,13 @@ export default function App() {
     if (!ok && !hud.voiceActive) {
       showToast('Permita o uso do microfone para conversar por aproximação!');
     } else if (ok) {
-      showToast('Chat de voz por aproximação ativado (28m de alcance).');
+      // Honestidade: voz entre jogadores só no mundo ONLINE conectado.
+      // No offline o microfone liga, mas não tem ninguém pra ouvir.
+      if (hud.worldMode === 'online' && hud.connected) {
+        showToast('🎙️ Chat de voz ativado! Quem estiver perto (28m) no mundo online te ouve.');
+      } else {
+        showToast('🎙️ Microfone ligado — mas o chat de voz só funciona no mundo ONLINE, com outros jogadores perto.');
+      }
     } else {
       showToast('Microfone desligado.');
     }
@@ -4276,7 +4360,7 @@ export default function App() {
 
           {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && hud.nearbyFurnaceKey && (
             <button
-              onClick={() => { setFurnace((prev) => ({ ...prev, key: hud.nearbyFurnaceKey! })); openMenuTab('fornalha'); }}
+              onClick={() => { abrirFornalha(hud.nearbyFurnaceKey!); openMenuTab('fornalha'); }}
               className="pointer-events-auto flex items-center gap-2 rounded-lg border border-orange-400/60 bg-slate-950/92 px-3.5 py-1.5 text-xs font-bold text-orange-300 shadow-lg hover:bg-slate-900"
             >
               <Flame className="h-3.5 w-3.5 text-orange-400" />

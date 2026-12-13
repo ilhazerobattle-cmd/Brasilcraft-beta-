@@ -67,6 +67,7 @@ import {
   createToucanModel,
   createTrophyModel,
   createVehicleModel,
+  descartarGrupo,
   type CharacterRig,
   type NightMobKind,
   type NightMobRig,
@@ -556,7 +557,7 @@ export class BrasilWorldEngine {
   private fluidScanCentro: { x: number; y: number; z: number; raio: number } | null = null;
   private portalCooldown = 0;
   private portalParticleTimer = 0;
-  private overworldReturn: { x: number; z: number } | null = null;
+  private overworldReturn: { x: number; y: number; z: number; yaw: number } | null = null;
   private bossDefeated = false;
   // Lendário da Dimensão Dourada: Guardião Dourado já foi derrotado?
   private goldBossDefeated = false;
@@ -578,7 +579,7 @@ export class BrasilWorldEngine {
 
   // Selection wireframe
   private highlightBox!: THREE.LineSegments;
-  private targetBlock: { x: number; y: number; z: number; nx: number; ny: number; nz: number } | null = null;
+  private targetBlock: { x: number; y: number; z: number; nx: number; ny: number; nz: number; dist?: number } | null = null;
 
   // Weather, Time & Lightning
   private weather: WeatherKind = 'sol';
@@ -1711,7 +1712,7 @@ export class BrasilWorldEngine {
 
   private initShipwrecks() {
     for (const sw of this.shipwrecks) {
-      this.scene.remove(sw.rig.group);
+      this.scene.remove(sw.rig.group); descartarGrupo(sw.rig.group);
     }
     this.shipwrecks = [];
 
@@ -1917,14 +1918,13 @@ export class BrasilWorldEngine {
           Math.hypot(t.clientX - this.touchTapStart.x, t.clientY - this.touchTapStart.y) < 14;
         this.lookTouchId = null;
         if (foiToque && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
-          if (this.modoSelecao === 'nenhum' && this.abrirBauNaTela(t.clientX, t.clientY)) return;
-          if (this.modoSelecao === 'nenhum' && this.clicarCamaColocadaNaTela(t.clientX, t.clientY)) return;
-          const alvo = this.pickCasaOuCama(t.clientX, t.clientY);
-          // Fora do modo mover (so dono, pelo painel), tocar no chao/
-          // casa NUNCA abre o mover casa - so a cama marca spawn.
-          if (alvo && (this.modoSelecao !== 'nenhum' || alvo.tipo === 'cama')) {
+          if (this.modoSelecao === 'nenhum') {
+            // Vale o primeiro alvo do toque (cama/baú/fornalha/...).
+            this.interagirNaTela(t.clientX, t.clientY);
+          } else {
+            const alvo = this.pickCasaOuCama(t.clientX, t.clientY);
             this.callbacks.onPickCasaOuCama?.(alvo);
-          } else if (this.modoSelecao !== 'nenhum') this.callbacks.onPickCasaOuCama?.(null);
+          }
         }
         break;
       }
@@ -2270,6 +2270,8 @@ export class BrasilWorldEngine {
         this.eatHeldFood();
         return;
       }
+      const camaVila = this.camaDaVilaNaMira();
+      if (camaVila && this.clicarCamaDaVila(camaVila.casaId)) return;
       const bauKey = this.findTargetedBauKey();
       if (bauKey) {
         this.abrirBau(bauKey);
@@ -2312,15 +2314,16 @@ export class BrasilWorldEngine {
     if (this.isDraggingLook) {
       this.isDraggingLook = false;
       if (e.button === 0 && !this.dragMoved && !this.mousePreso && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
-        // Clique sem arrastar no mundo: clicar num baú de madeira abre
-        // ele; no modo mover seleciona a casa/cama; no jogo normal,
-        // clicar na cama marca o spawn nela.
-        if (this.modoSelecao === 'nenhum' && this.abrirBauNaTela(e.clientX, e.clientY)) return;
-        if (this.modoSelecao === 'nenhum' && this.clicarCamaColocadaNaTela(e.clientX, e.clientY)) return;
-        const alvo = this.pickCasaOuCama(e.clientX, e.clientY);
-        if (alvo && (this.modoSelecao !== 'nenhum' || alvo.tipo === 'cama')) {
+        // Clique sem arrastar no mundo: vale o primeiro alvo do
+        // clique (cama/baú/fornalha/mesa/porta); no modo mover,
+        // seleciona a casa/cama.
+        if (this.modoSelecao === 'nenhum') {
+          if (this.interagirNaTela(e.clientX, e.clientY)) return;
+        } else {
+          const alvo = this.pickCasaOuCama(e.clientX, e.clientY);
           this.callbacks.onPickCasaOuCama?.(alvo);
-        } else if (this.modoSelecao !== 'nenhum') this.callbacks.onPickCasaOuCama?.(null);
+          return;
+        }
       }
       if (!this.dragMoved && !this.mousePreso && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
         const mainInfoUp = getItemInfo(this.heldBlock);
@@ -2422,8 +2425,10 @@ export class BrasilWorldEngine {
       // clicando direto nele.
       if (this.temItemDeColocarNaMao()) this.placeBlockAtTarget();
       else {
+        const camaVila = this.camaDaVilaNaMira();
         const bauKey = this.findTargetedBauKey();
-        if (bauKey) this.abrirBau(bauKey);
+        if (camaVila && this.clicarCamaDaVila(camaVila.casaId)) { /* dormiu/marcou spawn */ }
+        else if (bauKey) this.abrirBau(bauKey);
         else if (this.hasFoodInHands()) this.eatHeldFood();
         else this.placeBlockAtTarget();
       }
@@ -2965,15 +2970,28 @@ export class BrasilWorldEngine {
   private salvarFluidos() {
     if (this.playMode !== 'offline') return;
     if (this.fluidSaveTimer) clearTimeout(this.fluidSaveTimer);
+    // Captura dimensão/mundo/células AGORA (trocar de portal/mundo
+    // antes do timer gravava fluido no save errado).
     const dim = this.dimension;
+    const worldId = this.worldId;
     const celulas = this.fluidCells;
     this.fluidSaveTimer = window.setTimeout(() => {
-      const entradas: [string, string][] = [];
+      const todas: [string, string][] = [];
       for (const [k, v] of celulas.entries()) {
-        entradas.push([k, `[${v.id},${v.nivel},${v.caindo ? 1 : 0}]`]);
-        if (entradas.length > 8000) break;
+        todas.push([k, `[${v.id},${v.nivel},${v.caindo ? 1 : 0}]`]);
       }
-      this.salvarMapaEmFatias(`brasilcraft_fluidos_${this.worldId}_${dim}`, entradas);
+      // Teto alto guardando as MAIS RECENTES: célula descartada volta
+      // sem meta e vira fonte infinita ao reentrar no mundo.
+      const entradas = todas.slice(-40000);
+      this.salvarMapaEmFatias(`brasilcraft_fluidos_${worldId}_${dim}`, entradas, () => {
+        // Sem espaço: guarda ao menos as últimas 8 mil em vez de
+        // perder todos os níveis de uma vez.
+        try {
+          const obj: Record<string, unknown> = {};
+          for (const [k, v] of entradas.slice(-8000)) obj[k] = JSON.parse(v);
+          localStorage.setItem(`brasilcraft_fluidos_${worldId}_${dim}`, JSON.stringify(obj));
+        } catch { /* storage cheio de verdade: segue o jogo */ }
+      });
     }, 600);
   }
 
@@ -3365,12 +3383,12 @@ export class BrasilWorldEngine {
       this.removeDroppedItem(id);
     }
     for (const m of this.mobs) {
-      this.scene.remove(m.rig.group);
+      this.scene.remove(m.rig.group); descartarGrupo(m.rig.group);
     }
     this.mobs = [];
     for (const vid of Array.from(this.vehicles.keys())) {
       const rig = this.vehicleRigs.get(vid);
-      if (rig) this.scene.remove(rig.group);
+      if (rig) { this.scene.remove(rig.group); descartarGrupo(rig.group); }
     }
     this.vehicles.clear();
     this.vehicleRigs.clear();
@@ -3669,7 +3687,7 @@ export class BrasilWorldEngine {
     for (let i = this.animals.length - 1; i >= 0; i--) {
       const an = this.animals[i];
       if (an.ambiente) {
-        this.scene.remove(an.rig.group);
+        this.scene.remove(an.rig.group); descartarGrupo(an.rig.group);
         this.animals.splice(i, 1);
         continue;
       }
@@ -3687,7 +3705,7 @@ export class BrasilWorldEngine {
     for (let i = this.aquatics.length - 1; i >= 0; i--) {
       const aq = this.aquatics[i];
       if (aq.ambiente) {
-        this.scene.remove(aq.rig.group);
+        this.scene.remove(aq.rig.group); descartarGrupo(aq.rig.group);
         this.aquatics.splice(i, 1);
         continue;
       }
@@ -3762,7 +3780,7 @@ export class BrasilWorldEngine {
     this.componentesEnergia.clear();
     this.portasEnergia.clear();
     this.placasAtivas.clear();
-    for (const a of this.animacoesPistao) this.scene.remove(a.group);
+    for (const a of this.animacoesPistao) { this.scene.remove(a.group); descartarGrupo(a.group); }
     this.animacoesPistao = [];
     // Estado velho de outra sessão/dimensão não pode voltar: sem isto,
     // edições/fluidos guardados por dimensão sobreviviam à troca de mundo.
@@ -4057,6 +4075,7 @@ export class BrasilWorldEngine {
    * marca o spawn automaticamente).
    */
   public pickCasaOuCama(clientX: number, clientY: number): { tipo: 'casa' | 'cama'; casaId: string } | null {
+    if (this.dimension !== 'overworld') return null;
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return null;
     const ndc = new THREE.Vector2(
@@ -4241,6 +4260,8 @@ export class BrasilWorldEngine {
         this.placeBlockAtTarget();
         return;
       }
+      const camaVila = this.camaDaVilaNaMira();
+      if (camaVila && this.clicarCamaDaVila(camaVila.casaId)) return;
       const bauKey = this.findTargetedBauKey();
       if (bauKey) {
         this.abrirBau(bauKey);
@@ -4331,6 +4352,9 @@ export class BrasilWorldEngine {
     this.spawnPortalParticles(dt);
     this.portalCooldown = Math.max(0, this.portalCooldown - dt);
     if (this.portalCooldown > 0 || this.menuOpen || this.activeVehicleId) return;
+    // Montado não atravessa: a montaria teleportava junto e sumia
+    // na dimensão (ou puxava o jogador de volta).
+    if (this.montadoEm) return;
     // Portais ainda não sincronizam com o servidor multiplayer
     if (this.playMode === 'online') return;
     const bx = Math.floor(this.pos.x);
@@ -4346,14 +4370,17 @@ export class BrasilWorldEngine {
   }
 
   private enterDimension(target: DimensionId, bx: number, bz: number) {
-    let arrival: { x: number; z: number };
+    let arrival: { x: number; y?: number; z: number; yaw?: number };
     if (target === 'overworld') {
       // Volta ao overworld sem ponto de retorno gravado: vai para o
       // spawn na Amazônia, não para a praça da vila (0.5, 0.5).
       arrival = this.overworldReturn ?? { x: DIM_SPAWN.overworld.x, z: DIM_SPAWN.overworld.z };
     } else {
       if (this.dimension === 'overworld') {
-        this.overworldReturn = { x: bx + 0.5, z: bz + 2.5 };
+        // Guarda onde ele estava (x/y/z + direção): voltar pelo
+        // portal devolve no mesmo lugar — antes caía no topo da
+        // coluna (telhado/superfície) 2,5 blocos ao sul.
+        this.overworldReturn = { x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw };
       }
       arrival = DIM_SPAWN[target];
     }
@@ -4363,7 +4390,7 @@ export class BrasilWorldEngine {
     // coordenadas antigas dentro da dimensão nova.
     this.cancelarPreviaEstrutura();
     this.construcaoFila = null;
-    for (const a of this.animacoesPistao) this.scene.remove(a.group);
+    for (const a of this.animacoesPistao) { this.scene.remove(a.group); descartarGrupo(a.group); }
     this.animacoesPistao = [];
     // Cada dimensão guarda suas próprias edições de bloco
     this.blockEditsByDim.set(this.dimension, this.blockEdits);
@@ -4400,17 +4427,33 @@ export class BrasilWorldEngine {
     this.chunkData.clear();
     this.chunkQueue = [];
     this.remeshQueue.clear();
-    for (const m of this.mobs) this.scene.remove(m.rig.group);
+    for (const m of this.mobs) { this.scene.remove(m.rig.group); descartarGrupo(m.rig.group); }
     this.mobs = [];
-    for (const f of this.flechas) this.scene.remove(f.mesh);
+    for (const f of this.flechas) { this.scene.remove(f.mesh); descartarGrupo(f.mesh); }
     this.flechas = [];
-    for (const ent of this.droppedItems.values()) this.scene.remove(ent.mesh);
+    for (const ent of this.droppedItems.values()) { this.scene.remove(ent.mesh); descartarGrupo(ent.mesh); }
     this.droppedItems.clear();
     this.lastCenterCx = Number.NaN;
     this.lastCenterCz = Number.NaN;
 
     this.updateChunksAround(arrival.x, arrival.z, true);
-    this.pos.set(arrival.x, this.getSurfaceY(arrival.x, arrival.z) + 0.5, arrival.z);
+    // Chegada com altura gravada (retorno do portal): usa ela se as
+    // células do corpo estiverem livres; senão, topo da coluna.
+    let chegadaY = this.getSurfaceY(arrival.x, arrival.z) + 0.5;
+    if (arrival.y !== undefined) {
+      const ax = Math.floor(arrival.x), az = Math.floor(arrival.z);
+      const livre = (yy: number) => {
+        const b = this.getBlockAt(ax, yy, az);
+        return b === BLOCK_IDS.AIR || b === BLOCK_IDS.WATER ||
+          b === BLOCK_IDS.PORTAL_TO_OVERWORLD || b === BLOCK_IDS.PORTAL_TO_TESOURO ||
+          b === BLOCK_IDS.PORTAL_TO_SOMBRIA;
+      };
+      if (livre(Math.floor(arrival.y)) && livre(Math.floor(arrival.y) + 1)) {
+        chegadaY = arrival.y;
+      }
+    }
+    this.pos.set(arrival.x, chegadaY, arrival.z);
+    if (arrival.yaw !== undefined) this.yaw = arrival.yaw;
     this.vel.set(0, 0, 0);
     this.fallPeakY = this.pos.y;
     if (target === 'sombria') {
@@ -4842,7 +4885,8 @@ export class BrasilWorldEngine {
       data[(by * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = blockId;
     }
 
-    this.rebuildChunkMesh(cx, cz);
+    if (this.remeshEmLote > 0) this.agendarRemesh(cx, cz);
+    else this.rebuildChunkMesh(cx, cz);
     const lx = ((bx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
     const lz = ((bz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
     // Vizinho reconstrói em fatias: 3 chunks inteiros no mesmo
@@ -4855,6 +4899,69 @@ export class BrasilWorldEngine {
     // acorda — é assim que cavar embaixo ou do lado da água faz ela
     // escorrer para o buraco, igual ao Minecraft.
     this.acordarFluidosAoRedor(bx, by, bz);
+    // Bloco virou ar: o que estava apoiado nele (placa, fio, cacto,
+    // cana, plantação, trilho) cai como item em vez de flutuar.
+    if (blockId === BLOCK_IDS.AIR) this.derrubarSemApoio(bx, by, bz);
+  }
+
+  private derrubandoSemApoio = 0;
+  private derrubarSemApoio(x: number, y: number, z: number) {
+    if (this.derrubandoSemApoio > 24) return;
+    const precisaApoio = (id: number) =>
+      id === BLOCK_IDS.PLACA_PRESSAO_MADEIRA || id === BLOCK_IDS.PLACA_PRESSAO_PEDRA ||
+      id === BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA || id === BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA ||
+      id === BLOCK_IDS.FIO_BRASA_VIVA || id === BLOCK_IDS.FIO_BRASA_VIVA_LIGADO ||
+      id === BLOCK_IDS.CACTO || id === BLOCK_IDS.MANDACARU || id === BLOCK_IDS.XIQUE_XIQUE ||
+      id === BLOCK_IDS.CANA_ACUCAR_BLOCO || id === BLOCK_IDS.BROTO || id === BLOCK_IDS.TRILHO ||
+      Boolean(CROP_BY_BLOCK[id]);
+    const solido = (id: number) => Boolean(BLOCK_DEFS[id]?.solid);
+    const temApoio = (cx: number, cy: number, cz: number, id: number) => {
+      const abaixo = this.getBlockAt(cx, cy - 1, cz);
+      if (solido(abaixo) || abaixo === id) return true;
+      // Fio de parede também se apoia no bloco do lado.
+      if (id === BLOCK_IDS.FIO_BRASA_VIVA || id === BLOCK_IDS.FIO_BRASA_VIVA_LIGADO) {
+        return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) =>
+          solido(this.getBlockAt(cx + dx, cy, cz + dz)));
+      }
+      return false;
+    };
+    const derrubar = (cx: number, cy: number, cz: number) => {
+      const id = this.getBlockAt(cx, cy, cz);
+      if (!precisaApoio(id) || temApoio(cx, cy, cz, id)) return;
+      this.derrubandoSemApoio++;
+      try {
+        const chave = this.chavePlantacao(cx, cy, cz);
+        const plantada = this.plantacoes.get(chave);
+        if (plantada) {
+          this.plantacoes.delete(chave);
+          this.salvarPlantacoes();
+        }
+        this.setBlockLocal(cx, cy, cz, BLOCK_IDS.AIR);
+        this.sendWs({ type: 'block:set', x: cx, y: cy, z: cz, blockId: BLOCK_IDS.AIR });
+        const crop = CROP_BY_BLOCK[id] ??
+          (id === BLOCK_IDS.BROTO && plantada ? CROP_BY_BLOCK[plantada.cropBlock] : undefined);
+        const drop =
+          id === BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA ? BLOCK_IDS.PLACA_PRESSAO_MADEIRA
+          : id === BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA ? BLOCK_IDS.PLACA_PRESSAO_PEDRA
+          : id === BLOCK_IDS.FIO_BRASA_VIVA_LIGADO ? BLOCK_IDS.FIO_BRASA_VIVA
+          : id === BLOCK_IDS.CANA_ACUCAR_BLOCO ? ITEM_IDS.CANA_ACUCAR
+          : crop ? crop.seedId
+          : id;
+        this.spawnDroppedItem(drop, 1, cx + 0.5, cy + 0.6, cz + 0.5,
+          (Math.random() - 0.5) * 0.4, 1.2, (Math.random() - 0.5) * 0.4, true);
+        this.spawnBlockDebris(cx, cy, cz, id, 6);
+      } finally {
+        this.derrubandoSemApoio--;
+      }
+    };
+    derrubar(x, y + 1, z);
+    // Fio de parede apoiado neste bloco pelo lado.
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const id = this.getBlockAt(x + dx, y, z + dz);
+      if (id === BLOCK_IDS.FIO_BRASA_VIVA || id === BLOCK_IDS.FIO_BRASA_VIVA_LIGADO) {
+        derrubar(x + dx, y, z + dz);
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -5466,7 +5573,7 @@ export class BrasilWorldEngine {
       const dx = m.x - this.pos.x;
       const dz = m.z - this.pos.z;
       if (dx * dx + dz * dz <= r2) {
-        this.scene.remove(m.rig.group);
+        this.scene.remove(m.rig.group); descartarGrupo(m.rig.group);
         this.mobs.splice(i, 1);
         removidos++;
       }
@@ -5838,7 +5945,7 @@ export class BrasilWorldEngine {
       const longe = Math.hypot(this.pos.x - an.x, this.pos.z - an.z) > 76;
       if (longe || this.dimension !== 'overworld' || (an.morto && an.respawnTimer > 1e8)) {
         if (this.montadoEm === an) continue;
-        this.scene.remove(an.rig.group);
+        this.scene.remove(an.rig.group); descartarGrupo(an.rig.group);
         this.animals.splice(i, 1);
       }
     }
@@ -5846,7 +5953,7 @@ export class BrasilWorldEngine {
       const aq = this.aquatics[i];
       if (!aq.ambiente) continue;
       if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > 76 || this.dimension !== 'overworld') {
-        this.scene.remove(aq.rig.group);
+        this.scene.remove(aq.rig.group); descartarGrupo(aq.rig.group);
         this.aquatics.splice(i, 1);
       }
     }
@@ -6186,7 +6293,7 @@ export class BrasilWorldEngine {
     return Boolean(BLOCK_DEFS[b]?.solid);
   }
 
-  private raycastVoxel(): { x: number; y: number; z: number; nx: number; ny: number; nz: number } | null {
+  private raycastVoxel(): { x: number; y: number; z: number; nx: number; ny: number; nz: number; dist: number } | null {
     // Montaria controlada acompanha o jogador, na altura da sela.
     if (this.montadoEm && this.montariaControlada) {
       const an = this.montadoEm;
@@ -6228,20 +6335,24 @@ export class BrasilWorldEngine {
     let tMaxY = dy !== 0 ? ((dy > 0 ? by + 1 - eyeY : eyeY - by) * tDeltaY) : Infinity;
     let tMaxZ = dz !== 0 ? ((dz > 0 ? bz + 1 - eyeZ : eyeZ - bz) * tDeltaZ) : Infinity;
     let nx = 0, ny = 0, nz = 0;
+    let tEntrada = 0;
     for (let i = 0; i < 32; i++) {
       if (tMaxX <= tMaxY && tMaxX <= tMaxZ) {
         if (tMaxX > maxDist) break;
+        tEntrada = tMaxX;
         bx += passoX; tMaxX += tDeltaX; nx = -passoX; ny = 0; nz = 0;
       } else if (tMaxY <= tMaxZ) {
         if (tMaxY > maxDist) break;
+        tEntrada = tMaxY;
         by += passoY; tMaxY += tDeltaY; nx = 0; ny = -passoY; nz = 0;
       } else {
         if (tMaxZ > maxDist) break;
+        tEntrada = tMaxZ;
         bz += passoZ; tMaxZ += tDeltaZ; nx = 0; ny = 0; nz = -passoZ;
       }
       const b = this.getBlockAt(bx, by, bz);
       if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER) {
-        return { x: bx, y: by, z: bz, nx, ny, nz };
+        return { x: bx, y: by, z: bz, nx, ny, nz, dist: tEntrada };
       }
     }
     return null;
@@ -6510,7 +6621,7 @@ export class BrasilWorldEngine {
       if (hitMob.kind === 'boss') this.handleBossDefeated(hitMob.x, hitMob.y, hitMob.z);
       else if (hitMob.kind === 'finalboss') this.handleFinalBossDefeated(hitMob.x, hitMob.y, hitMob.z);
       else if (hitMob.kind === 'goldboss') this.handleGoldBossDefeated(hitMob.x, hitMob.y, hitMob.z);
-      this.scene.remove(hitMob.rig.group);
+      this.scene.remove(hitMob.rig.group); descartarGrupo(hitMob.rig.group);
       this.mobs = this.mobs.filter((m) => m.id !== hitMob!.id);
       // Boss já dropa o prêmio dele no handle*Defeated — sem item genérico junto.
       const ehBoss = hitMob.kind === 'boss' || hitMob.kind === 'finalboss' || hitMob.kind === 'goldboss';
@@ -6623,7 +6734,7 @@ export class BrasilWorldEngine {
   private renascerAnimal(an: (typeof this.animals)[number]) {
     if (an.ambiente) {
       // Ambiente abatido não renasce: o spawner traz outro depois.
-      this.scene.remove(an.rig.group);
+      this.scene.remove(an.rig.group); descartarGrupo(an.rig.group);
       an.morto = true;
       an.respawnTimer = 1e9;
       return;
@@ -6635,7 +6746,7 @@ export class BrasilWorldEngine {
     if (an.kind === 'ovelha') {
       const corLa = sortearCorLaOvelha();
       an.corLaNome = corLa.nome;
-      this.scene.remove(an.rig.group);
+      this.scene.remove(an.rig.group); descartarGrupo(an.rig.group);
       an.rig = createAnimalModel('ovelha', {
         woolColor: corLa.hex,
         woolRare: corLa.nome === 'dourada rara',
@@ -6813,7 +6924,7 @@ export class BrasilWorldEngine {
           this.spawnDroppedItem(ITEM_IDS.COCO_VERDE, 1 + Math.floor(Math.random() * 2),
             cxp, a.baseY + 0.7, czp, -0.2, 1.6, -0.1, true);
         }
-        this.scene.remove(a.group);
+        this.scene.remove(a.group); descartarGrupo(a.group);
         a.group.traverse((obj) => {
           const m = obj as THREE.Mesh;
           if (m.isMesh) {
@@ -6985,7 +7096,7 @@ export class BrasilWorldEngine {
       // Apaga cabeca e base (a animacao em curso some junto).
       this.animacoesPistao = this.animacoesPistao.filter((a) => {
         if (a.x === baseX && a.y === baseY && a.z === baseZ) {
-          this.scene.remove(a.group);
+          this.scene.remove(a.group); descartarGrupo(a.group);
           return false;
         }
         return true;
@@ -8158,35 +8269,20 @@ export class BrasilWorldEngine {
     this.pushHudSnapshot(true);
   }
 
+  /** Chave única da fornalha/churrasqueira: dimensão + posição.
+   *  Cada fornalha tem o próprio conteúdo (antes era um estado só
+   *  pra todas). Churrasqueira mantém o prefixo grill: que o App usa. */
+  private fornalhaKey(x: number, y: number, z: number, grill: boolean): string {
+    return grill ? `grill:${this.dimension}:${x},${y},${z}` : `${this.dimension}:${x},${y},${z}`;
+  }
+
   private findTargetedFurnaceKey(): string | null {
     if (this.targetBlock) {
       const { x, y, z } = this.targetBlock;
       const bloco = this.getBlockAt(x, y, z);
-      if (bloco === BLOCK_IDS.FURNACE) return `${x},${y},${z}`;
+      if (bloco === BLOCK_IDS.FURNACE) return this.fornalhaKey(x, y, z, false);
       // Churrasqueira tambem abre (assa comida; minerio e na fornalha).
-      if (bloco === BLOCK_IDS.GRILL) return `grill:${x},${y},${z}`;
-    }
-    return null;
-  }
-
-  private findNearbyFurnaceKey(): string | null {
-    const targeted = this.findTargetedFurnaceKey();
-    if (targeted) return targeted;
-    const px = Math.floor(this.pos.x);
-    const py = Math.floor(this.pos.y);
-    const pz = Math.floor(this.pos.z);
-    for (let dx = -2; dx <= 2; dx++) {
-      for (let dy = -1; dy <= 2; dy++) {
-        for (let dz = -2; dz <= 2; dz++) {
-          const blocoPerto = this.getBlockAt(px + dx, py + dy, pz + dz);
-          if (blocoPerto === BLOCK_IDS.FURNACE) {
-            return `${px + dx},${py + dy},${pz + dz}`;
-          }
-          if (blocoPerto === BLOCK_IDS.GRILL) {
-            return `grill:${px + dx},${py + dy},${pz + dz}`;
-          }
-        }
-      }
+      if (bloco === BLOCK_IDS.GRILL) return this.fornalhaKey(x, y, z, true);
     }
     return null;
   }
@@ -8200,47 +8296,10 @@ export class BrasilWorldEngine {
     return null;
   }
 
-  /** Mesa de Construção perto do jogador (botão [E] / tela). */
-  private findNearbyMesaKey(): string | null {
-    const targeted = this.findTargetedMesaKey();
-    if (targeted) return targeted;
-    const px = Math.floor(this.pos.x);
-    const py = Math.floor(this.pos.y);
-    const pz = Math.floor(this.pos.z);
-    for (let dx = -2; dx <= 2; dx++) {
-      for (let dy = -1; dy <= 2; dy++) {
-        for (let dz = -2; dz <= 2; dz++) {
-          if (this.getBlockAt(px + dx, py + dy, pz + dz) === BLOCK_IDS.MESA_CONSTRUCAO) {
-            return `${px + dx},${py + dy},${pz + dz}`;
-          }
-        }
-      }
-    }
-    return null;
-  }
-
   private findTargetedEncantamentoKey(): string | null {
     if (this.targetBlock) {
       const { x, y, z } = this.targetBlock;
       if (this.getBlockAt(x, y, z) === BLOCK_IDS.MESA_ENCANTAMENTO) return `${x},${y},${z}`;
-    }
-    return null;
-  }
-
-  private findNearbyEncantamentoKey(): string | null {
-    const targeted = this.findTargetedEncantamentoKey();
-    if (targeted) return targeted;
-    const px = Math.floor(this.pos.x);
-    const py = Math.floor(this.pos.y);
-    const pz = Math.floor(this.pos.z);
-    for (let dx = -2; dx <= 2; dx++) {
-      for (let dy = -1; dy <= 2; dy++) {
-        for (let dz = -2; dz <= 2; dz++) {
-          if (this.getBlockAt(px + dx, py + dy, pz + dz) === BLOCK_IDS.MESA_ENCANTAMENTO) {
-            return `${px + dx},${py + dy},${pz + dz}`;
-          }
-        }
-      }
     }
     return null;
   }
@@ -8253,22 +8312,91 @@ export class BrasilWorldEngine {
     return null;
   }
 
-  private findNearbyFusaoKey(): string | null {
-    const targeted = this.findTargetedFusaoKey();
-    if (targeted) return targeted;
+  /** Linha de visão do olho do jogador até o centro do bloco. */
+  private temVisaoPara(bx: number, by: number, bz: number): boolean {
+    const ox = this.pos.x, oy = this.pos.y + 1.62, oz = this.pos.z;
+    const dx = bx + 0.5 - ox, dy = by + 0.5 - oy, dz = bz + 0.5 - oz;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 0.01) return true;
+    const passos = Math.ceil(dist / 0.1);
+    let prev = '';
+    for (let i = 3; i < passos; i++) {
+      const t = i / passos;
+      const cx = Math.floor(ox + dx * t), cy = Math.floor(oy + dy * t), cz = Math.floor(oz + dz * t);
+      if (cx === bx && cy === by && cz === bz) return true;
+      const cell = `${cx},${cy},${cz}`;
+      if (cell === prev) continue;
+      prev = cell;
+      const b = this.getBlockAt(cx, cy, cz);
+      if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Bloco interativo que vale agora (botão [E] da tela / tecla E /
+   * controle): o MIRADO ganha sempre; sem mira em interativo, vale o
+   * MAIS PERTO do jogador entre baú/fornalha/mesas. Antes cada tipo
+   * tinha sua busca por proximidade com prioridade fixa (baú primeiro)
+   * e ordem de varredura — encostado na cama da casa, o botão abria o
+   * baú ou a fornalha do outro canto em vez do que ele queria.
+   * Mirando na cama da vila (modelo 3D, sem bloco), nenhum prompt de
+   * baú/fornalha aparece: o toque/clique é da cama.
+   */
+  private interativoValendo():
+    | { tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao'; key: string }
+    | null {
+    if (this.camaDaVilaNaMira()) return null;
+    const bauMirado = this.findTargetedBauKey();
+    if (bauMirado) return { tipo: 'bau', key: bauMirado };
+    const fornalhaMirada = this.findTargetedFurnaceKey();
+    if (fornalhaMirada) return { tipo: 'fornalha', key: fornalhaMirada };
+    const mesaMirada = this.findTargetedMesaKey();
+    if (mesaMirada) return { tipo: 'mesa', key: mesaMirada };
+    const encMirada = this.findTargetedEncantamentoKey();
+    if (encMirada) return { tipo: 'encantamento', key: encMirada };
+    const fusaoMirada = this.findTargetedFusaoKey();
+    if (fusaoMirada) return { tipo: 'fusao', key: fusaoMirada };
+    // Mirando na cama colocada ou numa porta, o E/toque é delas —
+    // nenhum interativo "perto" rouba (era o bug da cama).
+    if (this.targetBlock) {
+      const bAlvo = this.getBlockAt(this.targetBlock.x, this.targetBlock.y, this.targetBlock.z);
+      if (
+        bAlvo === BLOCK_IDS.BED || bAlvo === BLOCK_IDS.BED_CABECEIRA ||
+        bAlvo === BLOCK_IDS.PORTA || bAlvo === BLOCK_IDS.PORTA_CIMA ||
+        bAlvo === BLOCK_IDS.PORTA_ABERTA || bAlvo === BLOCK_IDS.PORTA_ABERTA_CIMA
+      ) return null;
+    }
     const px = Math.floor(this.pos.x);
     const py = Math.floor(this.pos.y);
     const pz = Math.floor(this.pos.z);
+    let melhor: { tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao'; key: string } | null = null;
+    let melhorDist = 12.25; // até 3,5 blocos do centro
     for (let dx = -3; dx <= 3; dx++) {
-      for (let dy = -1; dy <= 2; dy++) {
+      for (let dy = -2; dy <= 3; dy++) {
         for (let dz = -3; dz <= 3; dz++) {
-          if (this.getBlockAt(px + dx, py + dy, pz + dz) === BLOCK_IDS.MESA_FUSAO) {
-            return `${px + dx},${py + dy},${pz + dz}`;
+          const x = px + dx, y = py + dy, z = pz + dz;
+          const b = this.getBlockAt(x, y, z);
+          let cand: { tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao'; key: string } | null = null;
+          if (b === BLOCK_IDS.CHEST || b === BLOCK_IDS.CARRINHO_BAU) cand = { tipo: 'bau', key: this.bauKey(x, y, z) };
+          else if (b === BLOCK_IDS.FURNACE) cand = { tipo: 'fornalha', key: this.fornalhaKey(x, y, z, false) };
+          else if (b === BLOCK_IDS.GRILL) cand = { tipo: 'fornalha', key: this.fornalhaKey(x, y, z, true) };
+          else if (b === BLOCK_IDS.MESA_CONSTRUCAO) cand = { tipo: 'mesa', key: `${x},${y},${z}` };
+          else if (b === BLOCK_IDS.MESA_ENCANTAMENTO) cand = { tipo: 'encantamento', key: `${x},${y},${z}` };
+          else if (b === BLOCK_IDS.MESA_FUSAO) cand = { tipo: 'fusao', key: `${x},${y},${z}` };
+          if (!cand) continue;
+          // Sem visão direta (parede no meio) não vale: nada de abrir
+          // baú/fornalha através da parede da casa.
+          if (!this.temVisaoPara(x, y, z)) continue;
+          const d = (x + 0.5 - this.pos.x) ** 2 + (y + 0.5 - this.pos.y) ** 2 + (z + 0.5 - this.pos.z) ** 2;
+          if (d < melhorDist) {
+            melhorDist = d;
+            melhor = cand;
           }
         }
       }
     }
-    return null;
+    return melhor;
   }
 
   /** Encantamento da Mesa de Encantamento: forca (dano dobrado) e
@@ -8352,7 +8480,7 @@ export class BrasilWorldEngine {
   private caixoesLista: { id: string; x: number; y: number; z: number; dimension: string }[] = [];
   public mostrarCaixoes(lista: { id: string; x: number; y: number; z: number; dimension: string }[]) {
     this.caixoesLista = lista;
-    for (const c of this.caixoesVisuais) this.scene.remove(c.group);
+    for (const c of this.caixoesVisuais) { this.scene.remove(c.group); descartarGrupo(c.group); }
     this.caixoesVisuais = [];
     for (const c of lista) {
       if (c.dimension !== this.dimension) continue;
@@ -8395,62 +8523,156 @@ export class BrasilWorldEngine {
     return null;
   }
 
-  /** Baú de madeira mais perto do jogador (para o botão [E] / tela). */
-  private findNearbyBauKey(): string | null {
-    const targeted = this.findTargetedBauKey();
-    if (targeted) return targeted;
-    const px = Math.floor(this.pos.x);
-    const py = Math.floor(this.pos.y);
-    const pz = Math.floor(this.pos.z);
-    let best: string | null = null;
-    let bestDist = 16;
-    for (let dx = -3; dx <= 3; dx++) {
-      for (let dy = -2; dy <= 3; dy++) {
-        for (let dz = -3; dz <= 3; dz++) {
-          const bb = this.getBlockAt(px + dx, py + dy, pz + dz);
-          if (bb !== BLOCK_IDS.CHEST && bb !== BLOCK_IDS.CARRINHO_BAU) continue;
-          const d = dx * dx + dy * dy + dz * dz;
-          if (d < bestDist) {
-            bestDist = d;
-            best = this.bauKey(px + dx, py + dy, pz + dz);
-          }
-        }
-      }
-    }
-    return best;
-  }
-
-  /**
-   * Clique/toque direto num baú na tela: anda pelo raio da câmera até
-   * o primeiro bloco sólido; se for um baú de madeira perto do
-   * jogador, abre ele. Devolve true quando abriu.
-   */
-  private abrirBauNaTela(clientX: number, clientY: number): boolean {
+  /** Raio da câmera pelo ponto tocado/clicado na tela. */
+  private raioDaTela(clientX: number, clientY: number): THREE.Ray | null {
     const rect = this.renderer.domElement.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return false;
+    if (rect.width === 0 || rect.height === 0) return null;
     const ndc = new THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1,
     );
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
-    const o = ray.ray.origin;
-    const d = ray.ray.direction;
-    let prev = '';
-    for (let t = 0.2; t <= 14; t += 0.05) {
-      const bx = Math.floor(o.x + d.x * t);
-      const by = Math.floor(o.y + d.y * t);
-      const bz = Math.floor(o.z + d.z * t);
-      const cell = `${bx},${by},${bz}`;
-      if (cell === prev) continue;
-      prev = cell;
-      const b = this.getBlockAt(bx, by, bz);
-      if (b === BLOCK_IDS.AIR || b === BLOCK_IDS.WATER) continue;
-      if (b !== BLOCK_IDS.CHEST && b !== BLOCK_IDS.CARRINHO_BAU) return false;
-      // Só abre de perto, igual ao baú do tesouro e à fornalha.
-      if (Math.hypot(bx + 0.5 - this.pos.x, by + 0.5 - this.pos.y, bz + 0.5 - this.pos.z) > 6.5) return false;
-      this.abrirBau(this.bauKey(bx, by, bz));
+    return ray.ray;
+  }
+
+  /** Primeiro bloco sólido que o raio encontra (DDA), com a distância. */
+  private primeiroBlocoNoRaio(
+    o: THREE.Vector3, d: THREE.Vector3, maxDist: number,
+  ): { x: number; y: number; z: number; bloco: number; dist: number } | null {
+    let bx = Math.floor(o.x), by = Math.floor(o.y), bz = Math.floor(o.z);
+    const passoX = d.x > 0 ? 1 : -1, passoY = d.y > 0 ? 1 : -1, passoZ = d.z > 0 ? 1 : -1;
+    const tDeltaX = d.x !== 0 ? Math.abs(1 / d.x) : Infinity;
+    const tDeltaY = d.y !== 0 ? Math.abs(1 / d.y) : Infinity;
+    const tDeltaZ = d.z !== 0 ? Math.abs(1 / d.z) : Infinity;
+    let tMaxX = d.x !== 0 ? ((d.x > 0 ? bx + 1 - o.x : o.x - bx) * tDeltaX) : Infinity;
+    let tMaxY = d.y !== 0 ? ((d.y > 0 ? by + 1 - o.y : o.y - by) * tDeltaY) : Infinity;
+    let tMaxZ = d.z !== 0 ? ((d.z > 0 ? bz + 1 - o.z : o.z - bz) * tDeltaZ) : Infinity;
+    // A célula onde a câmera está também conta (tocar encostado).
+    const b0 = this.getBlockAt(bx, by, bz);
+    if (b0 !== BLOCK_IDS.AIR && b0 !== BLOCK_IDS.WATER) {
+      return { x: bx, y: by, z: bz, bloco: b0, dist: 0 };
+    }
+    for (let i = 0; i < 64; i++) {
+      let t: number;
+      if (tMaxX <= tMaxY && tMaxX <= tMaxZ) { t = tMaxX; bx += passoX; tMaxX += tDeltaX; }
+      else if (tMaxY <= tMaxZ) { t = tMaxY; by += passoY; tMaxY += tDeltaY; }
+      else { t = tMaxZ; bz += passoZ; tMaxZ += tDeltaZ; }
+      if (t > maxDist) return null;
+      const bloco = this.getBlockAt(bx, by, bz);
+      if (bloco !== BLOCK_IDS.AIR && bloco !== BLOCK_IDS.WATER) {
+        return { x: bx, y: by, z: bz, bloco, dist: t };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Cama da vila (modelo 3D, sem bloco embaixo) que o raio acerta,
+   * com a distância. É o coração do bug "clicar na cama abre baú/
+   * fornalha": a cama não é bloco, então o raio de blocos atravessava
+   * ela e acertava o baú/fornalha atrás. Agora cama e bloco disputam
+   * pela distância e vale o primeiro.
+   */
+  private camaDaVilaNoRaio(ray: THREE.Ray): { casaId: string; dist: number } | null {
+    if (this.dimension !== 'overworld') return null;
+    const ponto = new THREE.Vector3();
+    let melhor: { casaId: string; dist: number } | null = null;
+    for (const casa of listarCasasDaVila()) {
+      if (this.camasQuebradas.has(casa.id)) continue;
+      const pos = posicaoCama(casa);
+      const caixa = new THREE.Box3(
+        new THREE.Vector3(pos.x - 0.6, BASE_GROUND_Y + 0.9, pos.z - 1.1),
+        new THREE.Vector3(pos.x + 0.6, BASE_GROUND_Y + 1.7, pos.z + 1.1),
+      );
+      const hit = ray.intersectBox(caixa, ponto);
+      if (!hit) continue;
+      const dist = hit.distanceTo(ray.origin);
+      if (!melhor || dist < melhor.dist) melhor = { casaId: casa.id, dist };
+    }
+    return melhor;
+  }
+
+  /**
+   * Cama da vila na mira (centro da tela / olho do jogador), só se ela
+   * estiver NA FRENTE do primeiro bloco mirado. Usado pelo E, botão
+   * direito, botão de colocar do celular e controle.
+   */
+  private camaDaVilaNaMira(): { casaId: string } | null {
+    if (this.dimension !== 'overworld') return null;
+    const cp = Math.cos(this.pitch);
+    const ray = new THREE.Ray(
+      new THREE.Vector3(this.pos.x, this.pos.y + 1.62, this.pos.z),
+      new THREE.Vector3(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp),
+    );
+    const cama = this.camaDaVilaNoRaio(ray);
+    if (!cama || cama.dist > 6.5) return null;
+    if (this.targetBlock && (this.targetBlock.dist ?? 0) < cama.dist - 0.01) return null;
+    return { casaId: cama.casaId };
+  }
+
+  /** Clicar na cama da vila: spawn marcado + dormir (via App). */
+  private clicarCamaDaVila(casaId: string): boolean {
+    const casa = listarCasasDaVila().find((c) => c.id === casaId);
+    if (!casa) return false;
+    const pos = posicaoCama(casa);
+    if (Math.hypot(pos.x - this.pos.x, pos.z - this.pos.z) > 7) return false;
+    this.callbacks.onPickCasaOuCama?.({ tipo: 'cama', casaId });
+    return true;
+  }
+
+  /** Abre o interativo certo pela chave (baú/fornalha/mesas). */
+  private abrirInterativo(tipo: 'bau' | 'fornalha' | 'mesa' | 'encantamento' | 'fusao', key: string): void {
+    if (tipo === 'bau') {
+      this.abrirBau(key);
+      return;
+    }
+    this.exitPointerLock();
+    if (tipo === 'fornalha') this.callbacks.onOpenFurnace?.(key);
+    else if (tipo === 'mesa') this.callbacks.onOpenMesa?.();
+    else if (tipo === 'encantamento') this.callbacks.onOpenEncantamento?.();
+    else this.callbacks.onOpenFusao?.();
+  }
+
+  /**
+   * Toque/clique direto no mundo (celular e mouse livre): vale o
+   * PRIMEIRO alvo do raio — cama da vila (modelo 3D) ou bloco — o que
+   * estiver mais perto. Tocar na cama dorme/marca spawn e NUNCA abre
+   * o baú/fornalha atrás dela; tocar no baú/fornalha/mesa/porta abre
+   * ele mesmo; tocar em parede/chão não abre nada que esteja atrás.
+   */
+  private interagirNaTela(clientX: number, clientY: number): boolean {
+    const ray = this.raioDaTela(clientX, clientY);
+    if (!ray) return false;
+    const blocoHit = this.primeiroBlocoNoRaio(ray.origin, ray.direction, 14);
+    const camaHit = this.camaDaVilaNoRaio(ray);
+    if (camaHit && (!blocoHit || camaHit.dist < blocoHit.dist - 0.01)) {
+      if (camaHit.dist > 8) return false;
+      return this.clicarCamaDaVila(camaHit.casaId);
+    }
+    if (!blocoHit) return false;
+    const { x, y, z, bloco } = blocoHit;
+    // Só interage de perto, igual ao E.
+    if (Math.hypot(x + 0.5 - this.pos.x, y + 0.5 - this.pos.y, z + 0.5 - this.pos.z) > 6.5) return false;
+    if (bloco === BLOCK_IDS.CHEST || bloco === BLOCK_IDS.CARRINHO_BAU) {
+      this.abrirBau(this.bauKey(x, y, z));
       return true;
+    }
+    if (bloco === BLOCK_IDS.BED || bloco === BLOCK_IDS.BED_CABECEIRA) {
+      return this.clicarCamaColocada(x, y, z);
+    }
+    if (bloco === BLOCK_IDS.FURNACE || bloco === BLOCK_IDS.GRILL) {
+      this.abrirInterativo('fornalha', this.fornalhaKey(x, y, z, bloco === BLOCK_IDS.GRILL));
+      return true;
+    }
+    if (bloco === BLOCK_IDS.MESA_CONSTRUCAO) { this.abrirInterativo('mesa', `${x},${y},${z}`); return true; }
+    if (bloco === BLOCK_IDS.MESA_ENCANTAMENTO) { this.abrirInterativo('encantamento', `${x},${y},${z}`); return true; }
+    if (bloco === BLOCK_IDS.MESA_FUSAO) { this.abrirInterativo('fusao', `${x},${y},${z}`); return true; }
+    if (
+      bloco === BLOCK_IDS.PORTA || bloco === BLOCK_IDS.PORTA_CIMA ||
+      bloco === BLOCK_IDS.PORTA_ABERTA || bloco === BLOCK_IDS.PORTA_ABERTA_CIMA
+    ) {
+      return this.alternarPortaEm(x, y, z);
     }
     return false;
   }
@@ -8476,6 +8698,12 @@ export class BrasilWorldEngine {
   private clicarCamaColocada(x: number, y: number, z: number): boolean {
     const metades = this.metadesDaCama(x, y, z);
     if (!metades) return false;
+    // Spawn marcado não guarda dimensão: cama em dimensão marcava
+    // spawn nas coordenadas dela no mundo errado.
+    if (this.dimension !== 'overworld') {
+      this.callbacks.onPlayerStatusMsg?.('🛏️ Só dá para dormir e marcar spawn em cama no mundo normal!');
+      return true;
+    }
     if (Math.hypot(x + 0.5 - this.pos.x, y + 0.5 - this.pos.y, z + 0.5 - this.pos.z) > 6.5) {
       return false;
     }
@@ -8488,34 +8716,6 @@ export class BrasilWorldEngine {
       chave: `${px},${py},${pz}`,
     });
     return true;
-  }
-
-  /** Clique/toque direto na cama colocada na tela (igual ao baú). */
-  private clicarCamaColocadaNaTela(clientX: number, clientY: number): boolean {
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return false;
-    const ndc = new THREE.Vector2(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -((clientY - rect.top) / rect.height) * 2 + 1,
-    );
-    const ray = new THREE.Raycaster();
-    ray.setFromCamera(ndc, this.camera);
-    const o = ray.ray.origin;
-    const d = ray.ray.direction;
-    let prev = '';
-    for (let t = 0.2; t <= 14; t += 0.05) {
-      const bx = Math.floor(o.x + d.x * t);
-      const by = Math.floor(o.y + d.y * t);
-      const bz = Math.floor(o.z + d.z * t);
-      const cell = `${bx},${by},${bz}`;
-      if (cell === prev) continue;
-      prev = cell;
-      const b = this.getBlockAt(bx, by, bz);
-      if (b === BLOCK_IDS.AIR || b === BLOCK_IDS.WATER) continue;
-      if (b !== BLOCK_IDS.BED && b !== BLOCK_IDS.BED_CABECEIRA) return false;
-      return this.clicarCamaColocada(bx, by, bz);
-    }
-    return false;
   }
 
   /** Cama colocada na mira (para usar com botão direito / E / controle). */
@@ -8920,9 +9120,18 @@ export class BrasilWorldEngine {
     return false;
   }
 
+  // >0 = remesh vai pra fila fatiada em vez de reconstruir o chunk
+  // inteiro na hora (24 fios ligando = 24 remeshes no mesmo tick
+  // engasgava o Moto G9; na fila, o mesmo chunk entra uma vez só).
+  private remeshEmLote = 0;
   private definirBlocoEnergia(x: number, y: number, z: number, id: number) {
     if (this.getBlockAt(x, y, z) === id) return;
-    this.setBlockLocal(x, y, z, id);
+    this.remeshEmLote++;
+    try {
+      this.setBlockLocal(x, y, z, id);
+    } finally {
+      this.remeshEmLote--;
+    }
     this.sendWs({ type: 'block:set', x, y, z, blockId: id });
   }
 
@@ -8940,7 +9149,8 @@ export class BrasilWorldEngine {
       BLOCK_IDS.FURNACE, BLOCK_IDS.GRILL, BLOCK_IDS.MESA_CONSTRUCAO,
       BLOCK_IDS.MESA_ENCANTAMENTO, BLOCK_IDS.MESA_FUSAO,
       BLOCK_IDS.PORTA, BLOCK_IDS.PORTA_CIMA, BLOCK_IDS.PORTA_ABERTA,
-      BLOCK_IDS.PORTA_ABERTA_CIMA, BLOCK_IDS.TOMBSTONE,
+      BLOCK_IDS.PORTA_ABERTA_CIMA, BLOCK_IDS.PORTAO, BLOCK_IDS.PORTAO_ABERTO,
+      BLOCK_IDS.TOMBSTONE,
       BLOCK_IDS.CARRINHO_MINA, BLOCK_IDS.CARRINHO_BAU,
       // Planta/placa/fio/cacto: empurrar só trocava o id e o
       // registro de crescimento/energia ficava na coordenada velha.
@@ -9076,7 +9286,7 @@ export class BrasilWorldEngine {
       a.t = Math.min(1, a.t + dt / 0.16);
       this.posicionarAnimacaoPistao(a);
       if (a.t < 1) continue;
-      this.scene.remove(a.group);
+      this.scene.remove(a.group); descartarGrupo(a.group);
       this.animacoesPistao = this.animacoesPistao.filter((o) => o !== a);
       const [dx, dz] = dirs[a.direcao];
       const hx = a.x + dx;
@@ -9466,7 +9676,10 @@ export class BrasilWorldEngine {
    *  deixa passar. */
   private alternarPortaNaMira(): boolean {
     if (!this.targetBlock) return false;
-    const { x, y, z } = this.targetBlock;
+    return this.alternarPortaEm(this.targetBlock.x, this.targetBlock.y, this.targetBlock.z);
+  }
+
+  private alternarPortaEm(x: number, y: number, z: number): boolean {
     const b = this.getBlockAt(x, y, z);
     const ehPorta = b === BLOCK_IDS.PORTA || b === BLOCK_IDS.PORTA_CIMA ||
       b === BLOCK_IDS.PORTA_ABERTA || b === BLOCK_IDS.PORTA_ABERTA_CIMA;
@@ -9513,6 +9726,10 @@ export class BrasilWorldEngine {
     }
     if (this.alternarPortaNaMira()) return true;
     if (this.camaColocadaNaMira()) return true;
+    // Cama da vila na mira: E dorme/marca spawn — nunca abre o
+    // baú/fornalha que está perto ou atrás dela.
+    const camaVila = this.camaDaVilaNaMira();
+    if (camaVila) return this.clicarCamaDaVila(camaVila.casaId);
     if (this.interagirFarm()) return true;
     const chest = this.findNearbyChest();
     if (chest) {
@@ -9521,30 +9738,10 @@ export class BrasilWorldEngine {
       this.callbacks.onOpenChest?.(chest);
       return true;
     }
-    const bauKey = this.findNearbyBauKey();
-    if (bauKey) {
-      this.abrirBau(bauKey);
-      return true;
-    }
-    const furnaceKey = this.findNearbyFurnaceKey();
-    if (furnaceKey) {
-      this.exitPointerLock();
-      this.callbacks.onOpenFurnace?.(furnaceKey);
-      return true;
-    }
-    if (this.findNearbyMesaKey()) {
-      this.exitPointerLock();
-      this.callbacks.onOpenMesa?.();
-      return true;
-    }
-    if (this.findNearbyEncantamentoKey()) {
-      this.exitPointerLock();
-      this.callbacks.onOpenEncantamento?.();
-      return true;
-    }
-    if (this.findNearbyFusaoKey()) {
-      this.exitPointerLock();
-      this.callbacks.onOpenFusao?.();
+    // Mirado ganha; senão o interativo mais perto com visão direta.
+    const interativo = this.interativoValendo();
+    if (interativo) {
+      this.abrirInterativo(interativo.tipo, interativo.key);
       return true;
     }
     const caixaoId = this.caixaoPerto();
@@ -9871,7 +10068,7 @@ export class BrasilWorldEngine {
     this.remoteTargets.delete(playerId);
     const rig = this.remoteRigs.get(playerId);
     if (rig) {
-      this.scene.remove(rig.group);
+      this.scene.remove(rig.group); descartarGrupo(rig.group);
       this.remoteRigs.delete(playerId);
     }
   }
@@ -10778,7 +10975,7 @@ export class BrasilWorldEngine {
             agressor.vz = ((agressor.z - an.z) / kl) * 3.2;
             soundEngine.playHitMob();
             if (agressor.hp <= 0) {
-              this.scene.remove(agressor.rig.group);
+              this.scene.remove(agressor.rig.group); descartarGrupo(agressor.rig.group);
               this.mobs = this.mobs.filter((m) => m.id !== agressor.id);
               this.spawnDroppedItem(
                 agressor.kind === 'skeleton' ? ITEM_IDS.BONE : agressor.kind === 'spider' ? ITEM_IDS.STRING : ITEM_IDS.RAW_MEAT,
@@ -11104,13 +11301,13 @@ export class BrasilWorldEngine {
       f.life += stepDt;
       if (f.stuck) {
         if (f.life > 1.6) {
-          this.scene.remove(f.mesh);
+          this.scene.remove(f.mesh); descartarGrupo(f.mesh);
           this.flechas.splice(i, 1);
         }
         continue;
       }
       if (f.life > 4) {
-        this.scene.remove(f.mesh);
+        this.scene.remove(f.mesh); descartarGrupo(f.mesh);
         this.flechas.splice(i, 1);
         continue;
       }
@@ -11158,7 +11355,7 @@ export class BrasilWorldEngine {
             }
           }
           if (acertou) {
-            this.scene.remove(f.mesh);
+            this.scene.remove(f.mesh); descartarGrupo(f.mesh);
             this.flechas.splice(i, 1);
             removeu = true;
           }
@@ -11188,7 +11385,7 @@ export class BrasilWorldEngine {
               this.ultimoAgressorAte = performance.now() + 20000;
               this.applyPlayerDamage(finalDmg, 'Um esqueleto arqueiro derrotou você com uma flecha! 🏹');
             }
-            this.scene.remove(f.mesh);
+            this.scene.remove(f.mesh); descartarGrupo(f.mesh);
             this.flechas.splice(i, 1);
             removeu = true;
           }
@@ -11287,7 +11484,7 @@ export class BrasilWorldEngine {
       const m = this.mobs[i];
       const distPlayer = Math.hypot(this.pos.x - m.x, this.pos.z - m.z);
       if (distPlayer > 48 && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss') {
-        this.scene.remove(m.rig.group);
+        this.scene.remove(m.rig.group); descartarGrupo(m.rig.group);
         this.mobs.splice(i, 1);
         continue;
       }
@@ -11318,7 +11515,7 @@ export class BrasilWorldEngine {
         // (zumbi, esqueleto, aranha e outros hostis; bosses imunes).
         m.hp -= (naLavaMob ? MOB_BURN_DPS * 2.5 : MOB_BURN_DPS) * dt;
         if (m.hp <= 0) {
-          this.scene.remove(m.rig.group);
+          this.scene.remove(m.rig.group); descartarGrupo(m.rig.group);
           this.mobs.splice(i, 1);
           // Morreu queimado: dropa igual ao Minecraft (carne ja sai
           // assada de quem queimou na lava).
@@ -11822,8 +12019,10 @@ export class BrasilWorldEngine {
           else if (this.tentarAbrirLivro()) { /* livro aberto */ }
           else if (this.temItemDeColocarNaMao()) this.placeBlockAtTarget();
           else {
+            const camaVila = this.camaDaVilaNaMira();
             const bauKey = this.findTargetedBauKey();
-            if (bauKey) this.abrirBau(bauKey);
+            if (camaVila && this.clicarCamaDaVila(camaVila.casaId)) { /* dormiu/marcou spawn */ }
+            else if (bauKey) this.abrirBau(bauKey);
             else this.placeBlockAtTarget();
           }
         }
@@ -12729,7 +12928,7 @@ export class BrasilWorldEngine {
               if (mob.kind === 'boss') this.handleBossDefeated(mob.x, mob.y, mob.z);
               else if (mob.kind === 'finalboss') this.handleFinalBossDefeated(mob.x, mob.y, mob.z);
               else if (mob.kind === 'goldboss') this.handleGoldBossDefeated(mob.x, mob.y, mob.z);
-              this.scene.remove(mob.rig.group);
+              this.scene.remove(mob.rig.group); descartarGrupo(mob.rig.group);
               this.mobs.splice(i, 1);
               this.spawnDroppedItem(
                 mob.kind === 'skeleton' ? ITEM_IDS.BONE : mob.kind === 'spider' ? ITEM_IDS.STRING : ITEM_IDS.IRON_INGOT,
@@ -13098,11 +13297,14 @@ export class BrasilWorldEngine {
     const inVehicle = this.activeVehicleId ? this.vehicles.get(this.activeVehicleId) ?? null : null;
     const nearbyVehicle = inVehicle ? null : this.findNearbyVehicle();
     const nearbyChest = inVehicle || nearbyVehicle ? null : this.findNearbyChest();
-    const nearbyBauKey = inVehicle || nearbyVehicle || nearbyChest ? null : this.findNearbyBauKey();
-    const nearbyFurnaceKey = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey ? null : this.findNearbyFurnaceKey();
-    const nearbyMesaKey = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey || nearbyFurnaceKey ? null : this.findNearbyMesaKey();
-    const nearbyEncantamentoKey = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey || nearbyFurnaceKey || nearbyMesaKey ? null : this.findNearbyEncantamentoKey();
-    const nearbyNpc = inVehicle || nearbyVehicle || nearbyChest || nearbyBauKey || nearbyFurnaceKey || nearbyMesaKey ? null : this.findNearbyNpc();
+    // Um prompt só: o interativo que vale (mirado, senão o mais
+    // perto). Mirando na cama, nenhum prompt de baú/fornalha aparece.
+    const interativo = inVehicle || nearbyVehicle || nearbyChest ? null : this.interativoValendo();
+    const nearbyBauKey = interativo?.tipo === 'bau' ? interativo.key : null;
+    const nearbyFurnaceKey = interativo?.tipo === 'fornalha' ? interativo.key : null;
+    const nearbyMesaKey = interativo?.tipo === 'mesa' ? interativo.key : null;
+    const nearbyEncantamentoKey = interativo?.tipo === 'encantamento' ? interativo.key : null;
+    const nearbyNpc = inVehicle || nearbyVehicle || nearbyChest || interativo ? null : this.findNearbyNpc();
 
     const allPlayers: PlayerState[] = [
       {
@@ -13242,7 +13444,7 @@ export class BrasilWorldEngine {
       this.removeDroppedItem(id);
     }
     for (const m of this.mobs) {
-      this.scene.remove(m.rig.group);
+      this.scene.remove(m.rig.group); descartarGrupo(m.rig.group);
     }
     this.mobs = [];
     for (const cm of this.chunkMeshes.values()) {

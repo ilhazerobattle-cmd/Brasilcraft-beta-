@@ -280,6 +280,13 @@ export function GameModal({
     }
   }, [open, initialTab, playerName, skin, mesaConstrucao, mesaEncantamento]);
 
+  // Trocar 3x3 -> 2x2 limpa as células que somem: item escondido na
+  // grade reservava quantidade e parecia sumido da mochila.
+  useEffect(() => {
+    if (mesaConstrucao) return;
+    setGrade((prev) => prev.map((c, i) => ([0, 1, 3, 4].includes(i) ? c : null)));
+  }, [mesaConstrucao]);
+
   if (!open) return null;
 
   const tabs: { id: MenuTab; label: string; icon: typeof Shapes }[] = [
@@ -455,12 +462,6 @@ export function GameModal({
   // --- Grade de montar receita ---
   const tamanhoGrade = mesaConstrucao ? 3 : 2;
   const celulasGrade = mesaConstrucao ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [0, 1, 3, 4];
-  // Trocar 3x3 -> 2x2 limpa as células que somem: item escondido na
-  // grade reservava quantidade e parecia sumido da mochila.
-  useEffect(() => {
-    if (mesaConstrucao) return;
-    setGrade((prev) => prev.map((c, i) => ([0, 1, 3, 4].includes(i) ? c : null)));
-  }, [mesaConstrucao]);
   const naGrade = (id: number) =>
     celulasGrade.reduce((soma, idx) => {
       const c = grade[idx];
