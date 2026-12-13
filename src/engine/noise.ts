@@ -2067,14 +2067,21 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       setLocal(blocks, cx, cz, lx, BASE_GROUND_Y + 2, lz, BLOCK_IDS.LANTERN);
     }
 
-    // Goalposts on Campinho
+    // Traves do Campinho igual da vida real (pedido do Gilberto:
+    // "Tira as traves de terra bota normal igual da vida real" —
+    // antes eram blocos de terra/grama): postes brancos, travessao
+    // branco e rede atras do gol (fundo, laterais e teto).
     for (const gx of [-18, -6]) {
+      const fora = gx === -18 ? -1 : 1; // lado de fora do campo
       for (const gz of [-12, -8]) {
-        setLocal(blocks, cx, cz, gx, BASE_GROUND_Y + 1, gz, BLOCK_IDS.CHALK_TURF);
-        setLocal(blocks, cx, cz, gx, BASE_GROUND_Y + 2, gz, BLOCK_IDS.CHALK_TURF);
+        setLocal(blocks, cx, cz, gx, BASE_GROUND_Y + 1, gz, BLOCK_IDS.TRAVE_POSTE);
+        setLocal(blocks, cx, cz, gx, BASE_GROUND_Y + 2, gz, BLOCK_IDS.TRAVE_POSTE);
       }
       for (let gz = -12; gz <= -8; gz++) {
-        setLocal(blocks, cx, cz, gx, BASE_GROUND_Y + 3, gz, BLOCK_IDS.CHALK_TURF);
+        setLocal(blocks, cx, cz, gx, BASE_GROUND_Y + 3, gz, BLOCK_IDS.TRAVE_TRAVESSAO);
+        setLocal(blocks, cx, cz, gx + fora, BASE_GROUND_Y + 1, gz, BLOCK_IDS.REDE_GOL);
+        setLocal(blocks, cx, cz, gx + fora, BASE_GROUND_Y + 2, gz, BLOCK_IDS.REDE_GOL);
+        setLocal(blocks, cx, cz, gx + fora, BASE_GROUND_Y + 3, gz, BLOCK_IDS.REDE_GOL_TETO);
       }
     }
 

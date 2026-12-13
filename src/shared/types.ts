@@ -207,7 +207,20 @@ export const BLOCK_IDS = {
   BANDEIRA_BRASIL: 637,
   TAPETE_VERMELHO: 638,
   TRONO_REI: 639,
+  // Trave do campo igual da vida real (pedido do Gilberto: "Tira as
+  // traves de terra bota normal igual da vida real" — eram as traves
+  // do campinho feitas de bloco de terra/grama): poste branco,
+  // travessao branco e rede atras do gol (fundo/laterais e teto).
+  TRAVE_POSTE: 640,
+  TRAVE_TRAVESSAO: 641,
+  REDE_GOL: 642,
+  REDE_GOL_TETO: 643,
 } as const;
+
+/** Peca da trave do campo (poste/travessao/rede)? */
+export function ehTraveGol(id: number): boolean {
+  return id >= BLOCK_IDS.TRAVE_POSTE && id <= BLOCK_IDS.REDE_GOL_TETO;
+}
 
 /** Tocha colocada (chao ou parede)? */
 export function ehTocha(id: number): boolean {
@@ -2989,6 +3002,25 @@ for (const [id, name, previewColor, accentColor] of [
   BLOCK_MINING[id] = { hardness: 1.2, preferredTool: 'pickaxe', minPickaxeTier: 0 };
 }
 
+// Trave do campo igual da vida real: poste e travessao brancos
+// encorpados (solidos, mas transparentes pro mesher desenhar os
+// vizinhos) e rede do gol sem colisao, so o desenho da rede.
+for (const [id, name, solid] of [
+  [BLOCK_IDS.TRAVE_POSTE, 'Trave do Campo', true],
+  [BLOCK_IDS.TRAVE_TRAVESSAO, 'Travessão do Gol', true],
+  [BLOCK_IDS.REDE_GOL, 'Rede do Gol', false],
+  [BLOCK_IDS.REDE_GOL_TETO, 'Rede do Gol', false],
+] as [number, string, boolean][]) {
+  BLOCK_DEFS[id] = {
+    id: id as BlockId, name, category: 'construcao', transparent: true, solid,
+    previewColor: '#f8fafc', accentColor: '#94a3b8',
+  };
+  BLOCK_MINING[id] = {
+    hardness: 0.6, preferredTool: 'any', minPickaxeTier: 0,
+    dropItemId: id === BLOCK_IDS.REDE_GOL_TETO ? BLOCK_IDS.REDE_GOL : id,
+  };
+}
+
 export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.GRASS,
   BLOCK_IDS.DIRT,
@@ -3010,6 +3042,9 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.BANDEIRA_BRASIL,
   BLOCK_IDS.TAPETE_VERMELHO,
   BLOCK_IDS.TRONO_REI,
+  BLOCK_IDS.TRAVE_POSTE,
+  BLOCK_IDS.TRAVE_TRAVESSAO,
+  BLOCK_IDS.REDE_GOL,
   BLOCK_IDS.LANTERN,
   BLOCK_IDS.GOLD_EMERALD,
   BLOCK_IDS.COAL_ORE,

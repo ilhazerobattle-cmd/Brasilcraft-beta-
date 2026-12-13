@@ -428,6 +428,64 @@ function* buildChunkMeshSteps(
           );
           continue;
         }
+        if (blockId === BLOCK_IDS.TRAVE_POSTE || blockId === BLOCK_IDS.TRAVE_TRAVESSAO ||
+            blockId === BLOCK_IDS.REDE_GOL || blockId === BLOCK_IDS.REDE_GOL_TETO) {
+          // Trave do campo igual da vida real (pedido do Gilberto:
+          // tirar as traves de terra do campinho e botar trave
+          // normal): poste branco encorpado em cruz (parece redondo),
+          // travessao branco ligando os postes e rede atras do gol.
+          const tilesTrave = {
+            top: TILE_INDEX.TRAVE_BRANCA, bottom: TILE_INDEX.TRAVE_BRANCA,
+            side: TILE_INDEX.TRAVE_BRANCA,
+          };
+          if (blockId === BLOCK_IDS.TRAVE_POSTE) {
+            empurrarCaixa(lx + 0.34, y, lz + 0.28, lx + 0.66, y + 1, lz + 0.72, tilesTrave);
+            empurrarCaixa(lx + 0.28, y, lz + 0.34, lx + 0.72, y + 1, lz + 0.66, tilesTrave);
+          } else if (blockId === BLOCK_IDS.TRAVE_TRAVESSAO) {
+            // Eixo do travessao: segue os postes/travessoes vizinhos.
+            const ligaZ = [1, -1].some((dz) => {
+              const v = blocoVizinho(wx, y, wz + dz);
+              const abaixo = blocoVizinho(wx, y - 1, wz + dz);
+              return v === BLOCK_IDS.TRAVE_TRAVESSAO || abaixo === BLOCK_IDS.TRAVE_POSTE;
+            });
+            if (ligaZ) {
+              empurrarCaixa(lx + 0.34, y, lz, lx + 0.66, y + 0.44, lz + 1, tilesTrave);
+              empurrarCaixa(lx + 0.28, y + 0.06, lz, lx + 0.72, y + 0.38, lz + 1, tilesTrave);
+            } else {
+              empurrarCaixa(lx, y, lz + 0.34, lx + 1, y + 0.44, lz + 0.66, tilesTrave);
+              empurrarCaixa(lx, y + 0.06, lz + 0.28, lx + 1, y + 0.38, lz + 0.72, tilesTrave);
+            }
+          } else if (blockId === BLOCK_IDS.REDE_GOL) {
+            // Fundo da rede atras do gol + lateral nos cantos (onde
+            // o vizinho da frente e um poste), ligando poste e fundo.
+            empurrarQuad(
+              [[lx + 0.5, y, lz], [lx + 0.5, y, lz + 1],
+               [lx + 0.5, y + 1, lz + 1], [lx + 0.5, y + 1, lz]],
+              TILE_INDEX.REDE_GOL, 0.96, [1, 0, 0], undefined, true,
+            );
+            for (const dx of [1, -1]) {
+              if (blocoVizinho(wx + dx, y, wz) !== BLOCK_IDS.TRAVE_POSTE) continue;
+              empurrarQuad(
+                [[lx + 0.5, y, lz + 0.5], [lx + 0.5 + dx, y, lz + 0.5],
+                 [lx + 0.5 + dx, y + 1, lz + 0.5], [lx + 0.5, y + 1, lz + 0.5]],
+                TILE_INDEX.REDE_GOL, 0.9, [0, 0, 1], undefined, true,
+              );
+            }
+          } else {
+            // Teto da rede: do travessao ate o fundo, na altura da
+            // parte de baixo do travessao.
+            let dir = 1;
+            for (const dx of [1, -1]) {
+              if (blocoVizinho(wx + dx, y, wz) === BLOCK_IDS.TRAVE_TRAVESSAO) dir = dx;
+            }
+            empurrarQuad(
+              [[lx + 0.5, y + 0.02, lz], [lx + 0.5 + dir, y + 0.02, lz],
+               [lx + 0.5 + dir, y + 0.02, lz + 1], [lx + 0.5, y + 0.02, lz + 1]],
+              TILE_INDEX.REDE_GOL, 0.92, [0, 1, 0], undefined, true,
+            );
+          }
+          continue;
+        }
         if (blockId === BLOCK_IDS.TERRA_ARADA) {
           // Farmland rebaixada (15/16), com sulcos no topo.
           empurrarCaixa(lx, y, lz, lx + 1, y + 0.9375, lz + 1, {

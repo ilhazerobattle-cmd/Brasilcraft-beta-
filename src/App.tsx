@@ -60,6 +60,7 @@ import { LojaEmBreve } from './components/LojaEmBreve.tsx';
 import { PainelDono } from './components/PainelDono.tsx';
 import { PainelAmizade } from './components/PainelAmizade.tsx';
 import { RecargaPix } from './components/RecargaPix.tsx';
+import { LobbyNovo } from './components/LobbyNovo.tsx';
 import { darOuro, interpretarDarouro, resgatarPresentesOuro } from './engine/recarga.ts';
 import {
   AJUDA_COMANDOS,
@@ -1997,6 +1998,20 @@ export default function App() {
   }, []);
 
   const enterDefaultWorld = useCallback(() => enterWorld(savedWorlds[0]), [enterWorld, savedWorlds]);
+
+  // SAIR do lobby novo: fecha o app de verdade (Capacitor no celular);
+  // no navegador tenta fechar a aba e avisa se nao der.
+  const sairDoJogo = useCallback(() => {
+    const cap = (window as unknown as {
+      Capacitor?: { Plugins?: { App?: { exitApp?: () => void } } };
+    }).Capacitor;
+    if (cap?.Plugins?.App?.exitApp) {
+      cap.Plugins.App.exitApp();
+      return;
+    }
+    window.close();
+    showToast('Para sair, feche o app Brasilcraft.');
+  }, [showToast]);
 
   const openMenuTab = useCallback((tab: MenuTab) => {
     setMesaAberta(false);
@@ -4707,91 +4722,27 @@ export default function App() {
         </div>
       )}
 
-      {/* Compact, Spacious Landscape Lobby Overlay */}
-      {/* Menu principal estilo Minecraft */}
+      {/* Lobby novo igual a imagem do Gilberto (logo, plaquinha,
+          botoes grandes, moedas, SKIN com personagem em cima) */}
       {!entered && lobbyView === 'home' && (
-        <div className="fixed inset-0 z-30 flex select-none flex-col items-center justify-center overflow-y-auto font-display text-white mc-panorama">
-          <div className="pointer-events-none absolute inset-0 mc-blocks opacity-40" />
-          <div className="pointer-events-none absolute left-[8%] top-[10%] h-6 w-32 rounded-full bg-white/70 blur-[1px]" />
-          <div className="pointer-events-none absolute right-[12%] top-[16%] h-5 w-24 rounded-full bg-white/60 blur-[1px]" />
-
-          {/* Topo: jogador */}
-          <div className="absolute left-3 top-3 flex items-center gap-2 border-2 border-black bg-[#2b2b2b]/85 px-2.5 py-1.5 text-sm font-bold shadow-[inset_2px_2px_0_#4a4a4a]">
-            <span className="flex h-7 w-7 items-center justify-center bg-[#3aa0ff] text-xs font-black">
-              {(playerName || 'B').charAt(0).toUpperCase()}
-            </span>
-            {lockedNick?.owner && (
-              <span className="bg-amber-400 px-1 text-[10px] font-black text-black">DONO</span>
-            )}
-          </div>
-
-          {/* Lado esquerdo: SKIN (pedido do Gilberto), NICK e LOJA */}
-          <div className="absolute left-3 top-[24%] flex w-[150px] flex-col gap-2.5 sm:w-[170px]">
-            <button onClick={() => setLobbyView('skin')} className={mcButton}>
-              <Palette className="mr-2 h-5 w-5" /> Skin
-            </button>
-            <button onClick={() => setNickAberto(true)} className={mcButton}>
-              <User className="mr-2 h-5 w-5" /> Nick
-            </button>
-            <button onClick={() => setLojaAberta(true)} className={mcButton}>
-              <Store className="mr-2 h-5 w-5" /> Loja
-            </button>
-            <button onClick={() => setRecargaAberta(true)} className={mcButton}>
-              <QrCode className="mr-2 h-5 w-5" /> Recarga Pix
-            </button>
-          </div>
-
-          {/* Lado direito: ADICIONAR — só para amizade (enviar e aceitar pedido) */}
-          <div className="absolute right-3 top-[28%] flex w-[150px] flex-col gap-2.5 sm:w-[170px]">
-            <button onClick={() => setAmizadeAberta(true)} className={mcButton}>
-              <Plus className="mr-2 h-5 w-5" /> Adicionar
-            </button>
-          </div>
-
-          {/* Logo e frase */}
-          <div className="relative mb-6 text-center sm:mb-8">
-            <h1 className="text-5xl font-black uppercase leading-none tracking-wider [text-shadow:4px_4px_0_#2a2a2a,0_0_24px_rgba(0,0,0,0.35)] sm:text-7xl [@media(max-height:500px)]:text-4xl">
-              <span className="text-white">Brasil</span>
-              <span className="text-[#7cd33a]">Craft</span>
-            </h1>
-            <div className="mc-splash absolute right-0 -top-4 whitespace-nowrap text-sm font-black text-[#ffff00] [text-shadow:2px_2px_0_#3f3f00] sm:-right-10 sm:text-xl">
-              {splash}
-            </div>
-          </div>
-
-          {/* Botões */}
-          <div className="flex w-[min(80vw,320px)] flex-col gap-2.5 sm:w-[340px] [@media(max-height:500px)]:gap-1.5">
-            <button
-              onClick={() => setLobbyView('worlds')}
-              className={mcButton}
-            >
-              Jogar
-            </button>
-            <button
-              onClick={enterDefaultWorld}
-              className={mcButton}
-            >
-              Jogar Agora
-            </button>
-            <button onClick={() => setLobbyView('settings')} className={`${mcButton} relative`}>
-              Configurações
-              {estadoAtualizacao.tipo === 'nova' && (
-                <span className="absolute right-2 top-2 h-3 w-3 rounded-full border-2 border-black bg-emerald-400" aria-label="Atualização disponível" />
-              )}
-            </button>
-          </div>
-
-          {/* Rodapé: mundo padrão e status */}
-          <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold [text-shadow:1px_1px_0_#000]">
-            <span className="text-white/90">
-              Mundo padrão: <span className="text-[#ffff55]">{savedWorlds[0].name}</span>{' '}
-              <span className="font-mono-hud text-[#55ffff]">({savedWorlds[0].seed})</span>
-            </span>
-            <span className={hud.connected ? 'text-[#55ff55]' : 'text-white/70'}>
-              {hud.connected ? `Online: ${hud.playerCount}` : 'Offline'}
-            </span>
-          </div>
-        </div>
+        <LobbyNovo
+          playerName={playerName}
+          dono={Boolean(lockedNick?.owner)}
+          moedas={moedasNoSaveLobby()}
+          skin={skin}
+          armor={armor}
+          atualizacaoDisponivel={estadoAtualizacao.tipo === 'nova'}
+          mundoPadrao={savedWorlds[0].name}
+          onJogar={() => setLobbyView('worlds')}
+          onJogarAgora={enterDefaultWorld}
+          onConfiguracao={() => setLobbyView('settings')}
+          onSair={sairDoJogo}
+          onSkin={() => setLobbyView('skin')}
+          onNick={() => setNickAberto(true)}
+          onLoja={() => setLojaAberta(true)}
+          onRecarga={() => setRecargaAberta(true)}
+          onAdicionar={() => setAmizadeAberta(true)}
+        />
       )}
 
       {/* Painel NICK — abre pelo botão NICK da tela inicial (o nick saiu da tela de Skin) */}

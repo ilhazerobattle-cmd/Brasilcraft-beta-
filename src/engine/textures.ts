@@ -198,6 +198,9 @@ export const TILE_INDEX = {
   TRONO_REI: 162,
   CROP_MILHO: 163,
   CROP_MANDIOCA: 164,
+  // Trave do campo igual da vida real: branco da trave e rede do gol.
+  TRAVE_BRANCA: 165,
+  REDE_GOL: 166,
 } as const;
 
 export const TELHADO_TILES = {
@@ -489,6 +492,12 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
     case BLOCK_IDS.BANDEIRA_BRASIL: return TILE_INDEX.BANDEIRA_BRASIL;
     case BLOCK_IDS.TAPETE_VERMELHO: return TILE_INDEX.TAPETE_VERMELHO;
     case BLOCK_IDS.TRONO_REI: return TILE_INDEX.TRONO_REI;
+    case BLOCK_IDS.TRAVE_POSTE:
+    case BLOCK_IDS.TRAVE_TRAVESSAO:
+      return TILE_INDEX.TRAVE_BRANCA;
+    case BLOCK_IDS.REDE_GOL:
+    case BLOCK_IDS.REDE_GOL_TETO:
+      return TILE_INDEX.REDE_GOL;
     default:
       return TILE_INDEX.STONE;
   }
@@ -950,6 +959,22 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (r > 0.85) return '#a15636';
     if (r < 0.18) return '#6f361f';
     return '#8d482b';
+  });
+
+  // Trave do campo igual da vida real: branco de trave de verdade,
+  // com brilho no meio e sombra nas bordas pra parecer poste redondo.
+  drawTile(ctx, TILE_INDEX.TRAVE_BRANCA, (x, y) => {
+    if (x <= 1 || x >= 14) return '#cbd5e1'; // sombra da borda
+    if (x <= 3 || x >= 12) return '#e2e8f0';
+    if (x >= 6 && x <= 9) return '#ffffff'; // brilho do meio
+    return noiseByte(x, y, 171) > 0.9 ? '#eef2f5' : '#f8fafc';
+  });
+  // Rede do gol: malha branca quadradinha com os buracos
+  // transparentes (o alphaTest recorta), igual rede de verdade.
+  drawTile(ctx, TILE_INDEX.REDE_GOL, (x, y) => {
+    if (x % 4 === 0 || y % 4 === 0) return '#f8fafc';
+    if (x % 4 === 1 && y % 4 === 1) return '#e2e8f0'; // nozinho da malha
+    return 'rgba(0,0,0,0)';
   });
 
   // Água estilo Minecraft: azul #4c79d4 com listras de onda mais claras,
