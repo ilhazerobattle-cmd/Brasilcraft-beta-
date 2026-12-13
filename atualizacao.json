@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121198,
-  "marca": "fluido-nitido · 13/12",
+  "versionCode": 2026121199,
+  "marca": "veiculos-lisos · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "FLUIDO E NITIDO! A atualizacao passada deixou o grafico nitido mas pesou e o jogo travou no Moto G9 - desculpa, mano. Agora o grafico medio (padrao) ficou no meio-termo certo pro teu aparelho: bem mais leve que o 1.6x que travava, mas longe do borrao de antes. Se o FPS cair, o jogo alivia rapidinho sozinho sem virar sopa desfocada, e quando o FPS sobe ele volta ao nitido sozinho. Sombra e filtro de textura tambem ficaram mais leves, e o Modo de Otimizacao alivia de verdade. Quem tem aparelho forte pode usar o Alto, que continua tela cheia. Instala por cima pra nao perder o mundo!"
+  "novidades": "VEICULOS LISOS! O FPS caia pilotando o aviao e dirigindo: em velocidade o mundo novo chega sem parar na frente e a geracao de chunks comia o frame. Agora em velocidade o jogo prioriza os chunks da FRENTE, alivia o raio de visao com uma bruma leve (volta sozinho ao desacelerar), gasta menos tempo por frame montando chunk, a colisao do veiculo nao gera chunk na hora nem varre a coluna inteira, o campo de visao de velocidade tem teto e bichos/mobs/sombra/som do motor atualizam espacados. Vale pra aviao, carro, moto, barco - tudo. Grafico continua nitido do jeito equilibrado. Instala por cima pra nao perder o mundo!"
 }

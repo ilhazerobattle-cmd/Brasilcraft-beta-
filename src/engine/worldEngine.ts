@@ -569,6 +569,11 @@ export class BrasilWorldEngine {
   // orcamento dele. Antes 1-2 chunks inteiros por frame levavam
   // dezenas de ms e a tela congelava andando pelo mundo.
   private chunkQueue: ChunkFilaItem[] = [];
+  // Veiculos lisos: raio efetivo usado no ultimo updateChunksAround
+  // (alivia em velocidade) e cache da altura da superficie por coluna
+  // para a colisao do veiculo nao varrer a coluna inteira todo frame.
+  private ultimoRaioEfetivo = -1;
+  private superficieCache = new Map<string, number>();
   // Remesh de chunk ja visivel (fluido, vizinho de bloco editado):
   // tambem em fatias, e a malha velha fica na tela ate a nova ficar
   // pronta (nada some nem pisca).
@@ -5312,6 +5317,7 @@ export class BrasilWorldEngine {
       this.funis.delete(key);
     }
     const [ex, , ez] = key.split(',').map(Number);
+    this.superficieCache.delete(`${this.dimension}:${ex},${ez}`);
     const ck = this.chunkKey(Math.floor(ex / CHUNK_SIZE), Math.floor(ez / CHUNK_SIZE));
     let doChunk = this.editsPorChunk.get(ck);
     if (!doChunk) {
@@ -6306,12 +6312,39 @@ export class BrasilWorldEngine {
     this.chunkMeshes.set(key, built);
   }
 
+  /** Velocidade atual (veiculo ativo ou a pe), blocos/s. */
+  private velocidadeAtual(): number {
+    if (this.activeVehicleId) {
+      const v = this.vehicles.get(this.activeVehicleId);
+      if (v) return Math.abs(v.speed);
+    }
+    return Math.hypot(this.vel.x, this.vel.z);
+  }
+
+  /**
+   * Raio de chunks efetivo: dirigindo/pilotando rapido o mundo novo
+   * chega sem parar na frente (aviao a 68 blocos/s cruza um chunk a
+   * cada 0,23 s) e a fila de geracao/malha comia o frame — era a
+   * queda de FPS nos veiculos. Em velocidade o raio alivia 1-2
+   * aneis (menos chunk pra gerar e desenhar, neblina de velocidade
+   * esconde a borda) e volta sozinho ao desacelerar/sair. A escolha
+   * do jogador nas Configuracoes nao muda.
+   */
+  private raioEfetivoChunks(): number {
+    const vel = this.velocidadeAtual();
+    if (vel > 45) return Math.max(3, this.chunkRadius - 2);
+    if (vel > 24) return Math.max(3, this.chunkRadius - 1);
+    return this.chunkRadius;
+  }
+
   private updateChunksAround(wx: number, wz: number, forceSync = false) {
     const cx = Math.floor(wx / CHUNK_SIZE);
     const cz = Math.floor(wz / CHUNK_SIZE);
-    if (!forceSync && cx === this.lastCenterCx && cz === this.lastCenterCz) return;
+    const raio = this.raioEfetivoChunks();
+    if (!forceSync && cx === this.lastCenterCx && cz === this.lastCenterCz && raio === this.ultimoRaioEfetivo) return;
     this.lastCenterCx = cx;
     this.lastCenterCz = cz;
+    this.ultimoRaioEfetivo = raio;
 
     const needed = new Set<string>();
     // Preserva o trabalho em andamento dos chunks que continuam
@@ -6319,8 +6352,8 @@ export class BrasilWorldEngine {
     // o chunk meio montado recomecava do zero (mais congelamento).
     const filaAnterior = new Map(this.chunkQueue.map((i) => [this.chunkKey(i.cx, i.cz), i]));
     this.chunkQueue = [];
-    for (let dx = -this.chunkRadius; dx <= this.chunkRadius; dx++) {
-      for (let dz = -this.chunkRadius; dz <= this.chunkRadius; dz++) {
+    for (let dx = -raio; dx <= raio; dx++) {
+      for (let dz = -raio; dz <= raio; dz++) {
         const tcx = cx + dx;
         const tcz = cz + dz;
         const key = this.chunkKey(tcx, tcz);
@@ -6343,10 +6376,27 @@ export class BrasilWorldEngine {
       }
     }
 
-    // Sort queue closest-first
+    // Fila: perto primeiro, mas com bonus pra FRENTE do movimento —
+    // dirigindo rapido, chunk atras/side logo sai do raio e gastar
+    // o orcamento nele era trabalho jogado fora enquanto a frente
+    // (o que a pessoa ve) ficava com buraco.
+    let frenteX = 0;
+    let frenteZ = 0;
+    if (this.activeVehicleId) {
+      const v = this.vehicles.get(this.activeVehicleId);
+      if (v && Math.abs(v.speed) > 6) {
+        const sinal = v.speed >= 0 ? 1 : -1;
+        frenteX = Math.sin(v.yaw) * sinal;
+        frenteZ = Math.cos(v.yaw) * sinal;
+      }
+    } else if (Math.hypot(this.vel.x, this.vel.z) > 6) {
+      const m = Math.hypot(this.vel.x, this.vel.z);
+      frenteX = this.vel.x / m;
+      frenteZ = this.vel.z / m;
+    }
     this.chunkQueue.sort((a, b) => {
-      const da = (a.cx - cx) ** 2 + (a.cz - cz) ** 2;
-      const db = (b.cx - cx) ** 2 + (b.cz - cz) ** 2;
+      const da = (a.cx - cx) ** 2 + (a.cz - cz) ** 2 - ((a.cx - cx) * frenteX + (a.cz - cz) * frenteZ) * 7;
+      const db = (b.cx - cx) ** 2 + (b.cz - cz) ** 2 - ((b.cx - cx) * frenteX + (b.cz - cz) * frenteZ) * 7;
       return da - db;
     });
 
@@ -6457,6 +6507,35 @@ export class BrasilWorldEngine {
       }
       if (this.avancarItemFila(next, restante, false)) this.chunkQueue.shift();
     }
+  }
+
+  /**
+   * Altura da superficie para veiculo: cache por coluna e NUNCA gera
+   * chunk na hora. Antes a colisao do veiculo chamava getSurfaceY
+   * ~20x por frame varrendo a coluna inteira (88 alturas, com chave
+   * de string por bloco) e, se o ponto caia num chunk ainda nao
+   * gerado, gerava o chunk inteiro sincrono no meio do frame —
+   * engasgo dirigindo/pilotando. Chunk nao gerado = altura base
+   * (a fila fatiada gera ele logo em seguida).
+   */
+  private getSurfaceYVeiculo(x: number, z: number): number {
+    const bx = Math.floor(x);
+    const bz = Math.floor(z);
+    const chave = `${this.dimension}:${bx},${bz}`;
+    const cache = this.superficieCache.get(chave);
+    if (cache !== undefined) return cache;
+    let resultado = BASE_GROUND_Y + 1;
+    const cx = Math.floor(bx / CHUNK_SIZE);
+    const cz = Math.floor(bz / CHUNK_SIZE);
+    if (this.chunkData.has(this.chunkKey(cx, cz))) {
+      for (let y = WORLD_HEIGHT - 2; y >= 1; y--) {
+        const b = this.getBlockAtSemGerar(bx, y, bz);
+        if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER) { resultado = y + 1; break; }
+      }
+      if (this.superficieCache.size > 4096) this.superficieCache.clear();
+      this.superficieCache.set(chave, resultado);
+    }
+    return resultado;
   }
 
   public getSurfaceY(x: number, z: number): number {
@@ -6974,6 +7053,12 @@ export class BrasilWorldEngine {
 
   private isSolidAt(bx: number, by: number, bz: number): boolean {
     const b = this.getBlockAt(bx, by, bz);
+    return Boolean(BLOCK_DEFS[b]?.solid);
+  }
+
+  /** Solido sem gerar chunk (colisao de veiculo em velocidade). */
+  private isSolidAtSemGerar(bx: number, by: number, bz: number): boolean {
+    const b = this.getBlockAtSemGerar(bx, by, bz);
     return Boolean(BLOCK_DEFS[b]?.solid);
   }
 
@@ -11065,7 +11150,9 @@ export class BrasilWorldEngine {
       if (this.activeVehicleId) {
         this.updateActiveVehicle(dt, elapsed);
         const activeVeh = this.vehicles.get(this.activeVehicleId);
-        if (activeVeh) {
+        // Som do motor 1 a cada 3 frames: setTargetAtTime todo frame
+        // era trabalho de audio a toa, o ronco continua igual.
+        if (activeVeh && this.frameContador % 3 === 0) {
           const meta = VEHICLE_CATALOG[activeVeh.type];
           soundEngine.updateVehicleAudio(meta.category, activeVeh.type, activeVeh.speed, meta.maxSpeed, sprintingNow);
         }
@@ -11236,14 +11323,27 @@ export class BrasilWorldEngine {
       // virando em 1a pessoa (o mundo completa um tiquinho depois).
       // Orcamento pequeno TODO frame: o trabalho de chunk e fatiado,
       // entao nao precisa pular frame nem montar chunk inteiro.
-      this.processChunkQueue(this.modoOtimizacao || this.autoNivel >= 1 ? 3.5 : 5);
+      // Dirigindo/pilotando rapido o orcamento de chunk por frame
+      // cai (a fila prioriza a frente e o raio alivia): frame liso
+      // vale mais que completar o anel de tras.
+      const velAtual = this.velocidadeAtual();
+      this.processChunkQueue(
+        velAtual > 45 ? 2.2 : velAtual > 24 ? 2.8
+          : this.modoOtimizacao || this.autoNivel >= 1 ? 3.5 : 5,
+      );
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
-      this.updateWorldProps(dt, elapsed);
+      // Em velocidade, bichos/NPCs/mobs atualizam em frames
+      // alternados com o tempo dobrado (ritmo igual, metade do
+      // custo) — ninguem percebe a 40 blocos/s e sobra frame.
+      if (velAtual <= 24 || this.frameContador % 2 === 0) {
+        const dtEnt = velAtual > 24 ? dt * 2 : dt;
+        this.updateWorldProps(dtEnt, elapsed);
+        this.updateNightMobs(dtEnt, elapsed, daylight);
+      }
       this.updatePlantacoes(dt);
       this.atualizarEnergiaBrasaViva(dt);
       this.atualizarConstrucaoEstrutura();
-      this.updateNightMobs(dt, elapsed, daylight);
       this.updateFlechas(dt);
       this.updateDroppedItems(dt, elapsed);
       this.atualizarFunis(dt);
@@ -11327,7 +11427,8 @@ export class BrasilWorldEngine {
       // Sombra redesenhada a cada 3 frames (o sol anda devagar); se a
       // qualidade automática aliviou, a cada 6; fundo na caverna, onde
       // a sombra do sol nem aparece, não redesenha à toa.
-      const intervaloSombra = this.autoNivel >= 2 ? 18 : this.autoNivel === 1 ? 12 : 6;
+      const intervaloSombra = velAtual > 24 ? 18
+        : this.autoNivel >= 2 ? 18 : this.autoNivel === 1 ? 12 : 6;
       if (!inCave && this.frameContador % intervaloSombra === 0) {
         this.renderer.shadowMap.needsUpdate = true;
       }
@@ -11457,6 +11558,14 @@ export class BrasilWorldEngine {
       } else if (biomaCeu === 'amazonia' || biomaCeu === 'mata-atlantica' || biomaCeu === 'pantanal') {
         _skyCol.lerp(_ceuMataCol, 0.22);
       }
+    }
+
+    // Neblina de velocidade: com o raio de chunks aliviado dirigindo
+    // rapido, a borda do mundo ganha uma bruma leve em vez de corte
+    // seco — e some ao desacelerar.
+    const velNeblina = this.velocidadeAtual();
+    if (velNeblina > 24 && this.dimension === 'overworld') {
+      targetFog = Math.max(targetFog, velNeblina > 45 ? 0.0072 : 0.0052);
     }
 
     // Underground cave atmospheric darkening
@@ -14549,11 +14658,11 @@ export class BrasilWorldEngine {
       const checkY1 = Math.floor(ny + 1.25);
       const checkY2 = Math.floor(ny + Math.max(1.4, col.height * 0.9));
       for (const [px, pz] of pts) {
-        const surf = this.getSurfaceY(px, pz);
+        const surf = this.getSurfaceYVeiculo(px, pz);
         if (surf - ny > 1.35) return true;
         const bx = Math.floor(px);
         const bz = Math.floor(pz);
-        if (this.isSolidAt(bx, checkY1, bz) || this.isSolidAt(bx, checkY2, bz)) return true;
+        if (this.isSolidAtSemGerar(bx, checkY1, bz) || this.isSolidAtSemGerar(bx, checkY2, bz)) return true;
       }
       return false;
     }
@@ -14562,10 +14671,10 @@ export class BrasilWorldEngine {
       const yLow = Math.floor(WATER_LEVEL + 0.55);
       const yHigh = Math.floor(WATER_LEVEL + 1.65);
       for (const [px, pz] of pts) {
-        if (this.getSurfaceY(px, pz) > WATER_LEVEL + 0.48) return true;
+        if (this.getSurfaceYVeiculo(px, pz) > WATER_LEVEL + 0.48) return true;
         const bx = Math.floor(px);
         const bz = Math.floor(pz);
-        if (this.isSolidAt(bx, yLow, bz) || this.isSolidAt(bx, yHigh, bz)) return true;
+        if (this.isSolidAtSemGerar(bx, yLow, bz) || this.isSolidAtSemGerar(bx, yHigh, bz)) return true;
       }
       return false;
     }
@@ -14576,7 +14685,7 @@ export class BrasilWorldEngine {
     for (const [px, pz] of pts) {
       const bx = Math.floor(px);
       const bz = Math.floor(pz);
-      if (this.isSolidAt(bx, yLow, bz) || this.isSolidAt(bx, yHigh, bz)) return true;
+      if (this.isSolidAtSemGerar(bx, yLow, bz) || this.isSolidAtSemGerar(bx, yHigh, bz)) return true;
     }
     return false;
   }
@@ -14703,7 +14812,7 @@ export class BrasilWorldEngine {
 
       const nx = veh.x + Math.sin(veh.yaw) * veh.speed * dt;
       const nz = veh.z + Math.cos(veh.yaw) * veh.speed * dt;
-      const groundHere = this.getSurfaceY(veh.x, veh.z);
+      const groundHere = this.getSurfaceYVeiculo(veh.x, veh.z);
 
       let collidedWall = false;
       if (!this.collidesVehicleWorld(veh, nx, veh.y, veh.z, 'carro')) {
@@ -14717,7 +14826,7 @@ export class BrasilWorldEngine {
         collidedWall = true;
       }
 
-      const groundNext = this.getSurfaceY(veh.x, veh.z);
+      const groundNext = this.getSurfaceYVeiculo(veh.x, veh.z);
       veh.y = THREE.MathUtils.damp(veh.y, Math.max(WATER_LEVEL - 0.3, groundNext), 12, dt);
 
       if (collidedWall) {
@@ -14744,12 +14853,12 @@ export class BrasilWorldEngine {
       const targetCamX = veh.x + Math.sin(this.yaw) * cp * camDist;
       const targetCamZ = veh.z + Math.cos(this.yaw) * cp * camDist;
       const targetCamY = Math.max(
-        this.getSurfaceY(targetCamX, targetCamZ) + 1.1,
+        this.getSurfaceYVeiculo(targetCamX, targetCamZ) + 1.1,
         veh.y + 1.6 - Math.sin(this.pitch) * camDist,
       );
       this.camera.position.lerp(_v1.set(targetCamX, targetCamY, targetCamZ), 1 - Math.exp(-12 * dt));
       this.camera.lookAt(veh.x, veh.y + 1.15, veh.z);
-      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 72 + Math.abs(veh.speed) * 0.35, 6, dt);
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 72 + Math.min(8, Math.abs(veh.speed) * 0.35), 6, dt);
       this.camera.updateProjectionMatrix();
     } else if (meta.category === 'barco') {
       const topSpeed = boost ? meta.maxSpeed * 1.22 : meta.maxSpeed;
@@ -14783,7 +14892,7 @@ export class BrasilWorldEngine {
       }
       this.resolveVehicleEntityCollisions(veh);
 
-      const groundNext = this.getSurfaceY(veh.x, veh.z);
+      const groundNext = this.getSurfaceYVeiculo(veh.x, veh.z);
       const bob = Math.sin(elapsed * 2.8) * 0.06;
       const floatY = Math.max(WATER_LEVEL - 0.05, groundNext - 0.15) + bob;
       veh.y = THREE.MathUtils.damp(veh.y, floatY, 10, dt);
@@ -14807,12 +14916,12 @@ export class BrasilWorldEngine {
       const targetCamZ = veh.z + Math.cos(this.yaw) * cp * camDist;
       const targetCamY = Math.max(
         WATER_LEVEL + 1.4,
-        this.getSurfaceY(targetCamX, targetCamZ) + 0.9,
+        this.getSurfaceYVeiculo(targetCamX, targetCamZ) + 0.9,
         veh.y + 1.7 - Math.sin(this.pitch) * camDist,
       );
       this.camera.position.lerp(_v1.set(targetCamX, targetCamY, targetCamZ), 1 - Math.exp(-12 * dt));
       this.camera.lookAt(veh.x, veh.y + 1.0, veh.z);
-      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 72 + Math.abs(veh.speed) * 0.3, 6, dt);
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 72 + Math.min(7, Math.abs(veh.speed) * 0.3), 6, dt);
       this.camera.updateProjectionMatrix();
     } else {
       if (activeInput && (this.keyHeld('forward') || this.touchMove.y < -0.25 || this.gpMoveY < -0.25)) {
@@ -14827,7 +14936,7 @@ export class BrasilWorldEngine {
       const pitchDown = activeInput && (this.keyHeld('down') || this.gpDown) ? 1 : 0;
       const pitchCmd = pitchUp - pitchDown;
 
-      const groundY = Math.max(WATER_LEVEL + 0.1, this.getSurfaceY(veh.x, veh.z));
+      const groundY = Math.max(WATER_LEVEL + 0.1, this.getSurfaceYVeiculo(veh.x, veh.z));
       const airborne = veh.y > groundY + 0.35;
 
       if (veh.speed > 13 && pitchCmd > 0) {
@@ -14873,7 +14982,7 @@ export class BrasilWorldEngine {
       }
       this.resolveVehicleEntityCollisions(veh);
 
-      const postGroundY = Math.max(WATER_LEVEL + 0.1, this.getSurfaceY(veh.x, veh.z));
+      const postGroundY = Math.max(WATER_LEVEL + 0.1, this.getSurfaceYVeiculo(veh.x, veh.z));
       if (veh.y <= postGroundY) {
         veh.y = postGroundY;
         if (veh.pitch > 0.15) veh.pitch = 0;
@@ -14901,7 +15010,7 @@ export class BrasilWorldEngine {
       );
       this.camera.position.lerp(_v1.set(camX, camY, camZ), 1 - Math.exp(-12 * dt));
       this.camera.lookAt(veh.x, veh.y + 1.2, veh.z);
-      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 74 + veh.speed * 0.25, 5, dt);
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 74 + Math.min(8, Math.max(0, veh.speed) * 0.25), 5, dt);
       this.camera.updateProjectionMatrix();
     }
 
