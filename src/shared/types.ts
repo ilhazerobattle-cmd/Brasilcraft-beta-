@@ -3432,57 +3432,19 @@ export const SKINS_NATAL: SkinConfig[] = [
 ];
 
 export type VehicleType =
-  | 'fusca'
-  | 'fusca_tunado'
-  | 'buggy'
-  | 'pickup'
   | 'lancha'
-  | 'navio_explorador'
-  | 'teco'
-  | 'tucano';
+  | 'navio_explorador';
 
 export interface VehicleMeta {
   type: VehicleType;
   label: string;
-  category: 'carro' | 'barco' | 'aviao';
+  category: 'barco';
   maxSpeed: number;
   defaultColor: string;
   description: string;
 }
 
 export const VEHICLE_CATALOG: Record<VehicleType, VehicleMeta> = {
-  fusca: {
-    type: 'fusca',
-    label: 'Fusca Clássico',
-    category: 'carro',
-    maxSpeed: 28,
-    defaultColor: '#eab308',
-    description: 'Ícone das ruas brasileiras, ágil e resistente.',
-  },
-  fusca_tunado: {
-    type: 'fusca_tunado',
-    label: 'Fusca Tunado Turbo',
-    category: 'carro',
-    maxSpeed: 42,
-    defaultColor: '#dc2626',
-    description: 'Rebaixado com aerofólio, motor turbo aparente, neon e escapamento duplo.',
-  },
-  buggy: {
-    type: 'buggy',
-    label: 'Buggy das Dunas',
-    category: 'carro',
-    maxSpeed: 34,
-    defaultColor: '#f97316',
-    description: 'Perfeito para acelerar nas praias e dunas.',
-  },
-  pickup: {
-    type: 'pickup',
-    label: 'Picape Sertão 4x4',
-    category: 'carro',
-    maxSpeed: 30,
-    defaultColor: '#15803d',
-    description: 'Força bruta para encarar serras e terra roxa.',
-  },
   lancha: {
     type: 'lancha',
     label: 'Lancha Copacabana',
@@ -3498,22 +3460,6 @@ export const VEHICLE_CATALOG: Record<VehicleType, VehicleMeta> = {
     maxSpeed: 28,
     defaultColor: '#92400e',
     description: 'Caravela brasileira com mastro e bandeira ideal para explorar navios naufragados no oceano.',
-  },
-  teco: {
-    type: 'teco',
-    label: 'Avião Teco-Teco',
-    category: 'aviao',
-    maxSpeed: 48,
-    defaultColor: '#f8fafc',
-    description: 'Monomotor versátil para explorar os biomas.',
-  },
-  tucano: {
-    type: 'tucano',
-    label: 'Caça Tucano Brasil',
-    category: 'aviao',
-    maxSpeed: 68,
-    defaultColor: '#16a34a',
-    description: 'Veloz, manobrável e com fumaça acrobática.',
   },
 };
 

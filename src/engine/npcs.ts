@@ -29,7 +29,7 @@ export const BRAZILIAN_NPCS: NpcProfile[] = [
     },
     dialogues: [
       'Bem-vindo à Vila Brasilis! Quebre troncos de árvore e use o Crafting (Tab) para fazer sua Picareta de Madeira.',
-      'Tem um Fusca amarelo estacionado ali na avenida — aperte E perto dele para dirigir!',
+      'Tem uma Lancha Copacabana atracada no Pier da Praia — aperte E perto dela para navegar!',
       'Colete os 5 Troféus dos Biomas marcados no mapa para vencer o desafio!',
     ],
   },
@@ -129,7 +129,7 @@ export const BRAZILIAN_NPCS: NpcProfile[] = [
       pantsColor: '#334155',
     },
     dialogues: [
-      'O Teco-Teco e o Caça Tucano estão prontos na pista! Aperte E para embarcar.',
+      'A Lancha e o Navio Explorador estão atracados no Pier! Aperte E para embarcar.',
       'Para decolar: segure W até ganhar velocidade e aperte Espaço para subir!',
     ],
   },
@@ -170,7 +170,7 @@ export const BRAZILIAN_NPCS: NpcProfile[] = [
     },
     dialogues: [
       'Você chegou à Chapada do Sertão! O Sol da Chapada brilha bem aqui na praça.',
-      'Tem um Buggy das Dunas estacionado ali perto do oásis para acelerar no Sertão!',
+      'Perto do oásis tem água fresca para descansar da travessia do Sertão!',
     ],
   },
   {
@@ -210,7 +210,7 @@ export const BRAZILIAN_NPCS: NpcProfile[] = [
     },
     dialogues: [
       'Bem-vindo ao Mirante da Serra das Araucárias! Daqui dá para avistar todo o vale.',
-      'Pegue o Cristal do Mirante aqui no alto e aproveite para voar de Teco-Teco ou Tucano!',
+      'Pegue o Cristal do Mirante aqui no alto e aproveite a vista de todo o vale!',
     ],
   },
   {

@@ -1687,31 +1687,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 1,
   },
 
-  // --- Veículos ---
-  {
-    id: 'rec-fusca',
-    name: 'Montar Fusca Clássico',
-    description: 'Constrói um Fusca pronto para dirigir na sua frente.',
-    category: 'veiculos',
-    ingredients: [
-      { blockId: ITEM_IDS.IRON_INGOT, count: 2 },
-      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 3 },
-      { blockId: BLOCK_IDS.GLASS, count: 1 },
-    ],
-    spawnVehicle: 'fusca',
-  },
-  {
-    id: 'rec-fusca-tunado',
-    name: 'Montar Fusca Tunado Turbo',
-    description: 'Fusca rebaixado com aerofólio, motor turbo e super velocidade.',
-    category: 'veiculos',
-    ingredients: [
-      { blockId: ITEM_IDS.IRON_INGOT, count: 4 },
-      { blockId: ITEM_IDS.GOLD_INGOT, count: 2 },
-      { blockId: BLOCK_IDS.GLASS, count: 2 },
-    ],
-    spawnVehicle: 'fusca_tunado',
-  },
+  // --- Barcos e lanchas (únicos veículos) ---
   {
     id: 'rec-lancha',
     name: 'Montar Lancha Copacabana',
@@ -1734,18 +1710,6 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
       { blockId: ITEM_IDS.IRON_INGOT, count: 3 },
     ],
     spawnVehicle: 'navio_explorador',
-  },
-  {
-    id: 'rec-tucano',
-    name: 'Montar Caça Tucano',
-    description: 'Constrói um avião Tucano na sua frente para voar.',
-    category: 'veiculos',
-    ingredients: [
-      { blockId: ITEM_IDS.IRON_INGOT, count: 4 },
-      { blockId: ITEM_IDS.DIAMOND, count: 1 },
-      { blockId: BLOCK_IDS.GLASS, count: 2 },
-    ],
-    spawnVehicle: 'tucano',
   },
   {
     id: 'rec-essencia-vultrox-velocidade',

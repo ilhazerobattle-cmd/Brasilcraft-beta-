@@ -14,7 +14,7 @@ import {
   Volume2,
   Zap,
 } from 'lucide-react';
-import { VEHICLE_CATALOG, type VehicleState } from '../shared/types.ts';
+import { type VehicleState } from '../shared/types.ts';
 import type { HudOffset } from '../engine/touchHudLayout.ts';
 
 interface TouchGamepadHudProps {
@@ -83,8 +83,6 @@ export function TouchGamepadHud({
   const [drag, setDrag] = useState<DragState | null>(null);
 
   if (!visible) return null;
-
-  const isPlane = inVehicle ? VEHICLE_CATALOG[inVehicle.type].category === 'aviao' : false;
 
   const updateStick = (clientX: number, clientY: number) => {
     const el = padRef.current;
@@ -217,29 +215,7 @@ export function TouchGamepadHud({
         >
           <div className="pointer-events-auto grid grid-cols-2 gap-1.5 touch-none select-none">
             {inVehicle ? (
-              isPlane ? (
-                <>
-                  <button
-                    onPointerDown={() => onVirtualKey('jump', true)}
-                    onPointerUp={() => onVirtualKey('jump', false)}
-                    onPointerCancel={() => onVirtualKey('jump', false)}
-                    className={`${btnPrimary} border-sky-400/50 bg-sky-600/85`}
-                  >
-                    <ArrowUp className="h-3.5 w-3.5" />
-                    <span>Subir</span>
-                  </button>
-                  <button
-                    onPointerDown={() => onVirtualKey('down', true)}
-                    onPointerUp={() => onVirtualKey('down', false)}
-                    onPointerCancel={() => onVirtualKey('down', false)}
-                    className={`${btnPrimary} border-white/20 bg-slate-900/90 text-slate-100`}
-                  >
-                    <ArrowDown className="h-3.5 w-3.5" />
-                    <span>Descer</span>
-                  </button>
-                </>
-              ) : (
-                <>
+              <>
                   <button
                     onPointerDown={() => onVirtualKey('boost', true)}
                     onPointerUp={() => onVirtualKey('boost', false)}
@@ -256,8 +232,7 @@ export function TouchGamepadHud({
                     <Volume2 className="h-3.5 w-3.5 text-sky-400" />
                     <span>Buzina</span>
                   </button>
-                </>
-              )
+              </>
             ) : (
               <>
                 {holdingFood && (

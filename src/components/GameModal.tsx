@@ -327,7 +327,7 @@ export function GameModal({
     { id: 'encantamento', label: 'Encantamento', icon: Sparkles },
     { id: 'construcao', label: 'Livro de Construção', icon: BookOpen },
     { id: 'farms', label: 'Livro de Farms', icon: Sprout },
-    { id: 'veiculos', label: 'Garagem', icon: Car },
+    { id: 'veiculos', label: 'Porto', icon: Anchor },
     { id: 'personagem', label: 'Skin', icon: Palette },
     { id: 'mapa', label: 'Mundo & Clima', icon: Compass },
     { id: 'controles', label: 'Teclado & Controle', icon: Keyboard },
@@ -651,7 +651,7 @@ export function GameModal({
       });
       return { tamanho, celulas };
     }
-    return null; // receita gigante (veiculo): so a lista de ingredientes
+    return null; // receita gigante (barco/lancha): so a lista de ingredientes
   };
   const temIngredientes = (rec: CraftingRecipe) =>
     creativeMode || rec.ingredients.every((ing) => (inventory[ing.blockId] || 0) >= ing.count);
@@ -1061,7 +1061,7 @@ export function GameModal({
                     ['equipamentos', '⛏️ Equipamentos'],
                     ['armaduras', '🛡️ Armaduras'],
                     ['especiais', '✨ Especiais'],
-                    ['veiculos', '🚗 Veículos'],
+                    ['veiculos', '⛵ Barcos e Lanchas'],
                   ].map(([id, label]) => (
                     <button
                       key={id}
@@ -1103,7 +1103,7 @@ export function GameModal({
                         </div>
                       ) : (
                         <div className="max-w-[10rem] text-center text-[11px] text-slate-400">
-                          Receita grande de veículo: junta todos os ingredientes da lista.
+                          Receita grande de barco/lancha: junta todos os ingredientes da lista.
                         </div>
                       )}
                       <div className="flex flex-col items-center gap-1.5">
@@ -1112,7 +1112,7 @@ export function GameModal({
                           {receitaGuia.outputBlockId ? (
                             <ItemIcon itemId={receitaGuia.outputBlockId} sizeClass="h-9 w-9" />
                           ) : (
-                            <Car className="h-8 w-8 text-emerald-300" />
+                            <Anchor className="h-8 w-8 text-emerald-300" />
                           )}
                           {(receitaGuia.outputCount || 1) > 1 && (
                             <span className="font-mono-hud absolute bottom-0.5 right-1.5 text-xs font-black text-emerald-200">
@@ -1186,7 +1186,7 @@ export function GameModal({
                         {rec.outputBlockId ? (
                           <ItemIcon itemId={rec.outputBlockId} sizeClass="h-7 w-7 shrink-0" />
                         ) : (
-                          <Car className="h-7 w-7 shrink-0 text-slate-300" />
+                          <Anchor className="h-7 w-7 shrink-0 text-slate-300" />
                         )}
                         <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-slate-100">{rec.name}</span>
                         <span title={pode ? 'Você tem os ingredientes' : 'Falta ingrediente'} className="shrink-0 text-[10px]">
@@ -2118,7 +2118,7 @@ export function GameModal({
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-slate-950/60 p-3">
                 <div>
                   <div className="text-sm font-semibold text-white">Cor da Pintura</div>
-                  <div className="text-xs text-slate-400">O veículo será criado logo à sua frente no mundo.</div>
+                  <div className="text-xs text-slate-400">O barco ou a lancha será criado logo à sua frente no mundo.</div>
                 </div>
                 <div className="flex items-center gap-2">
                   {VEHICLE_COLORS.map((c) => (
@@ -2137,8 +2137,6 @@ export function GameModal({
 
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {Object.values(VEHICLE_CATALOG).map((v) => {
-                  const isPlane = v.category === 'aviao';
-                  const isBoat = v.category === 'barco';
                   return (
                     <div
                       key={v.type}
@@ -2147,13 +2145,7 @@ export function GameModal({
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <div className="flex items-center gap-2">
-                            {isPlane ? (
-                              <Plane className="h-4 w-4 text-sky-400" />
-                            ) : isBoat ? (
-                              <Anchor className="h-4 w-4 text-cyan-400" />
-                            ) : (
-                              <Car className="h-4 w-4 text-amber-400" />
-                            )}
+                            <Anchor className="h-4 w-4 text-cyan-400" />
                             <h3 className="font-display text-sm font-bold text-white sm:text-base">{v.label}</h3>
                           </div>
                           <p className="mt-1 text-xs text-slate-400">{v.description}</p>
@@ -2165,11 +2157,7 @@ export function GameModal({
 
                       <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5">
                         <span className="text-[11px] text-slate-400">
-                          {isPlane
-                            ? 'W/S acelera · Espaço sobe'
-                            : isBoat
-                              ? 'WASD navega · Shift turbo'
-                              : 'WASD dirige · Shift turbo'}
+                          {'WASD navega · Shift turbo'}
                         </span>
                         <button
                           onClick={() => {
@@ -2178,7 +2166,7 @@ export function GameModal({
                           }}
                           className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0"
                         >
-                          Chamar Veículo
+                          Chamar Barco/Lancha
                         </button>
                       </div>
                     </div>

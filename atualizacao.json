@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121202,
-  "marca": "interacao-perto · 13/12",
+  "versionCode": 2026121203,
+  "marca": "so-barcos · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "INTERACAO CERTA E SO DE PERTO! Mirando no bau abre so o bau, na fornalha so a fornalha, na cama so a cama: nada abre de longe nem abre a coisa do lado sem voce mirar nela. O aviso [E] so aparece mirando no alvo certo e pertinho dele, e o E nao entra mais no carro do lado quando voce esta mirando na cama ou no bau. E menos lag: o jogo nao trava mais gerando pedaco do mundo no meio do frame, os bichos nascem espalhados e a fila do mundo pesa menos em cada frame. Instala por cima pra nao perder o mundo!"
+  "novidades": "SO BARCOS E LANCHAS! Saíram os aviões (Teco-Teco e Caça Tucano) e os carros (Fusca, Fusca Tunado, Buggy e Picape): agora os únicos veículos são a Lancha Copacabana e o Navio Explorador, atracados no Pier da Praia e na Amazônia, e dá pra montar os dois na Mesa de Construção ou chamar no Porto do menu. Carro ou avião que estava no teu mundo antigo some sozinho sem quebrar o save. Instala por cima pra nao perder o mundo!"
 }

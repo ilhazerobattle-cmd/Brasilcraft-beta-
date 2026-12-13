@@ -121,12 +121,7 @@ export function Minimap({
       const rx = (v.x - playerX + range) * scale;
       const rz = (v.z - playerZ + range) * scale;
       if (rx < 2 || rx > size - 2 || rz < 2 || rz > size - 2) continue;
-      ctx.fillStyle =
-        v.type === 'teco' || v.type === 'tucano'
-          ? '#38bdf8'
-          : v.type === 'lancha'
-            ? '#22d3ee'
-            : '#facc15';
+      ctx.fillStyle = v.type === 'lancha' ? '#22d3ee' : '#facc15';
       ctx.fillRect(rx - 2.5, rz - 2.5, 5, 5);
     }
 

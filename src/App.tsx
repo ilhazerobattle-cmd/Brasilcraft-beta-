@@ -4534,13 +4534,7 @@ export default function App() {
               onClick={() => engineRef.current?.triggerTouchAction('vehicle')}
               className="pointer-events-none flex items-center gap-2 rounded-lg border border-amber-400/50 bg-slate-950/92 px-3.5 py-1.5 text-xs font-semibold text-amber-300 shadow-lg hover:bg-slate-900"
             >
-              {VEHICLE_CATALOG[hud.nearbyVehicle.type].category === 'aviao' ? (
-                <Plane className="h-3.5 w-3.5" />
-              ) : VEHICLE_CATALOG[hud.nearbyVehicle.type].category === 'barco' ? (
-                <Anchor className="h-3.5 w-3.5" />
-              ) : (
-                <Car className="h-3.5 w-3.5" />
-              )}
+              <Anchor className="h-3.5 w-3.5" />
               <span>
                 [E] Entrar no {VEHICLE_CATALOG[hud.nearbyVehicle.type].label}
               </span>
@@ -4766,7 +4760,7 @@ export default function App() {
           {hud.inVehicle ? (
             <div className="pointer-events-none flex items-center gap-4 rounded-xl border border-white/15 bg-slate-950/92 px-4 py-2 shadow-xl sm:gap-5 sm:px-5 sm:py-2.5">
               <div>
-                <div className="text-[10px] font-medium text-slate-400">Veículo</div>
+                <div className="text-[10px] font-medium text-slate-400">Barco/Lancha</div>
                 <div className="font-display text-xs font-bold text-white sm:text-sm">
                   {VEHICLE_CATALOG[hud.inVehicle.type].label}
                 </div>
@@ -4778,17 +4772,6 @@ export default function App() {
                   {Math.round(Math.abs(hud.inVehicle.speed) * 3.6)} km/h
                 </div>
               </div>
-              {VEHICLE_CATALOG[hud.inVehicle.type].category === 'aviao' ? (
-                <>
-                  <div className="h-7 w-px bg-white/10" />
-                  <div>
-                    <div className="text-[10px] font-medium text-slate-400">Altitude</div>
-                    <div className="font-mono-hud text-sm font-bold text-sky-400 sm:text-base">
-                      {Math.max(0, Math.round(hud.inVehicle.y - 14))} m
-                    </div>
-                  </div>
-                </>
-              ) : null}
               <button
                 onClick={() => engineRef.current?.triggerTouchAction('vehicle')}
                 className="pointer-events-auto rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 whitespace-nowrap shrink-0"

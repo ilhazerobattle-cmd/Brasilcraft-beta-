@@ -287,7 +287,7 @@ export interface WorldCallbacks {
   /** Consome 1 unidade de cada item (a Chave do Brasil no Altar Final). */
   onConsumeItems?: (ids: number[]) => void;
   onTrophyCollected: (trophyId: string, name: string) => void;
-  onVehicleUsed: (category: 'carro' | 'barco' | 'aviao') => void;
+  onVehicleUsed: (category: 'barco') => void;
   onNpcTalk: (name: string, role: string, line: string) => void;
   onCycleHotbar?: (dir: 1 | -1) => void;
   onPlayerStatusMsg?: (msg: string) => void;
@@ -995,7 +995,6 @@ export class BrasilWorldEngine {
   private vehicleRigs = new Map<string, VehicleRig>();
   private vehicleTargets = new Map<string, { x: number; y: number; z: number; yaw: number; pitch: number; roll: number }>();
   private activeVehicleId: string | null = null;
-  private airplaneThrottle = 0;
   private smokeParticles: SmokeParticle[] = [];
   private smokeGeo = new THREE.BoxGeometry(0.45, 0.45, 0.45);
   private smokeMatWhite = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.7 });
@@ -3622,16 +3621,9 @@ export class BrasilWorldEngine {
 
   private seedOfflineVehicles() {
     const starters: VehicleState[] = [
-      { id: 'veh-fusca-vila', type: 'fusca', x: 6, y: 19.2, z: 10, yaw: Math.PI * 0.25, pitch: 0, roll: 0, speed: 0, color: '#eab308', driverId: null },
-      { id: 'veh-fusca-tunado-vila', type: 'fusca_tunado', x: 11, y: 19.2, z: 7, yaw: -Math.PI * 0.5, pitch: 0, roll: 0, speed: 0, color: '#dc2626', driverId: null },
-      { id: 'veh-pickup-vila', type: 'pickup', x: -10, y: 19.2, z: 12, yaw: -Math.PI * 0.4, pitch: 0, roll: 0, speed: 0, color: '#15803d', driverId: null },
-      { id: 'veh-buggy-praia', type: 'buggy', x: 48, y: 16.2, z: 6, yaw: Math.PI * 0.8, pitch: 0, roll: 0, speed: 0, color: '#f97316', driverId: null },
       { id: 'veh-lancha-praia', type: 'lancha', x: 75, y: 14.1, z: 7, yaw: Math.PI * 0.5, pitch: 0, roll: 0, speed: 0, color: '#0ea5e9', driverId: null },
       { id: 'veh-navio-praia', type: 'navio_explorador', x: 79, y: 14.1, z: -3, yaw: Math.PI * 0.45, pitch: 0, roll: 0, speed: 0, color: '#92400e', driverId: null },
       { id: 'veh-lancha-amazonia', type: 'lancha', x: 18, y: 14.1, z: -65, yaw: Math.PI * 0.5, pitch: 0, roll: 0, speed: 0, color: '#eab308', driverId: null },
-      { id: 'veh-buggy-sertao', type: 'buggy', x: -104, y: 20.5, z: 8, yaw: -Math.PI * 0.5, pitch: 0, roll: 0, speed: 0, color: '#dc2626', driverId: null },
-      { id: 'veh-teco-pista', type: 'teco', x: 20, y: 19.4, z: -22, yaw: Math.PI / 2, pitch: 0, roll: 0, speed: 0, color: '#f8fafc', driverId: null },
-      { id: 'veh-tucano-pista', type: 'tucano', x: 20, y: 19.4, z: -30, yaw: Math.PI / 2, pitch: 0, roll: 0, speed: 0, color: '#16a34a', driverId: null },
     ];
     for (const v of starters) {
       this.upsertVehicle(v, true);
@@ -10689,7 +10681,7 @@ export class BrasilWorldEngine {
       return true;
     }
     // Alvo MIRADO ganha do veículo perto: mirando na cama/baú/
-    // fornalha, o E usa ele — antes entrava no fusca da vila que
+    // fornalha, o E usa ele — antes entrava no veículo que
     // estava do lado (bug: "abre outra coisa sem estar perto dela").
     if (this.alternarPortaNaMira()) return true;
     if (this.camaColocadaNaMira()) return true;
@@ -10707,7 +10699,6 @@ export class BrasilWorldEngine {
       this.isFlying = false;
       this.activeVehicleId = near.id;
       near.driverId = this.localPlayerId;
-      this.airplaneThrottle = 0;
       this.yaw = near.yaw + Math.PI;
       this.pitch = -0.22;
       this.localCharRig.group.visible = false;
@@ -10976,6 +10967,9 @@ export class BrasilWorldEngine {
   }
 
   private upsertVehicle(v: VehicleState, snap = false) {
+    // Só barcos e lanchas: carro/avião de save antigo ou de outro
+    // cliente é ignorado sem erro (some do mundo).
+    if (v.type !== 'lancha' && v.type !== 'navio_explorador') return;
     const existing = this.vehicles.get(v.id);
     if (!existing) {
       const gy = !v.driverId ? this.getSurfaceY(v.x, v.z) : v.y;
@@ -14623,13 +14617,8 @@ export class BrasilWorldEngine {
         return { halfW: 1.85, halfL: 4.15, height: 2.75, radius: 3.6 };
       case 'lancha':
         return { halfW: 1.05, halfL: 2.25, height: 1.45, radius: 2.1 };
-      case 'teco':
-      case 'tucano':
-        return { halfW: 1.5, halfL: 2.3, height: 1.85, radius: 2.35 };
-      case 'pickup':
-        return { halfW: 1.12, halfL: 2.02, height: 1.72, radius: 2.0 };
       default:
-        return { halfW: 0.96, halfL: 1.72, height: 1.5, radius: 1.72 };
+        return { halfW: 1.05, halfL: 2.25, height: 1.45, radius: 2.1 };
     }
   }
 
@@ -14752,23 +14741,10 @@ export class BrasilWorldEngine {
     nx: number,
     ny: number,
     nz: number,
-    category: 'carro' | 'barco' | 'aviao',
+    category: 'barco',
   ): boolean {
     const col = this.getVehicleCollider(veh.type);
     const pts = this.sampleVehiclePoints(nx, nz, veh.yaw, col.halfW, col.halfL);
-
-    if (category === 'carro') {
-      const checkY1 = Math.floor(ny + 1.25);
-      const checkY2 = Math.floor(ny + Math.max(1.4, col.height * 0.9));
-      for (const [px, pz] of pts) {
-        const surf = this.getSurfaceYVeiculo(px, pz);
-        if (surf - ny > 1.35) return true;
-        const bx = Math.floor(px);
-        const bz = Math.floor(pz);
-        if (this.isSolidAtSemGerar(bx, checkY1, bz) || this.isSolidAtSemGerar(bx, checkY2, bz)) return true;
-      }
-      return false;
-    }
 
     if (category === 'barco') {
       const yLow = Math.floor(WATER_LEVEL + 0.55);
@@ -14782,14 +14758,6 @@ export class BrasilWorldEngine {
       return false;
     }
 
-    // Airplane 3D block collision (fuselage + wingtips + nose)
-    const yLow = Math.floor(ny + 0.45);
-    const yHigh = Math.floor(ny + 1.35);
-    for (const [px, pz] of pts) {
-      const bx = Math.floor(px);
-      const bz = Math.floor(pz);
-      if (this.isSolidAtSemGerar(bx, yLow, bz) || this.isSolidAtSemGerar(bx, yHigh, bz)) return true;
-    }
     return false;
   }
 
@@ -14901,69 +14869,7 @@ export class BrasilWorldEngine {
 
     const boost = activeInput && (this.keyHeld('boost') || this.gpBoost);
 
-    if (meta.category === 'carro') {
-      const topSpeed = boost ? meta.maxSpeed * 1.25 : meta.maxSpeed;
-      if (Math.abs(fwdInput) > 0.05) {
-        veh.speed += fwdInput * 24 * dt;
-      } else {
-        veh.speed = THREE.MathUtils.damp(veh.speed, 0, 3.2, dt);
-      }
-      veh.speed = THREE.MathUtils.clamp(veh.speed, -10, topSpeed);
-
-      const steerFactor = Math.min(1, Math.abs(veh.speed) / 4) * (veh.speed >= 0 ? 1 : -1);
-      veh.yaw += steerInput * 2.1 * steerFactor * dt;
-
-      const nx = veh.x + Math.sin(veh.yaw) * veh.speed * dt;
-      const nz = veh.z + Math.cos(veh.yaw) * veh.speed * dt;
-      const groundHere = this.getSurfaceYVeiculo(veh.x, veh.z);
-
-      let collidedWall = false;
-      if (!this.collidesVehicleWorld(veh, nx, veh.y, veh.z, 'carro')) {
-        veh.x = nx;
-      } else {
-        collidedWall = true;
-      }
-      if (!this.collidesVehicleWorld(veh, veh.x, veh.y, nz, 'carro')) {
-        veh.z = nz;
-      } else {
-        collidedWall = true;
-      }
-
-      const groundNext = this.getSurfaceYVeiculo(veh.x, veh.z);
-      veh.y = THREE.MathUtils.damp(veh.y, Math.max(WATER_LEVEL - 0.3, groundNext), 12, dt);
-
-      if (collidedWall) {
-        this.triggerVehicleBumpSound(veh.speed);
-        veh.speed *= -0.35;
-      }
-      this.resolveVehicleEntityCollisions(veh);
-
-      veh.pitch = THREE.MathUtils.damp(veh.pitch, (groundHere - groundNext) * 0.12, 8, dt);
-      veh.roll = THREE.MathUtils.damp(veh.roll, -steerInput * 0.08 * steerFactor, 8, dt);
-
-      for (const w of rig.wheels) {
-        w.rotation.x += veh.speed * dt * 1.8;
-      }
-
-      if (veh.type === 'fusca_tunado' && (boost || Math.abs(veh.speed) > 28) && Math.floor(elapsed * 20) % 3 === 0) {
-        const tailX = veh.x - Math.sin(veh.yaw) * 2.1;
-        const tailZ = veh.z - Math.cos(veh.yaw) * 2.1;
-        this.spawnSmoke(tailX, veh.y + 0.45, tailZ, boost ? 'yellow' : 'white');
-      }
-
-      const camDist = 7.2;
-      const cp = Math.cos(this.pitch);
-      const targetCamX = veh.x + Math.sin(this.yaw) * cp * camDist;
-      const targetCamZ = veh.z + Math.cos(this.yaw) * cp * camDist;
-      const targetCamY = Math.max(
-        this.getSurfaceYVeiculo(targetCamX, targetCamZ) + 1.1,
-        veh.y + 1.6 - Math.sin(this.pitch) * camDist,
-      );
-      this.camera.position.lerp(_v1.set(targetCamX, targetCamY, targetCamZ), 1 - Math.exp(-12 * dt));
-      this.camera.lookAt(veh.x, veh.y + 1.15, veh.z);
-      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 72 + Math.min(8, Math.abs(veh.speed) * 0.35), 6, dt);
-      this.camera.updateProjectionMatrix();
-    } else if (meta.category === 'barco') {
+    if (meta.category === 'barco') {
       const topSpeed = boost ? meta.maxSpeed * 1.22 : meta.maxSpeed;
       if (Math.abs(fwdInput) > 0.05) {
         veh.speed += fwdInput * 19 * dt;
@@ -15025,95 +14931,6 @@ export class BrasilWorldEngine {
       this.camera.position.lerp(_v1.set(targetCamX, targetCamY, targetCamZ), 1 - Math.exp(-12 * dt));
       this.camera.lookAt(veh.x, veh.y + 1.0, veh.z);
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 72 + Math.min(7, Math.abs(veh.speed) * 0.3), 6, dt);
-      this.camera.updateProjectionMatrix();
-    } else {
-      if (activeInput && (this.keyHeld('forward') || this.touchMove.y < -0.25 || this.gpMoveY < -0.25)) {
-        this.airplaneThrottle = Math.min(1, this.airplaneThrottle + 0.55 * dt);
-      } else if (activeInput && (this.keyHeld('back') || this.touchMove.y > 0.25 || this.gpMoveY > 0.25)) {
-        this.airplaneThrottle = Math.max(0, this.airplaneThrottle - 0.65 * dt);
-      }
-      const targetSpeed = this.airplaneThrottle * meta.maxSpeed;
-      veh.speed = THREE.MathUtils.damp(veh.speed, targetSpeed, 2.2, dt);
-
-      const pitchUp = activeInput && (this.keyHeld('jump') || this.keyHeld('place') || this.gpJump) ? 1 : 0;
-      const pitchDown = activeInput && (this.keyHeld('down') || this.gpDown) ? 1 : 0;
-      const pitchCmd = pitchUp - pitchDown;
-
-      const groundY = Math.max(WATER_LEVEL + 0.1, this.getSurfaceYVeiculo(veh.x, veh.z));
-      const airborne = veh.y > groundY + 0.35;
-
-      if (veh.speed > 13 && pitchCmd > 0) {
-        veh.pitch = THREE.MathUtils.clamp(veh.pitch - pitchCmd * 0.9 * dt, -0.55, 0.5);
-      } else if (airborne) {
-        veh.pitch = THREE.MathUtils.clamp(veh.pitch - pitchCmd * 0.9 * dt, -0.55, 0.55);
-        if (pitchCmd === 0) {
-          veh.pitch = THREE.MathUtils.damp(veh.pitch, veh.speed < 14 ? 0.25 : 0, 2.5, dt);
-        }
-      } else {
-        veh.pitch = THREE.MathUtils.damp(veh.pitch, 0, 8, dt);
-      }
-
-      veh.yaw += steerInput * (airborne ? 1.35 : 1.05) * Math.min(1, veh.speed / 10) * dt;
-      veh.roll = THREE.MathUtils.damp(veh.roll, airborne ? -steerInput * 0.48 : 0, 6, dt);
-
-      const cp = Math.cos(veh.pitch);
-      const nx = veh.x + Math.sin(veh.yaw) * cp * veh.speed * dt;
-      const nz = veh.z + Math.cos(veh.yaw) * cp * veh.speed * dt;
-      const lift = veh.speed > 14 ? -Math.sin(veh.pitch) * veh.speed : -6.5;
-      const ny = veh.y + lift * dt;
-
-      let planeHit = false;
-      if (!this.collidesVehicleWorld(veh, nx, veh.y, veh.z, 'aviao')) {
-        veh.x = nx;
-      } else {
-        planeHit = true;
-      }
-      if (!this.collidesVehicleWorld(veh, veh.x, veh.y, nz, 'aviao')) {
-        veh.z = nz;
-      } else {
-        planeHit = true;
-      }
-      if (!this.collidesVehicleWorld(veh, veh.x, ny, veh.z, 'aviao')) {
-        veh.y = ny;
-      } else {
-        planeHit = true;
-      }
-      if (planeHit) {
-        this.triggerVehicleBumpSound(veh.speed);
-        veh.speed *= 0.35;
-        this.airplaneThrottle *= 0.4;
-      }
-      this.resolveVehicleEntityCollisions(veh);
-
-      const postGroundY = Math.max(WATER_LEVEL + 0.1, this.getSurfaceYVeiculo(veh.x, veh.z));
-      if (veh.y <= postGroundY) {
-        veh.y = postGroundY;
-        if (veh.pitch > 0.15) veh.pitch = 0;
-      }
-      veh.y = Math.min(145, veh.y);
-
-      if (rig.propeller) {
-        rig.propeller.rotation.z += (4 + veh.speed * 1.4) * dt;
-      }
-
-      if (airborne && veh.speed > 24 && Math.floor(elapsed * 20) % 2 === 0) {
-        const tailX = veh.x - Math.sin(veh.yaw) * 2.8;
-        const tailZ = veh.z - Math.cos(veh.yaw) * 2.8;
-        const kind = veh.type === 'tucano' ? (Math.random() > 0.5 ? 'green' : 'yellow') : 'white';
-        this.spawnSmoke(tailX, veh.y + 1.0, tailZ, kind);
-      }
-
-      const camDist = 11.5;
-      const camCp = Math.cos(this.pitch);
-      const camX = veh.x + Math.sin(this.yaw) * camCp * camDist;
-      const camZ = veh.z + Math.cos(this.yaw) * camCp * camDist;
-      const camY = Math.max(
-        postGroundY + 1.2,
-        veh.y + 1.8 - Math.sin(this.pitch) * camDist,
-      );
-      this.camera.position.lerp(_v1.set(camX, camY, camZ), 1 - Math.exp(-12 * dt));
-      this.camera.lookAt(veh.x, veh.y + 1.2, veh.z);
-      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 74 + Math.min(8, Math.max(0, veh.speed) * 0.25), 5, dt);
       this.camera.updateProjectionMatrix();
     }
 

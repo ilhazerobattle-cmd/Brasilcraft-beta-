@@ -182,7 +182,7 @@ class SoundEngine {
   }
 
   public updateVehicleAudio(
-    category: 'carro' | 'barco' | 'aviao' | null,
+    category: 'barco' | null,
     type: VehicleType | null,
     speed: number,
     maxSpeed: number,
@@ -199,29 +199,7 @@ class SoundEngine {
     }
 
     const ratio = Math.min(1.25, Math.abs(speed) / Math.max(1, maxSpeed));
-    if (category === 'carro') {
-      const isTuned = type === 'fusca_tunado';
-      const isPickup = type === 'pickup';
-      const baseF = isPickup ? 44 : isTuned ? 56 : 50;
-      const freq1 = baseF + ratio * (isTuned ? 115 : 88) + (boost ? 18 : 0);
-      const freq2 = freq1 * (isTuned ? 1.5 : 2.0);
-      this.vehicleOsc1.frequency.setTargetAtTime(freq1, now, 0.08);
-      this.vehicleOsc2.frequency.setTargetAtTime(freq2, now, 0.08);
-      this.vehicleFilter.frequency.setTargetAtTime((isTuned ? 320 : 240) + ratio * 480, now, 0.1);
-      this.vehicleGain.gain.setTargetAtTime(0.032 + ratio * 0.048, now, 0.08);
-      this.wakeGain.gain.setTargetAtTime(0, now, 0.1);
-    } else if (category === 'aviao') {
-      const isJet = type === 'tucano';
-      const freq1 = (isJet ? 78 : 62) + ratio * (isJet ? 120 : 85);
-      const freq2 = freq1 * (isJet ? 2.5 : 1.75);
-      this.vehicleOsc1.frequency.setTargetAtTime(freq1, now, 0.09);
-      this.vehicleOsc2.frequency.setTargetAtTime(freq2, now, 0.09);
-      this.vehicleFilter.frequency.setTargetAtTime(340 + ratio * 760, now, 0.12);
-      this.vehicleGain.gain.setTargetAtTime(0.036 + ratio * 0.055, now, 0.1);
-      // Propeller wind rush noise
-      this.wakeFilter.frequency.setTargetAtTime(520 + ratio * 900, now, 0.12);
-      this.wakeGain.gain.setTargetAtTime(0.015 + ratio * 0.05, now, 0.12);
-    } else {
+    {
       // Barco / Navio Explorador
       const isShip = type === 'navio_explorador';
       const freq1 = (isShip ? 42 : 58) + ratio * (isShip ? 52 : 76);
