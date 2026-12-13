@@ -233,6 +233,99 @@ export const BRAZILIAN_NPCS: NpcProfile[] = [
       'Aqui no pântano a pescaria é boa e as capivaras são mansas — só não confunda uma com a outra na hora de pescar!',
     ],
   },
+  {
+    id: 'npc-rei', name: 'Rei do Brasil', role: 'Rei da Capital', homeX: 0, homeZ: -201, patrolRadius: 1.2,
+    skin: { presetName: 'Rei do Brasil', skinTone: '#b07a4f', hairColor: '#2b1c10', hatStyle: 'coroa', shirtStyle: 'explorador', pantsColor: '#1e3a8a' },
+    dialogues: [
+      'Bem-vindo a Capital do Brasil, viajante! Este castelo e de todos os brasileiros.',
+      'Derrote o VULTROX de noite e traga o Fragmento Sombrio: o reino agradece!',
+      'Os cidadaos da Capital tem todas as profissoes: agricultor, ferreiro, padeiro e muito mais.',
+    ],
+  },
+  {
+    id: 'npc-guarda-1', name: 'Guarda Real', role: 'Guarda do Castelo', homeX: -3, homeZ: -199, patrolRadius: 1.5,
+    skin: { presetName: 'Guarda Real', skinTone: '#8d5a3b', hairColor: '#2b1c10', hatStyle: 'bone', shirtStyle: 'moletom_verde', pantsColor: '#14532d' },
+    dialogues: [
+      'Alto! Brincadeira, pode entrar. O rei recebe todos no salao real.',
+    ],
+  },
+  {
+    id: 'npc-guarda-2', name: 'Guarda Real', role: 'Guarda do Castelo', homeX: 3, homeZ: -199, patrolRadius: 1.5,
+    skin: { presetName: 'Guarda Real', skinTone: '#7d4d31', hairColor: '#2b1c10', hatStyle: 'bone', shirtStyle: 'moletom_verde', pantsColor: '#14532d' },
+    dialogues: [
+      'A ponte sobre o fosso fica aberta dia e noite. Cuidado com o VULTROX depois que escurece!',
+    ],
+  },
+  {
+    id: 'npc-agricultor', name: 'Agricultor', role: 'Sementes e Alimentos', homeX: -20, homeZ: -146, patrolRadius: 6,
+    skin: { presetName: 'Agricultor', skinTone: '#9c623b', hairColor: '#2b1c10', hatStyle: 'palha', shirtStyle: 'camisa_xadrez', pantsColor: '#365314' },
+    dialogues: [
+      'Planto milho, trigo e mandioca nas rocas da Capital. Chuva ajuda a plantacao crescer!',
+    ],
+  },
+  {
+    id: 'npc-pescador', name: 'Pescador', role: 'Peixes e Iscas', homeX: 8, homeZ: -166, patrolRadius: 5,
+    skin: { presetName: 'Pescador', skinTone: '#7d4d31', hairColor: '#2b1c10', hatStyle: 'palha', shirtStyle: 'camiseta_azul', pantsColor: '#1e40af' },
+    dialogues: [
+      'Pesco no fosso do castelo e nos rios. Peixe assado enche a fome!',
+    ],
+  },
+  {
+    id: 'npc-ferreiro-capital', name: 'Ferreiro', role: 'Ferramentas e Armas', homeX: 24, homeZ: -146, patrolRadius: 4,
+    skin: { presetName: 'Ferreiro', skinTone: '#8d5a3b', hairColor: '#2b1c10', hatStyle: 'none', shirtStyle: 'camisa_xadrez', pantsColor: '#292524' },
+    dialogues: [
+      'Forjo ferramentas na fornalha. Carvao em cima do graveto faz tocha igual Minecraft!',
+    ],
+  },
+  {
+    id: 'npc-bibliotecario-capital', name: 'Bibliotecário', role: 'Livros e Encantamentos', homeX: -24, homeZ: -162, patrolRadius: 4,
+    skin: { presetName: 'Bibliotecário', skinTone: '#c68652', hairColor: '#2b1c10', hatStyle: 'none', shirtStyle: 'branca', pantsColor: '#4a2f1d' },
+    dialogues: [
+      'Guardo os livros encantados do reino. Afiacao, Protecao, Fortuna...',
+    ],
+  },
+  {
+    id: 'npc-comerciante', name: 'Comerciante', role: 'Trocas Variadas', homeX: 12, homeZ: -140, patrolRadius: 6,
+    skin: { presetName: 'Comerciante', skinTone: '#b07a4f', hairColor: '#2b1c10', hatStyle: 'bone', shirtStyle: 'floral', pantsColor: '#7c2d12' },
+    dialogues: [
+      'Compro e vendo de tudo na feira da Capital! Espetinho, pastel, coxinha...',
+    ],
+  },
+  {
+    id: 'npc-padeiro', name: 'Padeiro', role: 'Pães e Doces', homeX: -12, homeZ: -140, patrolRadius: 4,
+    skin: { presetName: 'Padeiro', skinTone: '#d9a066', hairColor: '#2b1c10', hatStyle: 'chef', shirtStyle: 'branca', pantsColor: '#57534e' },
+    dialogues: [
+      'Pao de queijo quentinho saindo do forno! E coxinha de frango tambem.',
+    ],
+  },
+  {
+    id: 'npc-cartografo', name: 'Cartógrafo', role: 'Mapas e Baús', homeX: 20, homeZ: -162, patrolRadius: 5,
+    skin: { presetName: 'Cartógrafo', skinTone: '#9c623b', hairColor: '#2b1c10', hatStyle: 'bone', shirtStyle: 'camiseta_azul', pantsColor: '#334155' },
+    dialogues: [
+      'Desenho os mapas do Brasil: vila, vulcao, deserto, pantano e a Capital aqui no norte.',
+    ],
+  },
+  {
+    id: 'npc-pastor', name: 'Pastor', role: 'Lã e Couro', homeX: -30, homeZ: -146, patrolRadius: 6,
+    skin: { presetName: 'Pastor', skinTone: '#7d4d31', hairColor: '#2b1c10', hatStyle: 'cangaceiro', shirtStyle: 'jaqueta_vaqueira', pantsColor: '#5c4028' },
+    dialogues: [
+      'Cuido das ovelhas e das vacas. La dourada rara vale muito!',
+    ],
+  },
+  {
+    id: 'npc-sapateiro', name: 'Sapateiro', role: 'Botas e Equipamentos', homeX: 30, homeZ: -162, patrolRadius: 4,
+    skin: { presetName: 'Sapateiro', skinTone: '#8d5a3b', hairColor: '#2b1c10', hatStyle: 'bone', shirtStyle: 'moletom_verde', pantsColor: '#365314' },
+    dialogues: [
+      'Faco botas pra andar o Brasil inteiro sem cansar.',
+    ],
+  },
+  {
+    id: 'npc-minerador', name: 'Minerador', role: 'Minérios e Pedras', homeX: -8, homeZ: -162, patrolRadius: 5,
+    skin: { presetName: 'Minerador', skinTone: '#6b4423', hairColor: '#2b1c10', hatStyle: 'capacete', shirtStyle: 'camisa_xadrez', pantsColor: '#44403c' },
+    dialogues: [
+      'Desco nas cavernas fundas atras de minerio. Leva tocha na mao esquerda que ilumina andando!',
+    ],
+  },
 ];
 
 export const CAPYBARA_SPAWNS: { id: string; x: number; z: number }[] = [

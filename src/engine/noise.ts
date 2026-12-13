@@ -276,6 +276,8 @@ export function getBiomeAt(x: number, z: number): BiomeId {
 }
 
 function getBiomeAtSemCache(x: number, z: number): BiomeId {
+  // Capital do Brasil (cidade + castelo ao norte)
+  if (x >= -58 && x <= 58 && z >= -228 && z <= -112) return 'vila';
   // Vila central + pista de pouso
   if (x >= -22 && x <= 54 && z >= -36 && z <= 22) {
     if (x > 34 && z > -14) return 'praia';
@@ -322,6 +324,10 @@ export function getTerrainHeight(x: number, z: number): number {
 }
 
 function getTerrainHeightSemCache(x: number, z: number): number {
+  // Capital plana (y = 18)
+  if (x >= -58 && x <= 58 && z >= -228 && z <= -112) {
+    return BASE_GROUND_Y;
+  }
   // Flat Vila Plaza & Campinho (y = 18)
   if (x >= -22 && x <= 20 && z >= -20 && z <= 20) {
     return BASE_GROUND_Y;
@@ -541,6 +547,7 @@ function isProtectedFromCaves(wx: number, wz: number): boolean {
   // Cone do vulcão fica maciço (sem cavernas furando a cratera)
   if (Math.hypot(wx - VOLCANO_CENTER.x, wz - VOLCANO_CENTER.z) < 12) return true;
   if (wx >= -22 && wx <= 54 && wz >= -36 && wz <= 22) return true;
+  if (wx >= -58 && wx <= 58 && wz >= -228 && wz <= -112) return true;
   if (wx >= -124 && wx <= -102 && wz >= 5 && wz <= 25) return true;
   if (wx >= -10 && wx <= 10 && wz >= 120 && wz <= 138) return true;
   if (wx >= 120 && wx <= 138 && wz >= -6 && wz <= 14) return true;
@@ -1339,6 +1346,169 @@ export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId)
   return tipo;
 }
 
+
+// =====================================================================
+// CAPITAL DO BRASIL — cidade grande com castelo (pedido do Gilberto,
+// estilo da imagem: pedra clara, torres de telhado azul escuro,
+// bandeiras do Brasil, muralha, fosso com ponte, salao real com
+// trono e tapete vermelho, casas e plantacoes em volta).
+// Fica ao norte, longe da vila/spawn: centro (0,-170).
+// =====================================================================
+export const CAPITAL = { x: 0, z: -170, xMin: -58, xMax: 58, zMin: -228, zMax: -112 } as const;
+
+function stampCapital(blocks: Uint16Array, cx: number, cz: number) {
+  const startX = cx * CHUNK_SIZE;
+  const startZ = cz * CHUNK_SIZE;
+  if (startX + CHUNK_SIZE < CAPITAL.xMin || startX > CAPITAL.xMax ||
+      startZ + CHUNK_SIZE < CAPITAL.zMin || startZ > CAPITAL.zMax) return;
+  const B = BLOCK_IDS;
+  const Y = BASE_GROUND_Y; // chao da cidade (topo em y=18, pes em 19)
+  const S = (x: number, y: number, z: number, id: number) => setLocal(blocks, cx, cz, x, y, z, id as never);
+
+  // Chao da cidade: calcada nas ruas, grama no resto (limpa o terreno)
+  for (let x = CAPITAL.xMin; x <= CAPITAL.xMax; x++) {
+    for (let z = CAPITAL.zMin; z <= CAPITAL.zMax; z++) {
+      const rua = Math.abs(x) <= 3 || z === -140 || z === -139 || z === -158 || z === -157;
+      S(x, Y, z, rua ? B.CALCADA : B.GRASS);
+      for (let y = Y + 1; y <= Y + 30; y++) S(x, y, z, B.AIR);
+    }
+  }
+
+  // Muralha da cidade com ameias e portao sul
+  for (let x = -52; x <= 52; x++) {
+    for (const z of [-222, -118]) {
+      if (z === -118 && Math.abs(x) <= 2) continue;
+      for (let y = Y + 1; y <= Y + 4; y++) S(x, y, z, B.PEDRA_CLARA);
+      if (x % 2 === 0) S(x, Y + 5, z, B.PEDRA_CLARA);
+    }
+  }
+  for (let z = -222; z <= -118; z++) {
+    for (const x of [-52, 52]) {
+      for (let y = Y + 1; y <= Y + 4; y++) S(x, y, z, B.PEDRA_CLARA);
+      if (z % 2 === 0) S(x, Y + 5, z, B.PEDRA_CLARA);
+    }
+  }
+  // Torres da muralha nos cantos
+  for (const [tx, tz] of [[-52, -222], [52, -222], [-52, -118], [52, -118]] as const) {
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+      if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+      for (let y = Y + 1; y <= Y + 7; y++) S(tx + dx, y, tz + dz, B.PEDRA_CLARA);
+    }
+    for (let layer = 0; layer < 4; layer++) {
+      const r = 3 - layer;
+      for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
+        if (Math.abs(dx) === r && Math.abs(dz) === r && layer > 0) continue;
+        S(tx + dx, Y + 8 + layer, tz + dz, B.TELHA_AZUL);
+      }
+    }
+    S(tx, Y + 12, tz, B.LANTERN);
+  }
+
+  // Casas dos cidadaos (ruas leste/oeste) + plantacoes
+  const casas: [number, number, number][] = [
+    [-44, -150, B.BRICK_BAIANO], [-34, -150, B.WOOD_PLANKS], [-24, -150, B.BRICK_BAIANO],
+    [18, -150, B.WOOD_PLANKS], [28, -150, B.BRICK_BAIANO], [38, -150, B.WOOD_PLANKS],
+    [-44, -134, B.WOOD_PLANKS], [-34, -134, B.BRICK_BAIANO], [-24, -134, B.WOOD_PLANKS],
+    [18, -134, B.BRICK_BAIANO], [28, -134, B.WOOD_PLANKS], [38, -134, B.BRICK_BAIANO],
+    [-44, -170, B.BRICK_BAIANO], [38, -170, B.WOOD_PLANKS],
+    [-44, -190, B.WOOD_PLANKS], [38, -190, B.BRICK_BAIANO],
+  ];
+  for (const [hx, hz, parede] of casas) stampHouse(blocks, cx, cz, hx, hz, 7, 6, parede as never, Y + 1);
+  for (const [px, pz] of [[-46, -128], [40, -128], [-46, -205], [40, -205]] as const) {
+    for (let dx = 0; dx < 8; dx++) for (let dz = 0; dz < 5; dz++) {
+      S(px + dx, Y, pz + dz, B.TERRA_ARADA);
+      if (dz % 2 === 0) S(px + dx, Y + 1, pz + dz, dz === 0 ? B.CROP_MILHO : B.CROP_TRIGO);
+    }
+  }
+  // Lampioes das ruas
+  for (const [lx, lz] of [[-5, -124], [5, -124], [-5, -140], [5, -140], [-5, -156], [5, -156], [-20, -140], [20, -140], [-20, -158], [20, -158]] as const) {
+    S(lx, Y + 1, lz, B.LOG_PAU_BRASIL); S(lx, Y + 2, lz, B.LOG_PAU_BRASIL); S(lx, Y + 3, lz, B.LANTERN);
+  }
+  stampTree(blocks, cx, cz, -32, Y, -146, 'ipe_yellow');
+  stampTree(blocks, cx, cz, 32, Y, -146, 'ipe_purple');
+  stampTree(blocks, cx, cz, -32, Y, -126, 'ipe_purple');
+  stampTree(blocks, cx, cz, 32, Y, -126, 'ipe_yellow');
+
+  // ---------- Fosso com agua + ponte levadica (fixa, de madeira) ----------
+  for (let x = -26; x <= 26; x++) {
+    for (let z = -176; z <= -172; z++) {
+      if (Math.abs(x) <= 2) { S(x, Y, z, B.WOOD_PLANKS); continue; }
+      S(x, Y, z, B.WATER); S(x, Y - 1, z, B.STONE);
+    }
+  }
+  for (const bx of [-3, 3]) for (let z = -176; z <= -172; z++) S(bx, Y + 1, z, B.CERCA);
+  // Tapete vermelho da ponte ate o salao
+  for (let z = -171; z >= -196; z--) { S(-1, Y, z, B.TAPETE_VERMELHO); S(0, Y, z, B.TAPETE_VERMELHO); S(1, Y, z, B.TAPETE_VERMELHO); }
+
+  // ---------- CASTELO ----------
+  // Corpo principal x[-20,20], z[-208,-178], paredes ate Y+11
+  for (let x = -20; x <= 20; x++) {
+    for (let z = -208; z <= -178; z++) {
+      const borda = x === -20 || x === 20 || z === -208 || z === -178;
+      S(x, Y, z, B.PEDRA_CLARA);
+      if (!borda) continue;
+      const portao = z === -178 && Math.abs(x) <= 2;
+      for (let y = Y + 1; y <= Y + 11; y++) {
+        if (portao && y <= Y + 5) { S(x, y, z, B.AIR); continue; }
+        const janela = (y === Y + 4 || y === Y + 8) && ((z === -178 || z === -208) ? x % 5 === 0 && Math.abs(x) > 3 : z % 5 === 0);
+        S(x, y, z, janela ? B.GLASS : B.PEDRA_CLARA);
+      }
+      if (x % 2 === 0 && z % 2 === 0) S(x, Y + 12, z, B.PEDRA_CLARA);
+    }
+  }
+  // Teto do corpo + torres dos cantos e torre central
+  for (let x = -21; x <= 21; x++) for (let z = -209; z <= -177; z++) {
+    if (Math.abs(x) <= 20 && z >= -208 && z <= -178) continue;
+    S(x, Y + 12, z, B.PEDRA_CLARA);
+  }
+  const torre = (tx: number, tz: number, altura: number, raio: number) => {
+    for (let dx = -raio; dx <= raio; dx++) for (let dz = -raio; dz <= raio; dz++) {
+      if (Math.abs(dx) === raio && Math.abs(dz) === raio) continue;
+      for (let y = Y + 1; y <= Y + altura; y++) {
+        const janela = (Math.abs(dx) === raio || Math.abs(dz) === raio) && dx + dz === 0 && y % 5 === 0;
+        S(tx + dx, y, tz + dz, janela ? B.LANTERN : B.PEDRA_CLARA);
+      }
+    }
+    for (let layer = 0; layer <= raio + 2; layer++) {
+      const r = Math.max(0, raio + 1 - layer);
+      for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
+        if (r > 0 && Math.abs(dx) === r && Math.abs(dz) === r) continue;
+        S(tx + dx, Y + altura + 1 + layer, tz + dz, B.TELHA_AZUL);
+      }
+    }
+    const topo = Y + altura + raio + 4;
+    S(tx, topo, tz, B.LOG_PAU_BRASIL);
+    S(tx + 1, topo, tz, B.BANDEIRA_BRASIL);
+    S(tx + 2, topo, tz, B.BANDEIRA_BRASIL);
+    S(tx + 1, topo - 1, tz, B.BANDEIRA_BRASIL);
+  };
+  torre(-20, -208, 16, 3); torre(20, -208, 16, 3);
+  torre(-20, -178, 16, 3); torre(20, -178, 16, 3);
+  torre(0, -208, 22, 4);
+  torre(-11, -208, 13, 2); torre(11, -208, 13, 2);
+  // Estandartes do Brasil na fachada + lampioes do portao
+  for (const bx of [-12, -6, 6, 12]) {
+    for (let y = Y + 6; y <= Y + 9; y++) S(bx, y, -177, B.BANDEIRA_BRASIL);
+  }
+  S(-4, Y + 1, -177, B.LOG_PAU_BRASIL); S(-4, Y + 2, -177, B.LANTERN);
+  S(4, Y + 1, -177, B.LOG_PAU_BRASIL); S(4, Y + 2, -177, B.LANTERN);
+
+  // Salao real: colunas, lampioes, trono e mesa
+  for (const cxp of [-14, 14]) for (let z = -202; z <= -184; z += 6) {
+    for (let y = Y + 1; y <= Y + 8; y++) S(cxp, y, z, B.PEDRA_CLARA);
+    S(cxp, Y + 9, z, B.LANTERN);
+  }
+  for (let x = -18; x <= 18; x++) for (let z = -206; z <= -180; z++) S(x, Y + 12, z, B.WOOD_PLANKS);
+  S(0, Y + 1, -204, B.TRONO_REI); S(0, Y + 2, -205, B.TRONO_REI); S(0, Y + 3, -205, B.BANDEIRA_BRASIL);
+  S(-2, Y + 1, -204, B.LANTERN); S(2, Y + 1, -204, B.LANTERN);
+  for (const [mx, mz] of [[-8, -196], [8, -196], [-8, -188], [8, -188]] as const) {
+    S(mx, Y + 1, mz, B.MESA_CONSTRUCAO);
+  }
+  S(-17, Y + 1, -205, B.CHEST); S(17, Y + 1, -205, B.CHEST);
+  S(-17, Y + 1, -181, B.BED); S(17, Y + 1, -181, B.BED);
+  for (let z = -171; z >= -203; z--) { S(-1, Y, z, B.TAPETE_VERMELHO); S(0, Y, z, B.TAPETE_VERMELHO); S(1, Y, z, B.TAPETE_VERMELHO); }
+}
+
 export function generateChunkVoxels(cx: number, cz: number): Uint16Array {
   const gen = generateChunkVoxelsSteps(cx, cz);
   let passo = gen.next();
@@ -1929,6 +2099,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
   stampFarm(blocks, cx, cz);
   // Proteção da vila por último: a parede leste é a borda da 2ª plantação.
   stampMuralhaVila(blocks, cx, cz);
+  stampCapital(blocks, cx, cz);
 
   yield; // fatia anti-congelamento
   // 2b. Expanded Highways, Pier Copacabana, Amazonia Bridge, Sertão Outpost, Serra Mirante & Farol Island
@@ -2084,6 +2255,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
     for (let wz = startZ - 4; wz < startZ + CHUNK_SIZE + 4; wz++) {
       if (Math.abs(wx) % 5 !== 2 || Math.abs(wz) % 5 !== 2) continue;
       if (wx >= -21 && wx <= 55 && wz >= -37 && wz <= 21) continue;
+      if (wx >= -60 && wx <= 60 && wz >= -230 && wz <= -110) continue; // Capital
       if (wz >= 4 && wz <= 11 && wx >= -122 && wx <= 74) continue;
       if (wx >= -4 && wx <= 3 && wz >= -112 && wz <= 124) continue;
       if (wx >= -125 && wx <= -100 && wz >= 4 && wz <= 26) continue;
@@ -2129,6 +2301,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
     yield; // fatia anti-congelamento
     for (let wz = startZ - 2; wz < startZ + CHUNK_SIZE + 2; wz++) {
       if (wx >= -21 && wx <= 55 && wz >= -37 && wz <= 21) continue;
+      if (wx >= -60 && wx <= 60 && wz >= -230 && wz <= -110) continue; // Capital
       if (wz >= 4 && wz <= 11 && wx >= -122 && wx <= 74) continue; // estrada
       if (wx >= -125 && wx <= -100 && wz >= 4 && wz <= 26) continue; // posto da chapada
       const biome = getBiomeAt(wx, wz);
@@ -2764,6 +2937,7 @@ function stampMinaAbandonada(blocks: Uint16Array, cx: number, cz: number) {
 
 export const TELEPORT_LOCATIONS = [
   { name: 'Vila Brasilis', x: 2, z: 2, desc: 'Praça central e casinhas' },
+  { name: 'Capital do Brasil', x: 0, z: -128, desc: 'Cidade grande com castelo, rei e cidadãos ao norte' },
   { name: 'Cemitério Subterrâneo', x: -48, z: -48, desc: 'Cemitério debaixo da terra, nas cavernas fundas' },
   { name: 'Pista de Pouso', x: 24, z: -26, desc: 'Hangar com Teco-Teco e Tucano' },
   { name: 'Pier da Praia', x: 56, z: 4, desc: 'Areia, Buggy e Lancha Copacabana' },

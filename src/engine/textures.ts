@@ -191,6 +191,11 @@ export const TILE_INDEX = {
   TOCHA_LADO: 155,
   TOCHA_TOPO: 156,
   TOCHA_CHAMA: 157,
+  PEDRA_CLARA: 158,
+  TELHA_AZUL: 159,
+  BANDEIRA_BRASIL: 160,
+  TAPETE_VERMELHO: 161,
+  TRONO_REI: 162,
 } as const;
 
 export const TELHADO_TILES = {
@@ -477,6 +482,11 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
     case BLOCK_IDS.TOCHA_APAGADA_PAREDE_L:
     case BLOCK_IDS.TOCHA_APAGADA_PAREDE_O:
       return faceDir === 'top' ? TILE_INDEX.TOCHA_TOPO : TILE_INDEX.TOCHA_LADO;
+    case BLOCK_IDS.PEDRA_CLARA: return TILE_INDEX.PEDRA_CLARA;
+    case BLOCK_IDS.TELHA_AZUL: return TILE_INDEX.TELHA_AZUL;
+    case BLOCK_IDS.BANDEIRA_BRASIL: return TILE_INDEX.BANDEIRA_BRASIL;
+    case BLOCK_IDS.TAPETE_VERMELHO: return TILE_INDEX.TAPETE_VERMELHO;
+    case BLOCK_IDS.TRONO_REI: return TILE_INDEX.TRONO_REI;
     default:
       return TILE_INDEX.STONE;
   }
@@ -2147,6 +2157,39 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   });
   // Tocha (lateral): graveto grosso de madeira com a ponta de carvao
   // escura em cima e brasa laranja — desenho encorpado, nada fininho.
+
+  // Castelo da Capital: pedra clara de tijolos grandes, telha azul
+  // escura, estandarte verde-amarelo, tapete vermelho e trono dourado.
+  drawTile(ctx, TILE_INDEX.PEDRA_CLARA, (x, y) => {
+    const junta = y % 4 === 3 || (x + (Math.floor(y / 4) % 2) * 4) % 8 === 7;
+    if (junta) return '#8a867e';
+    return (x * 7 + y * 13) % 11 === 0 ? '#c4c0b8' : '#dcd8d0';
+  });
+  drawTile(ctx, TILE_INDEX.TELHA_AZUL, (x, y) => {
+    if (y % 4 === 3) return '#172554';
+    if ((x + Math.floor(y / 4) * 2) % 4 === 3) return '#1e40af';
+    return (x + y) % 7 === 0 ? '#2563eb' : '#1e3a8a';
+  });
+  drawTile(ctx, TILE_INDEX.BANDEIRA_BRASIL, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15) return '#a16207';
+    const dx = Math.abs(x - 7.5), dy = Math.abs(y - 7.5);
+    if (dx / 6 + dy / 4.5 < 1) {
+      if (Math.hypot(x - 7.5, y - 7.5) < 2.2) return '#1d4ed8';
+      return '#facc15';
+    }
+    return '#16a34a';
+  });
+  drawTile(ctx, TILE_INDEX.TAPETE_VERMELHO, (x, y) => {
+    if (x < 2 || x > 13) return '#facc15';
+    if (x === 2 || x === 13) return '#7f1d1d';
+    return (x * 3 + y * 5) % 9 === 0 ? '#991b1b' : '#b91c1c';
+  });
+  drawTile(ctx, TILE_INDEX.TRONO_REI, (x, y) => {
+    if (y < 3) return '#facc15';
+    if (x < 3 || x > 12) return '#ca8a04';
+    if (Math.hypot(x - 7.5, y - 8) < 2.4) return '#facc15';
+    return '#b91c1c';
+  });
   drawTile(ctx, TILE_INDEX.TOCHA_LADO, (x, y) => {
     if (y <= 3) {
       const r = noiseByte(x, y, 349);

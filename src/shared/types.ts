@@ -202,6 +202,11 @@ export const BLOCK_IDS = {
   TOCHA_APAGADA_PAREDE_S: 632,
   TOCHA_APAGADA_PAREDE_L: 633,
   TOCHA_APAGADA_PAREDE_O: 634,
+  PEDRA_CLARA: 635,
+  TELHA_AZUL: 636,
+  BANDEIRA_BRASIL: 637,
+  TAPETE_VERMELHO: 638,
+  TRONO_REI: 639,
 } as const;
 
 /** Tocha colocada (chao ou parede)? */
@@ -2947,6 +2952,20 @@ for (let id = BLOCK_IDS.TOCHA; id <= BLOCK_IDS.TOCHA_APAGADA_PAREDE_O; id++) {
   };
 }
 
+for (const [id, name, previewColor, accentColor] of [
+  [BLOCK_IDS.PEDRA_CLARA, 'Pedra Clara do Castelo', '#d6d3cd', '#8a867e'],
+  [BLOCK_IDS.TELHA_AZUL, 'Telha Azul Real', '#1e3a8a', '#172554'],
+  [BLOCK_IDS.BANDEIRA_BRASIL, 'Estandarte do Brasil', '#16a34a', '#facc15'],
+  [BLOCK_IDS.TAPETE_VERMELHO, 'Tapete Vermelho Real', '#b91c1c', '#7f1d1d'],
+  [BLOCK_IDS.TRONO_REI, 'Trono do Rei', '#facc15', '#b91c1c'],
+] as [number, string, string, string][]) {
+  BLOCK_DEFS[id] = {
+    id, name, category: 'construcao', transparent: false, solid: true,
+    previewColor, accentColor,
+  };
+  BLOCK_MINING[id] = { hardness: 1.2, preferredTool: 'pickaxe', minPickaxeTier: 0 };
+}
+
 export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.GRASS,
   BLOCK_IDS.DIRT,
@@ -2963,6 +2982,11 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.GLASS,
   BLOCK_IDS.FURNACE,
   BLOCK_IDS.TOCHA,
+  BLOCK_IDS.PEDRA_CLARA,
+  BLOCK_IDS.TELHA_AZUL,
+  BLOCK_IDS.BANDEIRA_BRASIL,
+  BLOCK_IDS.TAPETE_VERMELHO,
+  BLOCK_IDS.TRONO_REI,
   BLOCK_IDS.LANTERN,
   BLOCK_IDS.GOLD_EMERALD,
   BLOCK_IDS.COAL_ORE,
