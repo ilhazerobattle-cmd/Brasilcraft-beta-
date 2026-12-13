@@ -102,6 +102,7 @@ import {
   blocosMuralhaVila,
   WATER_LEVEL,
   WORLD_HEIGHT,
+  WORLD_Y_MIN,
 } from './noise.ts';
 import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, JACARE_SPAWNS, type NpcProfile } from './npcs.ts';
 import {
@@ -2813,7 +2814,7 @@ export class BrasilWorldEngine {
   private aguaProibidaNaCelula(
     x: number, y: number, z: number, temSolidoAcima: boolean,
   ): boolean {
-    if (y < 1) return false;
+    if (y <= WORLD_Y_MIN) return false;
     if (this.dimension === 'overworld') {
       // Canal da plantação (sul e leste) e cocho da farm: y 18, superfície.
       if (y === BASE_GROUND_Y && (
@@ -2831,7 +2832,7 @@ export class BrasilWorldEngine {
   }
 
   private ehCelulaDeCaverna(x: number, y: number, z: number): boolean {
-    if (y < 1) return false;
+    if (y <= WORLD_Y_MIN) return false;
     // Atalhos sem varrer a coluna (rio/mar e piso duro decidem antes).
     if (this.aguaProibidaNaCelula(x, y, z, false)) return true;
     if (this.dimension === 'overworld' && y > getTerrainHeight(x, z)) return false;
@@ -2887,7 +2888,7 @@ export class BrasilWorldEngine {
   }
 
   private agendarFluido(x: number, y: number, z: number, id?: number) {
-    if (y < 1 || y >= WORLD_HEIGHT - 1) return;
+    if (y <= WORLD_Y_MIN || y >= WORLD_HEIGHT - 1) return;
     const bid = id ?? this.getBlockAt(x, y, z);
     if (!this.ehFluido(bid)) return;
     if (this.fluidQueue.size > 4000) return;
@@ -2967,7 +2968,7 @@ export class BrasilWorldEngine {
       if (data) {
         const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
         const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-        data[(y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = blockId;
+        data[((y - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = blockId;
       }
       this.agendarSalvarEdicoes();
       this.sendWs({ type: 'block:set', x, y, z, blockId });
@@ -3317,7 +3318,7 @@ export class BrasilWorldEngine {
           const x = px - raio + (col % lado);
           const z = pz - raio + Math.floor(col / lado);
           for (let y = py - 14; y <= py + 14; y++) {
-            if (y < 1 || y >= WORLD_HEIGHT - 1) continue;
+            if (y <= WORLD_Y_MIN || y >= WORLD_HEIGHT - 1) continue;
             if (this.getBlockAtSemGerar(x, y, z) !== BLOCK_IDS.WATER) continue;
             // Caverna seca absoluta: água em célula proibida acorda
             // para secar mesmo cercada de água/parede (caverna inundada
@@ -5079,8 +5080,8 @@ export class BrasilWorldEngine {
           const [ex, ey, ez] = ekey.split(',').map(Number);
           const lx = ex - startX;
           const lz = ez - startZ;
-          if (ey >= 0 && ey < WORLD_HEIGHT) {
-            data[(ey * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = bid;
+          if (ey >= WORLD_Y_MIN && ey < WORLD_HEIGHT) {
+            data[((ey - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = bid;
           }
         }
       }
@@ -5097,12 +5098,12 @@ export class BrasilWorldEngine {
           const wx = startX + lx;
           for (let lz = 0; lz < CHUNK_SIZE; lz++) {
             const wz = startZ + lz;
-            for (let y = 1; y < WORLD_HEIGHT; y++) {
+            for (let y = WORLD_Y_MIN + 1; y < WORLD_HEIGHT; y++) {
               const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
               if (data[idx] !== BLOCK_IDS.WATER) continue;
               let temSolidoAcima = false;
               for (let ty = y + 1; ty < WORLD_HEIGHT; ty++) {
-                const tid = data[(ty * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
+                const tid = data[((ty - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
                 if (
                   BLOCK_DEFS[tid]?.solid &&
                   tid !== BLOCK_IDS.LEAVES_GREEN &&
@@ -5144,7 +5145,7 @@ export class BrasilWorldEngine {
     const bx = Math.floor(wx);
     const by = Math.floor(wy);
     const bz = Math.floor(wz);
-    if (by < 0) return BLOCK_IDS.STONE;
+    if (by < WORLD_Y_MIN) return BLOCK_IDS.STONE;
     if (by >= WORLD_HEIGHT) return BLOCK_IDS.AIR;
 
     const editKey = `${bx},${by},${bz}`;
@@ -5156,7 +5157,7 @@ export class BrasilWorldEngine {
     const data = this.ensureChunkData(cx, cz);
     const lx = ((bx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
     const lz = ((bz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-    return data[(by * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
+    return data[((by - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
   };
 
   /** Le bloco sem gerar chunk novo (varredura nao pode congelar). */
@@ -5164,7 +5165,7 @@ export class BrasilWorldEngine {
     const bx = Math.floor(wx);
     const by = Math.floor(wy);
     const bz = Math.floor(wz);
-    if (by < 0) return BLOCK_IDS.STONE;
+    if (by < WORLD_Y_MIN) return BLOCK_IDS.STONE;
     if (by >= WORLD_HEIGHT) return BLOCK_IDS.AIR;
     const edited = this.blockEdits.get(`${bx},${by},${bz}`);
     if (edited !== undefined) return edited;
@@ -5174,7 +5175,7 @@ export class BrasilWorldEngine {
     if (!data) return BLOCK_IDS.AIR;
     const lx = ((bx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
     const lz = ((bz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-    return data[(by * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
+    return data[((by - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
   };
 
   private setBlockLocal(wx: number, wy: number, wz: number, blockId: number) {
@@ -5182,7 +5183,7 @@ export class BrasilWorldEngine {
     const bx = Math.floor(wx);
     const by = Math.floor(wy);
     const bz = Math.floor(wz);
-    if (by < 1 || by >= WORLD_HEIGHT - 1) return;
+    if (by <= WORLD_Y_MIN || by >= WORLD_HEIGHT - 1) return;
 
     // Baú de madeira apagado por cima (dono/online/fluido): o que
     // estava guardado cai no chão, não some. Ao quebrar segurando o
@@ -5220,7 +5221,7 @@ export class BrasilWorldEngine {
     if (data) {
       const lx = ((bx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
       const lz = ((bz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-      data[(by * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = blockId;
+      data[((by - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = blockId;
     }
 
     if (this.remeshEmLote > 0) this.agendarRemesh(cx, cz);
@@ -5395,7 +5396,7 @@ export class BrasilWorldEngine {
       const bx = Math.floor(b.x);
       const by = Math.floor(b.y);
       const bz = Math.floor(b.z);
-      if (by < 1 || by >= WORLD_HEIGHT - 1) continue;
+      if (by <= WORLD_Y_MIN || by >= WORLD_HEIGHT - 1) continue;
       if (b.bloco !== BLOCK_IDS.WATER && b.bloco !== BLOCK_IDS.LAVA) {
         this.fluidCells.delete(`${bx},${by},${bz}`);
       }
@@ -5406,7 +5407,7 @@ export class BrasilWorldEngine {
       if (data) {
         const lx = ((bx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
         const lz = ((bz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-        data[(by * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = b.bloco;
+        data[((by - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = b.bloco;
       }
       chunks.add(this.chunkKey(cx, cz));
       const lx = ((bx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
@@ -5882,7 +5883,7 @@ export class BrasilWorldEngine {
       colunas.add(chave);
       for (let dy = 2; dy <= 5; dy++) {
         const y = b.y - dy;
-        if (y < 1) break;
+        if (y <= WORLD_Y_MIN) break;
         const atual = this.getBlockAt(b.x, y, b.z);
         if (atual === BLOCK_IDS.AIR || atual === BLOCK_IDS.WATER) {
           extras.push({ x: b.x, y, z: b.z, bloco: BLOCK_IDS.PEDRA_QUEBRADA });
@@ -6196,7 +6197,7 @@ export class BrasilWorldEngine {
           const cx = Math.floor(x) + dx + 0.5;
           const cz = Math.floor(z) + dz + 0.5;
           const cy = y + dy;
-          if (cy < 1) continue;
+          if (cy <= WORLD_Y_MIN) continue;
           if (!this.collidesPlayer(cx, cy, cz)) {
             candidatos.push({ x: cx, y: cy, z: cz, custo: Math.hypot(dx, dz) + Math.abs(dy) * 1.5 });
           }
@@ -7960,7 +7961,7 @@ export class BrasilWorldEngine {
     const tx = target.blockId === BLOCK_IDS.WATER || target.blockId === BLOCK_IDS.LAVA ? target.x : target.x + target.nx;
     const ty = target.blockId === BLOCK_IDS.WATER || target.blockId === BLOCK_IDS.LAVA ? target.y : target.y + target.ny;
     const tz = target.blockId === BLOCK_IDS.WATER || target.blockId === BLOCK_IDS.LAVA ? target.z : target.z + target.nz;
-    if (ty < 1 || ty >= WORLD_HEIGHT - 1) return true;
+    if (ty <= WORLD_Y_MIN || ty >= WORLD_HEIGHT - 1) return true;
     const existing = this.getBlockAt(tx, ty, tz);
     if (existing !== BLOCK_IDS.AIR && existing !== BLOCK_IDS.WATER && existing !== BLOCK_IDS.LAVA) {
       this.callbacks.onPlayerStatusMsg?.('Não dá para despejar aí — mire num lugar livre.');
@@ -8174,7 +8175,7 @@ export class BrasilWorldEngine {
       const tx = this.targetBlock.x + this.targetBlock.nx;
       const ty = this.targetBlock.y + this.targetBlock.ny;
       const tz = this.targetBlock.z + this.targetBlock.nz;
-      if (ty < 1 || ty >= WORLD_HEIGHT - 1) return;
+      if (ty <= WORLD_Y_MIN || ty >= WORLD_HEIGHT - 1) return;
       const existente = this.getBlockAt(tx, ty, tz);
       if (existente !== BLOCK_IDS.AIR && existente !== BLOCK_IDS.WATER &&
           existente !== BLOCK_IDS.LAVA && existente !== BLOCK_IDS.BROTO) return;
@@ -8219,7 +8220,7 @@ export class BrasilWorldEngine {
         chao === BLOCK_IDS.TERRA_VERMELHA || chao === placeId;
       const noJogadorCacto = tx === Math.floor(this.pos.x) && tz === Math.floor(this.pos.z) &&
         (ty === Math.floor(this.pos.y) || ty === Math.floor(this.pos.y) + 1);
-      if (ty < 1 || ty >= WORLD_HEIGHT - 1 || this.getBlockAt(tx, ty, tz) !== BLOCK_IDS.AIR || !chaoOk || noJogadorCacto) {
+      if (ty <= WORLD_Y_MIN || ty >= WORLD_HEIGHT - 1 || this.getBlockAt(tx, ty, tz) !== BLOCK_IDS.AIR || !chaoOk || noJogadorCacto) {
         this.callbacks.onPlayerStatusMsg?.('🌵 Cacto só planta em areia ou terra seca do sertão, com espaço livre em cima.');
         return;
       }
@@ -8251,7 +8252,7 @@ export class BrasilWorldEngine {
       const pby = Math.floor(this.pos.y);
       const noJogador = (bx: number, bz: number) =>
         bx === pbx && bz === pbz && (ty === pby || ty === pby + 1);
-      if (ty < 1 || ty >= WORLD_HEIGHT - 1 || !livre(tx, tz) || !livre(cx, cz) ||
+      if (ty <= WORLD_Y_MIN || ty >= WORLD_HEIGHT - 1 || !livre(tx, tz) || !livre(cx, cz) ||
           noJogador(tx, tz) || noJogador(cx, cz)) {
         this.callbacks.onPlayerStatusMsg?.(
           '🛏️ A cama inteira precisa de 2 blocos livres lado a lado, com chão embaixo. Mira num lugar com espaço.',
@@ -8280,7 +8281,7 @@ export class BrasilWorldEngine {
       const pbz = Math.floor(this.pos.z);
       const pby = Math.floor(this.pos.y);
       const noJogador = tx === pbx && tz === pbz && (ty === pby || ty + 1 === pby || ty === pby + 1);
-      if (ty < 1 || ty + 1 >= WORLD_HEIGHT ||
+      if (ty <= WORLD_Y_MIN || ty + 1 >= WORLD_HEIGHT ||
           this.getBlockAt(tx, ty, tz) !== BLOCK_IDS.AIR ||
           this.getBlockAt(tx, ty + 1, tz) !== BLOCK_IDS.AIR ||
           this.getBlockAt(tx, ty - 1, tz) === BLOCK_IDS.AIR ||
@@ -8331,7 +8332,7 @@ export class BrasilWorldEngine {
       const pbx = Math.floor(this.pos.x);
       const pbz = Math.floor(this.pos.z);
       const pby = Math.floor(this.pos.y);
-      const cabe = by >= 1 && by + 4 < WORLD_HEIGHT && celulas.every((c) => {
+      const cabe = by > WORLD_Y_MIN && by + 4 < WORLD_HEIGHT && celulas.every((c) => {
         const atual = this.getBlockAt(c.x, c.y, c.z);
         const livre = atual === BLOCK_IDS.AIR || atual === BLOCK_IDS.BROTO ||
           atual === BLOCK_IDS.PLANTA_DOURADA || atual === BLOCK_IDS.PLANTA_SOMBRIA;
@@ -8374,7 +8375,7 @@ export class BrasilWorldEngine {
       else if (this.targetBlock.nz === -1) variante = BLOCK_IDS.TOCHA_PAREDE_S;
       else if (this.targetBlock.nx === -1) variante = BLOCK_IDS.TOCHA_PAREDE_L;
       else if (this.targetBlock.nx === 1) variante = BLOCK_IDS.TOCHA_PAREDE_O;
-      if (!variante || ty < 1 || ty >= WORLD_HEIGHT - 1 || !BLOCK_DEFS[apoio]?.solid ||
+      if (!variante || ty <= WORLD_Y_MIN || ty >= WORLD_HEIGHT - 1 || !BLOCK_DEFS[apoio]?.solid ||
           (destino !== BLOCK_IDS.AIR && destino !== BLOCK_IDS.BROTO)) {
         this.callbacks.onPlayerStatusMsg?.('🔥 A tocha vai no chão ou na parede: mira no topo ou na lateral de um bloco sólido, com espaço livre.');
         return;
@@ -8398,7 +8399,7 @@ export class BrasilWorldEngine {
       const naParede = placeId === BLOCK_IDS.FIO_BRASA_VIVA &&
         (this.targetBlock.nx !== 0 || this.targetBlock.nz !== 0) &&
         BLOCK_DEFS[this.getBlockAt(this.targetBlock.x, this.targetBlock.y, this.targetBlock.z)]?.solid;
-      if (ty < 1 || ty >= WORLD_HEIGHT - 1 || (!noChao && !naParede) ||
+      if (ty <= WORLD_Y_MIN || ty >= WORLD_HEIGHT - 1 || (!noChao && !naParede) ||
           this.getBlockAt(tx, ty, tz) !== BLOCK_IDS.AIR) {
         this.callbacks.onPlayerStatusMsg?.(
           ehPlacaPressao(placeId)
@@ -8462,7 +8463,7 @@ export class BrasilWorldEngine {
         tz = bz;
       }
     }
-    if (ty < 1 || ty >= WORLD_HEIGHT - 1) return;
+    if (ty <= WORLD_Y_MIN || ty >= WORLD_HEIGHT - 1) return;
 
     const pbx = Math.floor(this.pos.x);
     const pbz = Math.floor(this.pos.z);
@@ -13709,14 +13710,14 @@ export class BrasilWorldEngine {
         // Morreu no vazio: a tela de morte aparece e o corpo para de cair.
         this.vel.set(0, 0, 0);
       }
-    } else if (this.pos.y < 0.2 && !inWater && !inLava) {
+    } else if (this.pos.y < WORLD_Y_MIN + 0.2 && !inWater && !inLava) {
       // Caiu para fora do mundo de verdade (buraco na rocha-mãe):
       // pousa no chão logo abaixo daqui, sem teleportar para a
       // superfície. O mar de lava fica em y 1/2 sobre a rocha de
       // y 0 — afundando na lava os pés chegam a y 1 e o resgate
       // antigo (pos.y < 1.5) jogava a pessoa para terra firme na
       // superfície. Dentro da lava/água nunca teleporta.
-      this.pos.y = this.getFloorBelow(this.pos.x, Math.max(2, this.pos.y + 2), this.pos.z) + 0.05;
+      this.pos.y = this.getFloorBelow(this.pos.x, this.pos.y + 2, this.pos.z) + 0.05;
       this.fallPeakY = this.pos.y;
       this.vel.y = 0;
     }

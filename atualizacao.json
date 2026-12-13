@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121191,
-  "marca": "brilho · 13/12",
+  "versionCode": 2026121192,
+  "marca": "caverna-funda · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "BRILHO DO JOGO NAS CONFIGURACOES: agora tem um slider grande de brilho nas Configuracoes (no lobby e dentro do jogo, no menu de engrenagem), igual ao brilho do Minecraft. Aumenta o brilho pra ver BEM MELHOR a caverna escura e a noite, sem lavar o dia la fora. 50% e o visual de sempre; o valor que voce escolher fica salvo no aparelho e aplica na hora, sem precisar reiniciar. Instala por cima pra nao perder o mundo!"
+  "novidades": "CAVERNA MAIS FUNDA + CHAO LIVRE: a rocha-mae desceu bem mais pra baixo e agora a caverna tem 42 blocos de profundidade (antes eram 18), SEM apagar seu mundo salvo: suas construcoes, baus e itens continuam no mesmo lugar. Desce pela descida em espiral ou explorando a caverna: embaixo tem pedra profunda escura, cavernoes interligados, minerio bom bem fundo, masmorra funda e pocinhas de lava pra contornar andando (nada de mar de lava). E tirei as estalagmites do chao, que atrapalhavam muito pra andar: agora o chao da caverna fica livre e as pontas de pedra ficam so penduradas no teto. Vale pras cavernas novas e pras que voce ja explorou. Instala por cima pra nao perder o mundo!"
 }

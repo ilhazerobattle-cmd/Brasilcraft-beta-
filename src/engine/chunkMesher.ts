@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BLOCK_DEFS, BLOCK_IDS, TELHADO_PECA, direcaoTocha, ehCabecaPistao, ehTochaAcesa, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhadoNovo, ehTocha, infoPistao, infoTelhadoNovo, placaPressaoBase } from '../shared/types.ts';
-import { CHUNK_SIZE, WORLD_HEIGHT } from './noise.ts';
+import { CHUNK_SIZE, WORLD_HEIGHT, WORLD_Y_MIN } from './noise.ts';
 import { getBlockFaceTile, getTileUVRect, TELHADO_TILES, TILE_INDEX, type WorldMaterials } from './textures.ts';
 
 interface FaceDef {
@@ -181,12 +181,12 @@ function* buildChunkMeshSteps(
   // planta; terra arada rebaixada; cerca com mourão e travessas;
   // portão em painel; cama baixinha ocupando 1x2 (pé + cabeceira).
   const blocoVizinho = (wx: number, wy: number, wz: number): number => {
-    if (wy < 0) return BLOCK_IDS.STONE;
+    if (wy < WORLD_Y_MIN) return BLOCK_IDS.STONE;
     if (wy >= WORLD_HEIGHT) return BLOCK_IDS.AIR;
     const nlx = wx - startX;
     const nlz = wz - startZ;
     if (nlx >= 0 && nlx < CHUNK_SIZE && nlz >= 0 && nlz < CHUNK_SIZE) {
-      return chunkBlocks[(wy * CHUNK_SIZE + nlz) * CHUNK_SIZE + nlx];
+      return chunkBlocks[((wy - WORLD_Y_MIN) * CHUNK_SIZE + nlz) * CHUNK_SIZE + nlx];
     }
     return getBlockAtWorld(wx, wy, wz);
   };
@@ -258,19 +258,21 @@ function* buildChunkMeshSteps(
 
 
   // Find highest non-air voxel Y in this chunk to skip upper empty sky rows
-  let maxY = 0;
+  // (índice do array; Y do mundo = índice + WORLD_Y_MIN, fundo em -24)
+  let maxYi = 0;
   for (let i = chunkBlocks.length - 1; i >= 0; i--) {
     if (chunkBlocks[i] !== 0) {
-      maxY = Math.floor(i / sliceStride);
+      maxYi = Math.floor(i / sliceStride);
       break;
     }
   }
 
-  for (let y = 0; y <= maxY; y++) {
+  for (let yi = 0; yi <= maxYi; yi++) {
+    const y = yi + WORLD_Y_MIN;
     // Fatia anti-congelamento: pausa entre camadas para o motor
     // montar o chunk em vários frames dentro do orçamento.
-    if (y > 0) yield;
-    const yOff = y * sliceStride;
+    if (yi > 0) yield;
+    const yOff = yi * sliceStride;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = startZ + lz;
       const zOff = yOff + lz * CHUNK_SIZE;
@@ -1184,7 +1186,7 @@ function* buildChunkMeshSteps(
           const nz = wz + face.dir[2];
 
           let neighbor: number;
-          if (ny < 0) {
+          if (ny < WORLD_Y_MIN) {
             neighbor = BLOCK_IDS.STONE;
           } else if (ny >= WORLD_HEIGHT) {
             neighbor = BLOCK_IDS.AIR;
@@ -1192,7 +1194,7 @@ function* buildChunkMeshSteps(
             const nlx = lx + face.dir[0];
             const nlz = lz + face.dir[2];
             if (nlx >= 0 && nlx < CHUNK_SIZE && nlz >= 0 && nlz < CHUNK_SIZE) {
-              neighbor = chunkBlocks[(ny * CHUNK_SIZE + nlz) * CHUNK_SIZE + nlx];
+              neighbor = chunkBlocks[((ny - WORLD_Y_MIN) * CHUNK_SIZE + nlz) * CHUNK_SIZE + nlx];
             } else {
               neighbor = getBlockAtWorld(nx, ny, nz);
             }
