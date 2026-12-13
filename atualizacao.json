@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121192,
-  "marca": "caverna-funda · 13/12",
+  "versionCode": 2026121193,
+  "marca": "hud-quebrar · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "CAVERNA MAIS FUNDA + CHAO LIVRE: a rocha-mae desceu bem mais pra baixo e agora a caverna tem 42 blocos de profundidade (antes eram 18), SEM apagar seu mundo salvo: suas construcoes, baus e itens continuam no mesmo lugar. Desce pela descida em espiral ou explorando a caverna: embaixo tem pedra profunda escura, cavernoes interligados, minerio bom bem fundo, masmorra funda e pocinhas de lava pra contornar andando (nada de mar de lava). E tirei as estalagmites do chao, que atrapalhavam muito pra andar: agora o chao da caverna fica livre e as pontas de pedra ficam so penduradas no teto. Vale pras cavernas novas e pras que voce ja explorou. Instala por cima pra nao perder o mundo!"
+  "novidades": "ARRUMADO O BUG DE QUEBRAR CAMA, BAU E TOCHA: no fundo da caverna nova nao dava pra quebrar cama, bau, tocha nem nenhum bloco la embaixo (ficou uma trava antiga de quando o fundo do mundo era mais alto) - agora quebra tudo normal, so a rocha-mae continua inquebravel. E agora segurar o dedo na tela sobre o bloco tambem quebra ele, igual ao Minecraft de celular: toque rapido continua abrindo o bau e dormindo na cama, segurar quebra. O botao Quebrar do HUD tambem nao muda mais de lugar quando aparece o botao de abrir bau/fornalha. Instala por cima pra nao perder o mundo!"
 }

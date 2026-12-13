@@ -78,6 +78,7 @@ export function TouchGamepadHud({
   onAction,
 }: TouchGamepadHudProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
+  const quebrarPointerId = useRef<number | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [drag, setDrag] = useState<DragState | null>(null);
 
@@ -289,11 +290,22 @@ export function TouchGamepadHud({
                 <button
                   onPointerDown={(e) => {
                     e.preventDefault();
+                    quebrarPointerId.current = e.pointerId;
                     e.currentTarget.setPointerCapture(e.pointerId);
                     onBreakHold(true);
                   }}
-                  onPointerUp={() => onBreakHold(false)}
-                  onPointerCancel={() => onBreakHold(false)}
+                  onPointerUp={(e) => {
+                    // Só o dedo que apertou solta a quebra: outro toque
+                    // (girar a câmera/analógico) não cancela no meio.
+                    if (quebrarPointerId.current !== e.pointerId) return;
+                    quebrarPointerId.current = null;
+                    onBreakHold(false);
+                  }}
+                  onPointerCancel={(e) => {
+                    if (quebrarPointerId.current !== e.pointerId) return;
+                    quebrarPointerId.current = null;
+                    onBreakHold(false);
+                  }}
                   className={`${btnPrimary} border-rose-400/40 bg-slate-950/90 text-rose-300`}
                 >
                   <Hammer className="h-3.5 w-3.5" />
@@ -412,7 +424,7 @@ export function TouchGamepadHud({
               </>
             )}
 
-            {(hasNearbyAction || inVehicle) && (
+            {(hasNearbyAction || inVehicle) ? (
               <button
                 onClick={() => onAction('vehicle')}
                 className="col-span-2 flex h-8 items-center justify-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-500/90 px-3 text-[10px] font-extrabold text-slate-950 active:scale-95"
@@ -420,6 +432,11 @@ export function TouchGamepadHud({
                 <Hand className="h-3.5 w-3.5" />
                 <span>{inVehicle ? 'Sair (E)' : nearbyLabel}</span>
               </button>
+            ) : (
+              // Espaço reservado: sem ele, o botão de ação (Abrir Baú
+              // etc.) aparecia e empurrava o botão Quebrar pra cima
+              // bem na hora de segurar pra quebrar cama/baú/tocha.
+              <div aria-hidden className="pointer-events-none col-span-2 h-8" />
             )}
           </div>
           {editMode && (

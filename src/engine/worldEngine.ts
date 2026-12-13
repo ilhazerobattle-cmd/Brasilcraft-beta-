@@ -984,6 +984,10 @@ export class BrasilWorldEngine {
   // posição e hora do início do toque, para saber se foi um toque
   // (selecionar/marcar spawn) ou um arrastar (girar a câmera).
   private touchTapStart = { x: 0, y: 0, at: 0 };
+  // Segurar o dedo na tela sobre o bloco quebra ele, igual ao
+  // Minecraft de celular (toque rápido continua usando/abindo).
+  private toqueQuebrando = false;
+  private toqueQuebrarTimer: ReturnType<typeof setTimeout> | null = null;
   public menuOpen = false;
   // Setinha do controle Bluetooth nas telas (inventario/mochila/
   // grade/bau/configuracoes), igual ao Minecraft de console.
@@ -1969,6 +1973,18 @@ export class BrasilWorldEngine {
       this.lookTouchId = t.identifier;
       this.lookTouchLast = { x: t.clientX, y: t.clientY };
       this.touchTapStart = { x: t.clientX, y: t.clientY, at: performance.now() };
+      // Dedo parado na tela por um instante = segurar pra quebrar o
+      // bloco da mira (cama/baú/tocha inclusive). Arrastar antes
+      // disso cancela e vira só girar a câmera, como sempre.
+      const idToque = t.identifier;
+      if (this.toqueQuebrarTimer) clearTimeout(this.toqueQuebrarTimer);
+      this.toqueQuebrarTimer = setTimeout(() => {
+        this.toqueQuebrarTimer = null;
+        if (this.lookTouchId !== idToque || this.menuOpen || this.chatFocused || this.activeVehicleId) return;
+        if (this.modoSelecao !== 'nenhum') return;
+        this.toqueQuebrando = true;
+        this.tryAttackMob();
+      }, 380);
     }
   };
 
@@ -1978,6 +1994,13 @@ export class BrasilWorldEngine {
       const t = e.changedTouches[i];
       if (t.identifier === this.lookTouchId) {
         e.preventDefault();
+        // Arrastou antes de virar "segurar pra quebrar": cancela a
+        // quebra e o toque fica só girando a câmera.
+        if (!this.toqueQuebrando && this.toqueQuebrarTimer &&
+            Math.hypot(t.clientX - this.touchTapStart.x, t.clientY - this.touchTapStart.y) > 14) {
+          clearTimeout(this.toqueQuebrarTimer);
+          this.toqueQuebrarTimer = null;
+        }
         const dx = t.clientX - this.lookTouchLast.x;
         const dy = t.clientY - this.lookTouchLast.y;
         this.lookTouchLast = { x: t.clientX, y: t.clientY };
@@ -2005,6 +2028,19 @@ export class BrasilWorldEngine {
           performance.now() - this.touchTapStart.at < 350 &&
           Math.hypot(t.clientX - this.touchTapStart.x, t.clientY - this.touchTapStart.y) < 14;
         this.lookTouchId = null;
+        if (this.toqueQuebrarTimer) {
+          clearTimeout(this.toqueQuebrarTimer);
+          this.toqueQuebrarTimer = null;
+        }
+        if (this.toqueQuebrando) {
+          // Estava quebrando segurando o dedo: soltar para de quebrar
+          // e NÃO abre/dorme no bloco (usar continua no toque rápido).
+          this.toqueQuebrando = false;
+          this.mineProgress = 0;
+          this.miningTargetKey = '';
+          this.crackMesh.visible = false;
+          break;
+        }
         if (foiToque && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
           if (this.modoSelecao === 'nenhum') {
             // Vale o primeiro alvo do toque (cama/baú/fornalha/...).
@@ -2568,7 +2604,7 @@ export class BrasilWorldEngine {
       this.tryAttackMob();
     }
     this.miningHeld = held;
-    if (!held) {
+    if (!held && !this.toqueQuebrando) {
       this.mineProgress = 0;
       this.crackMesh.visible = false;
     }
@@ -7727,9 +7763,11 @@ export class BrasilWorldEngine {
     if (this.tryAttackMob()) return;
     if (!this.targetBlock) return;
     const { x, y, z } = this.targetBlock;
-    if (y <= 1) return;
     const prevId = this.getBlockAt(x, y, z);
-    if (prevId === BLOCK_IDS.AIR || prevId === BLOCK_IDS.WATER) return;
+    // Só a rocha-mãe não quebra. A trava antiga era "y <= 1" (quando
+    // o fundo era Y 0); com a caverna funda (rocha-mãe em Y -24) ela
+    // impedia quebrar cama/baú/tocha e qualquer bloco lá embaixo.
+    if (prevId === BLOCK_IDS.AIR || prevId === BLOCK_IDS.WATER || prevId === BLOCK_IDS.ROCHA_MAE) return;
     const spec = BLOCK_MINING[prevId] ?? { hardness: 0.7, preferredTool: 'any', minPickaxeTier: 0 };
     const tool = getItemInfo(this.heldBlock);
     if (!this.creativeMode && spec.minPickaxeTier > 0 && (!tool || tool.kind !== 'pickaxe' || tool.tier < spec.minPickaxeTier)) {
@@ -7772,7 +7810,7 @@ export class BrasilWorldEngine {
   }
 
   private updateMining(dt: number) {
-    const isMining = this.miningHeld && !this.morto && !this.menuOpen && !this.chatFocused && !this.activeVehicleId;
+    const isMining = (this.miningHeld || this.toqueQuebrando) && !this.morto && !this.menuOpen && !this.chatFocused && !this.activeVehicleId;
     // Cama na mira: segurar o botão de quebrar quebra a cama (dureza 1,
     // igual ao bloco Cama Brasileira; machado quebra mais rápido).
     if (isMining) {
@@ -7822,7 +7860,9 @@ export class BrasilWorldEngine {
     }
 
     const { x, y, z } = this.targetBlock;
-    if (y <= 1) {
+    // Só a rocha-mãe não quebra (ver breakTargetBlockInstant): a
+    // trava antiga "y <= 1" travava a quebra no fundo da caverna.
+    if (this.getBlockAt(x, y, z) === BLOCK_IDS.ROCHA_MAE) {
       this.crackMesh.visible = false;
       return;
     }

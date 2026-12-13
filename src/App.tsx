@@ -4372,10 +4372,15 @@ export default function App() {
             </div>
           )}
 
+          {/* Avisos [E] são só dica visual (pointer-events-none): eles
+              ficavam no meio da tela pegando o toque, e segurar o dedo
+              sobre cama/baú/tocha não chegava no jogo pra quebrar.
+              Usar continua no toque rápido no bloco, no E e no botão
+              de ação do HUD de toque. */}
           {hud.nearbyVehicle && !hud.inVehicle && (
             <button
               onClick={() => engineRef.current?.triggerTouchAction('vehicle')}
-              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-amber-400/50 bg-slate-950/92 px-3.5 py-1.5 text-xs font-semibold text-amber-300 shadow-lg hover:bg-slate-900"
+              className="pointer-events-none flex items-center gap-2 rounded-lg border border-amber-400/50 bg-slate-950/92 px-3.5 py-1.5 text-xs font-semibold text-amber-300 shadow-lg hover:bg-slate-900"
             >
               {VEHICLE_CATALOG[hud.nearbyVehicle.type].category === 'aviao' ? (
                 <Plane className="h-3.5 w-3.5" />
@@ -4391,7 +4396,7 @@ export default function App() {
           )}
 
           {modoMover !== 'nenhum' && (
-            <div className="pointer-events-auto flex flex-col items-center gap-1 rounded-lg border border-amber-400/50 bg-slate-950/90 px-2 py-1.5 shadow-xl">
+            <div className="pointer-events-none flex flex-col items-center gap-1 rounded-lg border border-amber-400/50 bg-slate-950/90 px-2 py-1.5 shadow-xl">
               <div className="flex items-center gap-1 text-[11px] font-bold text-amber-200">
                 <Move className="h-4 w-4 text-amber-400" />
                 <span>
@@ -4482,7 +4487,7 @@ export default function App() {
           {!hud.inVehicle && !hud.nearbyVehicle && hud.nearbyChest && (
             <button
               onClick={() => setActiveChest(hud.nearbyChest)}
-              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3.5 py-1.5 text-xs font-bold text-amber-200 shadow-lg hover:bg-amber-900"
+              className="pointer-events-none flex items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3.5 py-1.5 text-xs font-bold text-amber-200 shadow-lg hover:bg-amber-900"
             >
               <Gem className="h-3.5 w-3.5 text-amber-400" />
               <span>
@@ -4494,7 +4499,7 @@ export default function App() {
           {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && hud.nearbyBauKey && (
             <button
               onClick={() => engineRef.current?.abrirBau(hud.nearbyBauKey!)}
-              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3.5 py-1.5 text-xs font-bold text-amber-200 shadow-lg hover:bg-amber-900"
+              className="pointer-events-none flex items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3.5 py-1.5 text-xs font-bold text-amber-200 shadow-lg hover:bg-amber-900"
             >
               <Gem className="h-3.5 w-3.5 text-amber-400" />
               <span>[E] Abrir Baú — guardar / tirar itens</span>
@@ -4504,7 +4509,7 @@ export default function App() {
           {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && hud.nearbyFurnaceKey && (
             <button
               onClick={() => { abrirFornalha(hud.nearbyFurnaceKey!); openMenuTab('fornalha'); }}
-              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-orange-400/60 bg-slate-950/92 px-3.5 py-1.5 text-xs font-bold text-orange-300 shadow-lg hover:bg-slate-900"
+              className="pointer-events-none flex items-center gap-2 rounded-lg border border-orange-400/60 bg-slate-950/92 px-3.5 py-1.5 text-xs font-bold text-orange-300 shadow-lg hover:bg-slate-900"
             >
               <Flame className="h-3.5 w-3.5 text-orange-400" />
               <span>[E / Dir.] Abrir Fornalha de Pedra</span>
@@ -4519,7 +4524,7 @@ export default function App() {
                 setMenuOpen(true);
                 if (engineRef.current) engineRef.current.setMenuOpen(true);
               }}
-              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3.5 py-1.5 text-xs font-bold text-amber-200 shadow-lg hover:bg-amber-900"
+              className="pointer-events-none flex items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3.5 py-1.5 text-xs font-bold text-amber-200 shadow-lg hover:bg-amber-900"
             >
               <Hammer className="h-3.5 w-3.5 text-amber-400" />
               <span>[E] Abrir Mesa de Construção — grade 3x3</span>
@@ -4535,7 +4540,7 @@ export default function App() {
                 setMenuOpen(true);
                 if (engineRef.current) engineRef.current.setMenuOpen(true);
               }}
-              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-violet-400/60 bg-violet-950/95 px-3.5 py-1.5 text-xs font-bold text-violet-200 shadow-lg hover:bg-violet-900"
+              className="pointer-events-none flex items-center gap-2 rounded-lg border border-violet-400/60 bg-violet-950/95 px-3.5 py-1.5 text-xs font-bold text-violet-200 shadow-lg hover:bg-violet-900"
             >
               <span>[E] Abrir Mesa de Encantamento ✨</span>
             </button>
@@ -4544,7 +4549,7 @@ export default function App() {
           {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && !hud.nearbyFurnaceKey && !hud.nearbyMesaKey && !hud.nearbyEncantamentoKey && hud.nearbyVitrolaKey && (
             <button
               onClick={() => engineRef.current?.alternarVitrolaNaChave(hud.nearbyVitrolaKey!)}
-              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-green-400/60 bg-green-950/95 px-3.5 py-1.5 text-xs font-bold text-green-200 shadow-lg hover:bg-green-900"
+              className="pointer-events-none flex items-center gap-2 rounded-lg border border-green-400/60 bg-green-950/95 px-3.5 py-1.5 text-xs font-bold text-green-200 shadow-lg hover:bg-green-900"
             >
               <span>
                 {hud.vitrolaTocandoNome
@@ -4557,7 +4562,7 @@ export default function App() {
           {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && !hud.nearbyFurnaceKey && !hud.nearbyMesaKey && !hud.nearbyEncantamentoKey && hud.nearbyNpc && (
             <button
               onClick={() => engineRef.current?.talkToNearbyNpc()}
-              className="pointer-events-auto flex items-center gap-2 rounded-lg border border-emerald-400/50 bg-slate-950/92 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 shadow-lg hover:bg-slate-900"
+              className="pointer-events-none flex items-center gap-2 rounded-lg border border-emerald-400/50 bg-slate-950/92 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 shadow-lg hover:bg-slate-900"
             >
               <MessageCircle className="h-3.5 w-3.5" />
               <span>[E] Falar com {hud.nearbyNpc.name}</span>
@@ -4567,7 +4572,7 @@ export default function App() {
           {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_PORTAIS || offhandItem === ITEM_IDS.LIVRO_PORTAIS) && (
             <button
               onClick={() => setLivroPagina(0)}
-              className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
+              className="pointer-events-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
             >
               <BookOpen className="h-3.5 w-3.5 text-amber-400" />
               <span>📖 Ler o Guia dos Portais e das Dimensões</span>
@@ -4577,7 +4582,7 @@ export default function App() {
           {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_CONSTRUCAO || offhandItem === ITEM_IDS.LIVRO_CONSTRUCAO) && (
             <button
               onClick={() => openMenuTab('construcao')}
-              className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
+              className="pointer-events-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
             >
               <BookOpen className="h-3.5 w-3.5 text-amber-400" />
               <span>📕 Abrir o Livro de Construção</span>
@@ -4587,7 +4592,7 @@ export default function App() {
           {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_FARMS || offhandItem === ITEM_IDS.LIVRO_FARMS) && (
             <button
               onClick={() => openMenuTab('farms')}
-              className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-950/95 px-3 py-1.5 text-[11px] font-extrabold text-emerald-200 shadow-lg hover:bg-emerald-900"
+              className="pointer-events-none flex items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-950/95 px-3 py-1.5 text-[11px] font-extrabold text-emerald-200 shadow-lg hover:bg-emerald-900"
             >
               <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
               <span>📗 Abrir o Livro de Farms</span>
@@ -4597,7 +4602,7 @@ export default function App() {
           {!hud.inVehicle && (holdingFood || holdingPotion) && (
             <button
               onClick={() => engineRef.current?.eatHeldFood()}
-              className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-orange-400/50 bg-orange-950/90 px-3 py-1 text-[11px] font-bold text-orange-200 hover:bg-orange-900"
+              className="pointer-events-none flex items-center gap-1.5 rounded-lg border border-orange-400/50 bg-orange-950/90 px-3 py-1 text-[11px] font-bold text-orange-200 hover:bg-orange-900"
             >
               <Utensils className="h-3 w-3 text-orange-400" />
               <span>
@@ -4607,7 +4612,7 @@ export default function App() {
           )}
 
           {hud.inVehicle ? (
-            <div className="pointer-events-auto flex items-center gap-4 rounded-xl border border-white/15 bg-slate-950/92 px-4 py-2 shadow-xl sm:gap-5 sm:px-5 sm:py-2.5">
+            <div className="pointer-events-none flex items-center gap-4 rounded-xl border border-white/15 bg-slate-950/92 px-4 py-2 shadow-xl sm:gap-5 sm:px-5 sm:py-2.5">
               <div>
                 <div className="text-[10px] font-medium text-slate-400">Veículo</div>
                 <div className="font-display text-xs font-bold text-white sm:text-sm">
@@ -4634,7 +4639,7 @@ export default function App() {
               ) : null}
               <button
                 onClick={() => engineRef.current?.triggerTouchAction('vehicle')}
-                className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 whitespace-nowrap shrink-0"
+                className="pointer-events-auto rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 whitespace-nowrap shrink-0"
               >
                 Sair (E)
               </button>
@@ -4642,7 +4647,7 @@ export default function App() {
           ) : (
             <div className="flex flex-col items-center gap-1">
               {/* Survival Hearts, Armor Defense, Shield Guard, Hunger & Underwater Oxygen */}
-              <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-lg border border-white/10 bg-slate-950/88 px-2.5 py-1 shadow">
+              <div className="pointer-events-none flex flex-wrap items-center justify-center gap-2.5 rounded-lg border border-white/10 bg-slate-950/88 px-2.5 py-1 shadow">
                 <div className="flex items-center gap-0.5" title={`Vida: ${hud.hp}/${hud.maxHp}`}>
                   {Array.from({ length: 10 }).map((_, idx) => {
                     const filled = idx < heartsCount;
