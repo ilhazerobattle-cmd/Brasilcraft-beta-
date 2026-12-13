@@ -179,6 +179,14 @@ export const TILE_INDEX = {
   TERRA_VERMELHA: 145,
   FOLHA_SECA: 146,
   PAREDE_TAIPA: 147,
+  // Cavernas profundas igual Minecraft.
+  PEDRA_PROFUNDA: 148,
+  ROCHA_MAE: 149,
+  ESTALACTITE: 150,
+  ESTALAGMITE: 151,
+  MUSGO_CAVERNA: 152,
+  FRUTA_BRILHANTE: 153,
+  GERADOR_MONSTROS: 154,
 } as const;
 
 export const TELHADO_TILES = {
@@ -440,6 +448,20 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       return TILE_INDEX.FOLHA_SECA;
     case BLOCK_IDS.PAREDE_TAIPA:
       return TILE_INDEX.PAREDE_TAIPA;
+    case BLOCK_IDS.PEDRA_PROFUNDA:
+      return TILE_INDEX.PEDRA_PROFUNDA;
+    case BLOCK_IDS.ROCHA_MAE:
+      return TILE_INDEX.ROCHA_MAE;
+    case BLOCK_IDS.ESTALACTITE:
+      return TILE_INDEX.ESTALACTITE;
+    case BLOCK_IDS.ESTALAGMITE:
+      return TILE_INDEX.ESTALAGMITE;
+    case BLOCK_IDS.MUSGO_CAVERNA:
+      return TILE_INDEX.MUSGO_CAVERNA;
+    case BLOCK_IDS.FRUTA_BRILHANTE:
+      return TILE_INDEX.FRUTA_BRILHANTE;
+    case BLOCK_IDS.GERADOR_MONSTROS:
+      return TILE_INDEX.GERADOR_MONSTROS;
     default:
       return TILE_INDEX.STONE;
   }
@@ -2046,6 +2068,63 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (r > 0.8) return '#c69a68';
     if (r < 0.18) return '#9c7447';
     return '#b98a5a';
+  });
+
+  // Pedra profunda (deepslate): cinza bem escuro com faixas verticais.
+  drawTile(ctx, TILE_INDEX.PEDRA_PROFUNDA, (x, y) => {
+    const faixa = Math.floor(x / 4);
+    const r = noiseByte(faixa * 3 + Math.floor(y / 3), y, 340);
+    if (x % 4 === 3) return '#24282e';
+    if (r > 0.82) return '#565e68';
+    if (r < 0.2) return '#30353d';
+    return faixa % 2 ? '#3f444b' : '#454b54';
+  });
+  // Rocha-mae (bedrock): manchas pretas e cinzas bem contrastadas.
+  drawTile(ctx, TILE_INDEX.ROCHA_MAE, (x, y) => {
+    const r = noiseByte(Math.floor(x / 3), Math.floor(y / 3), 341);
+    if (r > 0.72) return '#55565c';
+    if (r > 0.45) return '#333338';
+    if (r > 0.22) return '#1d1d21';
+    return '#0d0d10';
+  });
+  // Estalactite: cone marrom pendurado, fundo transparente.
+  drawTile(ctx, TILE_INDEX.ESTALACTITE, (x, y) => {
+    const largura = Math.max(0, 7 - y * 0.55);
+    if (Math.abs(x - 7.5) > largura) return 'rgba(0,0,0,0)';
+    const r = noiseByte(x, y, 342);
+    return r > 0.75 ? '#b08d6b' : r < 0.25 ? '#6d543d' : '#8a6c4f';
+  });
+  // Estalagmite: cone marrom subindo do chao.
+  drawTile(ctx, TILE_INDEX.ESTALAGMITE, (x, y) => {
+    const largura = Math.max(0, 7 - (15 - y) * 0.55);
+    if (Math.abs(x - 7.5) > largura) return 'rgba(0,0,0,0)';
+    const r = noiseByte(x, y, 343);
+    return r > 0.75 ? '#b08d6b' : r < 0.25 ? '#6d543d' : '#8a6c4f';
+  });
+  // Musgo da caverna: verde vivo com manchas claras.
+  drawTile(ctx, TILE_INDEX.MUSGO_CAVERNA, (x, y) => {
+    const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 344);
+    if (r > 0.86) return '#86b84a';
+    if (r > 0.62) return '#5d9433';
+    if (r < 0.2) return '#2f5218';
+    return '#4d7c2a';
+  });
+  // Fruta brilhante pendurada: cacho laranja aceso com folha verde.
+  drawTile(ctx, TILE_INDEX.FRUTA_BRILHANTE, (x, y) => {
+    const cacho = (Math.abs(x - 7.5) <= 2.5 && y >= 4 && y <= 13) ||
+      (Math.abs(x - 4) <= 1.5 && y >= 7 && y <= 11) ||
+      (Math.abs(x - 11) <= 1.5 && y >= 7 && y <= 11);
+    if (y <= 3 && Math.abs(x - 7.5) <= 4) return noiseByte(x, y, 345) > 0.5 ? '#4d7c2a' : '#355c1d';
+    if (!cacho) return 'rgba(0,0,0,0)';
+    const r = noiseByte(x, y, 346);
+    return r > 0.8 ? '#fde68a' : r > 0.45 ? '#f59e0b' : '#d97706';
+  });
+  // Gerador de monstros: grade escura com fogo dentro.
+  drawTile(ctx, TILE_INDEX.GERADOR_MONSTROS, (x, y) => {
+    const grade = x % 4 === 0 || y % 4 === 0 || x === 15 || y === 15;
+    if (grade) return noiseByte(x, y, 347) > 0.5 ? '#475569' : '#263241';
+    const r = noiseByte(x, y, 348);
+    return r > 0.78 ? '#fde047' : r > 0.45 ? '#f97316' : '#7c2d12';
   });
 
   const atlasTexture = new THREE.CanvasTexture(canvas);

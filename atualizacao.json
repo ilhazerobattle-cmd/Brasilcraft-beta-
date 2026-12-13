@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121179,
-  "marca": "fome-minecraft · 13/12",
+  "versionCode": 2026121180,
+  "marca": "cavernas · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "FOME IGUAL MINECRAFT: correr, pular (mais ainda correndo), quebrar bloco, atacar e nadar gastam fome; tomar dano de ataque e cair de lugar alto tambem dao fome. Com 9 coxinhas ou mais a vida regenera gastando fome, barriga cheia com saturacao regenera rapidinho; fome zerada tira vida ate meio coracao; com 3 coxinhas ou menos nao da para correr. Comidas com valores do Minecraft (carne assada enche 4 coxinhas e segura a fome por muito tempo, pao 3, maca 2) e meia coxinha no HUD, que treme quando a saturacao acaba. Barriga cheia nao come, exceto maca dourada. E o bug de ficar preso na noite foi corrigido: o tempo anda sozinho, amanhece depois da noite e dormir na cama pula para a manha de verdade."
+  "novidades": "CAVERNAS IGUAL MINECRAFT, PROFUNDAS: ravina aberta descendo da superficie ate perto do fundo com minerio exposto na parede e poca de lava embaixo; cavernoes grandes ligados aos tuneis; camada profunda de pedra escura (deepslate) nas profundezas e rocha-mae inquebravel no fundo do mundo; estalactite pendurada no teto e estalagmite subindo do chao; bolsoes de musgo com fruta brilhante pendurada (caverna continua seca, sem agua); masmorra escondida bem fundo com gerador de monstros e bau de tesouro - iluminar a sala com lampiao segura os monstros, quebrar o gerador para tudo; lampiao/tocha e lava tambem seguram monstro nascendo perto na caverna. Minerios raros continuam so bem fundo, aparecendo nas paredes da caverna e da ravina. As cavernas novas aparecem explorando area nova do mundo; tua construcao salva fica do mesmo jeito."
 }

@@ -1207,11 +1207,16 @@ function solidoNaturalGerado(wx: number, y: number, wz: number): boolean {
     const c1 = Math.abs(fbm3D(wx * 0.058, y * 0.088, wz * 0.058) - 0.5);
     const c2 = Math.abs(fbm3D(wx * 0.042 + 71.3, y * 0.072 - 19.1, wz * 0.042 + 12.7) - 0.5);
     const isDeepBand = y >= 1 && y <= 18;
-    const deepThreshold = isDeepBand ? 0.09 : 0.055;
-    const carveSurface = !protectedZone && y >= h - 3 && Math.abs(wx) > 26 && Math.abs(wz) > 26;
+    const deepThreshold = y <= 6 ? 0.105 : y <= 12 ? 0.086 : isDeepBand ? 0.064 : 0.044;
+    const carveSurface = !protectedZone && y >= h - 2 && Math.abs(wx) > 34 && Math.abs(wz) > 34
+      && hash2D(wx * 5 + 31, wz * 5 + 17) > 0.55;
     const deepChamber = y >= 1 && y <= 7 && c1 < 0.15 && c2 < 0.26;
-    const shaft = y >= 1 && y <= 18 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.982;
-    if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || shaft || (carveSurface && c1 < 0.045 && c2 < 0.08)) {
+    // Cavernão "queijo" estilo Minecraft: salão largo de teto alto
+    // na faixa média/funda, ligado aos túneis espaguete.
+    const queijo = y >= 3 && y <= 14 && y <= h - 9 &&
+      fbm3D(wx * 0.02 + 41.7, y * 0.045 - 8.3, wz * 0.02 - 23.9) > 0.685 && c1 < 0.24;
+    const shaft = y >= 9 && y <= 18 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.991;
+    if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || queijo || shaft || (carveSurface && c1 < 0.032 && c2 < 0.06)) {
       return false;
     }
   }
@@ -1369,7 +1374,8 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       for (let y = 0; y < WORLD_HEIGHT; y++) {
         let block: BlockId = BLOCK_IDS.AIR;
         if (y === 0) {
-          block = BLOCK_IDS.STONE;
+          // Rocha-mãe (bedrock) no fundo do mundo, inquebrável.
+          block = BLOCK_IDS.ROCHA_MAE;
         } else if (y < h - 3) {
           // Mais terra no mundo: a camada de terra desce até 8 blocos
           // abaixo da superfície (antes eram só 3) — o Brasil tem terra de sobra.
@@ -1459,13 +1465,18 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             // Abismo: salões enormes na faixa mais profunda (y 1..5),
             // abrindo espaço sobre o mar de lava das profundezas.
             const deepChamber = y >= 1 && y <= 7 && c1 < 0.15 && c2 < 0.26;
+            // Cavernão "queijo" estilo Minecraft (pedido do Gilberto:
+            // caverna igual Minecraft e profunda): salões largos de
+            // teto alto na faixa média/funda, ligados aos túneis.
+            const queijo = y >= 3 && y <= 14 && y <= h - 9 &&
+              fbm3D(wx * 0.02 + 41.7, y * 0.045 - 8.3, wz * 0.02 - 23.9) > 0.685 && c1 < 0.24;
             // Pocos verticais RAROS e so ate a metade (y 9..18): nao
             // cai mais direto da superficie ate o fundo; da metade
             // para baixo tem que explorar a caverna descendo. O poco
             // continua aberto para voltar subindo (com blocos/escada
             // o jogador sempre tem saida).
             const shaft = y >= 9 && y <= 18 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.991;
-            if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || shaft || (carveSurface && c1 < 0.032 && c2 < 0.06)) {
+            if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || queijo || shaft || (carveSurface && c1 < 0.032 && c2 < 0.06)) {
               block = BLOCK_IDS.AIR;
             }
           }
@@ -1517,7 +1528,8 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         }
         // Sem poça de água no alto da caverna: o Gilberto pediu as
         // cavernas sem água, então o chão fica seco (só a lava do fundo).
-        // Paredes da caverna: pedra ao redor do ar vira terra.
+        // Paredes igual Minecraft: fundo de pedra profunda escura
+        // (deepslate), meio de pedra com bolsões de terra, sem remendo.
         const dirs: [number, number, number][] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
         for (const [dx, dy, dz] of dirs) {
           const ny = y + dy;
@@ -1526,7 +1538,14 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
           const nlz = lz + dz;
           if (nlx < 0 || nlx >= CHUNK_SIZE || nlz < 0 || nlz >= CHUNK_SIZE) continue;
           const nIdx = (ny * CHUNK_SIZE + nlz) * CHUNK_SIZE + nlx;
-          if (blocks[nIdx] === BLOCK_IDS.STONE) blocks[nIdx] = BLOCK_IDS.DIRT;
+          if (blocks[nIdx] === BLOCK_IDS.STONE || blocks[nIdx] === BLOCK_IDS.DIRT ||
+              blocks[nIdx] === BLOCK_IDS.TERRA_VERMELHA || blocks[nIdx] === BLOCK_IDS.TERRA_RACHADA ||
+              blocks[nIdx] === BLOCK_IDS.ARENITO || blocks[nIdx] === BLOCK_IDS.SAND) {
+            if (ny <= 8) blocks[nIdx] = BLOCK_IDS.PEDRA_PROFUNDA;
+            else if (ny === 9 && hash3D(wx + dx, ny, wz + dz) > 0.45) blocks[nIdx] = BLOCK_IDS.PEDRA_PROFUNDA;
+            else if (fbm3D((wx + dx) * 0.07 + 9.4, ny * 0.07, (wz + dz) * 0.07 - 3.1) > 0.62) blocks[nIdx] = BLOCK_IDS.DIRT;
+            else blocks[nIdx] = BLOCK_IDS.STONE;
+          }
         }
       }
     }
@@ -1550,6 +1569,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       BLOCK_IDS.EMERALD_ORE, BLOCK_IDS.TOPAZ_ORE, BLOCK_IDS.AMETISTA_ORE,
       BLOCK_IDS.TURMALINA_ORE, BLOCK_IDS.AGUA_MARINHA_ORE,
       BLOCK_IDS.OPALA_ORE, BLOCK_IDS.CITRINO_ORE, BLOCK_IDS.QUARTZO_ROSA_ORE, BLOCK_IDS.BRASA_VIVA_ORE,
+      BLOCK_IDS.PEDRA_PROFUNDA, BLOCK_IDS.MUSGO_CAVERNA,
     ]);
     const solido = (b: number) => b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER && b !== BLOCK_IDS.LAVA;
     const dirs6: [number, number, number][] = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
@@ -1583,10 +1603,14 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             if (natural.has(b) && vizSolidos <= 1) {
               blocks[idx] = BLOCK_IDS.AIR;
             } else if (b === BLOCK_IDS.AIR && y <= 16 && vizSolidos === 6) {
-              blocks[idx] = y <= 8 ? BLOCK_IDS.STONE : BLOCK_IDS.DIRT;
-            } else if (b === BLOCK_IDS.STONE && y >= 7 && vizAr > 0) {
-              // Parede da caverna por igual (terra), sem remendo de pedra
-              // na borda do chunk. A faixa profunda (y <= 6) fica de pedra.
+              blocks[idx] = y <= 8 ? BLOCK_IDS.PEDRA_PROFUNDA : BLOCK_IDS.STONE;
+            } else if ((b === BLOCK_IDS.STONE || b === BLOCK_IDS.DIRT) && y <= 8 && vizAr > 0) {
+              // Parede profunda por igual: pedra profunda escura,
+              // sem remendo na borda do chunk (igual deepslate).
+              blocks[idx] = BLOCK_IDS.PEDRA_PROFUNDA;
+            } else if (b === BLOCK_IDS.STONE && y >= 10 && vizAr > 0 &&
+                fbm3D(wx * 0.07 + 9.4, y * 0.07, wz * 0.07 - 3.1) > 0.62) {
+              // Bolsão de terra na parede, igual Minecraft.
               blocks[idx] = BLOCK_IDS.DIRT;
             }
           }
@@ -1654,6 +1678,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       BLOCK_IDS.EMERALD_ORE, BLOCK_IDS.TOPAZ_ORE, BLOCK_IDS.AMETISTA_ORE,
       BLOCK_IDS.TURMALINA_ORE, BLOCK_IDS.AGUA_MARINHA_ORE,
       BLOCK_IDS.OPALA_ORE, BLOCK_IDS.CITRINO_ORE, BLOCK_IDS.QUARTZO_ROSA_ORE, BLOCK_IDS.BRASA_VIVA_ORE,
+      BLOCK_IDS.PEDRA_PROFUNDA, BLOCK_IDS.MUSGO_CAVERNA,
     ]);
     const solido = (b: number) => b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER && b !== BLOCK_IDS.LAVA;
     const dirs6: [number, number, number][] = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
@@ -1690,6 +1715,33 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
   }
 
   yield; // fatia anti-congelamento
+  // 1b1b2. Camada profunda igual Minecraft: abaixo de y 8 a pedra e
+  // a terra viram pedra profunda escura (deepslate), com transição
+  // irregular em y 9; rocha-mãe aparece em manchas em y 1 onde não
+  // há lava, sobre o chão inquebrável de y 0. Minérios ficam como
+  // estão (design intocado), só a pedra em volta escurece.
+  for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    yield; // fatia anti-congelamento
+    const wx = startX + lx;
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      const wz = startZ + lz;
+      for (let y = 1; y <= 9; y++) {
+        const idx = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+        const b = blocks[idx];
+        if (y === 1 && (b === BLOCK_IDS.STONE || b === BLOCK_IDS.DIRT) &&
+            hash2D(wx * 3 + 71, wz * 3 + 37) > 0.55) {
+          blocks[idx] = BLOCK_IDS.ROCHA_MAE;
+        } else if ((b === BLOCK_IDS.STONE || b === BLOCK_IDS.DIRT ||
+            b === BLOCK_IDS.TERRA_VERMELHA || b === BLOCK_IDS.TERRA_RACHADA ||
+            b === BLOCK_IDS.ARENITO || b === BLOCK_IDS.SAND) &&
+            (y <= 8 || hash3D(wx, y, wz) > 0.55)) {
+          blocks[idx] = BLOCK_IDS.PEDRA_PROFUNDA;
+        }
+      }
+    }
+  }
+
+  yield; // fatia anti-congelamento
   // 1b1c. Descida gigante: rampa em espiral da boca na superficie ate
   // o Abismo (y 3) com salao no fundo, ligando na rede de cavernas.
   stampDescidaGigante(blocks, cx, cz);
@@ -1699,6 +1751,13 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
   // com madeira de escoramento, tochas, trilho de tábuas e minérios
   // (os que já existem + os 3 novos do Brasil) nas paredes.
   stampMinaAbandonada(blocks, cx, cz);
+
+  yield; // fatia anti-congelamento
+  // 1b3. Ravinas abertas + masmorra com gerador + detalhes de
+  // caverna (estalactite, musgo, fruta brilhante), estilo Minecraft.
+  stampRavinas(blocks, cx, cz);
+  stampMasmorra(blocks, cx, cz);
+  stampDetalhesCaverna(blocks, cx, cz);
 
   yield; // fatia anti-congelamento
   // 1c. Vulcão: cratera com lago de lava e rios de lava descendo a encosta.
@@ -2267,6 +2326,251 @@ function stampDescidaGigante(blocks: Uint16Array, cx: number, cz: number) {
             if (chao === BLOCK_IDS.AIR || chao === BLOCK_IDS.WATER || chao === BLOCK_IDS.LAVA) {
               setLocal(blocks, cx, cz, fx + dx, 2, fz + dz, BLOCK_IDS.STONE);
             }
+          }
+        }
+      }
+    }
+  }
+}
+
+// ============================================================================
+// Cavernas igual Minecraft, profundas (pedido do Gilberto, 2026-12-13:
+// "Já pedi pra vc deixa as cavernas igual do Minecraft. Eu quero ela
+// profunda"). Além dos túneis espaguete, cavernões queijo, descida em
+// espiral e mar de lava que já existiam: ravinas abertas descendo da
+// superfície até perto do fundo, masmorra com gerador de monstros e
+// baú de tesouro, estalactites/estalagmites, bolsões de musgo com
+// fruta brilhante (secos — a caverna sem água dele continua valendo),
+// pedra profunda escura embaixo e rocha-mãe inquebrável no fundo.
+// Tudo determinístico por célula: a mesma ravina/masmorra aparece
+// igual em qualquer chunk, sem costura, e só em chunk novo/regenerado
+// (construção salva do jogador fica por cima, como sempre).
+// ============================================================================
+
+function areaCavernaIntocavel(wx: number, wz: number): boolean {
+  return (
+    isProtectedFromCaves(wx, wz) ||
+    (wx >= -58 && wx <= -38 && wz >= -58 && wz <= -38) || // cemitério
+    (wx >= -68 && wx <= -32 && wz >= 40 && wz <= 64) // mina abandonada
+  );
+}
+
+/** Ravinas: fenda longa e estreita aberta na superfície, descendo
+ *  até y 4..7, com parede de pedra/pedra profunda, minério exposto
+ *  na parede e, no trecho mais fundo, poça de lava no chão. Uma
+ *  ravina a cada célula de 80x80 (nem toda célula tem), fora da
+ *  vila, do spawn, da praia/pantanal (não inunda) e do vulcão. */
+function stampRavinas(blocks: Uint16Array, cx: number, cz: number) {
+  const startX = cx * CHUNK_SIZE;
+  const startZ = cz * CHUNK_SIZE;
+  const CEL = 80;
+  const getLocal = (wx: number, wy: number, wz: number): number => {
+    const lx = wx - startX;
+    const lz = wz - startZ;
+    if (lx < 0 || lx >= CHUNK_SIZE || lz < 0 || lz >= CHUNK_SIZE || wy < 0 || wy >= WORLD_HEIGHT) return -1;
+    return blocks[(wy * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
+  };
+  for (let celX = Math.floor((startX - 60) / CEL); celX <= Math.floor((startX + CHUNK_SIZE + 60) / CEL); celX++) {
+    for (let celZ = Math.floor((startZ - 60) / CEL); celZ <= Math.floor((startZ + CHUNK_SIZE + 60) / CEL); celZ++) {
+      if (hash2D(celX * 11 + 301, celZ * 11 + 97) > 0.72) continue;
+      const ex = celX * CEL + 14 + Math.floor(hash2D(celX * 13 + 7, celZ * 13 + 41) * 52);
+      const ez = celZ * CEL + 14 + Math.floor(hash2D(celX * 17 + 23, celZ * 17 + 3) * 52);
+      if (areaCavernaIntocavel(ex, ez)) continue;
+      if (Math.hypot(ex, ez) < 52) continue; // vila e arredores
+      if (Math.hypot(ex + 70, ez + 70) < 24) continue; // spawn
+      const biome = getBiomeAt(ex, ez);
+      if (biome === 'praia' || biome === 'pantanal' || biome === 'vulcao' || biome === 'vila') continue;
+      const ang = hash2D(celX * 19 + 5, celZ * 19 + 61) * Math.PI;
+      const comp = 30 + hash2D(celX * 23 + 31, celZ * 23 + 13) * 26; // 30..56 de comprimento
+      const dxu = Math.cos(ang);
+      const dzu = Math.sin(ang);
+      const ax = ex - dxu * comp / 2;
+      const az = ez - dzu * comp / 2;
+      const bx2 = ex + dxu * comp / 2;
+      const bz2 = ez + dzu * comp / 2;
+      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        const wx = startX + lx;
+        for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+          const wz = startZ + lz;
+          // Distância do ponto ao segmento da ravina + posição ao longo.
+          const vx = bx2 - ax;
+          const vz = bz2 - az;
+          const t = Math.max(0, Math.min(1, ((wx - ax) * vx + (wz - az) * vz) / (vx * vx + vz * vz)));
+          const px = ax + vx * t;
+          const pz = az + vz * t;
+          const dist = Math.hypot(wx - px, wz - pz);
+          // Largura varia ao longo: pontas estreitas, meio largo (3..5).
+          const largura = 1.1 + Math.sin(t * Math.PI) * (1.2 + hash2D(celX * 29, celZ * 29) * 0.9);
+          if (dist > largura + 1) continue;
+          if (areaCavernaIntocavel(wx, wz)) continue;
+          const h = getTerrainHeight(wx, wz);
+          if (h < 17) continue; // não abre para rio/mar
+          const b2 = getBiomeAt(wx, wz);
+          if (b2 === 'praia' || b2 === 'pantanal' || b2 === 'vulcao') continue;
+          if (dist <= largura) {
+            // Fundo da ravina: mais fundo no meio do comprimento e
+            // no centro da largura, subindo nas bordas (parede íngreme).
+            const fundoCentro = 4 + Math.floor(hash2D(celX * 31 + 3, celZ * 31 + 17) * 3); // 4..6
+            const sobePonta = Math.floor(Math.abs(t - 0.5) * 10);
+            const sobeBorda = Math.floor(Math.max(0, dist - largura * 0.45) * 3);
+            const fundo = Math.min(h - 3, fundoCentro + sobePonta + sobeBorda);
+            for (let y = fundo + 1; y <= h + 4; y++) {
+              setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.AIR);
+            }
+            // Chão da ravina: pedra profunda, com poça de lava no
+            // trecho central mais fundo.
+            const chaoAtual = getLocal(wx, fundo, wz);
+            if (chaoAtual === BLOCK_IDS.AIR || chaoAtual === BLOCK_IDS.WATER) {
+              setLocal(blocks, cx, cz, wx, fundo, wz, BLOCK_IDS.PEDRA_PROFUNDA);
+            }
+            if (dist < largura * 0.45 && fundo <= 5 && t > 0.35 && t < 0.65 &&
+                hash2D(wx * 3 + 5, wz * 3 + 9) > 0.45) {
+              setLocal(blocks, cx, cz, wx, fundo, wz, BLOCK_IDS.LAVA);
+              // Chão firme embaixo da poça (não fica lava flutuando
+              // sobre caverna aberta).
+              const embaixo = getLocal(wx, fundo - 1, wz);
+              if (embaixo === BLOCK_IDS.AIR || embaixo === BLOCK_IDS.WATER) {
+                setLocal(blocks, cx, cz, wx, fundo - 1, wz, BLOCK_IDS.PEDRA_PROFUNDA);
+              }
+            }
+          } else {
+            // Parede da ravina: pedra/pedra profunda com minério
+            // exposto igual Minecraft (veio espalhado de sempre).
+            for (let y = 3; y <= h; y++) {
+              const atual = getLocal(wx, y, wz);
+              if (atual !== BLOCK_IDS.STONE && atual !== BLOCK_IDS.DIRT &&
+                  atual !== BLOCK_IDS.PEDRA_PROFUNDA && atual !== BLOCK_IDS.GRASS) continue;
+              const veio = y <= 16 ? veioMinerioEm(wx, y, wz, b2) : BLOCK_IDS.STONE;
+              if (veio !== BLOCK_IDS.STONE && y <= h - 4) {
+                setLocal(blocks, cx, cz, wx, y, wz, veio);
+              } else if (y <= 8) {
+                setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.PEDRA_PROFUNDA);
+              } else if (atual === BLOCK_IDS.GRASS || atual === BLOCK_IDS.DIRT) {
+                setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.STONE);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/** Masmorra estilo Minecraft: salinha de pedra quebrada e musgo com
+ *  gerador de monstros no meio e baú(s) de tesouro nos cantos, bem
+ *  fundo (chão y 4..6), com um túnel curto de entrada. Uma a cada
+ *  célula de 64x64 (nem toda célula tem), fora das áreas fixas. */
+function stampMasmorra(blocks: Uint16Array, cx: number, cz: number) {
+  const startX = cx * CHUNK_SIZE;
+  const startZ = cz * CHUNK_SIZE;
+  const CEL = 64;
+  for (let celX = Math.floor((startX - 24) / CEL); celX <= Math.floor((startX + CHUNK_SIZE + 24) / CEL); celX++) {
+    for (let celZ = Math.floor((startZ - 24) / CEL); celZ <= Math.floor((startZ + CHUNK_SIZE + 24) / CEL); celZ++) {
+      if (hash2D(celX * 37 + 211, celZ * 37 + 83) > 0.78) continue;
+      const mx = celX * CEL + 12 + Math.floor(hash2D(celX * 41 + 7, celZ * 41 + 29) * 40);
+      const mz = celZ * CEL + 12 + Math.floor(hash2D(celX * 43 + 19, celZ * 43 + 3) * 40);
+      if (areaCavernaIntocavel(mx, mz)) continue;
+      if (Math.hypot(mx, mz) < 48) continue;
+      if (Math.hypot(mx + 70, mz + 70) < 22) continue;
+      const biome = getBiomeAt(mx, mz);
+      if (biome === 'praia' || biome === 'pantanal' || biome === 'vulcao' || biome === 'vila') continue;
+      const chaoY = 4 + Math.floor(hash2D(celX * 47 + 11, celZ * 47 + 53) * 3); // 4..6
+      const meia = 3; // sala 7x7
+      const parede = (wx: number, wy: number, wz: number) => {
+        const r = hash3D(wx * 3 + 1, wy * 5 + 2, wz * 3 + 7);
+        return r > 0.72 ? BLOCK_IDS.MUSGO_CAVERNA
+          : r > 0.3 ? BLOCK_IDS.PEDRA_QUEBRADA
+          : BLOCK_IDS.PEDRA_PROFUNDA;
+      };
+      for (let dx = -meia - 1; dx <= meia + 1; dx++) {
+        for (let dz = -meia - 1; dz <= meia + 1; dz++) {
+          const borda = Math.abs(dx) === meia + 1 || Math.abs(dz) === meia + 1;
+          // Chão e teto da sala.
+          setLocal(blocks, cx, cz, mx + dx, chaoY, mz + dz, parede(mx + dx, chaoY, mz + dz));
+          setLocal(blocks, cx, cz, mx + dx, chaoY + 5, mz + dz, parede(mx + dx, chaoY + 5, mz + dz));
+          for (let y = chaoY + 1; y <= chaoY + 4; y++) {
+            setLocal(blocks, cx, cz, mx + dx, y, mz + dz,
+              borda ? parede(mx + dx, y, mz + dz) : BLOCK_IDS.AIR);
+          }
+        }
+      }
+      // Gerador no meio sobre pedestal, baús nos cantos.
+      setLocal(blocks, cx, cz, mx, chaoY + 1, mz, BLOCK_IDS.PEDRA_QUEBRADA);
+      setLocal(blocks, cx, cz, mx, chaoY + 2, mz, BLOCK_IDS.GERADOR_MONSTROS);
+      setLocal(blocks, cx, cz, mx - meia, chaoY + 1, mz - meia, BLOCK_IDS.CHEST);
+      if (hash2D(celX * 53, celZ * 53) > 0.4) {
+        setLocal(blocks, cx, cz, mx + meia, chaoY + 1, mz + meia, BLOCK_IDS.CHEST);
+      }
+      // Túnel curto de entrada numa direção, ligando na rede de
+      // cavernas (ou para minerar até ela, igual Minecraft).
+      const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const [tdx, tdz] = dirs[Math.floor(hash2D(celX * 59 + 7, celZ * 59 + 31) * 4) % 4];
+      for (let passo = meia + 1; passo <= meia + 11; passo++) {
+        const tx = mx + tdx * passo;
+        const tz = mz + tdz * passo;
+        if (areaCavernaIntocavel(tx, tz)) break;
+        for (let y = chaoY + 1; y <= chaoY + 3; y++) {
+          setLocal(blocks, cx, cz, tx, y, tz, BLOCK_IDS.AIR);
+          setLocal(blocks, cx, cz, tx + tdz, y, tz + tdx, BLOCK_IDS.AIR);
+        }
+        setLocal(blocks, cx, cz, tx, chaoY, tz, BLOCK_IDS.PEDRA_PROFUNDA);
+        setLocal(blocks, cx, cz, tx + tdz, chaoY, tz + tdx, BLOCK_IDS.PEDRA_PROFUNDA);
+      }
+    }
+  }
+}
+
+/** Detalhes da caverna: estalactite pendurada no teto, estalagmite
+ *  subindo do chão (bolsões de dripstone) e bolsão exuberante seco
+ *  de musgo com fruta brilhante pendurada. Só onde há altura livre
+ *  de verdade, para não tampar túnel nem prender o jogador. */
+function stampDetalhesCaverna(blocks: Uint16Array, cx: number, cz: number) {
+  const startX = cx * CHUNK_SIZE;
+  const startZ = cz * CHUNK_SIZE;
+  const getLocal = (lx: number, wy: number, lz: number): number => {
+    if (lx < 0 || lx >= CHUNK_SIZE || lz < 0 || lz >= CHUNK_SIZE || wy < 0 || wy >= WORLD_HEIGHT) return -1;
+    return blocks[(wy * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
+  };
+  const solido = (b: number) =>
+    b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER && b !== BLOCK_IDS.LAVA && b !== -1;
+  for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    const wx = startX + lx;
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      const wz = startZ + lz;
+      if (areaCavernaIntocavel(wx, wz)) continue;
+      const h = getTerrainHeight(wx, wz);
+      const bolsoDrip = fbm2D(wx * 0.028 + 511.3, wz * 0.028 - 217.7, 2) > 0.6;
+      const bolsoMusgo = fbm2D(wx * 0.024 - 331.9, wz * 0.024 + 149.1, 2) > 0.63;
+      if (!bolsoDrip && !bolsoMusgo) continue;
+      for (let y = 3; y <= Math.min(16, h - 3); y++) {
+        if (getLocal(lx, y, lz) !== BLOCK_IDS.AIR) continue;
+        const acima = getLocal(lx, y + 1, lz);
+        const abaixo = getLocal(lx, y - 1, lz);
+        const r = hash3D(wx * 7 + 13, y * 11 + 5, wz * 7 + 29);
+        // Pendurado no teto, com pelo menos 2 de ar embaixo.
+        if (solido(acima) && getLocal(lx, y - 1, lz) === BLOCK_IDS.AIR &&
+            getLocal(lx, y - 2, lz) === BLOCK_IDS.AIR) {
+          if (bolsoMusgo && r < 0.16) {
+            setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.FRUTA_BRILHANTE);
+            continue;
+          }
+          if (bolsoDrip && r >= 0.16 && r < 0.34) {
+            setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.ESTALACTITE);
+            continue;
+          }
+        }
+        // Subindo do chão, com pelo menos 2 de ar em cima.
+        if (solido(abaixo) && getLocal(lx, y + 1, lz) === BLOCK_IDS.AIR &&
+            getLocal(lx, y + 2, lz) === BLOCK_IDS.AIR) {
+          if (bolsoDrip && r >= 0.34 && r < 0.5) {
+            setLocal(blocks, cx, cz, wx, y, wz, BLOCK_IDS.ESTALAGMITE);
+            continue;
+          }
+          // Chão de musgo no bolsão exuberante.
+          if (bolsoMusgo && r < 0.55 &&
+              (abaixo === BLOCK_IDS.STONE || abaixo === BLOCK_IDS.DIRT ||
+               abaixo === BLOCK_IDS.PEDRA_PROFUNDA)) {
+            setLocal(blocks, cx, cz, wx, y - 1, wz, BLOCK_IDS.MUSGO_CAVERNA);
           }
         }
       }

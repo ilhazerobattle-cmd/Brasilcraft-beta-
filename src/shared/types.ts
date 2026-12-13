@@ -177,6 +177,17 @@ export const BLOCK_IDS = {
   TERRA_VERMELHA: 615,
   FOLHA_SECA: 616,
   PAREDE_TAIPA: 617,
+  // Cavernas igual Minecraft, profundas (pedido do Gilberto):
+  // pedra profunda escura nas profundezas, rocha-mae inquebravel
+  // no fundo, estalactite/estalagmite, musgo e fruta brilhante
+  // dos bolsoes exuberantes (secos, sem agua) e gerador da masmorra.
+  PEDRA_PROFUNDA: 618,
+  ROCHA_MAE: 619,
+  ESTALACTITE: 620,
+  ESTALAGMITE: 621,
+  MUSGO_CAVERNA: 622,
+  FRUTA_BRILHANTE: 623,
+  GERADOR_MONSTROS: 624,
 } as const;
 
 /** Cactos que espetam quem encosta (igual Minecraft). */
@@ -2115,6 +2126,16 @@ BLOCK_MINING[BLOCK_IDS.TERRA_RACHADA] = { hardness: 0.55, preferredTool: 'shovel
 BLOCK_MINING[BLOCK_IDS.TERRA_VERMELHA] = { hardness: 0.5, preferredTool: 'shovel', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.FOLHA_SECA] = { hardness: 0.25, preferredTool: 'any', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.PAREDE_TAIPA] = { hardness: 0.8, preferredTool: 'shovel', minPickaxeTier: 0 };
+// Cavernas profundas: pedra profunda e mais dura que a pedra comum,
+// rocha-mae nao quebra de jeito nenhum (igual bedrock), gerador da
+// masmorra quebra com picareta e para de nascer monstro.
+BLOCK_MINING[BLOCK_IDS.PEDRA_PROFUNDA] = { hardness: 2.4, preferredTool: 'pickaxe', minPickaxeTier: 1 };
+BLOCK_MINING[BLOCK_IDS.ROCHA_MAE] = { hardness: 99, preferredTool: 'any', minPickaxeTier: 99 };
+BLOCK_MINING[BLOCK_IDS.ESTALACTITE] = { hardness: 0.7, preferredTool: 'pickaxe', minPickaxeTier: 0 };
+BLOCK_MINING[BLOCK_IDS.ESTALAGMITE] = { hardness: 0.7, preferredTool: 'pickaxe', minPickaxeTier: 0 };
+BLOCK_MINING[BLOCK_IDS.MUSGO_CAVERNA] = { hardness: 0.35, preferredTool: 'shovel', minPickaxeTier: 0 };
+BLOCK_MINING[BLOCK_IDS.FRUTA_BRILHANTE] = { hardness: 0.2, preferredTool: 'any', minPickaxeTier: 0 };
+BLOCK_MINING[BLOCK_IDS.GERADOR_MONSTROS] = { hardness: 2.2, preferredTool: 'pickaxe', minPickaxeTier: 1 };
 
 /** Durabilidade máxima igual ao Minecraft (pedido do Gilberto):
  *  madeira 59, pedra 131, ferro 250, ouro 32 (pouca!), diamante 1561,
@@ -2818,6 +2839,24 @@ for (const crop of CROPS) {
     };
   }
 }
+// Cavernas profundas igual Minecraft.
+{
+  const novos: [number, string, boolean, boolean, string, string, boolean?][] = [
+    [BLOCK_IDS.PEDRA_PROFUNDA, 'Pedra Profunda', false, true, '#3f444b', '#24282e'],
+    [BLOCK_IDS.ROCHA_MAE, 'Rocha-Mãe', false, true, '#2b2b30', '#111114'],
+    [BLOCK_IDS.ESTALACTITE, 'Estalactite', true, true, '#9a7d63', '#6d543d'],
+    [BLOCK_IDS.ESTALAGMITE, 'Estalagmite', true, true, '#9a7d63', '#6d543d'],
+    [BLOCK_IDS.MUSGO_CAVERNA, 'Musgo da Caverna', false, true, '#4d7c2a', '#2f5218'],
+    [BLOCK_IDS.FRUTA_BRILHANTE, 'Fruta Brilhante', true, false, '#f59e0b', '#b45309', true],
+    [BLOCK_IDS.GERADOR_MONSTROS, 'Gerador de Monstros', true, true, '#334155', '#f97316', true],
+  ];
+  for (const [id, name, transparent, solid, previewColor, accentColor, emissive] of novos) {
+    BLOCK_DEFS[id] = {
+      id: id as BlockId, name, category: 'natural',
+      transparent, solid, emissive, previewColor, accentColor,
+    };
+  }
+}
 
 export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.GRASS,
@@ -2900,6 +2939,11 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.MOLDURA_RETORNO,
   BLOCK_IDS.MOLDURA_TESOURO,
   BLOCK_IDS.MOLDURA_SOMBRIA,
+  BLOCK_IDS.PEDRA_PROFUNDA,
+  BLOCK_IDS.ESTALACTITE,
+  BLOCK_IDS.ESTALAGMITE,
+  BLOCK_IDS.MUSGO_CAVERNA,
+  BLOCK_IDS.FRUTA_BRILHANTE,
 ];
 
 export type WeatherKind = 'sol' | 'chuva' | 'tempestade';

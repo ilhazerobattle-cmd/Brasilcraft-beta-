@@ -3546,7 +3546,21 @@ export class BrasilWorldEngine {
     if (partes[0] !== 'overworld' || !partes[1]) return;
     const [x, y, z] = partes[1].split(',').map(Number);
     const naMina = x >= -66 && x <= -34 && z >= 42 && z <= 62 && y >= 3 && y <= 8;
-    if (!naMina) return;
+    // Baú de masmorra (cavernas profundas estilo Minecraft): baú bem
+    // fundo encostado no gerador de monstros ou no musgo da sala
+    // também nasce com tesouro, uma vez por baú e por mundo.
+    let naMasmorra = false;
+    if (!naMina && y >= 3 && y <= 10) {
+      for (let dx = -5; dx <= 5 && !naMasmorra; dx++) {
+        for (let dy = -2; dy <= 3 && !naMasmorra; dy++) {
+          for (let dz = -5; dz <= 5; dz++) {
+            const b = this.getBlockAt(x + dx, y + dy, z + dz);
+            if (b === BLOCK_IDS.GERADOR_MONSTROS) { naMasmorra = true; break; }
+          }
+        }
+      }
+    }
+    if (!naMina && !naMasmorra) return;
     const bloco = this.getBlockAt(x, y, z);
     if (bloco !== BLOCK_IDS.CHEST && bloco !== BLOCK_IDS.CARRINHO_BAU) return;
     const chave = `brasilcraft_mina_baus_${this.worldId}`;
@@ -3590,7 +3604,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       lendarioRaro
         ? `🌟 ITEM LENDÁRIO RARO neste baú: ${lendarioRaro}! Pouquíssimos jogadores acham um desses!`
-        : '⛏️ Baú da mina abandonada: itens especiais dentro!',
+        : naMasmorra ? '💀 Baú da masmorra: tesouro das profundezas dentro!' : '⛏️ Baú da mina abandonada: itens especiais dentro!',
     );
   }
 
@@ -11436,8 +11450,79 @@ export class BrasilWorldEngine {
     }
   }
 
+  /** Há fonte de luz (lampião/tocha, fruta brilhante, lava) num
+   *  raio do ponto? Segura spawn de mob na caverna iluminada. */
+  private temLuzPerto(bx: number, by: number, bz: number, raio: number): boolean {
+    for (let dx = -raio; dx <= raio; dx++) {
+      for (let dy = -3; dy <= 3; dy++) {
+        for (let dz = -raio; dz <= raio; dz++) {
+          if (dx * dx + dz * dz > raio * raio) continue;
+          const b = this.getBlockAt(bx + dx, by + dy, bz + dz);
+          if (b === BLOCK_IDS.LANTERN || b === BLOCK_IDS.FRUTA_BRILHANTE ||
+              b === BLOCK_IDS.LAVA) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private geradorCd = 0;
+
+  /** Gerador de monstros da masmorra: com o jogador perto (até 16
+   *  blocos) nasce zumbi/esqueleto/aranha em volta dele de tempos
+   *  em tempos, igual Minecraft. Quebrar o gerador para tudo;
+   *  iluminar a sala com lampião também segura o nascimento. */
+  private updateGeradorMasmorra(dt: number) {
+    if (this.dimension !== 'overworld' || this.creativeMode || this.morto || this.menuOpen) return;
+    this.geradorCd -= dt;
+    if (this.geradorCd > 0) return;
+    this.geradorCd = 5;
+    if (this.mobs.length >= 12) return;
+    const px = Math.floor(this.pos.x);
+    const py = Math.floor(this.pos.y);
+    const pz = Math.floor(this.pos.z);
+    if (py > 16) return; // masmorra é bem fundo
+    let gerador: [number, number, number] | null = null;
+    for (let dx = -16; dx <= 16 && !gerador; dx++) {
+      for (let dy = -6; dy <= 6 && !gerador; dy++) {
+        for (let dz = -16; dz <= 16; dz++) {
+          if (this.getBlockAt(px + dx, py + dy, pz + dz) === BLOCK_IDS.GERADOR_MONSTROS) {
+            gerador = [px + dx, py + dy, pz + dz];
+            break;
+          }
+        }
+      }
+    }
+    if (!gerador) return;
+    const [gx, gy, gz] = gerador;
+    if (this.temLuzPerto(gx, gy, gz, 5)) return;
+    for (let t = 0; t < 12; t++) {
+      const sx = gx + Math.floor(Math.random() * 9) - 4;
+      const sz = gz + Math.floor(Math.random() * 9) - 4;
+      for (let y = gy + 2; y >= gy - 3; y--) {
+        if (this.isSolidAt(sx, y, sz) && !this.isSolidAt(sx, y + 1, sz) &&
+            !this.isSolidAt(sx, y + 2, sz)) {
+          const kind: NightMobKind =
+            (['zombie', 'skeleton', 'spider'] as NightMobKind[])[this.cicloMobCaverna++ % 3];
+          const maxHp = kind === 'spider' ? 14 : kind === 'skeleton' ? 16 : 20;
+          const rig = createNightMobModel(kind);
+          rig.group.position.set(sx + 0.5, y + 1, sz + 0.5);
+          this.scene.add(rig.group);
+          this.mobs.push({
+            id: `mob-${Math.random().toString(36).slice(2, 9)}`,
+            kind, rig, x: sx + 0.5, y: y + 1, z: sz + 0.5,
+            yaw: 0, hp: maxHp, maxHp, vx: 0, vz: 0,
+            attackCd: 0, hitFlashUntil: 0, burnTimer: 0,
+          });
+          return;
+        }
+      }
+    }
+  }
+
   private updateNightMobs(dt: number, elapsed: number, daylight: number) {
     if (this.menuOpen) return;
+    this.updateGeradorMasmorra(dt);
     // Dimensões não têm sol: mobs da noite agem sempre
     const dayLight = this.dimension === 'overworld' ? daylight : 0;
     const isNight = dayLight < 0.32;
@@ -11479,6 +11564,9 @@ export class BrasilWorldEngine {
           if (pe === BLOCK_IDS.WATER || pe === BLOCK_IDS.LAVA || chao === BLOCK_IDS.LAVA) continue;
           const insideCave = surfY < getTerrainHeight(bx, bz) - 3;
           if (!isNight && !insideCave) continue;
+          // Tocha/lampião, fruta brilhante e lava seguram o spawn
+          // perto, igual Minecraft: caverna iluminada é caverna segura.
+          if (insideCave && this.temLuzPerto(bx, surfY, bz, 6)) continue;
           if (!insideCave && surfY <= WATER_LEVEL) continue;
           // Proteção da Vila Brasilis: mob hostil não nasce dentro da
           // muralha (na superfície; caverna embaixo continua perigosa).
