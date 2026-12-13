@@ -667,6 +667,20 @@ export class BrasilWorldEngine {
   // Tela de morte: morto = true congela o jogador até Jogar de novo/Sair.
   private morto = false;
   private cameraMode: CameraMode = 'third';
+  // Pulo automático (igual Minecraft Bedrock, pedido do Gilberto):
+  // andando contra bloco de 1 de altura, pula sozinho. Desligado nas
+  // Configurações, para na parede e só sobe pulando na mão. Degrau
+  // baixinho (meio bloco) sobe andando dos dois jeitos.
+  private puloAutomatico = true;
+  // Campo de visão da 1ª pessoa (pedido: "visão maior pra ver bem
+  // melhor"). Padrão 82 (era 72); ajustável nas Configurações.
+  private fovPrimeiraPessoa = 82;
+  public setPuloAutomatico(on: boolean) { this.puloAutomatico = on; }
+  public getPuloAutomatico() { return this.puloAutomatico; }
+  public setFovPrimeiraPessoa(fov: number) {
+    this.fovPrimeiraPessoa = Math.max(70, Math.min(100, fov));
+  }
+  public getFovPrimeiraPessoa() { return this.fovPrimeiraPessoa; }
   private boostUntil = 0;
   private localCharRig!: CharacterRig;
   private fpHand!: ReturnType<typeof createFirstPersonHand>;
@@ -1021,7 +1035,7 @@ export class BrasilWorldEngine {
    *  ao entrar no mundo, ao fechar menu/chat/bau e no primeiro
    *  movimento/tecla — nunca pede clique para comecar a virar. */
   public fixarMouseAutomatico(force = false) {
-    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto) return;
+    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto || this.telaAbertaControle) return;
     if (!force && !this.mouseDetectado && this.inputSource !== 'mouse' && this.inputSource !== 'teclado') return;
     // Forçado (respawn/volta de tela): quem apertou Jogar de novo com
     // mouse/teclado por perto não pode ficar com o cursor aparecendo
@@ -1052,7 +1066,7 @@ export class BrasilWorldEngine {
     for (const atraso of [150, 500, 1100]) {
       window.setTimeout(() => {
         if (this.disposed) return;
-        if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto) return;
+        if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto || this.telaAbertaControle) return;
         this.fixarMouseAutomatico(true);
         this.atualizarCursorMouse(true);
       }, atraso);
@@ -1078,12 +1092,20 @@ export class BrasilWorldEngine {
    *  quadradinhos; fechou tudo, a setinha some. */
   public setTelaAbertaControle(on: boolean) {
     const abriuAgora = on && !this.telaAbertaControle;
+    const fechouAgora = !on && this.telaAbertaControle;
     this.telaAbertaControle = on;
     if (!on && this.setinhaEl) this.setinhaEl.style.display = 'none';
     if (abriuAgora) {
       // Toda tela abre com a setinha no meio, nunca presa no canto.
       this.setinhaX = window.innerWidth / 2;
       this.setinhaY = window.innerHeight / 2;
+      // Tela aberta (baú/livro/mapa/dono): mouse livre pra clicar.
+      // Sem isto o vigia refixava e escondia o cursor com a tela
+      // aberta — visão girando atrás do baú, botão inclicável.
+      this.exitPointerLock();
+      this.atualizarCursorMouse(true);
+    } else if (fechouAgora && this.enteredWorld && !this.menuOpen && !this.chatFocused && !this.morto) {
+      this.refixarMouseAoVoltar();
     }
   }
 
@@ -1107,19 +1129,19 @@ export class BrasilWorldEngine {
     // o desejo de fixar NUNCA pode ficar desligado (fechar tela por
     // qualquer caminho religa sozinho no proximo frame).
     if (!this.mouseFixoDesejado && this.enteredWorld && !this.menuOpen &&
-        !this.chatFocused && !this.morto && this.mouseDetectado) {
+        !this.chatFocused && !this.morto && !this.telaAbertaControle && this.mouseDetectado) {
       this.fixarMouseAutomatico();
     }
     // Reaplica o cursor invisível de tempos em tempos jogando: o
     // WebView/Android devolve o ícone ao voltar de permissão, mapa
     // ou tela de morte, e sem reaplicar a setinha ficava na tela.
-    if (this.enteredWorld && !this.menuOpen && !this.chatFocused && !this.morto &&
+    if (this.enteredWorld && !this.menuOpen && !this.chatFocused && !this.morto && !this.telaAbertaControle &&
         this.mouseCaptured && performance.now() - this.ultimoReaplicarCursorEm > 600) {
       this.ultimoReaplicarCursorEm = performance.now();
       this.atualizarCursorMouse(true);
     }
     if (!this.mouseFixoDesejado || this.mousePreso) return;
-    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto) return;
+    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto || this.telaAbertaControle) return;
     if (this.inputSource === 'toque' || this.inputSource === 'controle') return;
     const ponte = this.ponteAndroid();
     if (!ponte) {
@@ -1149,7 +1171,7 @@ export class BrasilWorldEngine {
   /** Cursor some so jogando com mouse preso/livre; menu/chat/lobby mostram. */
   private atualizarCursorMouse(force = false) {
     const esconder = Boolean(
-      this.enteredWorld && !this.menuOpen && !this.chatFocused && !this.morto && this.mouseCaptured,
+      this.enteredWorld && !this.menuOpen && !this.chatFocused && !this.morto && !this.telaAbertaControle && this.mouseCaptured,
     );
     if (!force && esconder === this.cursorEscondidoAplicado) return;
     this.cursorEscondidoAplicado = esconder;
@@ -1205,7 +1227,7 @@ export class BrasilWorldEngine {
         this.pushHudSnapshot(true);
       }
     }
-    if (this.menuOpen || this.chatFocused || !this.enteredWorld || this.morto) return;
+    if (this.menuOpen || this.chatFocused || !this.enteredWorld || this.morto || this.telaAbertaControle) return;
     // Delta nativo vale MESMO sem captura (hover livre interceptado no
     // Android): se a captura nunca pegar no aparelho, mover o mouse
     // ainda gira a visão e esquerdo/direito ainda quebram/colocam.
@@ -2820,7 +2842,24 @@ export class BrasilWorldEngine {
     else this.fluidCells.delete(key);
     this.salvarFluidos();
     if (this.getBlockAt(x, y, z) !== blockId) {
-      if (this.plantacoes.delete(key)) this.salvarPlantacoes();
+      // Fluido ocupando a base de cana/milho derruba a coluna de
+      // cima junto — senão o topo fica flutuando sem crescimento.
+      const atualFluido = this.getBlockAt(x, y, z);
+      if (atualFluido === BLOCK_IDS.CANA_ACUCAR_BLOCO || atualFluido === BLOCK_IDS.CROP_MILHO) {
+        let gy = y + 1;
+        while (this.getBlockAt(x, gy, z) === atualFluido) {
+          this.registrarEdicao(`${x},${gy},${z}`, BLOCK_IDS.AIR);
+          const dataCima = this.chunkData.get(this.chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)));
+          if (dataCima) {
+            const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+            const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+            dataCima[(gy * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = BLOCK_IDS.AIR;
+          }
+          this.sendWs({ type: 'block:set', x, y: gy, z, blockId: BLOCK_IDS.AIR });
+          gy++;
+        }
+      }
+      if (this.plantacoes.delete(`${this.dimension}|${key}`)) this.salvarPlantacoes();
       this.registrarEdicao(key, blockId);
       const cx = Math.floor(x / CHUNK_SIZE);
       const cz = Math.floor(z / CHUNK_SIZE);
@@ -2843,14 +2882,20 @@ export class BrasilWorldEngine {
    * JSON.stringify inteiro de uma vez congelava a tela ao salvar.
    * So grava no fim, com a foto tirada no inicio.
    */
+  private geracaoSaveFatias = new Map<string, number>();
   private salvarMapaEmFatias(
     chave: string,
     entradas: [string, string][],
     aoFalhar?: () => void,
   ) {
+    // Token de geração: gravação antiga (lenta) terminando depois da
+    // nova não pode sobrescrever edições recentes já salvas.
+    const geracao = (this.geracaoSaveFatias.get(chave) ?? 0) + 1;
+    this.geracaoSaveFatias.set(chave, geracao);
     const partes: string[] = ['{'];
     let i = 0;
     const passo = () => {
+      if (this.geracaoSaveFatias.get(chave) !== geracao) return;
       const inicio = performance.now();
       while (i < entradas.length) {
         const [k, v] = entradas[i];
@@ -2872,17 +2917,29 @@ export class BrasilWorldEngine {
     passo();
   }
 
+  private chaveEdits(dim: DimensionId, worldId = this.worldId): string {
+    // Overworld mantém a chave antiga (compatibilidade); cada
+    // dimensão tem a sua — editar na Sombria/Tesouro NÃO pode
+    // sobrescrever as construções do mundo principal.
+    return dim === 'overworld'
+      ? `brasilcraft_edits_${worldId}`
+      : `brasilcraft_edits_${worldId}_${dim}`;
+  }
+  private timersSaveEdits = new Map<string, number>();
   private agendarSalvarEdicoes() {
     if (this.playMode !== 'offline') return;
-    if (this.offlineSaveTimer) clearTimeout(this.offlineSaveTimer);
-    this.offlineSaveTimer = window.setTimeout(() => {
-      // Salva TODAS as edições: antes cortava nas primeiras 8.000 e
-      // bloco colocado depois disso (baú, fornalha, mesa...) não
-      // salvava e sumia ao reabrir o mundo (bug do Gilberto).
-      // Serializacao em fatias: salvar nao congela a tela.
-      const chave = `brasilcraft_edits_${this.worldId}`;
+    // Captura dimensão/mapa/mundo AGORA: o timer lê depois, e entrar
+    // num portal antes dos 600 ms gravava o mapa da outra dimensão
+    // por cima do save do overworld.
+    const dim = this.dimension;
+    const mapa = this.blockEdits;
+    const chave = this.chaveEdits(dim);
+    const timerAnterior = this.timersSaveEdits.get(chave);
+    if (timerAnterior) clearTimeout(timerAnterior);
+    const timer = window.setTimeout(() => {
+      this.timersSaveEdits.delete(chave);
       const entradas: [string, string][] = [];
-      for (const [k, v] of this.blockEdits.entries()) entradas.push([k, String(v)]);
+      for (const [k, v] of mapa.entries()) entradas.push([k, String(v)]);
       this.salvarMapaEmFatias(chave, entradas, () => {
         // Sem espaço: guarda os blocos especiais e as edições mais
         // recentes, que são as que ele acabou de colocar.
@@ -2894,14 +2951,15 @@ export class BrasilWorldEngine {
             BLOCK_IDS.PORTA_CIMA,
           ]);
           const obj: Record<string, number> = {};
-          for (const [k, v] of this.blockEdits.entries()) if (especiais.has(v)) obj[k] = v;
-          for (const [k, v] of [...this.blockEdits.entries()].slice(-20000)) obj[k] = v;
+          for (const [k, v] of mapa.entries()) if (especiais.has(v)) obj[k] = v;
+          for (const [k, v] of [...mapa.entries()].slice(-20000)) obj[k] = v;
           localStorage.setItem(chave, JSON.stringify(obj));
         } catch {
           // Storage cheio de verdade: segue o jogo sem salvar.
         }
       });
     }, 600);
+    this.timersSaveEdits.set(chave, timer);
   }
 
   private salvarFluidos() {
@@ -2983,6 +3041,7 @@ export class BrasilWorldEngine {
     {
       const outro = id === BLOCK_IDS.LAVA ? BLOCK_IDS.WATER : BLOCK_IDS.LAVA;
       const encostou =
+        this.getBlockAt(x, y + 1, z) === outro ||
         this.getBlockAt(x, y - 1, z) === outro ||
         this.getBlockAt(x + 1, y, z) === outro ||
         this.getBlockAt(x - 1, y, z) === outro ||
@@ -4299,9 +4358,29 @@ export class BrasilWorldEngine {
       arrival = DIM_SPAWN[target];
     }
 
+    // Prévia/construção/animação de pistão são da dimensão de origem:
+    // atravessar o portal cancela tudo, senão bloco era colocado nas
+    // coordenadas antigas dentro da dimensão nova.
+    this.cancelarPreviaEstrutura();
+    this.construcaoFila = null;
+    for (const a of this.animacoesPistao) this.scene.remove(a.group);
+    this.animacoesPistao = [];
     // Cada dimensão guarda suas próprias edições de bloco
     this.blockEditsByDim.set(this.dimension, this.blockEdits);
-    this.blockEdits = this.blockEditsByDim.get(target) ?? new Map<string, number>();
+    let editsDestino = this.blockEditsByDim.get(target);
+    if (!editsDestino) {
+      editsDestino = new Map<string, number>();
+      if (this.playMode === 'offline') {
+        try {
+          const raw = localStorage.getItem(this.chaveEdits(target));
+          if (raw) {
+            const parsed = JSON.parse(raw) as Record<string, number>;
+            for (const [k, v] of Object.entries(parsed)) editsDestino.set(k, v);
+          }
+        } catch { /* save da dimensão ilegível: começa limpa */ }
+      }
+    }
+    this.blockEdits = editsDestino;
     this.blockEditsByDim.set(target, this.blockEdits);
     this.reindexarEdicoes();
     this.fluidCellsByDim.set(this.dimension, this.fluidCells);
@@ -4341,6 +4420,8 @@ export class BrasilWorldEngine {
     if (target === 'tesouro') {
       this.spawnGoldBossIfNeeded();
     }
+    // Caixões são por dimensão: refiltra ao chegar.
+    this.mostrarCaixoes(this.caixoesLista);
     this.callbacks.onPlayerStatusMsg?.(`Você entrou: ${DIM_NAMES[target]}`);
     this.pushHudSnapshot(true);
   }
@@ -4915,6 +4996,17 @@ export class BrasilWorldEngine {
     if (!this.telhadoAtivo()) return;
     const montador = this.montadorNaMao() &&
       this.heldBlock === ITEM_IDS.MONTADOR_TELHADO;
+    // Foto do estado antes: se a prévia não regenerar com a escolha
+    // nova, o painel volta pra escolha da prévia que está na tela —
+    // nunca painel mostrando uma coisa e confirmar cobrando outra.
+    const antes = {
+      giro: this.telhadoGiro,
+      inclinacao: this.telhadoInclinacao,
+      material: this.telhadoMaterialMontador,
+      estilo: this.telhadoEstiloIdx,
+      peca: this.telhadoPecaForcada,
+    };
+    const previaAntes = this.previaAtual;
     if (acao === 'girar') {
       this.telhadoGiro = (this.telhadoGiro + 1) % 4;
     } else if (acao === 'inclinacao') {
@@ -4931,6 +5023,14 @@ export class BrasilWorldEngine {
     if (this.previaAtual?.estruturaId === 'telhado-inteligente' &&
         this.montadorAlvo && this.montadorNaMao()) {
       this.usarMontadorTelhado(this.montadorAlvo, true);
+      if (this.previaAtual === previaAntes) {
+        this.telhadoGiro = antes.giro;
+        this.telhadoInclinacao = antes.inclinacao;
+        this.telhadoMaterialMontador = antes.material;
+        this.telhadoEstiloIdx = antes.estilo;
+        this.telhadoPecaForcada = antes.peca;
+        this.pushHudSnapshot(true);
+      }
     }
   };
 
@@ -5336,7 +5436,7 @@ export class BrasilWorldEngine {
         }
       }
       if (b.plantacao !== undefined && b.bloco === BLOCK_IDS.BROTO) {
-        this.plantacoes.set(`${b.x},${b.y},${b.z}`, {
+        this.plantacoes.set(this.chavePlantacao(b.x, b.y, b.z), {
           cropBlock: b.plantacao,
           plantedAt: Date.now(),
         });
@@ -6935,13 +7035,24 @@ export class BrasilWorldEngine {
     }
     // Colheita: quebrar a planta madura dá a comida + sementes para
     // replantar; quebrar o broto/planta verde devolve só a semente.
-    const chavePlantacao = `${x},${y},${z}`;
+    const chavePlantacao = this.chavePlantacao(x, y, z);
     const plantada = this.plantacoes.get(chavePlantacao);
     const cropColhida = CROP_BY_BLOCK[prevId] ??
       (prevId === BLOCK_IDS.BROTO && plantada ? CROP_BY_BLOCK[plantada.cropBlock] : undefined);
     if (cropColhida) {
+      // Madura pela MESMA idade ajustada do crescimento (água/clima):
+      // perto da água parecia pronta mas colher devolvia só semente.
+      const pertoDaAguaColheita =
+        this.getBlockAt(x + 1, y - 1, z) === BLOCK_IDS.WATER ||
+        this.getBlockAt(x - 1, y - 1, z) === BLOCK_IDS.WATER ||
+        this.getBlockAt(x, y - 1, z + 1) === BLOCK_IDS.WATER ||
+        this.getBlockAt(x, y - 1, z - 1) === BLOCK_IDS.WATER;
+      const climaColheita = BIOME_CATALOG[getBiomeAt(x, z)];
+      const fatorColheita = this.weather !== 'sol' ? 1.6
+        : !pertoDaAguaColheita && climaColheita.chanceChuva < 0.5 ? 0.65
+        : 1;
       const madura = !plantada ||
-        Date.now() - plantada.plantedAt >= cropColhida.growSeconds * 1000;
+        (Date.now() - plantada.plantedAt) / 1000 * (pertoDaAguaColheita ? 2 : 1) * fatorColheita >= cropColhida.growSeconds;
       this.setBlockLocal(x, y, z, BLOCK_IDS.AIR);
       // Milho tem 2 blocos: colher um tira o outro junto.
       if (prevId === BLOCK_IDS.CROP_MILHO) {
@@ -6993,7 +7104,7 @@ export class BrasilWorldEngine {
       let baseCana = y - 1;
       while (baseCana > 0 && this.getBlockAt(x, baseCana - 1, z) === BLOCK_IDS.CANA_ACUCAR_BLOCO) baseCana--;
       if (this.getBlockAt(x, baseCana, z) === BLOCK_IDS.CANA_ACUCAR_BLOCO) {
-        this.plantacoes.set(`${x},${baseCana},${z}`, {
+        this.plantacoes.set(this.chavePlantacao(x, baseCana, z), {
           cropBlock: BLOCK_IDS.CANA_ACUCAR_BLOCO,
           plantedAt: Date.now(),
         });
@@ -7400,7 +7511,7 @@ export class BrasilWorldEngine {
       const { x, y, z } = this.targetBlock;
       const alvo = this.getBlockAt(x, y, z);
       if (this.heldBlock === ITEM_IDS.FARINHA_OSSO) {
-        const chave = `${x},${y},${z}`;
+        const chave = this.chavePlantacao(x, y, z);
         const plantada = this.plantacoes.get(chave);
         if (plantada && plantada.cropBlock < 0) {
           if (!this.callbacks.onBlockPlaced(this.heldBlock, 'main')) return;
@@ -7423,7 +7534,7 @@ export class BrasilWorldEngine {
       if (!this.callbacks.onBlockPlaced(this.heldBlock, 'main')) return;
       this.setBlockLocal(x, y + 1, z, BLOCK_IDS.BROTO);
       // cropBlock negativo = muda de árvore (não é comida)
-      this.plantacoes.set(`${x},${y + 1},${z}`, {
+      this.plantacoes.set(this.chavePlantacao(x, y + 1, z), {
         cropBlock: -this.heldBlock,
         plantedAt: Date.now(),
       });
@@ -7464,7 +7575,7 @@ export class BrasilWorldEngine {
       if (!this.callbacks.onBlockPlaced(this.heldBlock, 'main')) return;
       // Nasce como broto e cresce em etapas até a planta pronta.
       this.setBlockLocal(x, y + 1, z, BLOCK_IDS.BROTO);
-      this.plantacoes.set(`${x},${y + 1},${z}`, {
+      this.plantacoes.set(this.chavePlantacao(x, y + 1, z), {
         cropBlock: crop.cropBlock,
         plantedAt: Date.now(),
       });
@@ -7503,7 +7614,7 @@ export class BrasilWorldEngine {
       }
       if (!this.callbacks.onBlockPlaced(this.heldBlock, 'main')) return;
       this.setBlockLocal(x, y + 1, z, BLOCK_IDS.CANA_ACUCAR_BLOCO);
-      this.plantacoes.set(`${x},${y + 1},${z}`, {
+      this.plantacoes.set(this.chavePlantacao(x, y + 1, z), {
         cropBlock: BLOCK_IDS.CANA_ACUCAR_BLOCO,
         plantedAt: Date.now(),
       });
@@ -7576,7 +7687,9 @@ export class BrasilWorldEngine {
       const chao = this.getBlockAt(tx, ty - 1, tz);
       const chaoOk = chao === BLOCK_IDS.SAND || chao === BLOCK_IDS.TERRA_RACHADA ||
         chao === BLOCK_IDS.TERRA_VERMELHA || chao === placeId;
-      if (ty < 1 || ty >= WORLD_HEIGHT - 1 || this.getBlockAt(tx, ty, tz) !== BLOCK_IDS.AIR || !chaoOk) {
+      const noJogadorCacto = tx === Math.floor(this.pos.x) && tz === Math.floor(this.pos.z) &&
+        (ty === Math.floor(this.pos.y) || ty === Math.floor(this.pos.y) + 1);
+      if (ty < 1 || ty >= WORLD_HEIGHT - 1 || this.getBlockAt(tx, ty, tz) !== BLOCK_IDS.AIR || !chaoOk || noJogadorCacto) {
         this.callbacks.onPlayerStatusMsg?.('🌵 Cacto só planta em areia ou terra seca do sertão, com espaço livre em cima.');
         return;
       }
@@ -8021,10 +8134,12 @@ export class BrasilWorldEngine {
     this.vel.set(0, 0, 0);
     // Se o spawn está marcado numa cama, renasce na cama; senão volta
     // ao spawn na Amazônia (-70,-70), não à vila. (Regra de sempre.)
-    if (this.spawnNaCama && this.dimension === 'overworld') {
+    if (this.dimension !== 'overworld') {
+      this.enterDimension('overworld', Math.floor(this.pos.x), Math.floor(this.pos.z));
+    }
+    if (this.spawnNaCama) {
       this.irParaSpawnNaCama();
     } else {
-      if (this.dimension !== 'overworld') this.enterDimension('overworld', Math.floor(this.pos.x), Math.floor(this.pos.z));
       this.teleportTo(DIM_SPAWN.overworld.x, DIM_SPAWN.overworld.z);
     }
     this.refixarMouseAoVoltar();
@@ -8234,7 +8349,9 @@ export class BrasilWorldEngine {
   }
 
   /** Mostra os caixõezinhos da morte no mundo (modelo próprio). */
+  private caixoesLista: { id: string; x: number; y: number; z: number; dimension: string }[] = [];
   public mostrarCaixoes(lista: { id: string; x: number; y: number; z: number; dimension: string }[]) {
+    this.caixoesLista = lista;
     for (const c of this.caixoesVisuais) this.scene.remove(c.group);
     this.caixoesVisuais = [];
     for (const c of lista) {
@@ -8446,11 +8563,18 @@ export class BrasilWorldEngine {
 
 
   // --- Plantações do jogador: crescer em etapas e salvar no mundo ---
+  // Chave com dimensão: plantar na Sombria/Tesouro não colide nem é
+  // apagado ao viajar (registro antigo sem dimensão = overworld).
+  private chavePlantacao(x: number, y: number, z: number): string {
+    return `${this.dimension}|${x},${y},${z}`;
+  }
   private carregarPlantacoes() {
     try {
       const raw = localStorage.getItem(`brasilcraft_plantacoes_${this.worldId}`);
       const obj = raw ? (JSON.parse(raw) as Record<string, { cropBlock: number; plantedAt: number }>) : {};
-      this.plantacoes = new Map(Object.entries(obj));
+      this.plantacoes = new Map(
+        Object.entries(obj).map(([k, v]) => [k.includes('|') ? k : `overworld|${k}`, v]),
+      );
     } catch {
       this.plantacoes = new Map();
     }
@@ -8516,7 +8640,9 @@ export class BrasilWorldEngine {
     this.plantacaoTimer = 1;
     const agora = Date.now();
     for (const [chave, plantada] of Array.from(this.plantacoes.entries())) {
-      const [x, y, z] = chave.split(',').map(Number);
+      const [dimChave, coords] = chave.includes('|') ? chave.split('|') : ['overworld', chave];
+      if (dimChave !== this.dimension) continue;
+      const [x, y, z] = coords.split(',').map(Number);
       const atual = this.getBlockAt(x, y, z);
       if (plantada.cropBlock >= 0 && atual !== BLOCK_IDS.BROTO && atual !== plantada.cropBlock) {
         this.plantacoes.delete(chave);
@@ -8539,9 +8665,12 @@ export class BrasilWorldEngine {
           this.salvarPlantacoes();
           this.callbacks.onPlayerStatusMsg?.(ehCoqueiro ? '🌴 O coqueiro cresceu!' : '🌳 A árvore de Pau-Brasil cresceu!');
         } else if (idadeMuda >= 35 && atual === BLOCK_IDS.BROTO) {
-          this.setBlockLocal(x, y, z, ehCoqueiro ? BLOCK_IDS.LOG_PALM : BLOCK_IDS.LOG_PAU_BRASIL);
+          const tronquinho = ehCoqueiro ? BLOCK_IDS.LOG_PALM : BLOCK_IDS.LOG_PAU_BRASIL;
+          this.setBlockLocal(x, y, z, tronquinho);
+          this.sendWs({ type: 'block:set', x, y, z, blockId: tronquinho });
           if (this.getBlockAt(x, y + 1, z) === BLOCK_IDS.AIR) {
             this.setBlockLocal(x, y + 1, z, BLOCK_IDS.LEAVES_GREEN);
+            this.sendWs({ type: 'block:set', x, y: y + 1, z, blockId: BLOCK_IDS.LEAVES_GREEN });
           }
         }
         continue;
@@ -8585,10 +8714,12 @@ export class BrasilWorldEngine {
       const idade = (agora - plantada.plantedAt) / 1000 * (pertoDaAgua ? 2 : 1) * fatorClima;
       if (atual === BLOCK_IDS.BROTO && idade >= crop.growSeconds * 0.4) {
         this.setBlockLocal(x, y, z, plantada.cropBlock);
+        this.sendWs({ type: 'block:set', x, y, z, blockId: plantada.cropBlock });
         // Milho cresce para 2 blocos de altura.
         if (plantada.cropBlock === BLOCK_IDS.CROP_MILHO &&
             this.getBlockAt(x, y + 1, z) === BLOCK_IDS.AIR) {
           this.setBlockLocal(x, y + 1, z, BLOCK_IDS.CROP_MILHO);
+          this.sendWs({ type: 'block:set', x, y: y + 1, z, blockId: BLOCK_IDS.CROP_MILHO });
         }
       }
     }
@@ -8811,6 +8942,17 @@ export class BrasilWorldEngine {
       BLOCK_IDS.PORTA, BLOCK_IDS.PORTA_CIMA, BLOCK_IDS.PORTA_ABERTA,
       BLOCK_IDS.PORTA_ABERTA_CIMA, BLOCK_IDS.TOMBSTONE,
       BLOCK_IDS.CARRINHO_MINA, BLOCK_IDS.CARRINHO_BAU,
+      // Planta/placa/fio/cacto: empurrar só trocava o id e o
+      // registro de crescimento/energia ficava na coordenada velha.
+      BLOCK_IDS.BROTO, BLOCK_IDS.CANA_ACUCAR_BLOCO,
+      BLOCK_IDS.CROP_MILHO, BLOCK_IDS.CROP_MANDIOCA, BLOCK_IDS.CROP_TRIGO,
+      BLOCK_IDS.CROP_CENOURA, BLOCK_IDS.CROP_BATATA, BLOCK_IDS.CROP_ABOBORA,
+      BLOCK_IDS.CROP_MELANCIA, BLOCK_IDS.CROP_FEIJAO, BLOCK_IDS.CROP_ARROZ,
+      BLOCK_IDS.CROP_TOMATE, BLOCK_IDS.CACTO, BLOCK_IDS.MANDACARU,
+      BLOCK_IDS.XIQUE_XIQUE, BLOCK_IDS.PLACA_PRESSAO_MADEIRA,
+      BLOCK_IDS.PLACA_PRESSAO_PEDRA, BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA,
+      BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA, BLOCK_IDS.FIO_BRASA_VIVA,
+      BLOCK_IDS.FIO_BRASA_VIVA_LIGADO,
     ]);
     return !imoveis.has(id);
   }
@@ -8945,6 +9087,10 @@ export class BrasilWorldEngine {
         if (infoPistao(baseId)?.esticado &&
             this.getBlockAt(hx, a.y, hz) === BLOCK_IDS.AIR) {
           this.definirBlocoEnergia(hx, a.y, hz, cabecaPistao(a.grudento, a.direcao));
+        } else if (infoPistao(baseId)?.esticado) {
+          // Algo ocupou a frente durante a animação: recolhe a base
+          // em vez de ficar esticado sem cabeça pra sempre.
+          this.definirBlocoEnergia(a.x, a.y, a.z, pistaoNaDirecao(a.grudento, false, a.direcao));
         }
       } else if (a.puxar) {
         // O bloco puxado pelo grudento ocupa o lugar da cabeca.
@@ -9053,7 +9199,12 @@ export class BrasilWorldEngine {
           portasDesejadas.add(`porta:${this.chaveEnergia(x, yBaixo, z)}`);
           if (this.getBlockAt(x, yBaixo, z) === BLOCK_IDS.PORTA) {
             this.definirBlocoEnergia(x, yBaixo, z, BLOCK_IDS.PORTA_ABERTA);
-            this.definirBlocoEnergia(x, yBaixo + 1, z, BLOCK_IDS.PORTA_ABERTA_CIMA);
+            // Só troca a célula de cima se ela for metade da porta:
+            // bloco colocado ali não pode sumir sem drop.
+            const topoPorta = this.getBlockAt(x, yBaixo + 1, z);
+            if (topoPorta === BLOCK_IDS.PORTA_CIMA || topoPorta === BLOCK_IDS.PORTA_ABERTA_CIMA) {
+              this.definirBlocoEnergia(x, yBaixo + 1, z, BLOCK_IDS.PORTA_ABERTA_CIMA);
+            }
             soundEngine.playPlacaPressao(true);
           }
         }
@@ -9068,7 +9219,10 @@ export class BrasilWorldEngine {
       }
       if (tipo === 'porta' && this.getBlockAt(x, y, z) === BLOCK_IDS.PORTA_ABERTA) {
         this.definirBlocoEnergia(x, y, z, BLOCK_IDS.PORTA);
-        this.definirBlocoEnergia(x, y + 1, z, BLOCK_IDS.PORTA_CIMA);
+        const topoPorta = this.getBlockAt(x, y + 1, z);
+        if (topoPorta === BLOCK_IDS.PORTA_CIMA || topoPorta === BLOCK_IDS.PORTA_ABERTA_CIMA) {
+          this.definirBlocoEnergia(x, y + 1, z, BLOCK_IDS.PORTA_CIMA);
+        }
       }
     }
     this.portasEnergia = portasDesejadas;
@@ -9760,7 +9914,7 @@ export class BrasilWorldEngine {
       this.damageCooldown = Math.max(0, this.damageCooldown - dt);
       this.attackCooldown = Math.max(0, this.attackCooldown - dt);
 
-      if (this.playMode === 'offline' && this.autoWeather && !this.menuOpen) {
+      if (this.playMode === 'offline' && this.autoWeather && !this.menuOpen && this.dimension === 'overworld') {
         // Clima proprio de cada bioma (pedido do Gilberto): a chance
         // e a duracao da chuva seguem o bioma onde o jogador esta.
         // Amazonia/Pantanal/Mata Atlantica chovem mais; Cerrado
@@ -9831,7 +9985,16 @@ export class BrasilWorldEngine {
         }
       } else {
         soundEngine.stopVehicleAudio();
-        this.updateFootPlayer(dt, elapsed);
+        // Colisão firme: subdivide o passo do jogador para nenhum
+        // deslocamento passar de ~0,3 bloco por vez. Sem isto, voar/
+        // correr muito rápido ou cair de muito alto atravessava bloco
+        // fino num quadro só ("passando nos blocos como se não fossem
+        // nada" — relato do Gilberto).
+        const desloc = this.vel.length() * dt;
+        const subPassos = Math.max(1, Math.min(10, Math.ceil(desloc / 0.3)));
+        for (let i = 0; i < subPassos; i++) {
+          this.updateFootPlayer(dt / subPassos, elapsed);
+        }
       }
 
       // Underwater oxygen & drowning in Survival
@@ -10210,7 +10373,7 @@ export class BrasilWorldEngine {
     this.sunLight.position.set(this.pos.x + sunX * 55, Math.max(14, sunY * 75), this.pos.z + 25);
 
     // Update 3D Rain streaks anchored around camera
-    if (this.weather === 'sol') {
+    if (this.weather === 'sol' || this.dimension !== 'overworld') {
       this.rainLines.visible = false;
     } else {
       this.rainLines.visible = true;
@@ -10392,7 +10555,7 @@ export class BrasilWorldEngine {
     // 3D Brazilian NPCs AI (grounded with obstacle collision & 80m distance culling)
     for (const npc of this.npcs) {
       const distPlayer = Math.hypot(this.pos.x - npc.x, this.pos.z - npc.z);
-      if (distPlayer > this.distanciaCulling) {
+      if (distPlayer > this.distanciaCulling || this.dimension !== 'overworld') {
         npc.rig.group.visible = false;
         continue;
       }
@@ -10483,7 +10646,7 @@ export class BrasilWorldEngine {
     // 3D Capybaras gentle grounded wander (with 80m culling)
     for (let i = 0; i < this.capybaras.length; i++) {
       const cap = this.capybaras[i];
-      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > this.distanciaCulling) {
+      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > this.distanciaCulling || this.dimension !== 'overworld') {
         cap.rig.group.visible = false;
         continue;
       }
@@ -10515,7 +10678,7 @@ export class BrasilWorldEngine {
     // Jacarés do Pântano — wander mais lento que as capivaras (com 82m culling)
     for (let i = 0; i < this.jacares.length; i++) {
       const jac = this.jacares[i];
-      if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > this.distanciaCulling) {
+      if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > this.distanciaCulling || this.dimension !== 'overworld') {
         jac.rig.group.visible = false;
         continue;
       }
@@ -12133,6 +12296,9 @@ export class BrasilWorldEngine {
         this.addExhaustion(0.06);
       }
       this.vel.y -= 23 * dt;
+      // Velocidade final da queda: sem teto, cair de muito alto
+      // atravessava o chão num quadro só.
+      this.vel.y = Math.max(this.vel.y, -42);
     }
 
     // Agachado na beira NÃO cai da borda (pontezinha): o passo no eixo só
@@ -12153,14 +12319,15 @@ export class BrasilWorldEngine {
     if (!this.collidesPlayer(nextX, this.pos.y, this.pos.z)) {
       this.pos.x = nextX;
       if (passoX === 0 && this.vel.x !== 0) this.vel.x = 0;
-    } else if ((this.onGround || inWater || inLava) && !this.collidesPlayer(nextX, this.pos.y + 1.05, this.pos.z) && (this.findCollisionTopY(nextX, this.pos.y, this.pos.z) ?? 0) <= this.pos.y + 1.05) {
+    } else if ((this.onGround || inWater || inLava) && !this.collidesPlayer(nextX, this.pos.y + 1.05, this.pos.z) && (this.findCollisionTopY(nextX, this.pos.y, this.pos.z) ?? 0) <= this.pos.y + 1.05
+        && ((this.findCollisionTopY(nextX, this.pos.y, this.pos.z) ?? 0) - this.pos.y <= 0.55 || this.puloAutomatico || inWater || inLava)) {
       this.pos.x = nextX;
-      // Subida suave em degrau/móvel baixo (cama, fornalha, baú): antes era um
-      // teleporte instantâneo de +1.02 num só quadro, e o personagem subia e
-      // caía de repente toda vez que encostava num móvel — dentro da casa,
-      // onde os móveis ficam no caminho, isso virava tremor. Agora a física
-      // levanta o jogador aos poucos e ele pousa no topo do móvel.
-      this.vel.y = Math.max(this.vel.y, 5.5);
+      // Pulo automático ligado: bloco de 1 de altura vira pulo de
+      // verdade; degrau baixinho sobe suave. Desligado, bloco de 1
+      // para o jogador na parede (só sobe pulando na mão).
+      const alturaDegrauX = (this.findCollisionTopY(nextX, this.pos.y, this.pos.z) ?? this.pos.y) - this.pos.y;
+      this.vel.y = Math.max(this.vel.y, alturaDegrauX > 0.55 && this.puloAutomatico && !inWater && !inLava ? 8.2 : 5.5);
+      if (alturaDegrauX > 0.55) this.onGround = false;
     } else {
       this.vel.x = 0;
     }
@@ -12171,10 +12338,12 @@ export class BrasilWorldEngine {
     if (!this.collidesPlayer(this.pos.x, this.pos.y, nextZ)) {
       this.pos.z = nextZ;
       if (passoZ === 0 && this.vel.z !== 0) this.vel.z = 0;
-    } else if ((this.onGround || inWater || inLava) && !this.collidesPlayer(this.pos.x, this.pos.y + 1.05, nextZ) && (this.findCollisionTopY(this.pos.x, this.pos.y, nextZ) ?? 0) <= this.pos.y + 1.05) {
+    } else if ((this.onGround || inWater || inLava) && !this.collidesPlayer(this.pos.x, this.pos.y + 1.05, nextZ) && (this.findCollisionTopY(this.pos.x, this.pos.y, nextZ) ?? 0) <= this.pos.y + 1.05
+        && ((this.findCollisionTopY(this.pos.x, this.pos.y, nextZ) ?? 0) - this.pos.y <= 0.55 || this.puloAutomatico || inWater || inLava)) {
       this.pos.z = nextZ;
-      // Subida suave (mesmo motivo do eixo X): sem teleporte de +1.02.
-      this.vel.y = Math.max(this.vel.y, 5.5);
+      const alturaDegrauZ = (this.findCollisionTopY(this.pos.x, this.pos.y, nextZ) ?? this.pos.y) - this.pos.y;
+      this.vel.y = Math.max(this.vel.y, alturaDegrauZ > 0.55 && this.puloAutomatico && !inWater && !inLava ? 8.2 : 5.5);
+      if (alturaDegrauZ > 0.55) this.onGround = false;
     } else {
       this.vel.z = 0;
     }
@@ -12265,7 +12434,7 @@ export class BrasilWorldEngine {
     if (this.cameraMode === 'first') {
       this.camera.position.set(eyeX, eyeY, eyeZ);
       this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-      const fovNovo = THREE.MathUtils.damp(this.camera.fov, sprinting && len > 0.2 ? 78 : 72, 8, dt);
+      const fovNovo = THREE.MathUtils.damp(this.camera.fov, this.fovPrimeiraPessoa + (sprinting && len > 0.2 ? 6 : 0), 8, dt);
       if (Math.abs(fovNovo - this.camera.fov) > 0.01) {
         this.camera.fov = fovNovo;
         this.camera.updateProjectionMatrix();
@@ -12287,6 +12456,12 @@ export class BrasilWorldEngine {
       this.fpHand.group.visible = true;
       this.localCharRig.group.visible = false;
     } else {
+      // 3ª pessoa volta ao FOV normal (72): o FOV maior é só da 1ª.
+      const fovTerceira = THREE.MathUtils.damp(this.camera.fov, 72, 8, dt);
+      if (Math.abs(fovTerceira - this.camera.fov) > 0.01) {
+        this.camera.fov = fovTerceira;
+        this.camera.updateProjectionMatrix();
+      }
       this.posicionarCameraTerceiraPessoa(eyeX, eyeY, eyeZ, dt);
       this.fpHand.group.visible = false;
       this.localCharRig.group.visible = true;
@@ -12909,7 +13084,17 @@ export class BrasilWorldEngine {
 
   private pushHudSnapshot(_force: boolean) {
     const biomeId = getBiomeAt(this.pos.x, this.pos.z);
-    const biome = BIOME_CATALOG[biomeId];
+    const biomeBase = BIOME_CATALOG[biomeId];
+    // Numa dimensão o chip mostra a dimensão, não o bioma do
+    // overworld nas mesmas coordenadas ("Deserto 42°" na Sombria).
+    const biome = this.dimension === 'overworld' ? biomeBase : {
+      ...biomeBase,
+      name: DIM_NAMES[this.dimension],
+      subtitle: '',
+      temperatura: this.dimension === 'sombria' ? 18 : 26,
+      climaRotulo: this.dimension === 'sombria' ? 'Frio e escuro' : 'Brilhante',
+      quedaNoite: 0,
+    };
     const inVehicle = this.activeVehicleId ? this.vehicles.get(this.activeVehicleId) ?? null : null;
     const nearbyVehicle = inVehicle ? null : this.findNearbyVehicle();
     const nearbyChest = inVehicle || nearbyVehicle ? null : this.findNearbyChest();
@@ -12954,7 +13139,7 @@ export class BrasilWorldEngine {
       z: Math.round(this.pos.z),
       yaw: this.yaw,
       biome,
-      placeName: getPlaceAt(Math.floor(this.pos.x), Math.floor(this.pos.z)),
+      placeName: this.dimension === 'overworld' ? getPlaceAt(Math.floor(this.pos.x), Math.floor(this.pos.z)) : null,
       cameraMode: this.cameraMode,
       inVehicle,
       nearbyVehicle,

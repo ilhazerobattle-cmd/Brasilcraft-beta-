@@ -105,7 +105,7 @@ interface GameModalProps {
   onEquipArmorSet: (setId: number, on: boolean) => void;
   creativeMode: boolean;
   onToggleCreative: () => void;
-  onCraft: (recipe: CraftingRecipe, vezes?: number) => void;
+  onCraft: (recipe: CraftingRecipe, vezes?: number) => boolean;
   furnace: FurnaceState;
   onFurnaceAddInput: (itemId: number, count?: number) => void;
   onFurnaceAddFuel: (itemId: number, count?: number) => void;
@@ -455,8 +455,17 @@ export function GameModal({
   // --- Grade de montar receita ---
   const tamanhoGrade = mesaConstrucao ? 3 : 2;
   const celulasGrade = mesaConstrucao ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [0, 1, 3, 4];
+  // Trocar 3x3 -> 2x2 limpa as células que somem: item escondido na
+  // grade reservava quantidade e parecia sumido da mochila.
+  useEffect(() => {
+    if (mesaConstrucao) return;
+    setGrade((prev) => prev.map((c, i) => ([0, 1, 3, 4].includes(i) ? c : null)));
+  }, [mesaConstrucao]);
   const naGrade = (id: number) =>
-    grade.reduce((soma, c) => soma + (c && c.id === id ? c.count : 0), 0);
+    celulasGrade.reduce((soma, idx) => {
+      const c = grade[idx];
+      return soma + (c && c.id === id ? c.count : 0);
+    }, 0);
   const disponivel = (id: number) =>
     creativeMode ? PILHA_MAXIMA : Math.max(0, (inventory[id] || 0) - naGrade(id));
   const receitaDaGrade = (() => {
@@ -509,11 +518,18 @@ export function GameModal({
     // Mesa de Construcao, NAO 2 receitas de graveto. O craft em massa
     // roubava a mesa porque graveto (2 madeiras) vem antes na lista e
     // 4/2 = 2 receitas inteiras - foi o "tirou o craft da mesa".
-    for (const rec of CRAFTING_RECIPES) {
-      if (rec.ingredients.length !== postos.size) continue;
-      if (!rec.ingredients.every((ing) => postos.get(ing.blockId) === ing.count)) continue;
-      if (rec.formaGrade && !formaBate(rec)) continue;
-      return { rec, vezes: 1 };
+    // Receita COM forma desenhada que bate ganha da sem forma com os
+    // mesmos ingredientes: 6 tábuas em escadinha é Telhado de
+    // Madeira (não Porta) e 2 tábuas lado a lado é Placa de Pressão
+    // (não Gravetos). Empilhado num quadradinho continua o de sempre.
+    for (const comForma of [true, false]) {
+      for (const rec of CRAFTING_RECIPES) {
+        if (Boolean(rec.formaGrade) !== comForma) continue;
+        if (rec.ingredients.length !== postos.size) continue;
+        if (!rec.ingredients.every((ing) => postos.get(ing.blockId) === ing.count)) continue;
+        if (rec.formaGrade && !formaBate(rec)) continue;
+        return { rec, vezes: 1 };
+      }
     }
     // Craft em massa: pilha na grade vale varias receitas de uma vez
     // (64 troncos = 64 receitas = 256 madeiras), igual ao Minecraft.
@@ -547,18 +563,25 @@ export function GameModal({
   const fabricarDaGrade = () => {
     if (!receitaDaGrade) return;
     const { rec, vezes } = receitaDaGrade;
-    onCraft(rec, vezes);
+    // Só comemora/limpa a grade se fabricou de verdade (ingrediente
+    // pode ter sido gasto fora da grade entre montar e tocar).
+    if (!onCraft(rec, vezes)) {
+      setCraftMessage('Falta ingrediente na mochila para fabricar isso agora.');
+      return;
+    }
     setGrade(Array(9).fill(null));
     setCraftMessage(
       vezes > 1
         ? `Fabricado na grade: ${rec.name} x${vezes} receitas de uma vez!`
         : `Fabricado na grade: ${rec.name}!`,
     );
+    // Armadura/conjunto: quem equipa é o handleCraft (App), uma vez
+    // só. Equipar aqui de novo consumia um segundo conjunto.
     if (rec.outputBlockId) {
       const info = getItemInfo(rec.outputBlockId);
-      if (info?.armorSet) onEquipArmorSet(rec.outputBlockId, true);
-      else if (info?.kind === 'armor' && info.armorSlot) onEquipArmor(info.armorSlot, rec.outputBlockId);
-      else onAssignHotbarSlot(activeSlot, rec.outputBlockId);
+      if (!info?.armorSet && !(info?.kind === 'armor' && info.armorSlot)) {
+        onAssignHotbarSlot(activeSlot, rec.outputBlockId);
+      }
     }
     if (rec.spawnVehicle) onClose();
   };

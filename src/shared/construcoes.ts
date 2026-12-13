@@ -199,11 +199,19 @@ function materiaisDaPlanta(blocos: BlocoPlanta[]): MaterialPlanta[] {
   const soma = (itemId: number, qtd = 1) => {
     if (itemId > 0 && qtd > 0) conta.set(itemId, (conta.get(itemId) || 0) + qtd);
   };
+  const porPosicao = new Map(blocos.map((b) => [`${b.x},${b.y},${b.z}`, b.bloco]));
+  let aguas = 0;
   for (const b of blocos) {
     if (b.bloco === BLOCK_IDS.AIR) continue;
     if (ehTelhadoNovo(b.bloco)) { soma(itemTelhadoPorMaterial(infoTelhadoNovo(b.bloco)!.material)); continue; }
     if (b.bloco === BLOCK_IDS.PORTA_CIMA || b.bloco === BLOCK_IDS.BED_CABECEIRA) continue;
-    if (b.bloco === BLOCK_IDS.WATER) { soma(ITEM_IDS.WATER_BUCKET); continue; }
+    if (b.bloco === BLOCK_IDS.WATER) {
+      // Balde é reutilizável (volta vazio): cobra no máximo 4, não
+      // um balde cheio por célula de água ao mesmo tempo.
+      aguas++;
+      if (aguas <= 4) soma(ITEM_IDS.WATER_BUCKET);
+      continue;
+    }
     if (b.bloco === BLOCK_IDS.TERRA_ARADA) { soma(BLOCK_IDS.DIRT); continue; }
     if (b.bloco === BLOCK_IDS.BROTO) {
       // Broto de comida cobra a semente; muda de árvore cobra a muda.
@@ -211,8 +219,19 @@ function materiaisDaPlanta(blocos: BlocoPlanta[]): MaterialPlanta[] {
       else if (b.plantacao !== undefined) soma(CROP_BY_BLOCK[b.plantacao]?.seedId || 0);
       continue;
     }
+    if (b.bloco === BLOCK_IDS.CANA_ACUCAR_BLOCO) {
+      // Uma cana por coluna (só a base cobra; o resto cresce).
+      if (porPosicao.get(`${b.x},${b.y - 1},${b.z}`) !== BLOCK_IDS.CANA_ACUCAR_BLOCO) {
+        soma(ITEM_IDS.CANA_ACUCAR);
+      }
+      continue;
+    }
     const crop = CROP_BY_BLOCK[b.bloco];
-    if (crop) { soma(crop.seedId); continue; }
+    if (crop) {
+      // Milho de 2 blocos cobra 1 semente (só a base).
+      if (porPosicao.get(`${b.x},${b.y - 1},${b.z}`) !== b.bloco) soma(crop.seedId);
+      continue;
+    }
     soma(b.bloco);
   }
   return [...conta.entries()]
@@ -320,7 +339,9 @@ function casaBase(opcoes: {
   if (opcoes.doisAndares) {
     // Laje do segundo andar com buraco da escada + paredes de cima.
     p.caixa(0, A + 1, 0, L - 1, A + 1, P - 1, opcoes.piso);
-    for (let i = 0; i < 4; i++) {
+    // 5 degraus de +1 até a laje (com 4, o último salto era de 2
+    // blocos e não dava pra subir nem pulando).
+    for (let i = 0; i < 5; i++) {
       p.set(1 + i, A + 1, P - 2, BLOCK_IDS.AIR);
       p.set(1 + i, 1 + i, P - 2, opcoes.canto);
     }
@@ -338,8 +359,10 @@ function casaBase(opcoes: {
     p.telhadoDuasAguas(L, P, yTeto, opcoes.telhado, opcoes.parede);
   }
   // Móveis básicos: cama inteira, baú, mesa, fornalha e lampião.
-  p.set(1, 1, P - 2, BLOCK_IDS.BED);
-  p.set(1, 1, P - 3, BLOCK_IDS.BED_CABECEIRA);
+  // Com escada, a cama sai da base dela (senão tampa o 1º degrau).
+  const camaZ = opcoes.doisAndares ? 3 : P - 2;
+  p.set(1, 1, camaZ, BLOCK_IDS.BED);
+  p.set(1, 1, camaZ - 1, BLOCK_IDS.BED_CABECEIRA);
   p.set(L - 2, 1, P - 2, BLOCK_IDS.CHEST);
   p.set(L - 2, 1, 1, BLOCK_IDS.MESA_CONSTRUCAO);
   p.set(1, 1, 1, BLOCK_IDS.FURNACE);
@@ -411,13 +434,12 @@ function torreMedieval(): EstruturaPlanta {
     p.janela(1, y, 0); p.janela(5, y, 0);
     p.janela(0, y, 3); p.janela(L - 1, y, 3);
   }
-  // Escada em caracol encostada nas paredes + lajes parciais.
-  for (let i = 0; i < 9; i++) {
-    const lado = i % 4;
-    const x = lado === 0 ? 1 + (i % 5) : lado === 2 ? 5 - (i % 5) : lado === 1 ? 5 : 1;
-    const z = lado === 1 ? 1 + (i % 5) : lado === 3 ? 5 - (i % 5) : lado === 0 ? 1 : 5;
-    p.set(x, 1 + i, z, BLOCK_IDS.TIJOLO_PEDRA);
-  }
+  // Escada encostada nas paredes: degraus vizinhos de +1 em +1
+  // (a fórmula antiga espalhava os blocos e não dava pra subir).
+  const degraus: [number, number][] = [
+    [2, 1], [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [2, 5], [3, 5], [4, 5],
+  ];
+  degraus.forEach(([x, z], i) => p.set(x, 1 + i, z, BLOCK_IDS.TIJOLO_PEDRA));
   // Ameias no topo e telhado pontudo de pedra.
   for (let x = -1; x <= L; x++) {
     p.set(x, 11, -1, BLOCK_IDS.TIJOLO_PEDRA);
@@ -428,8 +450,8 @@ function torreMedieval(): EstruturaPlanta {
     p.set(L, 11, z, BLOCK_IDS.TIJOLO_PEDRA);
   }
   p.telhadoQuatroAguas(L, L, 12, 2);
-  p.set(1, 1, 5, BLOCK_IDS.BED);
-  p.set(1, 1, 4, BLOCK_IDS.BED_CABECEIRA);
+  p.set(5, 1, 1, BLOCK_IDS.BED);
+  p.set(5, 1, 2, BLOCK_IDS.BED_CABECEIRA);
   p.set(5, 1, 5, BLOCK_IDS.CHEST);
   p.set(3, 10, 3, BLOCK_IDS.LANTERN);
   return finalizar('torre-medieval', 'construcao', 'Torre Medieval', '🗼',
@@ -506,7 +528,9 @@ function casaArvore(): EstruturaPlanta {
     p.set(x, 8, z, BLOCK_IDS.LEAVES_GREEN);
     p.set(x, 9, z, BLOCK_IDS.LEAVES_IPE_YELLOW);
   }
-  for (let i = 0; i < 5; i++) p.set(3, i, -1 - Math.floor(i / 2), BLOCK_IDS.LOG_PAU_BRASIL);
+  // Escada reta de +1 em +1 até a plataforma (a antiga empilhava
+  // 2 no mesmo lugar e terminava longe da porta).
+  for (let i = 0; i < 5; i++) p.set(3, i, -5 + i, BLOCK_IDS.LOG_PAU_BRASIL);
   p.set(1, 6, 5, BLOCK_IDS.BED);
   p.set(1, 6, 4, BLOCK_IDS.BED_CABECEIRA);
   p.set(5, 6, 5, BLOCK_IDS.CHEST);
@@ -596,9 +620,12 @@ function farmCana(): EstruturaPlanta {
       if (x % 3 === 2) {
         p.set(x, 0, z, BLOCK_IDS.WATER);
       } else {
-        p.set(x, 0, z, BLOCK_IDS.TERRA_ARADA);
-        p.set(x, 1, z, BLOCK_IDS.CROP_MILHO);
-        p.set(x, 2, z, BLOCK_IDS.CROP_MILHO);
+        // Cana de verdade (antes plantava milho com nome de cana):
+        // terra do lado do canal, cana crescida de 3 de altura.
+        p.set(x, 0, z, BLOCK_IDS.DIRT);
+        p.set(x, 1, z, BLOCK_IDS.CANA_ACUCAR_BLOCO);
+        p.set(x, 2, z, BLOCK_IDS.CANA_ACUCAR_BLOCO);
+        p.set(x, 3, z, BLOCK_IDS.CANA_ACUCAR_BLOCO);
       }
     }
   }
@@ -606,7 +633,7 @@ function farmCana(): EstruturaPlanta {
   p.set(1, 1, 1, BLOCK_IDS.LANTERN);
   p.set(L - 2, 1, P - 2, BLOCK_IDS.LANTERN);
   return finalizar('farm-cana', 'farms', 'Farm de Cana e Milho', '🎋',
-    'Fileiras altas com canais de água entre elas, igual plantação de cana. Colhe o milho e replanta com as sementes.', p);
+    'Fileiras de cana-de-açúcar com canais de água entre elas. Colhe os blocos de cima e deixa o toco, que ele rebrota sozinho.', p);
 }
 
 function farmArvores(): EstruturaPlanta {

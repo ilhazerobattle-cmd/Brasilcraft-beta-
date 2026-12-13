@@ -375,9 +375,20 @@ export default function App() {
   const [baixandoAtualizacao, setBaixandoAtualizacao] = useState(false);
   // Tela de manutenção/atualizando com progresso real do download.
   const [progressoAtualizacao, setProgressoAtualizacao] = useState<{ estado: string; pct: number } | null>(null);
+  const conferindoRef = useRef(false);
   const conferirAtualizacao = useCallback(async () => {
-    const estado = await verificarAtualizacao();
-    setEstadoAtualizacao(estado);
+    // Sem guarda, conferência manual + intervalo de 5 min podiam
+    // resolver fora de ordem e apagar o pontinho de atualização nova.
+    if (conferindoRef.current) return;
+    conferindoRef.current = true;
+    try {
+      const estado = await verificarAtualizacao();
+      setEstadoAtualizacao((anterior) =>
+        anterior.tipo === 'nova' && estado.tipo !== 'nova' ? anterior : estado,
+      );
+    } finally {
+      conferindoRef.current = false;
+    }
   }, []);
   useEffect(() => {
     void conferirAtualizacao();
@@ -389,11 +400,17 @@ export default function App() {
     salvarRef.current(); // salva tudo antes de atualizar: nada se perde
     setBaixandoAtualizacao(true);
     setProgressoAtualizacao({ estado: 'baixando', pct: 0 });
-    baixarEInstalarAtualizacao(estadoAtualizacao.info.apkUrl);
+    if (!baixarEInstalarAtualizacao(estadoAtualizacao.info.apkUrl)) {
+      setProgressoAtualizacao({ estado: 'erro', pct: 0 });
+    }
   };
   // Progresso da tela de manutenção: lê a ponte nativa 2x por segundo.
+  // Sem progresso por 90 s (ponte travada/sem ponte), vira erro com
+  // saída — a tela nunca prende o jogador pra sempre.
   useEffect(() => {
     if (!baixandoAtualizacao) return;
+    let ultimoPct = -1;
+    let ultimoMovimento = Date.now();
     const id = window.setInterval(() => {
       const ponte = (window as unknown as { BrasilcraftAndroid?: Record<string, unknown> }).BrasilcraftAndroid;
       try {
@@ -403,11 +420,16 @@ export default function App() {
         const [estado, baixado, total] = bruto.split(',');
         const b = Number(baixado) || 0;
         const t = Number(total) || 0;
-        setProgressoAtualizacao({
-          estado: estado || 'baixando',
-          pct: t > 0 ? Math.min(100, Math.round((b / t) * 100)) : 0,
-        });
-      } catch { /* sem ponte (navegador): barra fica no começo */ }
+        const pct = t > 0 ? Math.min(100, Math.round((b / t) * 100)) : 0;
+        if (pct !== ultimoPct || estado === 'instalando' || estado === 'erro') {
+          ultimoPct = pct;
+          ultimoMovimento = Date.now();
+        } else if (Date.now() - ultimoMovimento > 90_000) {
+          setProgressoAtualizacao({ estado: 'erro', pct });
+          return;
+        }
+        setProgressoAtualizacao({ estado: estado || 'baixando', pct });
+      } catch { /* sem ponte (navegador): o timeout acima libera */ }
     }, 500);
     return () => window.clearInterval(id);
   }, [baixandoAtualizacao]);
@@ -419,7 +441,18 @@ export default function App() {
   const [nickOwnerKey, setNickOwnerKey] = useState('');
   const [nickError, setNickError] = useState('');
   const [nickBusy, setNickBusy] = useState(false);
-  const [skin, setSkin] = useState<SkinConfig>(SKIN_PRESETS[0]);
+  const [skin, setSkin] = useState<SkinConfig>(() => {
+    // Skin escolhida fica salva no aparelho (antes voltava à padrão
+    // toda vez que fechava o app).
+    try {
+      const salvo = JSON.parse(localStorage.getItem('brasilcraft_skin') || 'null');
+      if (salvo && typeof salvo === 'object' && salvo.presetName) return salvo as SkinConfig;
+    } catch { /* skin salva ilegível: usa a padrão */ }
+    return SKIN_PRESETS[0];
+  });
+  useEffect(() => {
+    try { localStorage.setItem('brasilcraft_skin', JSON.stringify(skin)); } catch { /* sem espaço */ }
+  }, [skin]);
   const [creditsOpen, setCreditsOpen] = useState(false);
   // Brasil Quest: vitória final (Rei Boitatá derrotado)
   const [questComplete, setQuestComplete] = useState(false);
@@ -495,6 +528,9 @@ export default function App() {
   const [caixoes, setCaixoes] = useState<CaixaoMorte[]>([]);
   const caixoesRef = useRef(caixoes);
   caixoesRef.current = caixoes;
+  // Fornalha entra no save: fechar o app com minério/combustível
+  // dentro não pode perder tudo (já foi descontado do inventário).
+  const furnaceRef = useRef<FurnaceState | null>(null);
   const [ultimoCaixao, setUltimoCaixao] = useState<{ x: number; z: number } | null>(null);
   const [trocaAberta, setTrocaAberta] = useState(false);
   const [trocaAldeao, setTrocaAldeao] = useState('Aldeão Bibliotecário');
@@ -507,7 +543,25 @@ export default function App() {
   const salvarAgora = useCallback(() => {
     const chave = saveKeyRef.current;
     if (!chave) return;
+    // Fora do mundo (lobby) NÃO salva: era o bug de apagar a posição
+    // salva (jogador: null) e de gravar o inventário do lobby por
+    // cima do mundo. Moeda/item do lobby vai direto pro save do
+    // mundo padrão (ajustarInventarioSaveLobby).
+    if (!enteredRef.current) return;
     try {
+      const anterior = localStorage.getItem(chave);
+      // No lobby (fora do mundo) o save NÃO pode apagar a posição
+      // salva: preserva o `jogador` do save anterior. Era o bug de
+      // voltar no spawn depois de fechar/atualizar pelo lobby.
+      let jogadorAnterior: unknown = null;
+      let anteriorValido = false;
+      if (anterior) {
+        try {
+          const parsed = JSON.parse(anterior);
+          anteriorValido = Boolean(parsed && typeof parsed === 'object');
+          if (anteriorValido) jogadorAnterior = parsed.jogador ?? null;
+        } catch { /* save quebrado: não destrói o backup */ }
+      }
       const dados = {
         versao: 1,
         salvoEm: Date.now(),
@@ -519,10 +573,14 @@ export default function App() {
         durabilidade: durabilidadeRef.current,
         encantamentos: encantamentosRef.current,
         caixoes: caixoesRef.current,
-        jogador: enteredRef.current ? engineRef.current?.dadosParaSalvar() ?? null : null,
+        furnace: furnaceRef.current,
+        jogador: enteredRef.current
+          ? engineRef.current?.dadosParaSalvar() ?? jogadorAnterior
+          : jogadorAnterior,
       };
-      const anterior = localStorage.getItem(chave);
-      if (anterior) localStorage.setItem(`${chave}_backup`, anterior);
+      // Só vira backup um save anterior legível; save quebrado não
+      // pode sobrescrever o backup bom.
+      if (anterior && anteriorValido) localStorage.setItem(`${chave}_backup`, anterior);
       localStorage.setItem(chave, JSON.stringify(dados));
     } catch { /* storage cheio: tenta de novo no próximo save */ }
   }, []);
@@ -623,6 +681,7 @@ export default function App() {
     burnTotal: 0,
     smeltProgress: 0,
   });
+  furnaceRef.current = furnace;
 
   const [muted, setMuted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -663,6 +722,19 @@ export default function App() {
       const v = Number(localStorage.getItem('brasilcraft-mouse-sens'));
       return Number.isFinite(v) && v >= 0.4 && v <= 2.5 ? v : 1;
     } catch { return 1; }
+  });
+  // Pulo automático (igual Bedrock): ligado por padrão no celular;
+  // o Gilberto liga/desliga nas Configurações e fica salvo.
+  const [puloAutomatico, setPuloAutomatico] = useState<boolean>(() => {
+    try { return localStorage.getItem('brasilcraft_pulo_automatico') !== '0'; }
+    catch { return true; }
+  });
+  // Visão (FOV) da 1ª pessoa: padrão 82 pra ver bem melhor; salvo.
+  const [fovPrimeiraPessoa, setFovPrimeiraPessoa] = useState<number>(() => {
+    try {
+      const v = Number(localStorage.getItem('brasilcraft_fov'));
+      return Number.isFinite(v) && v >= 70 && v <= 100 ? v : 82;
+    } catch { return 82; }
   });
   useEffect(() => {
     if (!entered) iniciarMusicaLobby();
@@ -753,7 +825,10 @@ export default function App() {
       const t = window.setTimeout(() => setLugarBanner(null), 4000);
       return () => window.clearTimeout(t);
     }
-    if (!lugar) lugarAnteriorRef.current = null;
+    if (!lugar) {
+      lugarAnteriorRef.current = null;
+      setLugarBanner(null);
+    }
     return undefined;
   }, [hud.placeName]);
 
@@ -1551,7 +1626,8 @@ export default function App() {
     // depois de morrer e apertar Jogar de novo.
     const algumaTelaAberta = Boolean(
       menuOpen || chatOpen || activeChest || activeBau || livroPagina !== null ||
-      trocaAberta || fusaoAberta || dormindo || causaMorte,
+      trocaAberta || fusaoAberta || dormindo || causaMorte ||
+      mapaAberto || painelDonoAberto || creditsOpen || victoryOpen,
     );
     engineRef.current?.setTelaAbertaControle(algumaTelaAberta);
     if (algumaTelaAberta) {
@@ -1560,7 +1636,7 @@ export default function App() {
     }
     // Voltou ao jogo: cursor some e a visao gira de novo na hora.
     engineRef.current?.refixarMouseAoVoltar();
-  }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina, trocaAberta, fusaoAberta, dormindo, causaMorte]);
+  }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina, trocaAberta, fusaoAberta, dormindo, causaMorte, mapaAberto, painelDonoAberto, creditsOpen, victoryOpen]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1621,6 +1697,15 @@ export default function App() {
       setActiveChest(null);
       setActiveBau(null);
       setCausaMorte(null);
+      setPreviaEstrutura(null);
+      engineRef.current?.cancelarPreviaEstrutura();
+      // Painel do lobby aberto não pode ficar por cima do mundo.
+      setLobbyView('home');
+      setLojaAberta(false);
+      setRecargaAberta(false);
+      setNickAberto(false);
+      setAmizadeAberta(false);
+      setCreditsOpen(false);
       setEntered(true);
       enteredRef.current = true;
       setMenuOpen(false);
@@ -1628,13 +1713,23 @@ export default function App() {
       // segunda mão, armadura, moedas, encantamentos, caixões).
       // Atualizar o jogo por cima não apaga nada disto.
       let posSalva: { x: number; y: number; z: number; yaw?: number; pitch?: number; hp?: number; hunger?: number; dimension?: string } | null = null;
+      let carregouSave = false;
       try {
         const chave = `brasilcraft_save_${world.id}_${clean.toLowerCase()}`;
         saveKeyRef.current = chave;
-        const bruto = localStorage.getItem(chave) || localStorage.getItem(`${chave}_backup`);
-        if (bruto) {
-          const dados = JSON.parse(bruto);
-          if (dados && typeof dados === 'object') {
+        // Save principal quebrado não pode esconder o backup bom:
+        // tenta o principal, se o JSON falhar tenta o backup.
+        let dados: Record<string, any> | null = null;
+        for (const candidato of [localStorage.getItem(chave), localStorage.getItem(`${chave}_backup`)]) {
+          if (!candidato) continue;
+          try {
+            const parsed = JSON.parse(candidato);
+            if (parsed && typeof parsed === 'object') { dados = parsed; break; }
+          } catch { /* tenta o próximo (backup) */ }
+        }
+        if (dados) {
+          carregouSave = true;
+          {
             // Telhado inclinado removido: item antigo salvo vira o
             // bloco cheio equivalente, sem perder quantidade.
             if (dados.inventory && typeof dados.inventory === 'object') {
@@ -1660,10 +1755,26 @@ export default function App() {
             if (dados.durabilidade) { durabilidadeRef.current = dados.durabilidade; setDurabilidade(dados.durabilidade); }
             if (dados.encantamentos) { encantamentosRef.current = dados.encantamentos; setEncantamentos(dados.encantamentos); }
             if (Array.isArray(dados.caixoes)) { caixoesRef.current = dados.caixoes; setCaixoes(dados.caixoes); }
+            if (dados.furnace && typeof dados.furnace === 'object') { furnaceRef.current = dados.furnace; setFurnace(dados.furnace); }
             if (dados.jogador && typeof dados.jogador.x === 'number') posSalva = dados.jogador;
           }
         }
-      } catch { /* save ilegível: entra com o inventário atual */ }
+      } catch { /* save ilegível: cai no reset abaixo */ }
+      if (!carregouSave) {
+        // Mundo sem save (novo, outra sala, outro nick): nasce do
+        // zero. Sem isto, herdava inventário/armadura/caixões do
+        // mundo anterior e o autosave gravava a herança no mundo novo.
+        inventoryRef.current = {}; setInventory({});
+        hotbarRef.current = [...INITIAL_HOTBAR]; setHotbar([...INITIAL_HOTBAR]);
+        offhandRef.current = 0; setOffhandItem(0);
+        activeSlotRef.current = 0; setActiveSlot(0);
+        const semArmadura = { helmet: 0, chestplate: 0, leggings: 0, boots: 0 };
+        armorRef.current = semArmadura; setArmor(semArmadura);
+        encantamentosRef.current = {}; setEncantamentos({});
+        caixoesRef.current = []; setCaixoes([]);
+        const fornalhaVazia = { key: 'menu', inputItem: 0, inputCount: 0, fuelItem: 0, fuelCount: 0, outputItem: 0, outputCount: 0, burnLeft: 0, burnTotal: 0, smeltProgress: 0 };
+        furnaceRef.current = fornalhaVazia; setFurnace(fornalhaVazia);
+      }
       // Em cada mundo a pessoa tem um livro: na primeira vez que
       // entra neste mundo, nasce com o Guia dos Portais e das
       // Dimensoes no inventario (e na barra). Nas casas da vila
@@ -1717,6 +1828,8 @@ export default function App() {
         engineRef.current.setAutoWeather(autoWeather);
         engineRef.current.setConfigRenderizacao(configRender);
         engineRef.current.setMouseSensitivity(sensMouse);
+        engineRef.current.setPuloAutomatico(puloAutomatico);
+        engineRef.current.setFovPrimeiraPessoa(fovPrimeiraPessoa);
         engineRef.current.setModoOtimizacao(modoOtimizacao);
         engineRef.current.setArmor(armorRef.current);
         engineRef.current.setEncantamentos(encantamentosRef.current);
@@ -1745,6 +1858,9 @@ export default function App() {
       landscapeLock,
       modoOtimizacao,
       playerName,
+      puloAutomatico,
+      fovPrimeiraPessoa,
+      sensMouse,
       requestLandscapeFullscreen,
       serverUrl,
       showToast,
@@ -1754,6 +1870,12 @@ export default function App() {
   );
 
   const handleCreateAndPlay = useCallback(() => {
+    // Limite de 12 mundos: avisa em vez de apagar o mais antigo
+    // escondido (o save dele ficava órfão e o mundo sumia da lista).
+    if (savedWorlds.length >= 12) {
+      showToast('Você já tem 12 mundos! Apaga um mundo antigo pra criar outro — nenhum foi apagado sozinho.');
+      return;
+    }
     const cleanSeed = (draftSeed || generateRandomSeed()).trim().toUpperCase();
     const cleanName = draftWorldName.trim() || `Mundo ${cleanSeed.slice(0, 4)}`;
     const newWorld: SavedWorldMeta = {
@@ -1766,13 +1888,21 @@ export default function App() {
     };
     setSavedWorlds((prev) => [newWorld, ...prev.slice(0, 11)]);
     enterWorld(newWorld);
-  }, [draftGameMode, draftSeed, draftWorldName, enterWorld, playMode]);
+  }, [draftGameMode, draftSeed, draftWorldName, enterWorld, playMode, savedWorlds.length, showToast]);
 
   const handleDeleteWorld = useCallback((id: string) => {
     try {
       localStorage.removeItem(`brasilcraft_edits_${id}`);
       localStorage.removeItem(`brasilcraft_chests_${id}`);
       localStorage.removeItem(`brasilcraft_baus_${id}`);
+      localStorage.removeItem(`brasilcraft_livro_mundo_${id}`);
+      localStorage.removeItem(`brasilcraft_livros_construcao_${id}`);
+      // Save do jogador (todos os nicks) + backup: sem apagar, o
+      // mundo renascia com inventário/posição antigos e terreno zerado.
+      const prefixo = `brasilcraft_save_${id}_`;
+      for (const chave of Object.keys(localStorage)) {
+        if (chave.startsWith(prefixo)) localStorage.removeItem(chave);
+      }
     } catch {
       // Ignore
     }
@@ -1799,6 +1929,9 @@ export default function App() {
   const sairDoMundo = useCallback(() => {
     salvarRef.current();
     enteredRef.current = false;
+    // Prévia fantasma não atravessa pro lobby/outro mundo.
+    engineRef.current?.cancelarPreviaEstrutura();
+    setPreviaEstrutura(null);
     setMenuOpen(false);
     setMesaAberta(false);
     if (engineRef.current) {
@@ -2053,17 +2186,54 @@ export default function App() {
     [],
   );
 
+  // No LOBBY, inventário de verdade é o save do mundo padrão: o
+  // estado React nasce vazio e o enterWorld sobrescreve com o save.
+  // Moeda/item ganho ou gasto no lobby tem que ir direto pro save,
+  // senão some ao entrar no mundo (Pix resgatado, item da Loja).
+  const ajustarInventarioSaveLobby = useCallback(
+    (mudancas: Record<number, number>) => {
+      if (enteredRef.current) return;
+      try {
+        const mundo = savedWorlds[0];
+        if (!mundo) return;
+        const clean = (playerName.trim() || 'Brasuca10').toLowerCase();
+        const chave = `brasilcraft_save_${mundo.id}_${clean}`;
+        let dados: Record<string, any> = {};
+        try { dados = JSON.parse(localStorage.getItem(chave) || '{}') || {}; } catch { dados = {}; }
+        const inv = (dados.inventory && typeof dados.inventory === 'object') ? dados.inventory : {};
+        for (const [id, delta] of Object.entries(mudancas)) {
+          inv[id] = Math.max(0, (Number(inv[id]) || 0) + delta);
+        }
+        dados.inventory = inv;
+        localStorage.setItem(chave, JSON.stringify(dados));
+      } catch { /* storage cheio: fica só no estado da sessão */ }
+    },
+    [playerName, savedWorlds],
+  );
+  const moedasNoSaveLobby = useCallback(() => {
+    try {
+      const mundo = savedWorlds[0];
+      if (!mundo) return 0;
+      const clean = (playerName.trim() || 'Brasuca10').toLowerCase();
+      const dados = JSON.parse(localStorage.getItem(`brasilcraft_save_${mundo.id}_${clean}`) || '{}');
+      return Number(dados?.inventory?.[MOEDA_OURO_ID]) || 0;
+    } catch { return 0; }
+  }, [playerName, savedWorlds]);
+
   // --- Loja "EM BREVE" ---
   // Antes de retirar: o jogador precisa ter as moedas de ouro do pedido.
   // Devolve a mensagem de erro (e a retirada não acontece) ou null.
   const handleAntesDeRetirarLoja = useCallback((item: ItemLoja, pedido: PedidoLoja) => {
     if (creativeRef.current) return null;
-    const moedas = inventoryRef.current[MOEDA_OURO_ID] || 0;
+    // No lobby as moedas moram no save, não no estado (que nasce vazio).
+    const moedas = enteredRef.current
+      ? inventoryRef.current[MOEDA_OURO_ID] || 0
+      : moedasNoSaveLobby();
     if (moedas < pedido.preco) {
       return `Você precisa de ${pedido.preco} moedas de ouro para retirar "${item.nome}" (você tem ${moedas}).`;
     }
     return null;
-  }, []);
+  }, [moedasNoSaveLobby]);
 
   // Retirar: dá o item no inventário e cobra as moedas de ouro.
   // Skin de Natal (tipo 'skin'): não vai para o inventário — desbloqueia
@@ -2082,6 +2252,7 @@ export default function App() {
             ...prev,
             [MOEDA_OURO_ID]: Math.max(0, (prev[MOEDA_OURO_ID] || 0) - pedido.preco),
           }));
+          ajustarInventarioSaveLobby({ [MOEDA_OURO_ID]: -pedido.preco });
         }
         showToast(`Skin "${item.nome}" desbloqueada e vestida! 🎅`);
         return;
@@ -2093,10 +2264,15 @@ export default function App() {
         }
         return next;
       });
+      ajustarInventarioSaveLobby(
+        creativeRef.current
+          ? { [item.itemId]: 1 }
+          : { [item.itemId]: 1, [MOEDA_OURO_ID]: -pedido.preco },
+      );
       ensureInHotbar(item.itemId);
       showToast(`"${item.nome}" no inventário!`);
     },
-    [ensureInHotbar, playerName, showToast],
+    [ajustarInventarioSaveLobby, ensureInHotbar, playerName, showToast],
   );
 
   // Recarga via Pix: o jogador resgatou moedas de ouro confirmadas pelo dono.
@@ -2107,9 +2283,10 @@ export default function App() {
         [MOEDA_OURO_ID]: (prev[MOEDA_OURO_ID] || 0) + quantidade,
       }));
       ensureInHotbar(MOEDA_OURO_ID);
+      ajustarInventarioSaveLobby({ [MOEDA_OURO_ID]: quantidade });
       showToast(`+${quantidade} moedas de ouro!`);
     },
-    [ensureInHotbar, showToast],
+    [ajustarInventarioSaveLobby, ensureInHotbar, showToast],
   );
 
   const handleFurnaceAddInput = useCallback(
@@ -2129,6 +2306,13 @@ export default function App() {
       }
       if (furnace.inputCount > 0 && furnace.inputItem !== itemId) {
         showToast('Retire ou termine o item atual da fornalha primeiro!');
+        return;
+      }
+      // Entrada cujo resultado difere da saída guardada nunca funde
+      // e ainda queimava o combustível até acabar: bloqueia antes.
+      const receitaEntrada = FURNACE_RECIPES.find((r) => r.inputId === itemId);
+      if (furnace.outputCount > 0 && furnace.outputItem > 0 && receitaEntrada && receitaEntrada.outputId !== furnace.outputItem) {
+        showToast('Retire o item pronto da fornalha antes de fundir outra coisa!');
         return;
       }
       if (!creativeRef.current) {
@@ -2258,6 +2442,15 @@ export default function App() {
         showToast(`Ainda falta material para ${nomePrevia}: ${lista}. Junta tudo e confirma de novo.`);
         return;
       }
+    }
+    // Confirma no motor ANTES de cobrar: se já há construção em
+    // andamento, a confirmação falha e nada pode ser cobrado.
+    if (!engineRef.current?.confirmarPreviaEstrutura()) {
+      showToast('A prévia sumiu. Abre o livro e escolhe a estrutura de novo.');
+      setPreviaEstrutura(null);
+      return;
+    }
+    if (!creativeRef.current) {
       // Cobra tudo de uma vez (tudo-ou-nada). Balde de água volta vazio.
       setInventory((prev) => {
         const next = { ...prev };
@@ -2270,12 +2463,7 @@ export default function App() {
         return next;
       });
     }
-    if (engineRef.current?.confirmarPreviaEstrutura()) {
-      setPreviaEstrutura(null);
-    } else {
-      showToast('A prévia sumiu. Abre o livro e escolhe a estrutura de novo.');
-      setPreviaEstrutura(null);
-    }
+    setPreviaEstrutura(null);
   }, [previaEstrutura, showToast]);
 
   // Enter confirma a prévia, Esc cancela (no PC o mouse fica preso).
@@ -2324,21 +2512,23 @@ export default function App() {
       const curr = inventoryRef.current;
       if (!creativeRef.current) {
         for (const ing of recipe.ingredients) {
-          if ((curr[ing.blockId] || 0) < ing.count * vezes) return;
+          if ((curr[ing.blockId] || 0) < ing.count * vezes) return false;
         }
       }
-      setInventory((prev) => {
-        const next = { ...prev };
-        if (!creativeRef.current) {
-          for (const ing of recipe.ingredients) {
-            next[ing.blockId] = Math.max(0, (next[ing.blockId] || 0) - ing.count * vezes);
-          }
+      // Calcula e grava na ref na hora: equipar a armadura recém-
+      // fabricada lia a ref velha (sem a peça) e falhava com toast
+      // de "você não tem esta armadura".
+      const next = { ...curr };
+      if (!creativeRef.current) {
+        for (const ing of recipe.ingredients) {
+          next[ing.blockId] = Math.max(0, (next[ing.blockId] || 0) - ing.count * vezes);
         }
-        if (recipe.outputBlockId && recipe.outputCount) {
-          next[recipe.outputBlockId] = (next[recipe.outputBlockId] || 0) + recipe.outputCount * vezes;
-        }
-        return next;
-      });
+      }
+      if (recipe.outputBlockId && recipe.outputCount) {
+        next[recipe.outputBlockId] = (next[recipe.outputBlockId] || 0) + recipe.outputCount * vezes;
+      }
+      inventoryRef.current = next;
+      setInventory(next);
       soundEngine.playCraft();
 
       if (recipe.outputBlockId) {
@@ -2361,6 +2551,7 @@ export default function App() {
       } else {
         showToast(vezes > 1 ? `Fabricado: ${recipe.name} x${vezes}` : `Fabricado: ${recipe.name}`);
       }
+      return true;
     },
     [ensureInHotbar, handleEquipArmor, handleEquipArmorSet, showToast],
   );
@@ -3015,6 +3206,37 @@ export default function App() {
           className="min-w-0 flex-1 accent-sky-500"
         />
       </label>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button
+          onClick={() => {
+            const novo = !puloAutomatico;
+            setPuloAutomatico(novo);
+            try { localStorage.setItem('brasilcraft_pulo_automatico', novo ? '1' : '0'); } catch { /* sem espaço */ }
+            engineRef.current?.setPuloAutomatico(novo);
+          }}
+          className="rounded border border-white/15 bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-emerald-200"
+        >
+          🦘 Pulo automático: {puloAutomatico ? 'Ligado' : 'Desligado'}
+        </button>
+      </div>
+      <label className="mt-2 flex w-full items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+        👁️ Visão (1ª pessoa): {fovPrimeiraPessoa}°
+        <input
+          type="range"
+          min={70}
+          max={100}
+          step={1}
+          value={fovPrimeiraPessoa}
+          aria-label="Campo de visão da primeira pessoa"
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            setFovPrimeiraPessoa(v);
+            try { localStorage.setItem('brasilcraft_fov', String(v)); } catch { /* sem espaço */ }
+            engineRef.current?.setFovPrimeiraPessoa(v);
+          }}
+          className="min-w-0 flex-1 accent-emerald-500"
+        />
+      </label>
       <div className="mt-2 rounded-lg border border-sky-400/30 bg-sky-950/60 px-2 py-1.5 text-[11px] leading-snug text-sky-100">
         🖱️ <b>Diagnóstico do mouse:</b> {hud.mouseDiag}
         <div className="text-sky-300/80">Se o mouse não girar a visão, manda um print desta caixinha.</div>
@@ -3052,14 +3274,12 @@ export default function App() {
               baixar, o Android pede um toque para instalar por cima — teu mundo
               e teus itens ficam salvos.
             </p>
-            {progressoAtualizacao?.estado === 'erro' && (
-              <button
-                onClick={() => { setBaixandoAtualizacao(false); setProgressoAtualizacao(null); }}
-                className="mt-3 rounded-lg border border-white/20 bg-slate-800 px-4 py-2 text-sm font-bold text-white"
-              >
-                Fechar
-              </button>
-            )}
+            <button
+              onClick={() => { setBaixandoAtualizacao(false); setProgressoAtualizacao(null); }}
+              className="mt-3 rounded-lg border border-white/20 bg-slate-800 px-4 py-2 text-sm font-bold text-white"
+            >
+              {progressoAtualizacao?.estado === 'erro' ? 'Fechar' : 'Fechar e continuar jogando'}
+            </button>
           </div>
         </div>
       )}
@@ -3249,7 +3469,11 @@ export default function App() {
             </button>
             <button
               onClick={() => {
+                salvarRef.current();
+                enteredRef.current = false;
                 engineRef.current?.prepararSaidaAposMorte();
+                engineRef.current?.cancelarPreviaEstrutura();
+                setPreviaEstrutura(null);
                 if (engineRef.current) { engineRef.current.setMenuOpen(true); engineRef.current.setEnteredWorld(false); }
                 setCausaMorte(null);
                 setMenuOpen(false);
@@ -3960,6 +4184,7 @@ export default function App() {
                       onPointerDown={() => iniciarRepetirEmpurrar(0, -1)}
                       onPointerUp={pararRepetirEmpurrar}
                       onPointerLeave={pararRepetirEmpurrar}
+                      onPointerCancel={pararRepetirEmpurrar}
                       onContextMenu={(e) => e.preventDefault()}
                       className="flex h-8 w-8 items-center justify-center rounded-md border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
                     >
@@ -3971,6 +4196,7 @@ export default function App() {
                       onPointerDown={() => iniciarRepetirEmpurrar(-1, 0)}
                       onPointerUp={pararRepetirEmpurrar}
                       onPointerLeave={pararRepetirEmpurrar}
+                      onPointerCancel={pararRepetirEmpurrar}
                       onContextMenu={(e) => e.preventDefault()}
                       className="flex h-8 w-8 items-center justify-center rounded-md border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
                     >
@@ -3981,6 +4207,7 @@ export default function App() {
                       onPointerDown={() => iniciarRepetirEmpurrar(0, 1)}
                       onPointerUp={pararRepetirEmpurrar}
                       onPointerLeave={pararRepetirEmpurrar}
+                      onPointerCancel={pararRepetirEmpurrar}
                       onContextMenu={(e) => e.preventDefault()}
                       className="flex h-8 w-8 items-center justify-center rounded-md border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
                     >
@@ -3991,6 +4218,7 @@ export default function App() {
                       onPointerDown={() => iniciarRepetirEmpurrar(1, 0)}
                       onPointerUp={pararRepetirEmpurrar}
                       onPointerLeave={pararRepetirEmpurrar}
+                      onPointerCancel={pararRepetirEmpurrar}
                       onContextMenu={(e) => e.preventDefault()}
                       className="flex h-8 w-8 items-center justify-center rounded-md border border-amber-400/60 bg-amber-500/20 text-amber-200 active:bg-amber-500/50"
                     >
@@ -4048,7 +4276,7 @@ export default function App() {
 
           {!hud.inVehicle && !hud.nearbyVehicle && !hud.nearbyChest && !hud.nearbyBauKey && hud.nearbyFurnaceKey && (
             <button
-              onClick={() => openMenuTab('fornalha')}
+              onClick={() => { setFurnace((prev) => ({ ...prev, key: hud.nearbyFurnaceKey! })); openMenuTab('fornalha'); }}
               className="pointer-events-auto flex items-center gap-2 rounded-lg border border-orange-400/60 bg-slate-950/92 px-3.5 py-1.5 text-xs font-bold text-orange-300 shadow-lg hover:bg-slate-900"
             >
               <Flame className="h-3.5 w-3.5 text-orange-400" />

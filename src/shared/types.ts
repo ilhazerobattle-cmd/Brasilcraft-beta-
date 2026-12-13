@@ -2856,6 +2856,18 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.TERRA_VERMELHA,
   BLOCK_IDS.FOLHA_SECA,
   BLOCK_IDS.PAREDE_TAIPA,
+  // Sem estes, o item existia na mochila mas não aparecia na lista
+  // (basalto é ingrediente da Mesa de Encantamento; mesa de fusão
+  // fabricada sumia da tela e não voltava pra barra).
+  BLOCK_IDS.BASALT,
+  BLOCK_IDS.MESA_FUSAO,
+  BLOCK_IDS.TRILHO,
+  BLOCK_IDS.CARRINHO_MINA,
+  BLOCK_IDS.CARRINHO_BAU,
+  BLOCK_IDS.TOMBSTONE,
+  BLOCK_IDS.MOLDURA_RETORNO,
+  BLOCK_IDS.MOLDURA_TESOURO,
+  BLOCK_IDS.MOLDURA_SOMBRIA,
 ];
 
 export type WeatherKind = 'sol' | 'chuva' | 'tempestade';
@@ -3375,9 +3387,15 @@ export function nivelEncantamento(lista: string[] | undefined, tipo: string): nu
 export function encantamentoAceitaItem(def: EncantamentoDef, itemId: number): boolean {
   const info = getItemInfo(itemId);
   if (!info) return false;
+  // Conjunto completo (armorSet) não é peça vestida: encantar nele
+  // consumia o livro sem efeito nenhum.
+  if (info.armorSet) return false;
   // Arco tem kind 'sword' no catálogo antigo; separa pelo id.
-  if (def.kinds.includes('bow')) return itemId === ITEM_IDS.ARCO;
-  if (itemId === ITEM_IDS.ARCO) return def.kinds.includes('sword') && def.tipo === 'remendo' || def.tipo === 'inquebravel';
+  // Inquebrável/Remendo entram em tudo (inclusive arco) — o retorno
+  // antecipado por 'bow' recusava espada/ferramenta/armadura/escudo.
+  if (itemId === ITEM_IDS.ARCO) {
+    return def.kinds.includes('bow') || def.tipo === 'remendo' || def.tipo === 'inquebravel';
+  }
   if (!def.kinds.includes(info.kind)) return false;
   if (def.slots && info.kind === 'armor') return def.slots.includes(info.armorSlot || '');
   return true;

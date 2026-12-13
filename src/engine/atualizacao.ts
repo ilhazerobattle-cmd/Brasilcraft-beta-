@@ -17,8 +17,8 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121175;
-export const VERSAO_ATUAL_MARCA = 'sertao-deserto · 13/12';
+export const VERSAO_ATUAL_CODIGO = 2026121176;
+export const VERSAO_ATUAL_MARCA = 'ajustes · 13/12';
 
 const URL_VERSAO =
   'https://raw.githubusercontent.com/ilhazerobattle-cmd/Brasilcraft-beta-/main/atualizacao.json';
@@ -54,9 +54,12 @@ export async function verificarAtualizacao(): Promise<EstadoAtualizacao> {
     const resp = await fetch(`${URL_VERSAO}?t=${Date.now()}`, {
       cache: 'no-store',
       signal: controle.signal,
-    }).finally(() => window.clearTimeout(relogio));
-    if (!resp.ok) return { tipo: 'sem-internet' };
+    });
+    if (!resp.ok) { window.clearTimeout(relogio); return { tipo: 'sem-internet' }; }
+    // O timeout vale também pro corpo: resp.json() pendurado não
+    // pode travar a conferência pra sempre.
     const dados = (await resp.json()) as Partial<InfoAtualizacao>;
+    window.clearTimeout(relogio);
     const codigo = Number(dados.versionCode);
     if (!Number.isFinite(codigo)) return { tipo: 'sem-internet' };
     if (codigo > VERSAO_ATUAL_CODIGO) {

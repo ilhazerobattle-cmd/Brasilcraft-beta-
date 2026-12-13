@@ -558,7 +558,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ],
     outputBlockId: ITEM_IDS.WOOD_LEGGINGS,
     outputCount: 1,
-    formaGrade: ['111', '2.2', '1..'],
+    formaGrade: ['111', '2.2', '1.1'],
   },
   {
     id: 'rec-armadura-completa-diamante',
@@ -1414,7 +1414,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ],
     outputBlockId: ITEM_IDS.MACA_DOURADA,
     outputCount: 1,
-    formaGrade: ['.1.', '121', '.1.'],
+    formaGrade: ['.2.', '212', '.2.'],
   },
   {
     id: 'rec-bolo',

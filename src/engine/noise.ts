@@ -260,9 +260,12 @@ export function fbm3D(x: number, y: number, z: number): number {
 // so nao recalcula. Limpa quando a seed muda.
 const cacheAltura = new Map<number, number>();
 const cacheBioma = new Map<number, BiomeId>();
-const chaveColuna = (x: number, z: number) => (x + 4096) * 8192 + (z + 4096);
+// Coordenada float (posicao do jogador) vira coluna inteira: sem o
+// floor, cada posicao virava entrada nova e o cache nao servia.
+const chaveColuna = (x: number, z: number) => (Math.floor(x) + 4096) * 8192 + (Math.floor(z) + 4096);
 
 export function getBiomeAt(x: number, z: number): BiomeId {
+  x = Math.floor(x); z = Math.floor(z);
   const ck = chaveColuna(x, z);
   const emCache = cacheBioma.get(ck);
   if (emCache !== undefined) return emCache;
@@ -308,6 +311,7 @@ function getBiomeAtSemCache(x: number, z: number): BiomeId {
 }
 
 export function getTerrainHeight(x: number, z: number): number {
+  x = Math.floor(x); z = Math.floor(z);
   const ck = chaveColuna(x, z);
   const emCache = cacheAltura.get(ck);
   if (emCache !== undefined) return emCache;
