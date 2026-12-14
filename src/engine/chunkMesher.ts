@@ -253,6 +253,8 @@ function* buildChunkMeshSteps(
     BLOCK_IDS.CROP_ABOBORA, BLOCK_IDS.CROP_MELANCIA, BLOCK_IDS.CROP_FEIJAO,
     BLOCK_IDS.CROP_ARROZ, BLOCK_IDS.CROP_TOMATE, BLOCK_IDS.ARBUSTO_SECO,
     BLOCK_IDS.ESTALACTITE, BLOCK_IDS.ESTALAGMITE, BLOCK_IDS.FRUTA_BRILHANTE,
+    BLOCK_IDS.PLANTA_DOURADA, BLOCK_IDS.COGUMELO_DOURADO,
+    BLOCK_IDS.PLANTA_SOMBRIA, BLOCK_IDS.COGUMELO_SOMBRIO,
   ]);
 
 
@@ -327,6 +329,8 @@ function* buildChunkMeshSteps(
         if (IDS_PLANTAS.has(blockId)) {
           // Plantinha cruzada (X), não cubo verde quadradão.
           const altura = blockId === BLOCK_IDS.BROTO ? 0.45
+            : blockId === BLOCK_IDS.COGUMELO_DOURADO || blockId === BLOCK_IDS.COGUMELO_SOMBRIO ? 0.72
+            : blockId === BLOCK_IDS.PLANTA_DOURADA || blockId === BLOCK_IDS.PLANTA_SOMBRIA ? 0.8
             : blockId === BLOCK_IDS.CROP_MILHO ? 1.0 : 0.85;
           const tile = getBlockFaceTile(blockId, 'side');
           const m = 0.1;

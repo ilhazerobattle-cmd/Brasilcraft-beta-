@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121223,
-  "marca": "analogico-quebrar · 14/12",
+  "versionCode": 2026121224,
+  "marca": "render-cogumelo · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "ANALOGICO E QUEBRAR NO TOQUE ARRUMADOS DE VERDADE: o analogico anda pra frente, tras, esquerda, direita e diagonal, e o botao Quebrar/atacar funciona segurando. Mecanismo novo de toque e a captura do mouse pausa enquanto o dedo esta na tela (era ela que roubava o toque com mouse/teclado plugados). Caixinha de diagnostico do toque na tela pra fotografar se precisar. Instala por cima pra nao perder o mundo!"
+  "novidades": "RENDERIZACAO SEM BURACOS E COGUMELOS DE VERDADE: o mundo monta anel por anel a partir de voce, priorizando pra onde a camera olha, sem ver atraves do chao andando, voando ou teleportando. Cogumelo Dourado e Cogumelo Sombrio viraram cogumelo mesmo, com chapeu arredondado de pintas e tronco, nada de bloco roxo gigante. Instala por cima pra nao perder o mundo!"
 }

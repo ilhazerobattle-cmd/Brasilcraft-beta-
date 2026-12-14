@@ -1033,31 +1033,42 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   drawOreTile(ctx, TILE_INDEX.CITRINO_ORE, '#eab308', '#fef08a', 12, '#a16207');
   drawOreTile(ctx, TILE_INDEX.QUARTZO_ROSA_ORE, '#f472b6', '#fbcfe8', 13, '#be185d');
 
-  // Plantas e cogumelos das dimensões (desenho simples: haste + topo colorido)
-  drawTile(ctx, TILE_INDEX.PLANTA_DOURADA, (x, y) => {
-    if (x >= 7 && x <= 8 && y >= 6) return '#16a34a';
-    if (y >= 2 && y <= 5 && x >= 4 && x <= 11) return (x + y) % 2 === 0 ? '#facc15' : '#eab308';
-    if (y === 1 && x >= 6 && x <= 9) return '#fde047';
-    return '#14532d';
-  });
-  drawTile(ctx, TILE_INDEX.COGUMELO_DOURADO, (x, y) => {
-    if (x >= 7 && x <= 8 && y >= 8) return '#fef3c7';
-    if (y >= 4 && y <= 7 && x >= 3 && x <= 12) return (x % 4 === 0) ? '#fde68a' : '#f59e0b';
-    if (y >= 2 && y <= 3 && x >= 5 && x <= 10) return '#fbbf24';
-    return '#451a03';
-  });
-  drawTile(ctx, TILE_INDEX.PLANTA_SOMBRIA, (x, y) => {
-    if (x >= 7 && x <= 8 && y >= 6) return '#4c1d95';
-    if (y >= 2 && y <= 5 && x >= 4 && x <= 11) return (x + y) % 2 === 0 ? '#c084fc' : '#a855f7';
-    if (y === 1 && x >= 6 && x <= 9) return '#e9d5ff';
-    return '#1e1b4b';
-  });
-  drawTile(ctx, TILE_INDEX.COGUMELO_SOMBRIO, (x, y) => {
-    if (x >= 7 && x <= 8 && y >= 8) return '#ddd6fe';
-    if (y >= 4 && y <= 7 && x >= 3 && x <= 12) return (x % 4 === 0) ? '#c4b5fd' : '#7c3aed';
-    if (y >= 2 && y <= 3 && x >= 5 && x <= 10) return '#8b5cf6';
-    return '#1e1b4b';
-  });
+  // Plantas e cogumelos das dimensões: laminas cruzadas (X) com
+  // fundo TRANSPARENTE (alphaTest recorta) — antes o fundo opaco
+  // transformava o cogumelo num bloco/placa colorida gigante.
+  // Cogumelo de verdade: chapeu arredondado com pintas claras,
+  // parte de baixo do chapeu mais escura e tronco grosso claro.
+  const cogumelo = (chapeu: string, chapeuClaro: string, pinta: string, tronco: string, troncoSombra: string) =>
+    (x: number, y: number): string => {
+      // Tronco grosso no meio, da base ate o chapeu.
+      if (y >= 9 && x >= 6 && x <= 9) return x <= 7 ? tronco : troncoSombra;
+      if (y >= 8 && x >= 6 && x <= 9) return troncoSombra;
+      // Chapeu arredondado: largura cresce e depois fecha embaixo.
+      const larguras: Record<number, [number, number]> = {
+        1: [6, 9], 2: [4, 11], 3: [3, 12], 4: [2, 13],
+        5: [2, 13], 6: [3, 12], 7: [4, 11],
+      };
+      const faixa = larguras[y];
+      if (!faixa || x < faixa[0] || x > faixa[1]) return 'rgba(0,0,0,0)';
+      if (y === 7) return troncoSombra; // embaixo do chapeu
+      // Pintas claras espalhadas no chapeu.
+      const pintas: [number, number][] = [[5,3],[10,3],[7,4],[12,5],[4,5],[9,6],[6,2]];
+      if (pintas.some(([px, py]) => Math.abs(px - x) + Math.abs(py - y) <= 1)) return pinta;
+      return y <= 3 ? chapeuClaro : chapeu;
+    };
+  const florDimensao = (petala: string, petalaClara: string, miolo: string, haste: string) =>
+    (x: number, y: number): string => {
+      if (x >= 7 && x <= 8 && y >= 7) return haste;
+      if (y === 10 && (x === 5 || x === 10)) return haste; // folhinhas
+      const d = Math.hypot(x - 7.5, y - 4);
+      if (d <= 1.6) return miolo;
+      if (d <= 3.6 && y >= 1 && y <= 7) return (x + y) % 2 === 0 ? petalaClara : petala;
+      return 'rgba(0,0,0,0)';
+    };
+  drawTile(ctx, TILE_INDEX.PLANTA_DOURADA, florDimensao('#eab308', '#facc15', '#fef08a', '#16a34a'));
+  drawTile(ctx, TILE_INDEX.COGUMELO_DOURADO, cogumelo('#d97706', '#f59e0b', '#fef3c7', '#fef3c7', '#d6c39a'));
+  drawTile(ctx, TILE_INDEX.PLANTA_SOMBRIA, florDimensao('#a855f7', '#c084fc', '#e9d5ff', '#4c1d95'));
+  drawTile(ctx, TILE_INDEX.COGUMELO_SOMBRIO, cogumelo('#7c3aed', '#8b5cf6', '#ede9fe', '#ddd6fe', '#b7a8e0'));
 
   // Altar Final: pedra escura em blocos grandes com filete dourado
   // e o emblema verde-e-amarelo do Brasil bem no meio, brilhando.

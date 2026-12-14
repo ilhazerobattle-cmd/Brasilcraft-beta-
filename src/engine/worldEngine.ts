@@ -7564,17 +7564,14 @@ export class BrasilWorldEngine {
         const key = this.chunkKey(tcx, tcz);
         needed.add(key);
         if (!this.chunkMeshes.has(key)) {
-          if (forceSync && dx === 0 && dz === 0) {
-            // Entrar/teleportar: so o chunk do centro monta na hora
-            // (chao debaixo do pe). Os vizinhos entram na fila fatiada
-            // em vez de 9 chunks inteiros congelando a tela.
+          if (forceSync && Math.abs(dx) <= 1 && Math.abs(dz) <= 1) {
+            // Entrar/teleportar: o 3x3 ao redor monta NA HORA (chao e
+            // vizinhos sem buraco vendo atraves do mundo). E um
+            // engasgo unico na troca de lugar, nao andando; o resto
+            // do anel entra na fila fatiada anel por anel.
             this.ensureChunkData(tcx, tcz);
             this.rebuildChunkMesh(tcx, tcz);
           } else {
-            if (forceSync && Math.abs(dx) <= 1 && Math.abs(dz) <= 1) {
-              // Dados dos vizinhos prontos para colisao, malha na fila.
-              this.ensureChunkData(tcx, tcz);
-            }
             this.chunkQueue.push(filaAnterior.get(key) ?? { cx: tcx, cz: tcz, etapa: 0, builder: null, genBuilder: null, dadosProntos: null });
           }
         }
@@ -7585,8 +7582,10 @@ export class BrasilWorldEngine {
     // dirigindo rapido, chunk atras/side logo sai do raio e gastar
     // o orcamento nele era trabalho jogado fora enquanto a frente
     // (o que a pessoa ve) ficava com buraco.
-    let frenteX = 0;
-    let frenteZ = 0;
+    // Frente = pra onde a CAMERA olha (sempre) misturada com a
+    // velocidade: virar a cabeca ja prioriza o lado novo.
+    let frenteX = -Math.sin(this.yaw);
+    let frenteZ = -Math.cos(this.yaw);
     if (this.activeVehicleId) {
       const v = this.vehicles.get(this.activeVehicleId);
       if (v && Math.abs(v.speed) > 6) {
@@ -7596,17 +7595,26 @@ export class BrasilWorldEngine {
       }
     } else if (Math.hypot(this.vel.x, this.vel.z) > 6) {
       const m = Math.hypot(this.vel.x, this.vel.z);
-      frenteX = this.vel.x / m;
-      frenteZ = this.vel.z / m;
+      frenteX = frenteX * 0.4 + (this.vel.x / m) * 0.6;
+      frenteZ = frenteZ * 0.4 + (this.vel.z / m) * 0.6;
     }
-    this.chunkQueue.sort((a, b) => {
-      const da = (a.cx - cx) ** 2 + (a.cz - cz) ** 2 - ((a.cx - cx) * frenteX + (a.cz - cz) * frenteZ) * 7;
-      const db = (b.cx - cx) ** 2 + (b.cz - cz) ** 2 - ((b.cx - cx) * frenteX + (b.cz - cz) * frenteZ) * 7;
-      return da - db;
-    });
+    // ANEL POR ANEL: o bonus de frente antigo (7) fazia chunk longe
+    // na frente furar a fila dos vizinhos — buraco do lado/perto
+    // vendo atraves do mundo enquanto o fundo montava. Agora o
+    // anel manda; dentro do anel, frente primeiro.
+    const nota = (i: ChunkFilaItem) => {
+      const dx = i.cx - cx;
+      const dz = i.cz - cz;
+      const anel = Math.max(Math.abs(dx), Math.abs(dz));
+      return anel * 100 + dx * dx + dz * dz - (dx * frenteX + dz * frenteZ) * 3;
+    };
+    this.chunkQueue.sort((a, b) => nota(a) - nota(b));
 
     for (const [key, meshGroup] of this.chunkMeshes.entries()) {
-      if (!needed.has(key)) {
+      const [mx, mz] = key.split(',').map(Number);
+      // Histerese de 1 anel: malha ja montada so sai um anel alem
+      // do raio — ir e voltar nao reabre buraco nem remonta chunk.
+      if (!needed.has(key) && Math.max(Math.abs(mx - cx), Math.abs(mz - cz)) > raio + 1) {
         this.scene.remove(meshGroup.group);
         disposeChunkMesh(meshGroup);
         this.chunkMeshes.delete(key);
@@ -12823,8 +12831,17 @@ export class BrasilWorldEngine {
       // cai (a fila prioriza a frente e o raio alivia): frame liso
       // vale mais que completar o anel de tras.
       const velAtual = this.velocidadeAtual();
+      // Buraco PERTO (anel <=2 sem malha) ganha orcamento maior ate
+      // fechar: ver atraves do chao e pior que 3ms a mais no frame.
+      // Longe continua o orcamento leve de sempre (sem lag).
+      const cabeca = this.chunkQueue[0];
+      const anelCabeca = cabeca
+        ? Math.max(Math.abs(cabeca.cx - Math.floor(this.pos.x / CHUNK_SIZE)),
+                   Math.abs(cabeca.cz - Math.floor(this.pos.z / CHUNK_SIZE)))
+        : 99;
       this.processChunkQueue(
-        velAtual > 45 ? 2.2 : velAtual > 24 ? 2.8
+        anelCabeca <= 1 ? 8 : anelCabeca === 2 ? 5.5
+          : velAtual > 45 ? 2.2 : velAtual > 24 ? 2.8
           : this.modoOtimizacao || this.autoNivel >= 1 ? 2.6 : 3.2,
       );
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
