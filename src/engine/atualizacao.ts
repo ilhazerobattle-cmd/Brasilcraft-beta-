@@ -17,11 +17,16 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121229;
-export const VERSAO_ATUAL_MARCA = 'loja-aldeao-pedra · 14/12';
+export const VERSAO_ATUAL_CODIGO = 2026121230;
+export const VERSAO_ATUAL_MARCA = 'atualiza-sozinho · 14/12';
 
-const URL_VERSAO =
-  'https://raw.githubusercontent.com/ilhazerobattle-cmd/Brasilcraft-beta-/main/atualizacao.json';
+// O jogo confere a versao nova SOZINHO, primeiro no servidor do
+// Gilberto e depois no repositorio. Vale a maior versao que
+// responder (o servidor pode estar acordando ou um deploy atras).
+const URLS_VERSAO = [
+  'https://brasilcraft-beta.onrender.com/atualizacao.json',
+  'https://raw.githubusercontent.com/ilhazerobattle-cmd/Brasilcraft-beta-/main/atualizacao.json',
+];
 // Artefato do Actions pelo nightly.link (zip com o APK dentro; a
 // ponte extrai). Ele so fica pronto minutos DEPOIS do push que
 // anuncia a versao no atualizacao.json - por isso a ponte nativa
@@ -53,42 +58,51 @@ export async function verificarAtualizacao(): Promise<EstadoAtualizacao> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { tipo: 'sem-internet' };
   }
-  // Ate 3 tentativas com timeout folgado: o limite antigo de 4 s
-  // estourava com a thread ocupada carregando o jogo (Moto G9) e a
-  // versao nova nunca aparecia / aparecia muito depois.
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
+  let respondeu = false;
+  let melhor: InfoAtualizacao | null = null;
+  for (const url of URLS_VERSAO) {
     try {
       const controle = new AbortController();
-      const relogio = window.setTimeout(() => controle.abort(), 10000);
-      const resp = await fetch(`${URL_VERSAO}?t=${Date.now()}`, {
+      // Servidor do Gilberto primeiro, com espera curta (Render free
+      // dorme parado; se demorar, o repositorio responde e na
+      // proxima conferencia de 60 s o servidor ja acordou).
+      const relogio = window.setTimeout(() => controle.abort(), 7000);
+      const resp = await fetch(`${url}?t=${Date.now()}`, {
         cache: 'no-store',
         signal: controle.signal,
       });
-      if (!resp.ok) { window.clearTimeout(relogio); throw new Error('http'); }
-      const dados = (await resp.json()) as Partial<InfoAtualizacao>;
       window.clearTimeout(relogio);
+      if (!resp.ok) continue;
+      const dados = (await resp.json()) as Partial<InfoAtualizacao>;
       const codigo = Number(dados.versionCode);
-      if (!Number.isFinite(codigo)) return { tipo: 'sem-internet' };
-      if (codigo > VERSAO_ATUAL_CODIGO) {
-        return {
-          tipo: 'nova',
-          info: {
-            versionCode: codigo,
-            marca: typeof dados.marca === 'string' ? dados.marca : 'nova versão',
-            apkUrl:
-              typeof dados.apkUrl === 'string' && dados.apkUrl.startsWith('https://')
-                ? dados.apkUrl
-                : URL_APK_PADRAO,
-            novidades: typeof dados.novidades === 'string' ? dados.novidades : undefined,
-          },
+      if (!Number.isFinite(codigo)) continue;
+      respondeu = true;
+      if (codigo > VERSAO_ATUAL_CODIGO && (!melhor || codigo > melhor.versionCode)) {
+        melhor = {
+          versionCode: codigo,
+          marca: typeof dados.marca === 'string' ? dados.marca : 'nova versão',
+          apkUrl:
+            typeof dados.apkUrl === 'string' && dados.apkUrl.startsWith('https://')
+              ? dados.apkUrl
+              : URL_APK_PADRAO,
+          novidades: typeof dados.novidades === 'string' ? dados.novidades : undefined,
         };
       }
-      return { tipo: 'atualizado' };
     } catch {
-      if (tentativa < 2) await new Promise((r) => window.setTimeout(r, 1200));
+      // tenta a proxima fonte; sem internet nas duas, sem aviso
     }
   }
-  return { tipo: 'sem-internet' };
+  if (melhor) return { tipo: 'nova', info: melhor };
+  return respondeu ? { tipo: 'atualizado' } : { tipo: 'sem-internet' };
+}
+
+/** True dentro do APK (ponte nativa presente): so ai o download
+ *  comeca SOZINHO em segundo plano. No navegador nao abre link
+ *  sozinho - fica o botao manual nas Configuracoes. */
+export function temPonteNativaAtualizacao(): boolean {
+  const w = window as unknown as { BrasilcraftAndroid?: Record<string, unknown>; BrasilCraftAndroid?: Record<string, unknown> };
+  const ponte = w.BrasilcraftAndroid ?? w.BrasilCraftAndroid;
+  return !!ponte && ponte.baixarEInstalarApk2 != null;
 }
 
 /** Baixa o APK novo e abre a instalação por cima. No APK usa a ponte

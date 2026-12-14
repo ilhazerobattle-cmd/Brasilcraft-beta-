@@ -536,6 +536,17 @@ wss.on('connection', (ws) => {
   });
 });
 
+// Atualizacao automatica: o APK confere a versao nova aqui no
+// servidor do Gilberto (e no repositorio como reserva), baixa
+// sozinho em segundo plano e instala por cima - sem site, sem zip
+// pra ele, so o toque final que o Android exige.
+app.get('/atualizacao.json', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(path.resolve(__dirname, 'atualizacao.json'), (erro) => {
+    if (erro && !res.headersSent) res.status(404).json({ erro: 'sem atualizacao.json' });
+  });
+});
+
 async function startServer() {
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(__dirname, 'dist');

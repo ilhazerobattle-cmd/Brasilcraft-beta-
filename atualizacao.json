@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121229,
-  "marca": "loja-aldeao-pedra · 14/12",
+  "versionCode": 2026121230,
+  "marca": "atualiza-sozinho · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "LOJA NOS ALDEOES + FARM DE PEDRA: no Bed Wars agora tem DOIS aldeoes na ilha de cada time, um de EQUIPAMENTOS (espadas, armadura, arco, picareta, balde MLG, maca dourada) e um de BLOCOS (la, tabuas, pedra quebrada, cama MLG). Fala com o aldeao pra abrir a loja dele e sai no X vermelho grande. E a regra nova: agua e lava encostando uma na outra viram BLOCO DE PEDRA no meio, infinita: quebrou a pedra, nasce outra. A Farm de Pedra entrou no Livro de Farms com planta nitida manual. Instala por cima pra nao perder o mundo!"
+  "novidades": "ATUALIZACAO SOZINHA: agora o jogo confere a versao nova sozinho no servidor, BAIXA SOZINHO em segundo plano com barrinha de progresso enquanto voce joga, e quando termina abre a instalacao por cima - sem entrar em site, sem baixar zip, sem GitHub. So o toque final que o Android exige pra instalar, e teu mundo fica salvo. Se ja estiver atualizado, nada aparece."
 }

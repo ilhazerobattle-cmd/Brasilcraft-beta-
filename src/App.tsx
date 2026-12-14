@@ -118,6 +118,7 @@ import { ehErroDeConexaoNick, getDeviceToken, hashSenhaNick, loadLockedNick, typ
 import {
   VERSAO_ATUAL_MARCA,
   baixarEInstalarAtualizacao,
+  temPonteNativaAtualizacao,
   verificarAtualizacao,
   type EstadoAtualizacao,
 } from './engine/atualizacao.ts';
@@ -404,6 +405,10 @@ export default function App() {
   // simplesmente não avisa e não trava nada.
   const [estadoAtualizacao, setEstadoAtualizacao] = useState<EstadoAtualizacao>({ tipo: 'verificando' });
   const [baixandoAtualizacao, setBaixandoAtualizacao] = useState(false);
+  // Download automatico em segundo plano: barrinha pequena, jogo
+  // continua; tocar nela abre a tela cheia de manutencao.
+  const [atualizacaoFundo, setAtualizacaoFundo] = useState(false);
+  const autoAtualizacaoTentadaRef = useRef(0);
   // Tela de manutenção/atualizando com progresso real do download.
   const [progressoAtualizacao, setProgressoAtualizacao] = useState<{ estado: string; pct: number; baixado: number; total: number; motivo: string } | null>(null);
   const conferindoRef = useRef(false);
@@ -435,15 +440,31 @@ export default function App() {
       window.removeEventListener('focus', aoVoltar);
     };
   }, [conferirAtualizacao]);
-  const atualizarAgora = () => {
+  const atualizarAgora = (emFundo = false) => {
     if (estadoAtualizacao.tipo !== 'nova') return;
     salvarRef.current(); // salva tudo antes de atualizar: nada se perde
+    setAtualizacaoFundo(emFundo);
     setBaixandoAtualizacao(true);
     setProgressoAtualizacao({ estado: 'baixando', pct: 0, baixado: 0, total: 0, motivo: '' });
     if (!baixarEInstalarAtualizacao(estadoAtualizacao.info.apkUrl, estadoAtualizacao.info.versionCode)) {
       setProgressoAtualizacao({ estado: 'erro', pct: 0, baixado: 0, total: 0, motivo: 'sem-internet' });
     }
   };
+  // ATUALIZA SOZINHO (pedido do Gilberto 14/12): achou versao nova
+  // dentro do APK, baixa em segundo plano sem ele tocar em nada -
+  // sem site, sem zip, sem GitHub. Quando termina, a ponte nativa
+  // abre a instalacao por cima e so fica o toque final do Android.
+  // Uma tentativa por versao nesta sessao; erro final fica na
+  // barrinha pra ele tocar e tentar de novo. No navegador nao
+  // baixa sozinho (fica o botao nas Configuracoes).
+  useEffect(() => {
+    if (estadoAtualizacao.tipo !== 'nova' || baixandoAtualizacao) return;
+    if (autoAtualizacaoTentadaRef.current === estadoAtualizacao.info.versionCode) return;
+    if (!temPonteNativaAtualizacao()) return;
+    autoAtualizacaoTentadaRef.current = estadoAtualizacao.info.versionCode;
+    atualizarAgora(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estadoAtualizacao, baixandoAtualizacao]);
   // Progresso da tela de atualização: lê a ponte nativa a cada 400 ms.
   // Estado "preparando" = APK novo ainda não ficou pronto no GitHub
   // (ou sem internet): a ponte tenta de novo sozinha, a tela explica
@@ -478,6 +499,7 @@ export default function App() {
           setProgressoAtualizacao({ estado: 'erro', pct, baixado: b, total: t, motivo: 'sem-internet' });
           return;
         }
+        if (estado === 'instalando') salvarRef.current(); // ultimo save antes do instalador abrir
         setProgressoAtualizacao({ estado: estado || 'baixando', pct, baixado: b, total: t, motivo: motivo || '' });
       } catch { /* ponte ocupada: próximo ciclo lê de novo */ }
     }, 400);
@@ -3433,8 +3455,9 @@ export default function App() {
       <div className="text-sm font-extrabold text-white">🔄 Atualização automática</div>
       <p className="mt-0.5 text-[11px] text-slate-400">
         Versão atual: <b className="text-cyan-200">{VERSAO_ATUAL_MARCA}</b>. O jogo confere
-        sozinho se saiu versão nova, no lobby e na partida — sem sair do jogo
-        para procurar no GitHub.
+        sozinho no servidor, baixa a versão nova SOZINHO em segundo plano e
+        instala por cima — sem site, sem zip, sem GitHub. Só o toque final
+        que o Android exige.
       </p>
       {estadoAtualizacao.tipo === 'nova' ? (
         <>
@@ -3443,10 +3466,10 @@ export default function App() {
             {estadoAtualizacao.info.novidades ? ` — ${estadoAtualizacao.info.novidades}` : ''}
           </p>
           <button
-            onClick={atualizarAgora}
+            onClick={() => atualizarAgora(false)}
             className="mt-2 w-full rounded-lg border border-emerald-300 bg-emerald-600 px-3 py-2 text-sm font-extrabold text-white"
           >
-            {baixandoAtualizacao ? '⬇️ Baixando… o Android vai pedir um toque para instalar por cima' : '⬇️ Atualizar agora (instala por cima, o mundo fica)'}
+            {baixandoAtualizacao ? '⬇️ Baixando sozinho… o Android vai pedir um toque para instalar por cima' : '⬇️ Atualizar agora (instala por cima, o mundo fica)'}
           </button>
         </>
       ) : (
@@ -3873,7 +3896,7 @@ export default function App() {
   return (
     <div className="relative h-[100dvh] w-screen overflow-hidden bg-slate-950">
       {/* Tela de manutenção: atualizando dentro do jogo, sem zip/site */}
-      {baixandoAtualizacao && (
+      {baixandoAtualizacao && !atualizacaoFundo && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/92 p-4">
           <div className="w-[min(92vw,420px)] rounded-3xl border-2 border-cyan-300 bg-slate-900 p-5 text-center shadow-2xl">
             <div className="text-4xl">🛠️</div>
@@ -3914,14 +3937,14 @@ export default function App() {
             <div className="mt-3 flex justify-center gap-2">
               {progressoAtualizacao?.estado === 'erro' && (
                 <button
-                  onClick={atualizarAgora}
+                  onClick={() => atualizarAgora(false)}
                   className="rounded-lg border border-emerald-300 bg-emerald-600 px-4 py-2 text-sm font-extrabold text-white"
                 >
                   🔄 Tentar de novo
                 </button>
               )}
               <button
-                onClick={() => { setBaixandoAtualizacao(false); setProgressoAtualizacao(null); }}
+                onClick={() => { setBaixandoAtualizacao(false); setAtualizacaoFundo(false); setProgressoAtualizacao(null); }}
                 className="rounded-lg border border-white/20 bg-slate-800 px-4 py-2 text-sm font-bold text-white"
               >
                 {progressoAtualizacao?.estado === 'erro' ? 'Fechar' : 'Fechar e continuar jogando'}
@@ -3929,6 +3952,35 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Atualizacao baixando sozinha em segundo plano: barrinha
+          pequena, sem parar o jogo. Tocar abre a tela de manutencao. */}
+      {baixandoAtualizacao && atualizacaoFundo && (
+        <button
+          onClick={() => setAtualizacaoFundo(false)}
+          className="fixed bottom-3 left-1/2 z-[190] w-[min(92vw,380px)] -translate-x-1/2 rounded-2xl border-2 border-cyan-300/80 bg-slate-950/92 px-4 py-2.5 text-left shadow-2xl"
+          aria-label="Atualização baixando sozinha, tocar para ver"
+        >
+          <div className="text-[13px] font-extrabold text-white">
+            {progressoAtualizacao?.estado === 'instalando'
+              ? '⬇️ Baixou! Abrindo a instalação por cima…'
+              : progressoAtualizacao?.estado === 'erro'
+                ? '⚠️ Não conseguiu baixar a atualização — toca pra tentar de novo'
+                : progressoAtualizacao?.estado === 'preparando'
+                  ? '⬇️ Versão nova sendo preparada — baixando sozinho…'
+                  : `⬇️ Baixando a versão nova sozinho… ${progressoAtualizacao?.pct ?? 0}%`}
+          </div>
+          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full border border-white/20 bg-slate-900">
+            <div
+              className="h-full rounded-full bg-emerald-400 transition-all duration-500"
+              style={{ width: `${progressoAtualizacao?.estado === 'instalando' ? 100 : (progressoAtualizacao?.pct ?? 0)}%` }}
+            />
+          </div>
+          <div className="mt-1 text-[11px] font-semibold text-slate-300">
+            Sem site e sem zip: quando terminar, o Android pede só um toque pra instalar por cima — teu mundo fica.
+          </div>
+        </button>
       )}
 
       {/* Pedido de teleporte recebido (/tpa) */}
