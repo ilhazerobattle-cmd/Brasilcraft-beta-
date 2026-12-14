@@ -449,9 +449,25 @@ public class MainActivity extends Activity {
 
     private boolean ehMouse(MotionEvent e) {
         int src = e.getSource();
-        return (src & android.view.InputDevice.SOURCE_MOUSE) == android.view.InputDevice.SOURCE_MOUSE
-            || (src & android.view.InputDevice.SOURCE_CLASS_POINTER) == android.view.InputDevice.SOURCE_CLASS_POINTER
-            && e.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE;
+        // Mobilador: mouse Bluetooth/USB nem sempre vem classificado
+        // como SOURCE_MOUSE/tool mouse no Android do aparelho - alguns
+        // vem como SOURCE_MOUSE_RELATIVE, touchpad ou ferramenta
+        // desconhecida, e o delta nunca acumulava (visao nao girava).
+        if ((src & android.view.InputDevice.SOURCE_MOUSE) == android.view.InputDevice.SOURCE_MOUSE) return true;
+        if ((src & android.view.InputDevice.SOURCE_MOUSE_RELATIVE) == android.view.InputDevice.SOURCE_MOUSE_RELATIVE) return true;
+        if (e.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) return true;
+        // Hover/scroll/botao em generic motion so mouse/caneta geram:
+        // dedo na tela nao gera hover.
+        int acao = e.getActionMasked();
+        if (acao == MotionEvent.ACTION_HOVER_ENTER || acao == MotionEvent.ACTION_HOVER_MOVE
+            || acao == MotionEvent.ACTION_HOVER_EXIT || acao == MotionEvent.ACTION_SCROLL
+            || acao == MotionEvent.ACTION_BUTTON_PRESS || acao == MotionEvent.ACTION_BUTTON_RELEASE) return true;
+        // Eixo relativo presente = mouse relativo, qualquer rotulo.
+        if (e.getAxisValue(MotionEvent.AXIS_RELATIVE_X) != 0
+            || e.getAxisValue(MotionEvent.AXIS_RELATIVE_Y) != 0) return true;
+        // Toque com botao apertado e mouse (dedo nao tem botao).
+        return e.getButtonState() != 0
+            && (src & android.view.InputDevice.SOURCE_TOUCHSCREEN) == 0;
     }
 
     /** Registra delta/botao do mouse sem captura (hover livre): o jogo
@@ -471,6 +487,23 @@ public class MainActivity extends Activity {
             ultimoMouseY = y;
         } else if (acao == MotionEvent.ACTION_HOVER_MOVE || acao == MotionEvent.ACTION_MOVE) {
             diagHoverMouse++;
+            float relX = e.getAxisValue(MotionEvent.AXIS_RELATIVE_X);
+            float relY = e.getAxisValue(MotionEvent.AXIS_RELATIVE_Y);
+            if (relX != 0 || relY != 0) {
+                synchronized (mouseEventos) {
+                    mouseDxAcumulado += relX;
+                    mouseDyAcumulado += relY;
+                }
+                diagUltimoDx = Math.round(relX);
+                diagUltimoDy = Math.round(relY);
+                ultimoMouseX = x;
+                ultimoMouseY = y;
+                if (desejoCaptura) {
+                    aplicarCursorNativo();
+                    if (!mouseCapturado) tentarCapturarMouse();
+                }
+                return;
+            }
             if (ultimoMouseX >= 0) {
                 // Soma TODOS os pontos do historico do evento, segmento
                 // a segmento: movimento rapido entre frames nao se

@@ -1122,6 +1122,13 @@ export class BrasilWorldEngine {
   private sensMouse() { return 0.0058 * this.mouseSensMult; }
   private mouseDiagEventos = 0;
   private mouseWebEventos = 0;
+  // Delta NATIVO ja chegou de verdade neste aparelho? Ate provar que
+  // sim, o movimento web gira a visao (reserva do mobilador): antes,
+  // com ponte presente, o web era ignorado e se o Android nao
+  // classificasse o mouse dele o delta nativo nunca vinha - visao
+  // nao girava por caminho nenhum. Provou o nativo, web cala pra
+  // nao girar em dobro.
+  private deltaNativoVisto = false;
   private alvoBar: { name: string; hp: number; maxHp: number; ate: number } | null = null;
   private frameMsEma = 16;
   private framesLentosSeguidos = 0;
@@ -1416,6 +1423,7 @@ export class BrasilWorldEngine {
     const dx = THREE.MathUtils.clamp(Number(dxTxt) || 0, -1600, 1600);
     const dy = THREE.MathUtils.clamp(Number(dyTxt) || 0, -1600, 1600);
     if (dx || dy) {
+      this.deltaNativoVisto = true;
       // Movimento real do mouse nativo: ele e a fonte ativa agora
       // (mesmo se o ultimo uso tinha sido toque/controle).
       this.mouseDetectado = true;
@@ -2276,9 +2284,11 @@ export class BrasilWorldEngine {
     this.ultimoSinalMouseEm = performance.now();
     this.mouseDetectado = true;
     this.setInputSource('mouse');
-    // Com ponte Android, quem gira é o delta NATIVO (hover interceptado
-    // + captura) — girar também pelo evento web duplicava/jitterava.
-    if (this.ponteAndroid()) {
+    // Com ponte Android E delta nativo provado, quem gira é o nativo
+    // (hover interceptado + captura) — girar também pelo web duplicava.
+    // Sem delta nativo provado, o web gira (reserva): mouse que o
+    // Android nao classifica nao deixa o mobilador sem virar a visao.
+    if (this.ponteAndroid() && this.deltaNativoVisto) {
       if (!this.mouseFixoDesejado && this.deveCapturarMouse()) this.fixarMouseAutomatico();
       return;
     }

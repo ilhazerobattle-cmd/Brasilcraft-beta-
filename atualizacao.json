@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121208,
-  "marca": "atualizacao-rapida · 13/12",
+  "versionCode": 2026121209,
+  "marca": "mobilador-mouse-fixo · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "ATUALIZACAO DENTRO DO JOGO ARRUMADA E RAPIDA! Antes, tocar Atualizar logo que a versao nova aparecia dava erro em 0%: o jogo anunciava a versao antes do APK ficar pronto no GitHub. Agora ele espera a versao ficar pronta tentando de novo sozinho, baixa mostrando barra, porcentagem e tamanho, confere se o arquivo baixado e mesmo a versao nova antes de instalar, nao baixa de novo o que ja baixou e, se der erro, mostra o motivo com botao Tentar de novo. O aviso de versao nova tambem confere mais rapido ao abrir o jogo. Instala por cima pra nao perder o mundo!"
+  "novidades": "MOBILADOR: MOUSE FIXO IGUAL AO MINECRAFT! Mira fixa no centro, mouse capturado e invisivel, mover o mouse gira a visao em todas as direcoes sem segurar botao e sem bater na borda. Arrumado o detector que falhava: mouse Bluetooth/USB que o Android nao classificava como mouse agora e reconhecido (hover, eixo relativo e botao contam), e se o delta nativo nao vier o movimento web gira a visao de reserva - nenhum caminho deixa o mobilador sem virar a visao. E a atualizacao dentro do jogo tambem foi arrumada: nao da mais erro em 0% quando a versao nova ainda esta sendo preparada, tenta de novo sozinha mostrando barra, porcentagem e MB, confere a versao baixada antes de instalar por cima e erro mostra o motivo com botao Tentar de novo. Instala por cima pra nao perder o mundo!"
 }
