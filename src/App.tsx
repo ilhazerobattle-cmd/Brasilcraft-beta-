@@ -969,9 +969,14 @@ export default function App() {
 
   useEffect(() => {
     const checkTouch = () => {
+      // Detector igual ao Minecraft: quem manda e o ponteiro real,
+      // nao a largura da tela (janela pequena de PC/emulador nao e
+      // toque). A fonte ativa (ultimo aparelho usado) vem do motor
+      // em hud.inputSource e decide o HUD de toque no modo Auto.
       const hasTouch =
         typeof window !== 'undefined' &&
-        ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 820);
+        (window.matchMedia?.('(pointer: coarse)').matches ||
+          ('ontouchstart' in window && !window.matchMedia?.('(pointer: fine)').matches));
       setIsTouchDevice(hasTouch);
       if (typeof window !== 'undefined') {
         setIsPortrait(window.innerHeight > window.innerWidth);

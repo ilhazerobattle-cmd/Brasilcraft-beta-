@@ -1045,6 +1045,19 @@ export class BrasilWorldEngine {
   private inputSource: 'toque' | 'mouse' | 'teclado' | 'controle' =
     typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 'toque' : 'mouse';
   private lastTouchAt = 0;
+  // Detector igual ao Minecraft: ultimo aparelho REAL usado manda.
+  // Dedos na tela agora (qualquer lugar: canvas, HUD, menu) e o
+  // instante em que o ultimo dedo saiu - clique/movimento de mouse
+  // EMULADO pelo toque chega logo depois do touchend e nao pode
+  // virar "mouse detectado" (era o HUD de toque sumindo sozinho e
+  // o cursor tentando capturar depois de tocar num botao).
+  private toquesAtivos = 0;
+  private ultimoToqueSaiuEm = 0;
+  // Fonte antes do controle Bluetooth, para desconectar voltar
+  // para ela (antes caia em 'mouse' mesmo sem mouse nenhum e o
+  // HUD de toque sumia no celular).
+  private fonteAntesControle: 'toque' | 'mouse' | 'teclado' | null = null;
+  private mqPonteiroFino: MediaQueryList | null = null;
   // Pointer lock (PC/emulador): falha NUNCA e permanente. O Chrome
   // rejeita pedido sem gesto recente e pedido rapido demais depois
   // do Esc (cooldown ~1,25 s); antes qualquer rejeicao marcava
@@ -1172,6 +1185,23 @@ export class BrasilWorldEngine {
     return this.mouseDetectado || this.inputSource === 'mouse' || this.inputSource === 'teclado';
   }
 
+  /** A fonte ATIVA agora e mouse/teclado (ultimo aparelho usado)?
+   *  So ela captura o cursor: voltou pro toque/controle, a captura
+   *  solta (sem estado preso) e o cursor continua escondido no
+   *  mundo pelo mouse ja visto - mexer o mouse de novo recaptura
+   *  no mesmo instante. */
+  private fonteEhMouseTeclado(): boolean {
+    return this.inputSource === 'mouse' || this.inputSource === 'teclado';
+  }
+
+  /** Evento de mouse emulado pelo toque (dedo na tela ou acabou de
+   *  sair): nao e mouse de verdade, nao detecta nem captura. */
+  private mouseEmuladoDoToque(): boolean {
+    return this.toquesAtivos > 0 ||
+      performance.now() - this.ultimoToqueSaiuEm < 400 ||
+      performance.now() - this.lastTouchAt < 400;
+  }
+
   /** Fixa o mouse na visao sozinho: captura nativa no APK, pointer
    *  lock no PC/emulador, mouse livre onde nao houver trava. Chamado
    *  ao entrar no mundo, ao fechar menu/chat/bau e no primeiro
@@ -1184,6 +1214,10 @@ export class BrasilWorldEngine {
     // Mouse que aparece depois e detectado no primeiro movimento/
     // tecla/hover nativo e fixa nesse instante.
     if (!this.temMouseOuTeclado()) return;
+    // Toque/controle e a fonte ativa: nao captura por tras (vigia,
+    // fechar menu, voltar foco). O primeiro movimento/tecla real
+    // troca a fonte e fixa nesse instante.
+    if (!this.fonteEhMouseTeclado()) return;
     void force;
     this.mouseFixoDesejado = true;
     // Visao ja gira no mouse livre (delta nativo/web) enquanto a
@@ -1278,7 +1312,6 @@ export class BrasilWorldEngine {
     // WebView/Android devolve o ícone ao voltar de permissão, mapa
     // ou tela de morte, e sem reaplicar a setinha ficava na tela.
     if (this.deveCapturarMouse() && this.temMouseOuTeclado() &&
-        (this.mouseCaptured || this.mouseFixoDesejado) &&
         performance.now() - this.ultimoReaplicarCursorEm > 600) {
       this.ultimoReaplicarCursorEm = performance.now();
       this.atualizarCursorMouse(true);
@@ -1315,8 +1348,7 @@ export class BrasilWorldEngine {
     // pelo desejo de captura, mesmo no intervalo em que o lock caiu
     // e o mouse livre ainda nao religou (era a setinha piscando/
     // ficando na tela depois de menu, morte e dimensao).
-    const esconder = Boolean(this.deveCapturarMouse() && this.temMouseOuTeclado() &&
-      (this.mouseCaptured || this.mouseFixoDesejado));
+    const esconder = Boolean(this.deveCapturarMouse() && this.temMouseOuTeclado());
     if (!force && esconder === this.cursorEscondidoAplicado) return;
     this.cursorEscondidoAplicado = esconder;
     document.documentElement.classList.toggle('bc-mouse-sem-cursor', esconder);
@@ -1384,6 +1416,10 @@ export class BrasilWorldEngine {
     const dx = THREE.MathUtils.clamp(Number(dxTxt) || 0, -1600, 1600);
     const dy = THREE.MathUtils.clamp(Number(dyTxt) || 0, -1600, 1600);
     if (dx || dy) {
+      // Movimento real do mouse nativo: ele e a fonte ativa agora
+      // (mesmo se o ultimo uso tinha sido toque/controle).
+      this.mouseDetectado = true;
+      this.setInputSource('mouse');
       // Delta que chegou NUNCA e descartado: se o desejo de fixar
       // ainda nao estava ligado, liga agora e gira com este mesmo
       // delta (antes ele era consumido e jogado fora).
@@ -1402,6 +1438,8 @@ export class BrasilWorldEngine {
       if (!ev) continue;
       const [botaoTxt, estadoTxt] = ev.split(':');
       if (botaoTxt === 'w') {
+        this.mouseDetectado = true;
+        this.setInputSource('mouse');
         this.callbacks.onCycleHotbar?.(Number(estadoTxt) > 0 ? 1 : -1);
       } else if (estadoTxt === '1') {
         this.handleMouseButtonDown(Number(botaoTxt), window.innerWidth / 2, window.innerHeight / 2, true);
@@ -1952,6 +1990,19 @@ export class BrasilWorldEngine {
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
     document.addEventListener('pointerlockerror', this.onPointerLockError);
     window.addEventListener('pointermove', this.onPointerMoveDetect);
+    // Detector: dedo em QUALQUER lugar (canvas, HUD, menu, hotbar)
+    // e toque de verdade - antes so o canvas e o analogico contavam,
+    // e tocar num botao do HUD nao trazia o modo toque de volta.
+    window.addEventListener('touchstart', this.onJanelaTouchStart, { passive: true, capture: true });
+    window.addEventListener('touchend', this.onJanelaTouchEnd, { passive: true, capture: true });
+    window.addEventListener('touchcancel', this.onJanelaTouchEnd, { passive: true, capture: true });
+    // Mouse Bluetooth/USB ligando ou desligando muda o ponteiro
+    // principal (coarse<->fine): reconhece sozinho, igual Minecraft.
+    try {
+      const mq = window.matchMedia('(pointer: fine)');
+      mq.addEventListener?.('change', this.onPonteiroPrincipalMudou);
+      this.mqPonteiroFino = mq;
+    } catch { /* aparelho sem matchMedia: vale o ultimo uso */ }
     window.addEventListener('mousemove', this.onMouseMove);
     window.addEventListener('mousedown', this.onWindowMouseDownDetect);
     window.addEventListener('blur', this.onWindowBlur);
@@ -2005,11 +2056,41 @@ export class BrasilWorldEngine {
     };
   }
 
+  /** Dedo na tela em qualquer lugar: fonte ativa vira toque na hora
+   *  (HUD de toque volta, captura do mouse solta sem prender). */
+  private onJanelaTouchStart = (e: TouchEvent) => {
+    this.toquesAtivos = Math.max(this.toquesAtivos, e.touches.length);
+    this.isTouch = true;
+    this.lastTouchAt = performance.now();
+    this.setInputSource('toque');
+  };
+
+  private onJanelaTouchEnd = (e: TouchEvent) => {
+    this.toquesAtivos = e.touches.length;
+    this.lastTouchAt = performance.now();
+    if (e.touches.length === 0) this.ultimoToqueSaiuEm = performance.now();
+  };
+
+  /** Ponteiro principal mudou (mouse Bluetooth ligou/desligou,
+   *  emulador): fine = mouse presente vira a fonte; coarse = voltou
+   *  pro dedo. So troca com sinal claro, sem brigar com o ultimo uso
+   *  quando os dois existem (any-pointer nao dispara aqui). */
+  private onPonteiroPrincipalMudou = (e: MediaQueryListEvent) => {
+    if (e.matches) {
+      this.mouseDetectado = true;
+      this.setInputSource('mouse');
+      this.fixarMouseAutomatico();
+    } else {
+      this.setInputSource('toque');
+    }
+    this.atualizarCursorMouse(true);
+  };
+
   /** Clique do mouse em área livre da tela (fora de botão/campo) também
    *  detecta o mouse e prende a visão — antes só o clique direto no
    *  canvas prendia, e o HUD por cima engolia o clique. */
   private onWindowMouseDownDetect = (e: MouseEvent) => {
-    if (performance.now() - this.lastTouchAt < 700) return;
+    if (this.mouseEmuladoDoToque()) return;
     this.mouseDetectado = true;
     this.setInputSource('mouse');
     this.ultimoMouseClient = { x: e.clientX, y: e.clientY };
@@ -2024,7 +2105,7 @@ export class BrasilWorldEngine {
    *  app): refixa o mouse e some o cursor de novo, sem clicar. */
   private onWindowFocusVoltou = () => {
     if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto) return;
-    if (this.mouseDetectado || this.ponteAndroid()) this.refixarMouseAoVoltar();
+    if (this.fonteEhMouseTeclado() && (this.mouseDetectado || this.ponteAndroid())) this.refixarMouseAoVoltar();
   };
 
   private onVisibilityVoltou = () => {
@@ -2145,7 +2226,10 @@ export class BrasilWorldEngine {
     } else if (e.type === 'gamepaddisconnected' && antes && !this.gamepadConnected) {
       this.avisouControle = false;
       this.callbacks.onPlayerStatusMsg?.('🎮 Controle desconectado — toque, mouse e teclado continuam valendo.');
-      if (this.inputSource === 'controle') this.setInputSource(this.isTouch ? 'toque' : 'mouse');
+      if (this.inputSource === 'controle') {
+        this.setInputSource(this.fonteAntesControle ??
+          (this.mouseDetectado ? 'mouse' : 'toque'));
+      }
     }
     this.pushHudSnapshot(true);
   };
@@ -2153,18 +2237,22 @@ export class BrasilWorldEngine {
   /** Troca a fonte de entrada ativa (último aparelho usado) e avisa o HUD. */
   private setInputSource(src: 'toque' | 'mouse' | 'teclado' | 'controle') {
     if (src !== 'toque') this.isTouch = false;
+    if (src !== 'controle' && this.inputSource !== 'controle') {
+      this.fonteAntesControle = src;
+    }
     if (src === 'toque' || src === 'controle') {
-      // Toque no HUD (joystick/botões) NÃO solta o mouse já detectado:
-      // era isso que fazia o cursor voltar a aparecer no jogo depois
-      // de apertar Jogar de novo e tocar na tela. Só solta quando o
-      // mouse nunca foi detectado ou há tela aberta.
-      const manterMouse = this.mouseDetectado && this.deveCapturarMouse();
-      if (!manterMouse) {
-        this.mouseFixoDesejado = false;
+      // Voltou pro toque/controle: captura solta (sem estado preso,
+      // HUD de toque clicavel). O cursor NAO volta a aparecer no
+      // mundo: atualizarCursorMouse esconde pelo mouse ja visto, e
+      // mexer o mouse de novo troca a fonte e recaptura na hora.
+      // (Antes manter a captura era o remedio pro cursor voltar;
+      // agora quem segura o cursor e o estado unico, nao a captura.)
+      if (this.mouseFixoDesejado || this.mousePreso || this.nativeMouseWanted || this.nativeMouseCaptured) {
+        this.exitPointerLock();
+      } else {
         this.mouseFreeActive = false;
-        if (this.nativeMouseWanted || this.nativeMouseCaptured) this.exitPointerLock();
-        this.atualizarCursorMouse();
       }
+      this.atualizarCursorMouse(true);
     }
     if (this.inputSource === src) return;
     this.inputSource = src;
@@ -2175,7 +2263,15 @@ export class BrasilWorldEngine {
    *  pointer lock no aparelho, vira a visão só de mover — sem segurar. */
   private onPointerMoveDetect = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
-    if (performance.now() - this.lastTouchAt < 700) return;
+    // Soltar o pointer lock (toque assumiu) faz o Chrome gerar um
+    // pointermove de mouse sozinho, e no lock ele manda movimento
+    // zero com clientX congelado: nenhum dos dois e o jogador
+    // mexendo o mouse. So conta movimento de verdade, fora da
+    // janela de emulacao do toque (400 ms apos o dedo sair).
+    if (this.mouseEmuladoDoToque()) return;
+    if (!e.movementX && !e.movementY && !e.buttons &&
+        (this.pointerLocked ||
+          (this.ultimoMouseClient.x === e.clientX && this.ultimoMouseClient.y === e.clientY))) return;
     this.mouseWebEventos++;
     this.ultimoSinalMouseEm = performance.now();
     this.mouseDetectado = true;
@@ -2206,6 +2302,7 @@ export class BrasilWorldEngine {
 
   private onMouseWheel = (e: WheelEvent) => {
     if (this.menuOpen || this.chatFocused) return;
+    if (this.mouseEmuladoDoToque() || e.ctrlKey) return;
     e.preventDefault();
     this.mouseDetectado = true;
     this.setInputSource('mouse');
@@ -2398,7 +2495,10 @@ export class BrasilWorldEngine {
   };
 
   private onMouseMove = (e: MouseEvent) => {
-    if (performance.now() - this.lastTouchAt < 700) return;
+    if (this.mouseEmuladoDoToque()) return;
+    if (!e.movementX && !e.movementY && !e.buttons &&
+        (this.pointerLocked ||
+          (this.ultimoMouseClient.x === e.clientX && this.ultimoMouseClient.y === e.clientY))) return;
     this.mouseDetectado = true;
     this.setInputSource('mouse');
     if (!this.deveCapturarMouse()) return;
@@ -2435,7 +2535,7 @@ export class BrasilWorldEngine {
   };
 
   private onMouseDown = (e: MouseEvent) => {
-    if (performance.now() - this.lastTouchAt < 700) return; // clique emulado do toque
+    if (this.mouseEmuladoDoToque()) return; // clique emulado do toque
     this.handleMouseButtonDown(e.button, e.clientX, e.clientY, false);
   };
 
@@ -2576,8 +2676,19 @@ export class BrasilWorldEngine {
 
   private onKeyDown = (e: KeyboardEvent) => {
     soundEngine.unlockAudio();
-    this.setInputSource('teclado');
     const codigo = this.codigoTecla(e);
+    // Digitando num campo (nick, chat, busca, Pix) ou teclado
+    // VIRTUAL do celular (key 229/composing): nao e teclado fisico,
+    // nao troca a fonte (HUD de toque nao some) nem prende WASD.
+    const alvo = e.target as HTMLElement | null;
+    const digitando = Boolean(alvo && (alvo.tagName === 'INPUT' ||
+      alvo.tagName === 'TEXTAREA' || alvo.tagName === 'SELECT' ||
+      alvo.isContentEditable));
+    if (digitando || e.isComposing || (e as KeyboardEvent & { keyCode?: number }).keyCode === 229) {
+      if (codigo === 'Escape' && this.chatFocused) this.setChatFocused(false);
+      return;
+    }
+    if (!this.chatFocused) this.setInputSource('teclado');
     if (this.chatFocused) {
       if (codigo === 'Escape') this.setChatFocused(false);
       return;
@@ -4873,6 +4984,11 @@ export class BrasilWorldEngine {
 
   public setVirtualKey(action: string, pressed: boolean) {
     soundEngine.unlockAudio();
+    if (pressed) {
+      this.isTouch = true;
+      this.lastTouchAt = performance.now();
+      this.setInputSource('toque');
+    }
     if (action === 'down' && pressed && !this.touchAct.down) {
       this.agacharPendenteAte = performance.now() + 1500;
     }
@@ -15279,6 +15395,10 @@ export class BrasilWorldEngine {
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
     document.removeEventListener('pointerlockerror', this.onPointerLockError);
     window.removeEventListener('pointermove', this.onPointerMoveDetect);
+    window.removeEventListener('touchstart', this.onJanelaTouchStart, { capture: true } as EventListenerOptions);
+    window.removeEventListener('touchend', this.onJanelaTouchEnd, { capture: true } as EventListenerOptions);
+    window.removeEventListener('touchcancel', this.onJanelaTouchEnd, { capture: true } as EventListenerOptions);
+    try { this.mqPonteiroFino?.removeEventListener?.('change', this.onPonteiroPrincipalMudou); } catch { /* sem matchMedia */ }
     window.removeEventListener('mousemove', this.onMouseMove);
     this.renderer.domElement.removeEventListener('wheel', this.onMouseWheel);
     window.removeEventListener('mouseup', this.onMouseUp);
