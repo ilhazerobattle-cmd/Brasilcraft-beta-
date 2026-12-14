@@ -25,6 +25,8 @@ import java.net.URL;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.MotionEvent;
+import android.view.InputDevice;
+import android.hardware.input.InputManager;
 import android.graphics.Bitmap;
 import android.view.PointerIcon;
 import android.view.View;
@@ -85,6 +87,60 @@ public class MainActivity extends Activity {
     private long ultimaTentativaCapturaMs = 0;
     private int alvoCaptura = 0;
     private volatile String diagUltimoErro = "nenhum";
+    // Detector de mobilador igual Minecraft (pesquisa 14/12): o
+    // Android enumera os aparelhos de verdade (InputDevice com
+    // SOURCE_MOUSE / SOURCE_KEYBOARD alfabetico) e avisa quando
+    // ligam/desligam (InputManager.InputDeviceListener). Antes o
+    // jogo so "descobria" o mouse quando um evento chegava ao JS -
+    // se o hover nao virava evento web, nada capturava e a setinha
+    // ficava. Agora conectado ja conta: entrou no mundo, captura.
+    private volatile boolean mouseConectado = false;
+    private volatile boolean tecladoConectado = false;
+    private volatile String diagAparelhos = "nenhum";
+    private InputManager inputManager = null;
+    private final InputManager.InputDeviceListener ouvinteAparelhos =
+        new InputManager.InputDeviceListener() {
+            @Override public void onInputDeviceAdded(int id) { atualizarAparelhos(); }
+            @Override public void onInputDeviceRemoved(int id) { atualizarAparelhos(); }
+            @Override public void onInputDeviceChanged(int id) { atualizarAparelhos(); }
+        };
+
+    /** Varre os aparelhos conectados: mouse de verdade e teclado
+     *  alfabetico (o teclado virtual e os botoes do aparelho nao
+     *  contam). Chamado ao abrir e a cada ligar/desligar USB/BT. */
+    private void atualizarAparelhos() {
+        boolean mouse = false;
+        boolean teclado = false;
+        StringBuilder nomes = new StringBuilder();
+        try {
+            for (int id : InputDevice.getDeviceIds()) {
+                InputDevice dev = InputDevice.getDevice(id);
+                if (dev == null || dev.isVirtual()) continue;
+                int fontes = dev.getSources();
+                boolean ehMouseDev = (fontes & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE
+                    || (fontes & InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE;
+                boolean ehTecladoDev = (fontes & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD
+                    && dev.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC;
+                if (ehMouseDev) mouse = true;
+                if (ehTecladoDev) teclado = true;
+                if ((ehMouseDev || ehTecladoDev) && nomes.length() < 60) {
+                    if (nomes.length() > 0) nomes.append("+");
+                    nomes.append(dev.getName() == null ? "?" :
+                        dev.getName().replace(':', ' ').replace(',', ' ').replace('#', ' '));
+                }
+            }
+        } catch (Exception e) {
+            diagUltimoErro = "detector-" + e.getClass().getSimpleName();
+        }
+        mouseConectado = mouse;
+        tecladoConectado = teclado;
+        diagAparelhos = nomes.length() == 0 ? "nenhum" : nomes.toString();
+        // Ligou o mouse com o jogo ja no mundo: captura na hora,
+        // sem esperar o JS perceber pelo proximo evento.
+        if (mouse && desejoCaptura) {
+            runOnUiThread(() -> { aplicarCursorNativo(); tentarCapturarMouse(); });
+        }
+    }
     // Tela de manutencao/atualizando: progresso real do download
     // para a barra dentro do jogo (sem zip/site para o jogador).
     private volatile String atualizacaoEstado = "parado";
@@ -123,7 +179,9 @@ public class MainActivity extends Activity {
                 + ":" + Build.VERSION.SDK_INT + ":" + focoTxt()
                 + ":" + diagCapturasOk + ":" + diagUltimaView + ":" + diagUltimoErro
                 + ":" + (desejoCaptura ? "1" : "0") + ":" + (cursorEscondido ? "1" : "0")
-                + ":" + diagCapturasPerdidas;
+                + ":" + diagCapturasPerdidas
+                + ":" + (mouseConectado ? "1" : "0") + ":" + (tecladoConectado ? "1" : "0")
+                + ":" + diagAparelhos;
         }
 
 
@@ -185,7 +243,9 @@ public class MainActivity extends Activity {
                     + ":" + Build.VERSION.SDK_INT + ":" + focoTxt()
                     + ":" + diagCapturasOk + ":" + diagUltimaView + ":" + diagUltimoErro
                     + ":" + (desejoCaptura ? "1" : "0") + ":" + (cursorEscondido ? "1" : "0")
-                    + ":" + diagCapturasPerdidas;
+                    + ":" + diagCapturasPerdidas
+                + ":" + (mouseConectado ? "1" : "0") + ":" + (tecladoConectado ? "1" : "0")
+                + ":" + diagAparelhos;
                 // Resto fracionario fica para o proximo frame: movimento
                 // devagarinho nao some no arredondamento.
                 mouseDxAcumulado -= inteiroDx;
@@ -409,42 +469,28 @@ public class MainActivity extends Activity {
     private void tentarCapturarMouse() {
         if (webView == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         if (mouseCapturado || !desejoCaptura) return;
-        // Captura nativa num alvo SO: a decorView (raiz da janela).
-        // Antes alternava WebView -> decor 350 ms depois, com
-        // requestFocus no meio: o segundo pedido cancelava o
-        // primeiro e a captura nunca pegava no Moto G9, sobrando o
-        // mouse livre com setinha. Pointer capture pede foco da
-        // JANELA, nao da view - nada de roubar foco do WebView
-        // (WASD/chat continuam vivos).
+        // Jeito da documentacao do Android (pesquisa 14/12): pointer
+        // capture so pega com a hierarquia da view COM FOCO, pedido
+        // numa acao do usuario ou no onWindowFocusChanged, na view
+        // focada - que aqui e o WebView (tela cheia). Alternar alvo
+        // decor/WebView e pedir sem foco falhava em silencio no
+        // Moto G9: setinha visivel, mouse livre batendo na borda.
         long agora = android.os.SystemClock.uptimeMillis();
-        if (agora - ultimaTentativaCapturaMs < 1500) {
+        if (agora - ultimaTentativaCapturaMs < 500) {
             aplicarCursorNativo();
             return;
         }
         ultimaTentativaCapturaMs = agora;
         aplicarCursorNativo();
         if (!hasWindowFocus()) {
-            diagUltimaView = "decor-sem-foco-janela";
+            diagUltimaView = "sem-foco-janela";
             return;
         }
         diagTentativasCaptura++;
-        // ALVO ALTERNA a cada tentativa espacada (1,5 s): video do
-        // Gilberto na mouse-fio-fixo provou que pedir SO na decorView
-        // nunca pega no Moto G9 dele (setinha visivel, captura nao).
-        // A captura do Android vai para a view com FOCO da janela -
-        // que e o WebView, nao a decor. Tentativa par: WebView (com
-        // foco garantido); impar: decor. Espacadas, uma nao cancela
-        // a outra (o erro antigo era alternar em 350 ms).
         try {
-            if (alvoCaptura % 2 == 0) {
-                diagUltimaView = "webview";
-                if (!webView.isFocused()) webView.requestFocus();
-                webView.requestPointerCapture();
-            } else {
-                diagUltimaView = "decor";
-                getWindow().getDecorView().requestPointerCapture();
-            }
-            alvoCaptura++;
+            diagUltimaView = "webview-focado";
+            if (!webView.isFocused()) webView.requestFocus();
+            webView.requestPointerCapture();
         } catch (Exception e) {
             diagUltimoErro = e.getClass().getSimpleName();
         }
@@ -623,10 +669,16 @@ public class MainActivity extends Activity {
     private PointerIcon iconeInvisivel() {
         if (iconeCursorInvisivel == null) {
             try {
-                Bitmap transparente = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888);
-                iconeCursorInvisivel = PointerIcon.create(transparente, 0, 0);
-            } catch (Exception ignored) {
+                // TYPE_NULL e o icone nulo documentado do Android
+                // (sem bitmap = sem setinha). O bitmap transparente
+                // customizado podia ser desenhado/escalado pelo
+                // sistema; o nulo nao tem o que desenhar.
                 iconeCursorInvisivel = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL);
+            } catch (Exception ignored) {
+                try {
+                    Bitmap transparente = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888);
+                    iconeCursorInvisivel = PointerIcon.create(transparente, 0, 0);
+                } catch (Exception ignored2) {}
             }
         }
         return iconeCursorInvisivel;
@@ -738,6 +790,16 @@ public class MainActivity extends Activity {
 
         webView = new WebViewBrasilcraft(this);
         setContentView(webView);
+        webView.requestFocus();
+        // Detector de mobilador: enumera mouse/teclado conectados e
+        // escuta ligar/desligar (USB OTG e Bluetooth) a sessao toda.
+        try {
+            inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
+            if (inputManager != null) {
+                inputManager.registerInputDeviceListener(ouvinteAparelhos, null);
+            }
+        } catch (Exception ignored) {}
+        atualizarAparelhos();
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -763,11 +825,30 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             View.OnCapturedPointerListener listenerCapturado = (view, event) -> {
                 synchronized (mouseEventos) {
-                    // So o movimento relativo: usar getX/getY como
-                    // delta quando o relativo vem zerado fazia a
-                    // visao pular para um lado so.
-                    float dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X);
-                    float dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y);
+                    // Contrato documentado do Android (pesquisa
+                    // 14/12): mouse CAPTURADO entrega o delta
+                    // relativo em getX()/getY() com fonte
+                    // SOURCE_MOUSE_RELATIVE; AXIS_RELATIVE_X/Y e o
+                    // caminho do TOUCHPAD e vem ZERADO para mouse -
+                    // ler so o eixo era mouse morto com captura
+                    // pegando ("nao da pra mexer a visao"). Le os
+                    // dois: getX/getY primeiro, eixo como reserva,
+                    // somando o historico do evento.
+                    float dx = 0;
+                    float dy = 0;
+                    int hist = event.getHistorySize();
+                    for (int i = 0; i <= hist; i++) {
+                        float hx = i < hist ? event.getHistoricalX(i) : event.getX();
+                        float hy = i < hist ? event.getHistoricalY(i) : event.getY();
+                        float ax = i < hist
+                            ? event.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_X, i)
+                            : event.getAxisValue(MotionEvent.AXIS_RELATIVE_X);
+                        float ay = i < hist
+                            ? event.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_Y, i)
+                            : event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y);
+                        dx += (hx != 0 || hy != 0) ? hx : ax;
+                        dy += (hx != 0 || hy != 0) ? hy : ay;
+                    }
                     mouseDxAcumulado += dx;
                     mouseDyAcumulado += dy;
                     diagEventosMouse++;
@@ -837,6 +918,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        atualizarAparelhos();
         if (desejoCaptura) {
             aplicarCursorNativo();
             tentarCapturarMouse();

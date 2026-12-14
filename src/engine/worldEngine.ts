@@ -1375,18 +1375,30 @@ export class BrasilWorldEngine {
     const [eventosTxt = '', diagTxt = ''] = restoTxt.split('#');
     // Diagnóstico do detector: qualquer evento nativo = mouse existe.
     if (diagTxt) {
-      const [fonte, ev, hov, bot, tent, udx, udy, sdk, foco, capturasOk, ultimaView, ultimoErro, desejo, iconeEscondido, capturasPerdidas] = diagTxt.split(':');
+      const [fonte, ev, hov, bot, tent, udx, udy, sdk, foco, capturasOk, ultimaView, ultimoErro, desejo, iconeEscondido, capturasPerdidas, mouseConectado, tecladoConectado, aparelhos] = diagTxt.split(':');
       const totalEv = Number(ev) || 0;
-      if (totalEv > this.mouseDiagEventos || capturadoTxt === '1') {
+      if (totalEv > this.mouseDiagEventos || capturadoTxt === '1' || mouseConectado === '1' || tecladoConectado === '1') {
         this.ultimoSinalMouseEm = performance.now();
         this.mouseDiagEventos = Math.max(this.mouseDiagEventos, totalEv);
         this.mouseDiagTxt =
           `ponte Android SIM · fonte ${fonte || '?'} · captura ${capturadoTxt === '1' ? 'SIM' : 'não'} · ` +
           `eventos ${ev} (hover ${hov}, botões ${bot}) · tentativas ${tent} · pegou ${capturasOk ?? '?'}x · ` +
-          `último Δ ${udx},${udy} · giro ${this.ultimoGiroGraus.toFixed(1)}° · sensibilidade ${Math.round(this.mouseSensMult * 100)}% · Android ${sdk ?? '?'} · foco ${foco ?? '?'} · view ${ultimaView ?? '?'} · desejo captura ${desejo === '1' ? 'SIM' : 'não'} · ícone escondido ${iconeEscondido === '1' ? 'SIM' : 'não'} · perdeu ${capturasPerdidas ?? '?'}x · erro ${ultimoErro || 'nenhum'}`;
+          `aparelhos ${aparelhos || '?'} (mouse ${mouseConectado === '1' ? 'SIM' : 'não'}, teclado ${tecladoConectado === '1' ? 'SIM' : 'não'}) · último Δ ${udx},${udy} · giro ${this.ultimoGiroGraus.toFixed(1)}° · sensibilidade ${Math.round(this.mouseSensMult * 100)}% · Android ${sdk ?? '?'} · foco ${foco ?? '?'} · view ${ultimaView ?? '?'} · desejo captura ${desejo === '1' ? 'SIM' : 'não'} · ícone escondido ${iconeEscondido === '1' ? 'SIM' : 'não'} · perdeu ${capturasPerdidas ?? '?'}x · erro ${ultimoErro || 'nenhum'}`;
         if (!this.mouseDetectado) {
           this.mouseDetectado = true;
           this.setInputSource('mouse');
+          this.fixarMouseAutomatico();
+        }
+        // Detector de mobilador (pesquisa 14/12): o Android enumera
+        // mouse/teclado CONECTADOS (USB/Bluetooth) mesmo sem evento
+        // nenhum ter chegado ao JS. Conectado = detectado: entrou
+        // no mundo, captura sozinho igual ao Minecraft, sem
+        // depender do hover virar evento web.
+        if ((mouseConectado === '1' || tecladoConectado === '1') && !this.mouseDetectado) {
+          this.mouseDetectado = true;
+          if (this.inputSource === 'toque' && this.toquesAtivos === 0) {
+            this.setInputSource('mouse');
+          }
           this.fixarMouseAutomatico();
         }
       }

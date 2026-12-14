@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121211,
-  "marca": "mouse-fio-2 · 14/12",
+  "versionCode": 2026121212,
+  "marca": "mobilador-minecraft · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "MOUSE COM FIO: A SETINHA SOME DE VERDADE AGORA! Achei o furo: quem manda no icone do cursor no Android nao era onde eu estava travando - o navegador do jogo devolvia a setinha por outro caminho e ganhava sempre. Agora a trava e na fonte: no mundo o cursor nao aparece, mexer o mouse com fio gira a visao com a mira fixa no centro igual Minecraft, e a captura tenta na tela certa. Se ainda der problema, aparece uma caixinha amarela de diagnostico no canto - manda print dela que eu vejo exatamente o que teu aparelho responde. Menu, bau e chat mostram o cursor pra clicar. Instala por cima pra nao perder o mundo!"
+  "novidades": "MOBILADOR IGUAL MINECRAFT: pesquisei como o Minecraft e os jogos Android fazem mouse e teclado e refiz do jeito certo. O jogo agora DETECTA o mouse e o teclado conectados (fio USB ou Bluetooth) sozinho, captura o mouse na tela certa ao entrar no mundo, a setinha some e mexer o mouse gira a visao com a mira fixa no centro, sem segurar botao e sem bater na borda. Achei tambem o furo que deixava a visao morta mesmo com a captura pegando. Menu, bau e chat mostram o cursor pra clicar, fechar recaptura. Se ainda der problema, manda print da caixinha amarela no canto - ela mostra os aparelhos detectados. Instala por cima pra nao perder o mundo!"
 }
