@@ -112,7 +112,7 @@ import {
   setVolumeMusica,
 } from './engine/musicaLobby.ts';
 import { LobbyRoom } from './components/LobbyRoom.tsx';
-import { buildLobbyWsUrl } from './engine/serverUrl.ts';
+import { buildLobbyWsUrl, LINK_SERVIDOR, SABOR_APK } from './engine/serverUrl.ts';
 import { claimNick } from './engine/lobbyClient.ts';
 import { ehErroDeConexaoNick, getDeviceToken, hashSenhaNick, loadLockedNick, type LockedNick, saveLockedNick } from './engine/nick.ts';
 import {
@@ -803,7 +803,9 @@ export default function App() {
   const [touchHudMode, setTouchHudMode] = useState<'auto' | 'on' | 'off'>(() => {
     try {
       const salvo = localStorage.getItem('brasilcraft_controles_modo');
-      return salvo === 'on' || salvo === 'off' ? salvo : 'auto';
+      if (salvo === 'on' || salvo === 'off') return salvo;
+      // APK PC nasce mobilador (sem toque); APK mobile nasce toque manual.
+      return SABOR_APK === 'pc' ? 'off' : SABOR_APK === 'mobile' ? 'on' : 'auto';
     } catch { return 'auto'; }
   });
   const [isTouchDevice, setIsTouchDevice] = useState(false);
@@ -910,7 +912,9 @@ export default function App() {
   const [chatDraft, setChatDraft] = useState('');
   const [serverUrl, setServerUrl] = useState<string>(() => {
     try {
-      return localStorage.getItem('brasilcraft_server_url') || '';
+      const salvo = localStorage.getItem('brasilcraft_server_url') || '';
+      // Link oficial embutido nos dois APKs; endereco antigo morto migra sozinho.
+      return !salvo || salvo.includes('run.app') ? LINK_SERVIDOR : salvo;
     } catch {
       return '';
     }

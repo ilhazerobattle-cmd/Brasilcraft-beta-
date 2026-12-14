@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121225,
-  "marca": "lobby-paisagem · 14/12",
+  "versionCode": 2026121226,
+  "marca": "link-servidor · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "LOBBY COM PAISAGEM DO BRASILCRAFT + BED WARS E ONE BLOCK ONLINE: o fundo desenhado antigo saiu e entrou uma paisagem caprichada do jogo - vila acesa, castelo com bandeira do Brasil, rio com cachoeira, ipes e palmeiras atras dos botoes. E agora Bed Wars e One Block sao ONLINE de verdade no servidor: jogador real entra na partida (bot completa vaga vazia), cama quebrada e PvP valem pra todos, e a ilha do One Block e compartilhada. Instala por cima pra nao perder o mundo!"
+  "novidades": "LINK DO SERVIDOR NOS DOIS APKS (PC E MOBILE): os dois aplicativos agora vem com o link oficial https://brasilcraft-beta.onrender.com embutido e conectam online direto (mundo aberto, Bed Wars e One Block). APK PC nasce no modo mobilador (teclado e mouse, emulador MSI 5) e APK mobile nasce no toque manual. Instala por cima pra nao perder o mundo!"
 }

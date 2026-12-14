@@ -1,6 +1,17 @@
 // Monta a URL WebSocket do servidor do jogo a partir da configuração do jogador.
 // Usado pelo mundo online e pela sala (lobby), que ficam no mesmo servidor.
 
+// Link oficial do servidor do Gilberto, embutido nos DOIS APKs (PC e mobile).
+export const LINK_SERVIDOR = 'https://brasilcraft-beta.onrender.com';
+
+// Sabor do APK: 'pc' (emulador MSI 5, nasce mobilador/teclado+mouse) ou
+// 'mobile' (celular, nasce toque manual). Definido no build via
+// VITE_BRASILCRAFT_FLAVOR; sem ele o jogo se adapta sozinho ('auto').
+export const SABOR_APK: 'pc' | 'mobile' | 'auto' =
+  import.meta.env.VITE_BRASILCRAFT_FLAVOR === 'pc' ? 'pc'
+  : import.meta.env.VITE_BRASILCRAFT_FLAVOR === 'mobile' ? 'mobile'
+  : 'auto';
+
 export function buildServerWsUrl(custom: string): string {
   const trimmed = custom.trim();
   if (trimmed) {
@@ -24,7 +35,7 @@ export function buildServerWsUrl(custom: string): string {
   }
 
   // Servidor oficial do Gilberto no Render (mundo online + salas + nicks).
-  return 'wss://brasilcraft-beta.onrender.com/ws';
+  return LINK_SERVIDOR.replace('https://', 'wss://') + '/ws';
 }
 
 /** Mesma base do servidor, mas no caminho da sala (/lobby). */
