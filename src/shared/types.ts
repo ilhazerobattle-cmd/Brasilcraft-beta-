@@ -229,6 +229,9 @@ export const BLOCK_IDS = {
   // Alcapao da mob-trap: piso de madeira que segura o jogador, mas
   // mob noturno pisa e cai direto (armadilha classica da farm).
   ALCAPAO: 650,
+  // Minerio Caipira (imagem do Gilberto): pedra com dourado, usado
+  // pra criar/melhorar o Guardiao Caipira e o Escudo Caipira.
+  MINERIO_CAIPIRA_ORE: 651,
 } as const;
 
 /** Funil colocado (qualquer direcao)? */
@@ -687,6 +690,16 @@ export const ITEM_IDS = {
   // Drop do VULTROX: segura na mão principal ou esquerda; ao morrer
   // ele é consumido e salva o jogador, igual ao Minecraft.
   TOTEM_IMORTALIDADE: 346,
+  // Mudas de cada bioma (pedido do Gilberto): folha da arvore do
+  // bioma dropa a muda dela, planta e cresce igual Minecraft.
+  MUDA_IPE_AMARELO: 347,
+  MUDA_IPE_ROXO: 348,
+  MUDA_MANGUEIRA: 349,
+  MUDA_JATOBA: 350,
+  MUDA_ARAUCARIA: 351,
+  MUDA_UMBUZEIRO: 352,
+  MINERIO_CAIPIRA: 353,
+  ESCUDO_CAIPIRA: 354,
 } as const;
 
 export const ITENS_TELHADO = [
@@ -2008,6 +2021,38 @@ ITEM_DEFS[ITEM_IDS.MUDA_COQUEIRO] = {
   id: ITEM_IDS.MUDA_COQUEIRO, name: 'Muda de Coqueiro', kind: 'material', tier: 0,
   miningSpeed: 1, placeable: false, previewColor: '#4ade80', accentColor: '#a16207',
 };
+ITEM_DEFS[ITEM_IDS.MUDA_IPE_AMARELO] = {
+  id: ITEM_IDS.MUDA_IPE_AMARELO, name: 'Muda de Ipê Amarelo', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#facc15', accentColor: '#16a34a',
+};
+ITEM_DEFS[ITEM_IDS.MUDA_IPE_ROXO] = {
+  id: ITEM_IDS.MUDA_IPE_ROXO, name: 'Muda de Ipê Roxo', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#a855f7', accentColor: '#16a34a',
+};
+ITEM_DEFS[ITEM_IDS.MUDA_MANGUEIRA] = {
+  id: ITEM_IDS.MUDA_MANGUEIRA, name: 'Muda de Mangueira', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#15803d', accentColor: '#f97316',
+};
+ITEM_DEFS[ITEM_IDS.MUDA_JATOBA] = {
+  id: ITEM_IDS.MUDA_JATOBA, name: 'Muda de Jatobá', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#166534', accentColor: '#92400e',
+};
+ITEM_DEFS[ITEM_IDS.MUDA_ARAUCARIA] = {
+  id: ITEM_IDS.MUDA_ARAUCARIA, name: 'Muda de Araucária', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#14532d', accentColor: '#78350f',
+};
+ITEM_DEFS[ITEM_IDS.MUDA_UMBUZEIRO] = {
+  id: ITEM_IDS.MUDA_UMBUZEIRO, name: 'Muda de Umbuzeiro', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#84cc16', accentColor: '#a16207',
+};
+ITEM_DEFS[ITEM_IDS.MINERIO_CAIPIRA] = {
+  id: ITEM_IDS.MINERIO_CAIPIRA, name: 'Minério Caipira', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#78716c', accentColor: '#facc15',
+};
+ITEM_DEFS[ITEM_IDS.ESCUDO_CAIPIRA] = {
+  id: ITEM_IDS.ESCUDO_CAIPIRA, name: 'Escudo Caipira', kind: 'shield', tier: 3,
+  miningSpeed: 1, placeable: false, previewColor: '#92400e', accentColor: '#facc15',
+};
 ITEM_DEFS[ITEM_IDS.FARINHA_OSSO] = {
   id: ITEM_IDS.FARINHA_OSSO, name: 'Farinha de Osso', kind: 'material', tier: 0,
   miningSpeed: 1, placeable: false, previewColor: '#f8fafc', accentColor: '#cbd5e1',
@@ -3087,6 +3132,17 @@ for (const [id, name, solid] of [
     dropItemId: id === BLOCK_IDS.REDE_GOL_TETO ? BLOCK_IDS.REDE_GOL : id,
   };
 }
+
+// Minerio Caipira: pedra com dourado (imagem do Gilberto).
+BLOCK_DEFS[BLOCK_IDS.MINERIO_CAIPIRA_ORE] = {
+  id: BLOCK_IDS.MINERIO_CAIPIRA_ORE, name: 'Minério Caipira', category: 'minerio',
+  transparent: false, solid: true, emissive: true,
+  previewColor: '#78716c', accentColor: '#facc15',
+};
+BLOCK_MINING[BLOCK_IDS.MINERIO_CAIPIRA_ORE] = {
+  hardness: 2.6, preferredTool: 'pickaxe', minPickaxeTier: 2,
+  dropItemId: ITEM_IDS.MINERIO_CAIPIRA,
+};
 
 // Vitrola de forro: caixa de madeira encorpada, solida; tocar nela
 // liga/desliga a sequencia de discos do bau encostado (worldEngine).

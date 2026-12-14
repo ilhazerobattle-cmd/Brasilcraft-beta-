@@ -3702,3 +3702,109 @@ export function createShipwreckModel(): ShipwreckRig {
 }
 
 
+
+// GUARDIAO CAIPIRA (imagem do Gilberto): golem grande de pedra/madeira
+// com musgo, chapeu de palha com faixa vermelha, olhos amarelos
+// brilhantes, lenco vermelho, escudo grande de madeira com simbolo
+// dourado de trigo e braco de tronco com aneis dourados. Chunky,
+// nada fininho, sem nome flutuante.
+export interface GuardiaoCaipiraRig {
+  group: THREE.Group;
+  animate: (elapsed: number, walking: boolean, hitFlash: boolean, attack: number) => void;
+}
+
+export function createGuardiaoCaipiraModel(): GuardiaoCaipiraRig {
+  const group = new THREE.Group();
+  const pedra = new THREE.MeshStandardMaterial({ color: '#6b6259', roughness: 0.95 });
+  const pedraEscura = new THREE.MeshStandardMaterial({ color: '#4a423a', roughness: 0.95 });
+  const madeira = new THREE.MeshStandardMaterial({ color: '#7c4a21', roughness: 0.9 });
+  const madeiraEscura = new THREE.MeshStandardMaterial({ color: '#5b3418', roughness: 0.9 });
+  const musgo = new THREE.MeshStandardMaterial({ color: '#4d7c0f', roughness: 1 });
+  const musgoClaro = new THREE.MeshStandardMaterial({ color: '#65a30d', roughness: 1 });
+  const palha = new THREE.MeshStandardMaterial({ color: '#d9b36a', roughness: 0.9 });
+  const vermelho = new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.85 });
+  const dourado = new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#b45309', emissiveIntensity: 0.85, roughness: 0.35 });
+  const olho = new THREE.MeshBasicMaterial({ color: '#fde047' });
+  const flashMats = [pedra, pedraEscura, madeira, madeiraEscura];
+  const caixa = (pai: THREE.Object3D, sx: number, sy: number, sz: number, mat: THREE.Material, x: number, y: number, z: number, rz = 0, rx = 0) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+    m.position.set(x, y, z); m.rotation.z = rz; m.rotation.x = rx;
+    m.castShadow = true;
+    pai.add(m); return m;
+  };
+
+  // Pernas grossas de pedra com musgo
+  const pernaE = new THREE.Group(); pernaE.position.set(-0.34, 1.05, 0); group.add(pernaE);
+  const pernaD = new THREE.Group(); pernaD.position.set(0.34, 1.05, 0); group.add(pernaD);
+  for (const perna of [pernaE, pernaD]) {
+    caixa(perna, 0.52, 1.05, 0.56, pedra, 0, -0.52, 0);
+    caixa(perna, 0.56, 0.3, 0.6, pedraEscura, 0, -0.95, 0.03);
+    caixa(perna, 0.54, 0.34, 0.58, musgo, 0, -0.28, 0);
+    caixa(perna, 0.2, 0.5, 0.58, musgoClaro, 0.18, -0.62, 0);
+  }
+  // Tronco largo pedra/madeira com musgo e cinto de corda dourada
+  const corpo = new THREE.Group(); group.add(corpo);
+  caixa(corpo, 1.15, 1.05, 0.72, pedra, 0, 1.58, 0);
+  caixa(corpo, 1.19, 0.4, 0.76, madeira, 0, 1.32, 0);
+  caixa(corpo, 0.5, 0.7, 0.76, musgo, -0.34, 1.72, 0);
+  caixa(corpo, 0.34, 0.5, 0.76, musgoClaro, 0.42, 1.5, 0);
+  caixa(corpo, 1.2, 0.16, 0.78, palha, 0, 1.08, 0);
+  caixa(corpo, 0.22, 0.3, 0.1, dourado, 0, 1.02, 0.4);
+  // Lenco vermelho no pescoco com ponta no peito
+  caixa(corpo, 0.78, 0.3, 0.62, vermelho, 0, 2.16, 0);
+  caixa(corpo, 0.44, 0.55, 0.12, vermelho, 0.08, 1.88, 0.4, 0.18);
+  caixa(corpo, 0.3, 0.4, 0.12, vermelho, -0.2, 1.94, 0.4, -0.25);
+  // Cabeca escura, olhos amarelos brilhantes, chapeu de palha
+  const cabeca = new THREE.Group(); cabeca.position.set(0, 2.32, 0); group.add(cabeca);
+  caixa(cabeca, 0.62, 0.58, 0.58, pedraEscura, 0, 0.26, 0);
+  caixa(cabeca, 0.16, 0.13, 0.05, olho, -0.16, 0.3, 0.3);
+  caixa(cabeca, 0.16, 0.13, 0.05, olho, 0.16, 0.3, 0.3);
+  caixa(cabeca, 0.64, 0.16, 0.6, musgo, 0, 0.52, 0);
+  caixa(cabeca, 1.35, 0.1, 1.35, palha, 0, 0.62, 0);
+  caixa(cabeca, 0.72, 0.34, 0.72, palha, 0, 0.82, 0);
+  caixa(cabeca, 0.76, 0.15, 0.76, vermelho, 0, 0.68, 0);
+  // Braco esquerdo com ESCUDO grande de madeira + trigo dourado
+  const bracoE = new THREE.Group(); bracoE.position.set(-0.72, 2.0, 0); group.add(bracoE);
+  caixa(bracoE, 0.44, 0.95, 0.48, pedra, 0, -0.45, 0);
+  caixa(bracoE, 0.46, 0.3, 0.5, musgo, 0, -0.2, 0);
+  const escudo = new THREE.Group(); escudo.position.set(-0.42, -0.55, 0.18); escudo.rotation.y = 0.35; bracoE.add(escudo);
+  caixa(escudo, 0.95, 1.55, 0.16, madeira, 0, 0, 0);
+  caixa(escudo, 0.99, 0.22, 0.18, madeiraEscura, 0, 0.72, 0);
+  caixa(escudo, 0.99, 0.22, 0.18, madeiraEscura, 0, -0.72, 0);
+  caixa(escudo, 0.5, 0.5, 0.18, musgo, -0.22, 0.5, 0);
+  caixa(escudo, 0.4, 0.45, 0.18, musgoClaro, 0.26, -0.52, 0);
+  // Simbolo de trigo dourado no escudo
+  caixa(escudo, 0.11, 0.85, 0.06, dourado, 0, -0.05, 0.12);
+  for (const [dx, dy, rz] of [[-0.17, 0.28, 0.7], [0.17, 0.28, -0.7], [-0.17, 0.02, 0.7], [0.17, 0.02, -0.7], [-0.15, -0.24, 0.7], [0.15, -0.24, -0.7]] as const) {
+    caixa(escudo, 0.11, 0.34, 0.06, dourado, dx, dy, 0.12, rz);
+  }
+  caixa(escudo, 0.14, 0.24, 0.06, dourado, 0, 0.48, 0.12);
+  // Braco direito de tronco com aneis dourados e punho brilhante
+  const bracoD = new THREE.Group(); bracoD.position.set(0.72, 2.0, 0); group.add(bracoD);
+  caixa(bracoD, 0.48, 1.15, 0.52, madeiraEscura, 0, -0.55, 0);
+  caixa(bracoD, 0.5, 0.34, 0.54, musgo, 0, -0.25, 0);
+  caixa(bracoD, 0.56, 0.14, 0.6, dourado, 0, -0.72, 0);
+  caixa(bracoD, 0.56, 0.14, 0.6, dourado, 0, -1.02, 0);
+  caixa(bracoD, 0.58, 0.5, 0.62, madeira, 0, -1.32, 0);
+  caixa(bracoD, 0.3, 0.18, 0.1, dourado, 0, -1.38, 0.3);
+
+  return {
+    group,
+    animate: (elapsed, walking, hitFlash, attack) => {
+      const balanco = walking ? Math.sin(elapsed * 5.2) * 0.42 : Math.sin(elapsed * 1.6) * 0.05;
+      pernaE.rotation.x = balanco;
+      pernaD.rotation.x = -balanco;
+      bracoE.rotation.x = -balanco * 0.55;
+      // Ataque: braco de tronco levanta e desce forte
+      bracoD.rotation.x = attack > 0
+        ? -2.1 * Math.sin(Math.min(1, attack) * Math.PI)
+        : balanco * 0.55;
+      corpo.position.y = walking ? Math.abs(Math.sin(elapsed * 5.2)) * 0.06 : Math.sin(elapsed * 1.6) * 0.02;
+      cabeca.rotation.y = Math.sin(elapsed * 0.7) * 0.12;
+      for (const m of flashMats) {
+        m.emissive.set(hitFlash ? '#7f1d1d' : '#000000');
+        m.emissiveIntensity = hitFlash ? 0.9 : 0;
+      }
+    },
+  };
+}

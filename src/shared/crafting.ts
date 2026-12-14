@@ -48,11 +48,23 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-farinha-osso',
     name: 'Farinha de Osso (x3)',
-    description: '1 Osso = 3 Farinhas de Osso. Usa na muda plantada para a árvore crescer mais rápido, igual ao Minecraft.',
+    description: '1 Osso = 3 Farinhas de Osso. Usa na muda para a árvore crescer, na plantação e na cana-de-açúcar para crescerem na hora, igual ao Minecraft.',
     category: 'materiais',
     ingredients: [{ blockId: ITEM_IDS.BONE, count: 1 }],
     outputBlockId: ITEM_IDS.FARINHA_OSSO,
     outputCount: 3,
+  },
+  {
+    id: 'rec-escudo-caipira',
+    name: 'Escudo Caipira',
+    description: '4 barras de ouro + 2 Minérios Caipira = Escudo Caipira com símbolo de trigo. Usa perto dos aldeões pra criar um Guardião Caipira, ou usa num guardião pra melhorar ele (mais vida e dano).',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.GOLD_INGOT, count: 4 },
+      { blockId: ITEM_IDS.MINERIO_CAIPIRA, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.ESCUDO_CAIPIRA,
+    outputCount: 1,
   },
   {
     id: 'rec-graveto',

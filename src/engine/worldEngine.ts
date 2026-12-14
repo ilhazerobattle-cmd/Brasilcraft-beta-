@@ -69,6 +69,8 @@ import {
   createFirstPersonHand,
   BOITATA_ESCALA,
   createNightMobModel,
+  createGuardiaoCaipiraModel,
+  type GuardiaoCaipiraRig,
   REI_BOITATA_ESCALA,
   createShipwreckModel,
   createSoccerBallModel,
@@ -153,6 +155,22 @@ import {
   inferirPecaTelhado,
   vizinhosTelhado,
 } from '../shared/telhadoHytale.ts';
+
+// Mudas de arvore de cada bioma: planta, cresce em etapas e a
+// farinha de osso acelera, igual Minecraft.
+const MUDAS_ARVORE: Record<number, { nome: string; folha: number; altura: number; raioCopa: number }> = {
+  [ITEM_IDS.MUDA_PAU_BRASIL]: { nome: 'Pau-Brasil', folha: BLOCK_IDS.LEAVES_GREEN, altura: 5, raioCopa: 2 },
+  [ITEM_IDS.MUDA_COQUEIRO]: { nome: 'Coqueiro', folha: BLOCK_IDS.LEAVES_GREEN, altura: 6, raioCopa: 2 },
+  [ITEM_IDS.MUDA_IPE_AMARELO]: { nome: 'Ipê Amarelo', folha: BLOCK_IDS.LEAVES_IPE_YELLOW, altura: 5, raioCopa: 2 },
+  [ITEM_IDS.MUDA_IPE_ROXO]: { nome: 'Ipê Roxo', folha: BLOCK_IDS.LEAVES_IPE_PURPLE, altura: 5, raioCopa: 2 },
+  [ITEM_IDS.MUDA_MANGUEIRA]: { nome: 'Mangueira', folha: BLOCK_IDS.LEAVES_GREEN, altura: 4, raioCopa: 2 },
+  [ITEM_IDS.MUDA_JATOBA]: { nome: 'Jatobá', folha: BLOCK_IDS.LEAVES_GREEN, altura: 7, raioCopa: 2 },
+  [ITEM_IDS.MUDA_ARAUCARIA]: { nome: 'Araucária', folha: BLOCK_IDS.LEAVES_GREEN, altura: 8, raioCopa: 1 },
+  [ITEM_IDS.MUDA_UMBUZEIRO]: { nome: 'Umbuzeiro', folha: BLOCK_IDS.LEAVES_GREEN, altura: 3, raioCopa: 2 },
+};
+function ehMudaArvore(id: number): boolean {
+  return id in MUDAS_ARVORE;
+}
 
 export interface PreviaEstruturaInfo {
   estruturaId: string;
@@ -796,6 +814,12 @@ export class BrasilWorldEngine {
   // apertar e soltar entre dois quadros; so olhar o botao segurado no
   // quadro perderia o toque). Consumido no proximo quadro do jogador.
   private agacharPendenteAte = 0;
+  // Ultimo instante em que os pes estavam no chao. O onGround pisca
+  // falso andando (a caixa so encosta no bloco a cada poucos quadros
+  // por causa da gravidade), e o agachado exigia onGround exato: a
+  // protecao de beirada ficava desligada na maioria dos quadros e o
+  // Gilberto caia agachado. Chao recente = agachado firme.
+  private ultimoChaoEm = 0;
   // Tela de morte: morto = true congela o jogador até Jogar de novo/Sair.
   private morto = false;
   private cameraMode: CameraMode = 'third';
@@ -924,6 +948,21 @@ export class BrasilWorldEngine {
     waitTimer: number;
     dialogueIdx: number;
   }[] = [];
+  // Aldeao do One Block (pedido do Gilberto): aparece na ilha a
+  // partir da fase Madeira, numa plataforminha do lado, sem nome
+  // flutuando; a profissao sobe com a fase e as trocas sao as
+  // normais igual Minecraft (ver tela de trocas no App).
+  // Guardioes Caipiras: protetores dos aldeoes (imagem do Gilberto).
+  // So consideram inimigo quem atacar primeiro: mob hostil perto dos
+  // aldeoes, ou jogador que bater neles (aggro com prazo, depois acalma).
+  private guardioes: {
+    rig: GuardiaoCaipiraRig; x: number; y: number; z: number; yaw: number;
+    hp: number; maxHp: number; nivel: number;
+    homeX: number; homeZ: number; attackCd: number;
+    aggroJogadorAte: number; hitFlashUntil: number; ataqueAnim: number;
+    vagarTimer: number; targetX: number; targetZ: number;
+  }[] = [];
+  private obAldeao: { rig: CharacterRig; x: number; y: number; z: number; nome: string; papel: string } | null = null;
   private capybaras: {
     rig: ReturnType<typeof createCapybaraModel>;
     x: number;
@@ -1911,6 +1950,10 @@ export class BrasilWorldEngine {
         dialogueIdx: 0,
       });
     }
+
+    // Guardioes Caipiras guardando os aldeoes: um na Vila, um na Capital.
+    this.criarGuardiaoCaipira(2, -2);
+    this.criarGuardiaoCaipira(0, -152);
 
     // 7 Wandering 3D Capybaras
     CAPYBARA_SPAWNS.forEach((cap, idx) => {
@@ -5603,18 +5646,68 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       `🧱 ONE BLOCK! Quebra o bloco debaixo de você: ele renasce com bloco novo e tua ilha cresce. Fase: ${this.nomeFaseOneBlock(this.obFase)} · ${this.obQuebrados} blocos quebrados. Cair = volta pra ilha.`,
     );
+    this.atualizarAldeaoOneBlock();
   }
 
+  /** Aldeao do One Block: plataforma do lado do bloco unico e
+   *  profissao conforme a fase (Agricultor -> Ferreiro -> Bibliotecario). */
+  private atualizarAldeaoOneBlock(avisar = false) {
+    if (this.servidor !== 'oneblock' || this.obFase < 1) {
+      if (this.obAldeao) this.obAldeao.rig.group.visible = false;
+      return;
+    }
+    const nome = this.obFase >= 5 ? 'Bibliotecário' : this.obFase >= 3 ? 'Ferreiro' : 'Agricultor';
+    const papel = this.obFase >= 5 ? 'Livros e Encantamentos' : this.obFase >= 3 ? 'Ferramentas e Armas' : 'Sementes e Alimentos';
+    const px = ONEBLOCK_BLOCO.x + 5;
+    const py = ONEBLOCK_BLOCO.y;
+    const pz = ONEBLOCK_BLOCO.z;
+    // Plataforminha 3x3 de tabuas (so onde esta vazio, nao apaga a ilha dele)
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      if (this.getBlockAt(px + dx, py, pz + dz) === BLOCK_IDS.AIR) {
+        this.setBlockLocal(px + dx, py, pz + dz, BLOCK_IDS.WOOD_PLANKS);
+      }
+    }
+    if (!this.obAldeao || this.obAldeao.nome !== nome) {
+      if (this.obAldeao) this.scene.remove(this.obAldeao.rig.group);
+      const profile = BRAZILIAN_NPCS.find((p) => p.name === nome);
+      const rig = createCharacterModel(nome, profile?.skin ?? {
+        presetName: nome, skinTone: '#b07a4f', hairColor: '#3f2a1a',
+        hatStyle: 'palha', shirtStyle: 'branca', pantsColor: '#4a2f1d',
+      } as never, false);
+      rig.setHeldBlock(0);
+      rig.group.position.set(px + 0.5, py + 1, pz + 0.5);
+      rig.group.rotation.y = -Math.PI / 2;
+      this.scene.add(rig.group);
+      this.obAldeao = { rig, x: px + 0.5, y: py + 1, z: pz + 0.5, nome, papel };
+      if (avisar) {
+        this.callbacks.onPlayerStatusMsg?.(`🧑‍🌾 Um aldeão ${nome} chegou na tua ilha do One Block! Faz ponte até ele e aperta E pra trocar igual Minecraft.`);
+      }
+    }
+    this.obAldeao.rig.group.visible = true;
+    this.obAldeao.rig.group.position.set(px + 0.5, py + 1, pz + 0.5);
+  }
+
+  // Fases = PROFUNDIDADE igual ao mundo (pedido do Gilberto): cada
+  // minerio na sua faixa, separado de profundidade pra profundidade.
+  // Carvao cedo, ferro depois, ouro/topazio mais fundo, diamante e
+  // Brasa Viva so bem fundo. Blocos dos portais nas fases altas.
   private faseOneBlock(quebrados: number): number {
-    if (quebrados >= 400) return 5;
-    if (quebrados >= 220) return 4;
-    if (quebrados >= 120) return 3;
-    if (quebrados >= 50) return 2;
+    if (quebrados >= 650) return 7;
+    if (quebrados >= 450) return 6;
+    if (quebrados >= 300) return 5;
+    if (quebrados >= 180) return 4;
+    if (quebrados >= 100) return 3;
+    if (quebrados >= 45) return 2;
     if (quebrados >= 15) return 1;
     return 0;
   }
   private nomeFaseOneBlock(fase: number): string {
-    return ['🌱 Terra', '🌳 Madeira', '🪨 Pedra', '⛏️ Minérios', '💎 Tesouro', '👑 Lendária'][fase] ?? '🌱 Terra';
+    return [
+      '🌱 Terra (superfície)', '🌳 Madeira', '🪨 Pedra rasa · Carvão',
+      '⛏️ Ferro e Água-marinha', '🟡 Ouro, Esmeralda e Turmalina',
+      '🟠 Topázio, Citrino e Ametista', '💎 Diamante, Opala e Portal do Tesouro',
+      '👑 Brasa Viva e Portal Sombrio',
+    ][fase] ?? '🌱 Terra (superfície)';
   }
   private blocoOneBlock(quebrados: number): number {
     const fase = this.faseOneBlock(quebrados);
@@ -5622,10 +5715,18 @@ export class BrasilWorldEngine {
     const tabelas: number[][] = [
       [BLOCK_IDS.DIRT, BLOCK_IDS.GRASS, BLOCK_IDS.DIRT, BLOCK_IDS.SAND, BLOCK_IDS.GRASS],
       [BLOCK_IDS.LOG_PAU_BRASIL, BLOCK_IDS.WOOD_PLANKS, BLOCK_IDS.DIRT, BLOCK_IDS.LEAVES_GREEN, BLOCK_IDS.LOG_PALM, BLOCK_IDS.CHEST],
-      [BLOCK_IDS.STONE, BLOCK_IDS.PEDRA_QUEBRADA, BLOCK_IDS.DIRT, BLOCK_IDS.STONE, BLOCK_IDS.CHEST, BLOCK_IDS.TERRA_VERMELHA],
-      [BLOCK_IDS.COAL_ORE, BLOCK_IDS.IRON_ORE, BLOCK_IDS.STONE, BLOCK_IDS.GOLD_ORE, BLOCK_IDS.CHEST, BLOCK_IDS.PEDRA_PROFUNDA],
-      [BLOCK_IDS.DIAMOND_ORE, BLOCK_IDS.EMERALD_ORE, BLOCK_IDS.GOLD_ORE, BLOCK_IDS.CHEST, BLOCK_IDS.TOPAZ_ORE, BLOCK_IDS.IRON_ORE],
-      [BLOCK_IDS.DIAMOND_ORE, BLOCK_IDS.BRASA_VIVA_ORE, BLOCK_IDS.CHEST, BLOCK_IDS.EMERALD_ORE, BLOCK_IDS.GOLD_EMERALD, BLOCK_IDS.OPALA_ORE],
+      // Pedra rasa: so carvao de minerio (igual perto da superficie)
+      [BLOCK_IDS.STONE, BLOCK_IDS.COAL_ORE, BLOCK_IDS.PEDRA_QUEBRADA, BLOCK_IDS.COAL_ORE, BLOCK_IDS.STONE, BLOCK_IDS.CHEST],
+      // Ferro: ferro + agua-marinha, carvao raro de sobra
+      [BLOCK_IDS.IRON_ORE, BLOCK_IDS.STONE, BLOCK_IDS.AGUA_MARINHA_ORE, BLOCK_IDS.IRON_ORE, BLOCK_IDS.COAL_ORE, BLOCK_IDS.CHEST],
+      // Ouro: ouro + esmeralda + turmalina
+      [BLOCK_IDS.GOLD_ORE, BLOCK_IDS.PEDRA_PROFUNDA, BLOCK_IDS.EMERALD_ORE, BLOCK_IDS.TURMALINA_ORE, BLOCK_IDS.MINERIO_CAIPIRA_ORE, BLOCK_IDS.CHEST],
+      // Topazio: topazio + citrino + quartzo rosa + ametista
+      [BLOCK_IDS.TOPAZ_ORE, BLOCK_IDS.PEDRA_PROFUNDA, BLOCK_IDS.CITRINO_ORE, BLOCK_IDS.QUARTZO_ROSA_ORE, BLOCK_IDS.AMETISTA_ORE, BLOCK_IDS.CHEST],
+      // Tesouro: diamante + opala + bloco do Portal do Tesouro
+      [BLOCK_IDS.DIAMOND_ORE, BLOCK_IDS.PEDRA_PROFUNDA, BLOCK_IDS.OPALA_ORE, BLOCK_IDS.PORTAL_TO_TESOURO, BLOCK_IDS.TOPAZ_ORE, BLOCK_IDS.CHEST],
+      // Lendaria: Brasa Viva + diamante + bloco do Portal Sombrio
+      [BLOCK_IDS.BRASA_VIVA_ORE, BLOCK_IDS.DIAMOND_ORE, BLOCK_IDS.PORTAL_TO_SOMBRIA, BLOCK_IDS.OPALA_ORE, BLOCK_IDS.GOLD_EMERALD, BLOCK_IDS.CHEST],
     ];
     const tabela = tabelas[fase];
     return tabela[Math.min(tabela.length - 1, Math.floor(r * tabela.length))];
@@ -5638,9 +5739,10 @@ export class BrasilWorldEngine {
     if (prevId === BLOCK_IDS.CHEST) {
       // Bau da fase: premio direto (comida/ferro/ouro/diamante por fase)
       const premios = [
-        [ITEM_IDS.MACA, 3], [ITEM_IDS.IRON_INGOT, 4], [ITEM_IDS.GOLD_INGOT, 3],
-        [ITEM_IDS.DIAMOND, 2], [ITEM_IDS.EMERALD, 3], [ITEM_IDS.DIAMOND, 5],
-      ][this.obFase];
+        [ITEM_IDS.MACA, 3], [ITEM_IDS.MUDA_PAU_BRASIL, 2], [ITEM_IDS.COAL, 6],
+        [ITEM_IDS.IRON_INGOT, 4], [ITEM_IDS.GOLD_INGOT, 4], [ITEM_IDS.TOPAZ, 2],
+        [ITEM_IDS.DIAMOND, 3], [ITEM_IDS.DIAMOND, 5],
+      ][this.obFase] ?? [ITEM_IDS.MACA, 3];
       this.spawnDroppedItem(premios[0], premios[1], x + 0.5, y + 1.3, z + 0.5, 0, 2.2, 0, true);
       this.spawnDroppedItem(ITEM_IDS.MACA_DOURADA, 1, x + 0.5, y + 1.5, z + 0.5, 0.2, 2.4, 0, true);
       this.callbacks.onPlayerStatusMsg?.('🎁 Baú do One Block! Pega o prêmio!');
@@ -5665,6 +5767,7 @@ export class BrasilWorldEngine {
         `🎉 NOVA FASE DO ONE BLOCK: ${this.nomeFaseOneBlock(faseNova)}! Blocos melhores vindo aí!`,
       );
       soundEngine.playLevelUp?.();
+      this.atualizarAldeaoOneBlock(true);
     }
     this.pushHudSnapshot(true);
   }
@@ -5748,6 +5851,7 @@ export class BrasilWorldEngine {
     for (const [, rig] of this.trophyMeshes) rig.group.visible = vis;
     for (const [, g] of this.bedMeshes) g.visible = vis;
     for (const sw of this.shipwrecks) sw.rig.group.visible = vis;
+    if (this.obAldeao && ocultar === false) this.obAldeao.rig.group.visible = false;
   }
 
   private updateServidores(dt: number, elapsed: number) {
@@ -8378,6 +8482,29 @@ export class BrasilWorldEngine {
     if (hitAnimal && (!hitMob || bestAnimalDist < bestDist)) {
       return this.atacarAnimal(hitAnimal);
     }
+    // Guardiao Caipira: bater nele provoca (ele so ataca quem
+    // atacar primeiro). Vale o alvo mais perto na mira.
+    if (this.dimension === 'overworld' && !this.servidor) {
+      for (const g of this.guardioes) {
+        const mx = g.x - eyeX;
+        const my = g.y + 1.5 - eyeY;
+        const mz = g.z - eyeZ;
+        const d = Math.hypot(mx, my, mz);
+        if (d > 4.1 || d < 0.1) continue;
+        const dot = (mx * fx + my * fy + mz * fz) / d;
+        if (dot > 0.62 && (!hitMob || d < bestDist)) {
+          this.attackCooldown = 0.34;
+          this.handSwing = 1.0;
+          this.addExhaustion(0.1);
+          const toolG = getItemInfo(this.heldBlock);
+          let dmgG = toolG?.damage ?? 2;
+          if (performance.now() < this.potionForcaUntil) dmgG = Math.round(dmgG * 2);
+          this.gastarDurabilidade(this.heldBlock);
+          this.baterGuardiao(g, dmgG);
+          return true;
+        }
+      }
+    }
     if (!hitMob) return false;
 
     this.attackCooldown = 0.34;
@@ -9213,10 +9340,21 @@ export class BrasilWorldEngine {
         const sorteada = CROPS[Math.floor(Math.random() * CROPS.length)];
         this.spawnDroppedItem(sorteada.seedId, 1, x + 0.5, y + 0.7, z + 0.5, 0.15, 2.0, 0.1, true);
       }
-      // Folha quebrada dropa muda para replantar a árvore (Minecraft).
+      // Folha quebrada dropa a muda DAQUELA arvore/bioma (Minecraft):
+      // ipe amarelo/roxo pela cor da folha; folha verde pela arvore
+      // tipica do bioma onde ela estava.
       if ((prevId === BLOCK_IDS.LEAVES_GREEN || prevId === BLOCK_IDS.LEAVES_IPE_YELLOW ||
            prevId === BLOCK_IDS.LEAVES_IPE_PURPLE) && Math.random() < 0.14) {
-        this.spawnDroppedItem(ITEM_IDS.MUDA_PAU_BRASIL, 1, x + 0.5, y + 0.6, z + 0.5, 0.1, 0, 0.1, true);
+        const biomaFolha = getBiomeAt(x, z);
+        const mudaDrop = prevId === BLOCK_IDS.LEAVES_IPE_YELLOW ? ITEM_IDS.MUDA_IPE_AMARELO
+          : prevId === BLOCK_IDS.LEAVES_IPE_PURPLE ? ITEM_IDS.MUDA_IPE_ROXO
+          : biomaFolha === 'praia' ? ITEM_IDS.MUDA_COQUEIRO
+          : biomaFolha === 'serra' ? ITEM_IDS.MUDA_ARAUCARIA
+          : biomaFolha === 'sertao' || biomaFolha === 'caatinga' ? ITEM_IDS.MUDA_UMBUZEIRO
+          : biomaFolha === 'cerrado' ? ITEM_IDS.MUDA_JATOBA
+          : biomaFolha === 'pantanal' ? ITEM_IDS.MUDA_MANGUEIRA
+          : ITEM_IDS.MUDA_PAU_BRASIL;
+        this.spawnDroppedItem(mudaDrop, 1, x + 0.5, y + 0.6, z + 0.5, 0.1, 0, 0.1, true);
       }
       if ((prevId === BLOCK_IDS.LEAVES_GREEN || prevId === BLOCK_IDS.LEAVES_IPE_YELLOW ||
            prevId === BLOCK_IDS.LEAVES_IPE_PURPLE) && Math.random() < 0.08) {
@@ -9556,9 +9694,9 @@ export class BrasilWorldEngine {
       main?.placeable ||
         off?.placeable ||
         main?.seedCropBlock ||
-        this.heldBlock === ITEM_IDS.MUDA_PAU_BRASIL ||
-        this.heldBlock === ITEM_IDS.MUDA_COQUEIRO ||
+        ehMudaArvore(this.heldBlock) ||
         this.heldBlock === ITEM_IDS.FARINHA_OSSO ||
+        this.heldBlock === ITEM_IDS.ESCUDO_CAIPIRA ||
         this.heldBlock === ITEM_IDS.ENXADA ||
         balde(this.heldBlock) ||
         balde(this.offhandItem),
@@ -9577,6 +9715,36 @@ export class BrasilWorldEngine {
     if (this.morto) return;
     // Balde na mão: o clique de usar enche (água/lava) ou despeja, não coloca bloco.
     if (this.useBucket()) return;
+    // Escudo Caipira na mao: perto de um guardiao, MELHORA ele
+    // (nivel +, mais vida e dano); perto dos aldeoes sem guardiao,
+    // CRIA um Guardiao Caipira pra proteger eles.
+    if (this.heldBlock === ITEM_IDS.ESCUDO_CAIPIRA) {
+      const perto = this.guardioes.find((g) => Math.hypot(g.x - this.pos.x, g.z - this.pos.z) < 6);
+      if (perto) {
+        if (!this.callbacks.onBlockPlaced(this.heldBlock, 'main')) return;
+        perto.nivel = Math.min(5, perto.nivel + 1);
+        perto.maxHp += 60;
+        perto.hp = perto.maxHp;
+        perto.rig.group.scale.setScalar(1 + (perto.nivel - 1) * 0.08);
+        this.spawnBlockDebris(perto.x, perto.y + 1.6, perto.z, BLOCK_IDS.GOLD_ORE, 14);
+        soundEngine.playLevelUp?.();
+        this.callbacks.onPlayerStatusMsg?.(`🌾 Guardião Caipira melhorado pro nível ${perto.nivel}! Mais vida e mais dano protegendo os aldeões.`);
+        return;
+      }
+      const aldeaoPerto = this.npcs.some((n) => Math.hypot(n.x - this.pos.x, n.z - this.pos.z) < 18);
+      if (aldeaoPerto && this.dimension === 'overworld' && !this.servidor) {
+        if (!this.callbacks.onBlockPlaced(this.heldBlock, 'main')) return;
+        const gx = Math.floor(this.pos.x) + 2;
+        const gz = Math.floor(this.pos.z);
+        this.criarGuardiaoCaipira(gx, gz);
+        this.spawnBlockDebris(gx, this.pos.y + 1.4, gz, BLOCK_IDS.GOLD_ORE, 16);
+        soundEngine.playLevelUp?.();
+        this.callbacks.onPlayerStatusMsg?.('🌾 Um Guardião Caipira nasceu pra proteger os aldeões! Ele só ataca inimigos e quem provocar ele primeiro.');
+        return;
+      }
+      this.callbacks.onPlayerStatusMsg?.('🌾 Escudo Caipira: usa perto dos aldeões pra criar um Guardião Caipira, ou perto de um guardião pra melhorar ele.');
+      return;
+    }
     // Mirando numa cama colocada: usar = clicar nela (spawn/dormir) —
     // mas só sem item de colocar na mão; com fornalha/bloco na mão, o
     // clique coloca o bloco em vez de marcar spawn.
@@ -9650,23 +9818,64 @@ export class BrasilWorldEngine {
     // Muda de árvore na mão: planta na grama/terra e cresce virando
     // árvore de verdade, igual ao Minecraft. Farinha de osso na mão
     // mirando na muda faz crescer mais rápido.
-    if (this.heldBlock === ITEM_IDS.MUDA_PAU_BRASIL || this.heldBlock === ITEM_IDS.MUDA_COQUEIRO ||
-        this.heldBlock === ITEM_IDS.FARINHA_OSSO) {
+    if (ehMudaArvore(this.heldBlock) || this.heldBlock === ITEM_IDS.FARINHA_OSSO) {
       const { x, y, z } = this.targetBlock;
       const alvo = this.getBlockAt(x, y, z);
       if (this.heldBlock === ITEM_IDS.FARINHA_OSSO) {
-        const chave = this.chavePlantacao(x, y, z);
+        // Farinha de osso igual Minecraft (pedido do Gilberto):
+        // muda de arvore, plantacao e cana-de-acucar crescem.
+        // Broto/cana nao sao solidos: a mira atravessa e acerta o
+        // bloco de baixo. Vale tambem a celula de cima do alvo.
+        let fx = x, fy = y, fz = z;
+        if (!this.plantacoes.has(this.chavePlantacao(x, y, z)) &&
+            this.getBlockAt(x, y, z) !== BLOCK_IDS.CANA_ACUCAR_BLOCO &&
+            (this.plantacoes.has(this.chavePlantacao(x, y + 1, z)) ||
+             this.getBlockAt(x, y + 1, z) === BLOCK_IDS.CANA_ACUCAR_BLOCO)) {
+          fy = y + 1;
+        }
+        const chave = this.chavePlantacao(fx, fy, fz);
         const plantada = this.plantacoes.get(chave);
+        const gastar = () => this.callbacks.onBlockPlaced(this.heldBlock, 'main');
         if (plantada && plantada.cropBlock < 0) {
-          if (!this.callbacks.onBlockPlaced(this.heldBlock, 'main')) return;
+          if (!gastar()) return;
           plantada.plantedAt -= 45000;
           this.salvarPlantacoes();
-          this.spawnBlockDebris(x, y, z, BLOCK_IDS.LEAVES_GREEN, 10);
+          this.spawnBlockDebris(fx, fy, fz, BLOCK_IDS.LEAVES_GREEN, 10);
           soundEngine.playPlace();
           this.callbacks.onPlayerStatusMsg?.('🦴 Farinha de osso! A muda vai crescer bem mais rápido.');
           this.plantacaoTimer = 0;
+        } else if (this.getBlockAt(fx, fy, fz) === BLOCK_IDS.CANA_ACUCAR_BLOCO) {
+          // Cana: sobe um gomo na hora (ate 3 de altura)
+          let base = fy;
+          while (this.getBlockAt(fx, base - 1, fz) === BLOCK_IDS.CANA_ACUCAR_BLOCO) base--;
+          let topo = fy;
+          while (this.getBlockAt(fx, topo + 1, fz) === BLOCK_IDS.CANA_ACUCAR_BLOCO) topo++;
+          if (topo - base + 1 >= 3 || this.getBlockAt(fx, topo + 1, fz) !== BLOCK_IDS.AIR) {
+            this.callbacks.onPlayerStatusMsg?.('🎋 Essa cana já tá no tamanho máximo (3 gomos).');
+            return;
+          }
+          if (!gastar()) return;
+          this.setBlockLocal(fx, topo + 1, fz, BLOCK_IDS.CANA_ACUCAR_BLOCO);
+          this.sendWs({ type: 'block:set', x: fx, y: topo + 1, z: fz, blockId: BLOCK_IDS.CANA_ACUCAR_BLOCO });
+          this.plantacoes.set(this.chavePlantacao(fx, base, fz), {
+            cropBlock: BLOCK_IDS.CANA_ACUCAR_BLOCO, plantedAt: Date.now(),
+          });
+          this.salvarPlantacoes();
+          this.spawnBlockDebris(fx, topo + 1, fz, BLOCK_IDS.LEAVES_GREEN, 8);
+          soundEngine.playPlace();
+          this.callbacks.onPlayerStatusMsg?.('🦴 Farinha de osso! A cana-de-açúcar cresceu um gomo!');
+        } else if (plantada && plantada.cropBlock > 0 && CROP_BY_BLOCK[plantada.cropBlock]) {
+          // Plantacao: avanca o crescimento na hora (broto -> planta)
+          if (!gastar()) return;
+          const crop = CROP_BY_BLOCK[plantada.cropBlock];
+          plantada.plantedAt -= crop.growSeconds * 600;
+          this.salvarPlantacoes();
+          this.spawnBlockDebris(fx, fy, fz, BLOCK_IDS.LEAVES_GREEN, 10);
+          soundEngine.playPlace();
+          this.callbacks.onPlayerStatusMsg?.('🦴 Farinha de osso! A plantação cresceu!');
+          this.plantacaoTimer = 0;
         } else {
-          this.callbacks.onPlayerStatusMsg?.('A farinha de osso vai na muda plantada: mira no brotinho da árvore.');
+          this.callbacks.onPlayerStatusMsg?.('A farinha de osso vai na muda, na plantação ou na cana-de-açúcar: mira nela e usa.');
         }
         return;
       }
@@ -9685,9 +9894,7 @@ export class BrasilWorldEngine {
       this.salvarPlantacoes();
       soundEngine.playPlace();
       this.callbacks.onPlayerStatusMsg?.(
-        this.heldBlock === ITEM_IDS.MUDA_COQUEIRO
-          ? '🌴 Muda de coqueiro plantada! Cresce em etapas até virar coqueiro (farinha de osso acelera).'
-          : '🌱 Muda de Pau-Brasil plantada! Cresce em etapas até virar árvore (farinha de osso acelera).',
+        `🌱 Muda de ${MUDAS_ARVORE[this.heldBlock]?.nome ?? 'árvore'} plantada! Cresce em etapas até virar árvore (farinha de osso acelera).`,
       );
       this.sendWs({ type: 'block:set', x, y: y + 1, z, blockId: BLOCK_IDS.BROTO });
       return;
@@ -10179,6 +10386,10 @@ export class BrasilWorldEngine {
   private findNearbyNpc() {
     let best: { id: string; name: string; role: string } | null = null;
     let bestDist = 4.2;
+    if (this.servidor === 'oneblock' && this.obAldeao?.rig.group.visible) {
+      const d = Math.hypot(this.obAldeao.x - this.pos.x, this.obAldeao.y - this.pos.y, this.obAldeao.z - this.pos.z);
+      if (d < bestDist) return { id: 'npc-oneblock', name: this.obAldeao.nome, role: this.obAldeao.papel };
+    }
     for (const npc of this.npcs) {
       const d = Math.hypot(npc.x - this.pos.x, npc.y - this.pos.y, npc.z - this.pos.z);
       if (d < bestDist) {
@@ -10190,6 +10401,14 @@ export class BrasilWorldEngine {
   }
 
   public talkToNearbyNpc(): boolean {
+    if (this.servidor === 'oneblock' && this.obAldeao?.rig.group.visible) {
+      const d = Math.hypot(this.obAldeao.x - this.pos.x, this.obAldeao.y - this.pos.y, this.obAldeao.z - this.pos.z);
+      if (d < 4.2) {
+        this.callbacks.onNpcTalk(this.obAldeao.nome, this.obAldeao.papel,
+          'Troco igual no Minecraft! Cada troca sobe meu nível e destrava oferta nova.');
+        return true;
+      }
+    }
     let closest: (typeof this.npcs)[number] | null = null;
     let bestDist = 4.2;
     for (const npc of this.npcs) {
@@ -10923,9 +11142,12 @@ export class BrasilWorldEngine {
 
   /** Muda crescida: carimba a árvore inteira (tronco + copa) no lugar
    *  do broto, só ocupando ar/folha para não comer construção. */
-  private crescerArvore(x: number, y: number, z: number, coqueiro: boolean) {
+  private crescerArvore(x: number, y: number, z: number, mudaId: number) {
+    const info = MUDAS_ARVORE[mudaId] ?? MUDAS_ARVORE[ITEM_IDS.MUDA_PAU_BRASIL];
+    const coqueiro = mudaId === ITEM_IDS.MUDA_COQUEIRO;
     const tronco = coqueiro ? BLOCK_IDS.LOG_PALM : BLOCK_IDS.LOG_PAU_BRASIL;
-    const altura = coqueiro ? 6 : 5;
+    const altura = info.altura;
+    const folha = info.folha;
     const por = (bx: number, by: number, bz: number, id: number) => {
       const atual = this.getBlockAt(bx, by, bz);
       if (atual === BLOCK_IDS.AIR || atual === BLOCK_IDS.BROTO ||
@@ -10940,20 +11162,20 @@ export class BrasilWorldEngine {
       // Copa do coqueiro: folhas abertas no topo, em cruz comprida.
       const topo = y + altura;
       for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1],[2,0],[-2,0],[0,2],[0,-2],[1,1],[-1,-1],[1,-1],[-1,1]] as const) {
-        por(x + dx, topo, z + dz, BLOCK_IDS.LEAVES_GREEN);
+        por(x + dx, topo, z + dz, folha);
       }
-      por(x, topo + 1, z, BLOCK_IDS.LEAVES_GREEN);
+      por(x, topo + 1, z, folha);
     } else {
       // Copa do Pau-Brasil: duas camadas largas e o topo fechado.
       for (const camada of [altura - 2, altura - 1]) {
         for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
           if (dx === 0 && dz === 0) continue;
           if (Math.abs(dx) === 2 && Math.abs(dz) === 2 && ((x + z + dx + dz) & 1) === 0) continue;
-          por(x + dx, y + camada, z + dz, BLOCK_IDS.LEAVES_GREEN);
+          por(x + dx, y + camada, z + dz, folha);
         }
       }
       for (const [dx, dz] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]] as const) {
-        por(x + dx, y + altura, z + dz, BLOCK_IDS.LEAVES_GREEN);
+        por(x + dx, y + altura, z + dz, folha);
       }
     }
     soundEngine.playPlace();
@@ -10983,17 +11205,18 @@ export class BrasilWorldEngine {
       // folhinha -> árvore inteira com tronco e copa, igual Minecraft.
       if (plantada.cropBlock < 0) {
         const idadeMuda = (agora - plantada.plantedAt) / 1000;
-        const ehCoqueiro = plantada.cropBlock === -ITEM_IDS.MUDA_COQUEIRO;
+        const mudaId = -plantada.cropBlock;
+        const ehCoqueiro = mudaId === ITEM_IDS.MUDA_COQUEIRO;
         if (atual !== BLOCK_IDS.BROTO && atual !== BLOCK_IDS.LOG_PAU_BRASIL && atual !== BLOCK_IDS.LOG_PALM) {
           this.plantacoes.delete(chave);
           this.salvarPlantacoes();
           continue;
         }
         if (idadeMuda >= 80) {
-          this.crescerArvore(x, y, z, ehCoqueiro);
+          this.crescerArvore(x, y, z, mudaId);
           this.plantacoes.delete(chave);
           this.salvarPlantacoes();
-          this.callbacks.onPlayerStatusMsg?.(ehCoqueiro ? '🌴 O coqueiro cresceu!' : '🌳 A árvore de Pau-Brasil cresceu!');
+          this.callbacks.onPlayerStatusMsg?.(`🌳 A árvore de ${MUDAS_ARVORE[mudaId]?.nome ?? 'Pau-Brasil'} cresceu!`);
         } else if (idadeMuda >= 35 && atual === BLOCK_IDS.BROTO) {
           const tronquinho = ehCoqueiro ? BLOCK_IDS.LOG_PALM : BLOCK_IDS.LOG_PAU_BRASIL;
           this.setBlockLocal(x, y, z, tronquinho);
@@ -12528,6 +12751,7 @@ export class BrasilWorldEngine {
         const dtEnt = velAtual > 24 ? dt * 2 : dt;
         this.updateWorldProps(dtEnt, elapsed);
         this.updateNightMobs(dtEnt, elapsed, daylight);
+        this.updateGuardioes(dtEnt, elapsed);
       }
       this.updatePlantacoes(dt);
       this.updateServidores(dt, elapsed);
@@ -14248,6 +14472,158 @@ export class BrasilWorldEngine {
     }
   }
 
+  /** Cria um Guardiao Caipira guardando os aldeoes perto daqui. */
+  private criarGuardiaoCaipira(homeX: number, homeZ: number, nivel = 1) {
+    const rig = createGuardiaoCaipiraModel();
+    const y = this.findSpawnGroundY(homeX, homeZ);
+    rig.group.position.set(homeX, y, homeZ);
+    this.scene.add(rig.group);
+    const maxHp = 120 + (nivel - 1) * 60;
+    this.guardioes.push({
+      rig, x: homeX, y, z: homeZ, yaw: 0,
+      hp: maxHp, maxHp, nivel,
+      homeX, homeZ, attackCd: 0,
+      aggroJogadorAte: 0, hitFlashUntil: 0, ataqueAnim: 0,
+      vagarTimer: 2, targetX: homeX, targetZ: homeZ,
+    });
+    return this.guardioes[this.guardioes.length - 1];
+  }
+
+  /**
+   * Guardiao Caipira (regras do Gilberto): fica perto dos aldeoes e
+   * protege; ataca sozinho zumbi/esqueleto/aranha/sombra perto deles;
+   * NAO ataca jogador pacifico — so considera inimigo quem atacar
+   * primeiro. Se o jogador bater, persegue e ataca ate o jogador se
+   * afastar bem ou ser derrotado; depois de um tempo sem ser atacado,
+   * acalma e volta a proteger os aldeoes.
+   */
+  private updateGuardioes(dt: number, elapsed: number) {
+    if (this.menuOpen) return;
+    const agora = performance.now();
+    for (const g of this.guardioes) {
+      const distJogador = Math.hypot(this.pos.x - g.x, this.pos.z - g.z);
+      const visivel = this.dimension === 'overworld' && !this.servidor && distJogador < this.distanciaCulling;
+      g.rig.group.visible = visivel;
+      if (!visivel) continue;
+      g.attackCd = Math.max(0, g.attackCd - dt);
+      g.ataqueAnim = Math.max(0, g.ataqueAnim - dt * 2.2);
+      const dano = 9 + (g.nivel - 1) * 5;
+
+      // Alvo: jogador que provocou (aggro dentro do prazo e nao longe
+      // demais) OU mob hostil perto dos aldeoes/casa dele.
+      const aggroJogador = agora < g.aggroJogadorAte && !this.morto && distJogador < 42;
+      let alvoMob: NightMobEntity | null = null;
+      let melhorDistMob = 26;
+      if (!aggroJogador) {
+        for (const m of this.mobs) {
+          if (m.kind !== 'zombie' && m.kind !== 'skeleton' && m.kind !== 'spider' && m.kind !== 'sombra') continue;
+          const dCasa = Math.hypot(m.x - g.homeX, m.z - g.homeZ);
+          const dGuardiao = Math.hypot(m.x - g.x, m.z - g.z);
+          if (dCasa < 30 && dGuardiao < melhorDistMob) { melhorDistMob = dGuardiao; alvoMob = m; }
+        }
+      }
+
+      let destinoX = g.targetX;
+      let destinoZ = g.targetZ;
+      let velocidade = 1.7;
+      let andando = false;
+      if (aggroJogador) {
+        destinoX = this.pos.x; destinoZ = this.pos.z; velocidade = 4.6;
+        if (distJogador < 2.6 && g.attackCd <= 0) {
+          g.attackCd = 1.1;
+          g.ataqueAnim = 1;
+          this.applyPlayerDamage(dano, 'O Guardião Caipira te derrotou! Ele só ataca quem provoca ele primeiro. 🌾');
+          const kb = 7;
+          const dx = (this.pos.x - g.x) / Math.max(0.1, distJogador);
+          const dz = (this.pos.z - g.z) / Math.max(0.1, distJogador);
+          this.vel.x += dx * kb; this.vel.z += dz * kb; this.vel.y = Math.max(this.vel.y, 4.5);
+          soundEngine.playHitMob();
+        }
+      } else if (alvoMob) {
+        destinoX = alvoMob.x; destinoZ = alvoMob.z; velocidade = 4.2;
+        if (melhorDistMob < 2.7 && g.attackCd <= 0) {
+          g.attackCd = 1.0;
+          g.ataqueAnim = 1;
+          this.aplicarDanoMob(alvoMob, dano + 4);
+          soundEngine.playHitMob();
+        }
+      } else {
+        // Patrulha perto dos aldeoes (casa dele)
+        g.vagarTimer -= dt;
+        if (g.vagarTimer <= 0 || Math.hypot(g.targetX - g.x, g.targetZ - g.z) < 0.6) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 2 + Math.random() * 7;
+          g.targetX = g.homeX + Math.cos(a) * r;
+          g.targetZ = g.homeZ + Math.sin(a) * r;
+          g.vagarTimer = 3 + Math.random() * 4;
+        }
+        destinoX = g.targetX; destinoZ = g.targetZ;
+      }
+
+      const dx = destinoX - g.x;
+      const dz = destinoZ - g.z;
+      const dist = Math.hypot(dx, dz);
+      const alcanceParar = aggroJogador || alvoMob ? 2.0 : 0.5;
+      if (dist > alcanceParar) {
+        g.yaw = Math.atan2(dx, dz);
+        const passo = Math.min(dist - alcanceParar + 0.4, velocidade * dt);
+        const nx = g.x + (dx / dist) * passo;
+        const nz = g.z + (dz / dist) * passo;
+        const stepY = this.tryEntityStepY(nx, nz, g.y, g.y, 0.42, { atualX: g.x, atualZ: g.z });
+        if (stepY !== null) { g.x = nx; g.z = nz; g.y = stepY; andando = true; }
+        else {
+          const slideX = this.tryEntityStepY(nx, g.z, g.y, g.y, 0.42, { atualX: g.x, atualZ: g.z });
+          const slideZ = slideX === null ? this.tryEntityStepY(g.x, nz, g.y, g.y, 0.42, { atualX: g.x, atualZ: g.z }) : null;
+          if (slideX !== null) { g.x = nx; g.y = slideX; andando = true; }
+          else if (slideZ !== null) { g.z = nz; g.y = slideZ; andando = true; }
+        }
+      } else if (aggroJogador || alvoMob) {
+        g.yaw = Math.atan2(dx, dz);
+      }
+      if (andando) g.y = this.getWalkableGroundYStrict(g.x, g.z, g.y) ?? g.y;
+      g.rig.group.position.set(g.x, g.y, g.z);
+      g.rig.group.rotation.y = g.yaw;
+      g.rig.animate(elapsed, andando, agora < g.hitFlashUntil, g.ataqueAnim);
+    }
+  }
+
+  /** Invoca um mob hostil num lugar (comando/teste do guardiao). */
+  private criarMobTeste(kind: NightMobKind, x: number, y: number, z: number) {
+    const maxHp = kind === 'spider' ? 14 : kind === 'skeleton' ? 16 : 20;
+    const rig = createNightMobModel(kind);
+    rig.group.position.set(x, y, z);
+    this.scene.add(rig.group);
+    this.mobs.push({
+      id: `mob-${Math.random().toString(36).slice(2, 9)}`,
+      kind, rig, x, y, z, yaw: 0, hp: maxHp, maxHp,
+      vx: 0, vz: 0, attackCd: 0, hitFlashUntil: 0, burnTimer: 0,
+    });
+  }
+
+  /** Jogador bateu no guardiao: ele fica agressivo com quem atacou. */
+  private baterGuardiao(g: (typeof this.guardioes)[number], dmg: number) {
+    g.hp -= dmg;
+    g.hitFlashUntil = performance.now() + 220;
+    g.aggroJogadorAte = performance.now() + 25000;
+    soundEngine.playHitMob();
+    if (g.hp <= 0) {
+      this.scene.remove(g.rig.group);
+      this.guardioes = this.guardioes.filter((x) => x !== g);
+      this.spawnDroppedItem(ITEM_IDS.MINERIO_CAIPIRA, 2 + g.nivel, g.x, g.y + 1.2, g.z, 0.2, 2.4, 0.1, true);
+      this.spawnDroppedItem(ITEM_IDS.GOLD_INGOT, 3, g.x, g.y + 1.4, g.z, -0.2, 2.4, -0.1, true);
+      this.callbacks.onPlayerStatusMsg?.('🌾 O Guardião Caipira caiu! Ele dropou Minério Caipira e ouro. Cria outro com o Escudo Caipira perto dos aldeões.');
+      // Um novo guardiao volta a guardar a vila depois de um tempo
+      const { homeX, homeZ } = g;
+      window.setTimeout(() => {
+        if (!this.guardioes.some((x) => x.homeX === homeX && x.homeZ === homeZ)) {
+          this.criarGuardiaoCaipira(homeX, homeZ);
+        }
+      }, 60000);
+    } else {
+      this.callbacks.onPlayerStatusMsg?.('🌾 O Guardião Caipira ficou agressivo! Ele só ataca quem provoca primeiro — se afasta que ele acalma.');
+    }
+  }
+
   private updateNightMobs(dt: number, elapsed: number, daylight: number) {
     if (this.menuOpen) return;
     this.updateGeradorMasmorra(dt);
@@ -15626,20 +16002,28 @@ export class BrasilWorldEngine {
     // sem ficar segurando. Na água/voando o mesmo botão continua sendo
     // Descer segurando (wantDown acima) e NÃO alterna: o aperto é
     // descartado ali e não vira agachar ao pousar/sair da água.
+    if (this.onGround) this.ultimoChaoEm = performance.now();
+    const chaoRecente = this.onGround || performance.now() - this.ultimoChaoEm < 350;
     if (this.agacharPendenteAte > 0) {
-      if (activeInput && performance.now() <= this.agacharPendenteAte && this.onGround && !inWater && !inLava && !this.isFlying) {
+      if (activeInput && performance.now() <= this.agacharPendenteAte && chaoRecente && !inWater && !inLava && !this.isFlying) {
         this.agacharAlternado = !this.agacharAlternado;
+        this.agacharPendenteAte = 0;
+      } else if (performance.now() > this.agacharPendenteAte) {
+        // So descarta quando expira: antes o toque era jogado fora se
+        // caia num quadro com onGround piscando falso.
+        this.agacharPendenteAte = 0;
       }
-      this.agacharPendenteAte = 0;
     }
-    // Pular ou correr levanta do agachar, igual Minecraft. Entrar na
-    // água ou voar também desliga (sair da água não volta agachado).
+    // Correr levanta do agachar; pular agachado continua possivel e
+    // ao pousar volta agachado, igual segurar o sneak no Minecraft.
+    // Entrar na agua ou voar tambem desliga.
     const querCorrer = activeInput && (this.keyHeld('boost') || this.gpBoost) && (Math.abs(moveF) > 0.05 || Math.abs(moveR) > 0.05);
-    if (inWater || inLava || this.isFlying || (wantUp && this.onGround) || querCorrer) {
+    if (inWater || inLava || this.isFlying || querCorrer) {
       this.agacharAlternado = false;
     }
-    // Agachado só no chão, fora da água/lava e sem voar.
-    this.agachado = this.agacharAlternado && this.onGround && !inWater && !inLava && !this.isFlying;
+    // Agachado no chao (ou chao recente, sem piscar), fora da
+    // agua/lava, sem voar e sem estar subindo de pulo.
+    this.agachado = this.agacharAlternado && chaoRecente && this.vel.y < 3 && !inWater && !inLava && !this.isFlying;
     this.agacharBlend = THREE.MathUtils.damp(this.agacharBlend, this.agachado ? 1 : 0, 10, dt);
     // Respingo ao nadar se mexendo perto da superfície (cabeça fora).
     this.swimSplashTimer -= dt;
@@ -15726,8 +16110,12 @@ export class BrasilWorldEngine {
     // Agachado na beira NÃO cai da borda (pontezinha): o passo no eixo só
     // anda até onde ainda tem chão embaixo do jogador; o resto é cortado.
     const passoComChao = (dx: number, dz: number): [number, number] => {
-      if (!this.agachado || !this.onGround) return [dx, dz];
-      for (const f of [1, 0.75, 0.5, 0.25, 0]) {
+      // Protege tambem nos quadros em que o onGround pisca falso
+      // andando: basta estar agachado com chao recente e sem subir
+      // de pulo (pular agachado pra fora da beirada continua livre).
+      if (!this.agacharAlternado || inWater || inLava || this.isFlying || this.vel.y > 3.5 ||
+          !(this.onGround || performance.now() - this.ultimoChaoEm < 350)) return [dx, dz];
+      for (const f of [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0]) {
         if (this.temChaoEmbaixo(this.pos.x + dx * f, this.pos.z + dz * f)) {
           return [dx * f, dz * f];
         }
@@ -15793,7 +16181,12 @@ export class BrasilWorldEngine {
     // Axis-separated swept AABB Y (Fall damage on solid ground landing)
     const wasOnGround = this.onGround;
     const nextY = this.pos.y + this.vel.y * dt;
-    if (!this.collidesPlayer(this.pos.x, nextY, this.pos.z)) {
+    // Chao logo embaixo dos pes: sem isto o onGround piscava falso
+    // andando (a caixa so encostava no bloco a cada poucos quadros),
+    // desligando agachado/beirada e fazendo o toque de agachar sumir.
+    const topoSobPes = this.vel.y <= 0 ? this.topoChaoSobPes(this.pos.x, this.pos.z, this.pos.y + 0.02) : null;
+    const pousaNoChao = topoSobPes !== null && nextY <= topoSobPes + 0.002 && this.pos.y >= topoSobPes - 0.05;
+    if (!pousaNoChao && !this.collidesPlayer(this.pos.x, nextY, this.pos.z)) {
       this.pos.y = nextY;
       this.onGround = false;
       if (!inWater && !inLava && !this.isFlying) {
@@ -15801,7 +16194,7 @@ export class BrasilWorldEngine {
       }
     } else {
       if (this.vel.y < 0) {
-        const hitTop = this.findCollisionTopY(this.pos.x, nextY, this.pos.z);
+        const hitTop = this.findCollisionTopY(this.pos.x, nextY, this.pos.z) ?? topoSobPes;
         if (hitTop !== null) {
           this.pos.y = hitTop + 0.002;
         }
@@ -15959,10 +16352,27 @@ export class BrasilWorldEngine {
     return Math.abs(lx) <= col.halfW + padding && Math.abs(lz) <= col.halfL + padding;
   }
 
+  /** Topo do bloco solido mais alto logo embaixo dos pes (ate yMax). */
+  private topoChaoSobPes(x: number, z: number, yMax: number): number | null {
+    const r = 0.26;
+    let melhor: number | null = null;
+    for (let bx = Math.floor(x - r); bx <= Math.floor(x + r); bx++) {
+      for (let bz = Math.floor(z - r); bz <= Math.floor(z + r); bz++) {
+        for (let by = Math.floor(yMax); by >= Math.floor(yMax) - 2; by--) {
+          if (this.isSolidAt(bx, by, bz) && by + 1 <= yMax + 0.001) {
+            if (melhor === null || by + 1 > melhor) melhor = by + 1;
+            break;
+          }
+        }
+      }
+    }
+    return melhor;
+  }
+
   /** Tem bloco sólido logo embaixo dos pés nesta posição? (pontezinha) */
   private temChaoEmbaixo(x: number, z: number): boolean {
     const r = 0.26;
-    const by = Math.floor(this.pos.y - 0.5);
+    const by = Math.floor(this.pos.y - 0.02);
     for (let bx = Math.floor(x - r); bx <= Math.floor(x + r); bx++) {
       for (let bz = Math.floor(z - r); bz <= Math.floor(z + r); bz++) {
         if (this.isSolidAt(bx, by, bz)) return true;

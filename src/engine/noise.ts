@@ -328,6 +328,24 @@ function getBiomeAtSemCache(x: number, z: number): BiomeId {
   else if (x - warp < -28) base = 'sertao';
   else if (z - warp > 26) base = 'serra';
 
+  // BIOMAS LONGE (pedido do Gilberto): bem longe do centro, os
+  // biomas ficam GRANDES e bem espalhados, com distancia grande
+  // entre um e outro, cada um com suas arvores e mudas. So vale
+  // alem de 320 blocos do centro: vila, Capital e o mundo ja
+  // explorado/construido perto do spawn nao mudam nada (save seguro).
+  if (distCore > 320) {
+    const patchLonge = fbm2D((x + seedOffsetX) * 0.0042 + 900, (z + seedOffsetZ) * 0.0042 - 700, 2);
+    if (patchLonge < 0.22) return 'amazonia';
+    if (patchLonge < 0.32) return 'pantanal';
+    if (patchLonge < 0.42) return 'cerrado';
+    if (patchLonge < 0.5) return 'caatinga';
+    if (patchLonge < 0.57) return 'deserto';
+    if (patchLonge < 0.66) return 'mata-atlantica';
+    if (patchLonge < 0.74) return 'serra';
+    if (patchLonge < 0.82) return 'sertao';
+    if (patchLonge < 0.9) return 'pampa';
+    return 'praia';
+  }
   // Longe do spawn, manchas de biomas brasileiros cortam as regiões externas (costa fica como praia)
   if (distCore > 150 && base !== 'praia') {
     const patch = fbm2D((x + seedOffsetX) * 0.012 + 500, (z + seedOffsetZ) * 0.012 - 300, 2);
@@ -1356,6 +1374,7 @@ export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId)
     { tipo: BLOCK_IDS.AMETISTA_ORE, raio: 1.18, peso: 0.16 * triangulo(0, 18) },
     { tipo: BLOCK_IDS.EMERALD_ORE, raio: 1.22, peso: 0.07 * triangulo(6, 16) },
     { tipo: BLOCK_IDS.GOLD_ORE, raio: 1.35, peso: 0.28 * triangulo(-6, 18) },
+    { tipo: BLOCK_IDS.MINERIO_CAIPIRA_ORE, raio: 1.25, peso: 0.13 * triangulo(-4, 16) },
     { tipo: BLOCK_IDS.CITRINO_ORE, raio: 1.18, peso: 0.12 * triangulo(-10, 16) },
     { tipo: BLOCK_IDS.TOPAZ_ORE, raio: 1.18, peso: 0.14 * triangulo(-12, 16) },
     { tipo: BLOCK_IDS.OPALA_ORE, raio: 1.18, peso: 0.11 * triangulo(-14, 14) },

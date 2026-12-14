@@ -328,6 +328,31 @@ const PAGINAS_LIVRO_PORTAIS: { titulo: string; desenho: string; cor: string; lin
 
 // Id da Moeda de Ouro (GOLD_COIN em src/shared/types.ts) — moeda da loja.
 const MOEDA_OURO_ID = 133;
+
+// Trocas dos aldeoes normais igual Minecraft (pedido do Gilberto):
+// cada aldeao com sua profissao e trocas proprias; trocar da XP pro
+// aldeao, ele sobe de nivel (Novato -> Mestre) e destrava ofertas.
+const PROFISSAO_DO_ALDEAO: Record<string, string> = {
+  'Aldeão Bibliotecário': 'Bibliotecário',
+  'Bibliotecário': 'Bibliotecário',
+  'Aldeão Ferreiro': 'Ferreiro',
+  'Ferreiro': 'Ferreiro',
+  'Agricultor': 'Agricultor',
+  'Pescador': 'Pescador',
+  'Comerciante': 'Comerciante',
+  'Padeiro': 'Padeiro',
+  'Cartógrafo': 'Cartógrafo',
+  'Pastor': 'Pastor',
+  'Sapateiro': 'Sapateiro',
+  'Minerador': 'Minerador',
+};
+const NIVEIS_ALDEAO = ['Novato', 'Aprendiz', 'Oficial', 'Especialista', 'Mestre'];
+const XP_NIVEL_ALDEAO = [0, 10, 30, 60, 100];
+function nivelDoAldeao(xp: number): number {
+  let n = 1;
+  for (let i = 0; i < XP_NIVEL_ALDEAO.length; i++) if (xp >= XP_NIVEL_ALDEAO[i]) n = i + 1;
+  return n;
+}
 const WORLDS_STORAGE_KEY = 'brasilcraft_worlds_v1';
 
 const DEFAULT_WORLDS: SavedWorldMeta[] = [
@@ -573,6 +598,10 @@ export default function App() {
   const [ultimoCaixao, setUltimoCaixao] = useState<{ x: number; z: number } | null>(null);
   const [trocaAberta, setTrocaAberta] = useState(false);
   const [trocaAldeao, setTrocaAldeao] = useState('Aldeão Bibliotecário');
+  // XP de troca de cada aldeao (sobe de nivel e destrava ofertas)
+  const [trocaXp, setTrocaXp] = useState<Record<string, number>>(() => {
+    try { return JSON.parse(localStorage.getItem('brasilcraft_trocas_aldeao') || '{}'); } catch { return {}; }
+  });
   const [fusaoAberta, setFusaoAberta] = useState(false);
   const [fusaoEquip, setFusaoEquip] = useState<number>(0);
   // Salvamento automático por mundo+nick: sair para atualizar NÃO
@@ -1639,7 +1668,7 @@ export default function App() {
       },
       onVehicleUsed: () => {},
       onNpcTalk: (name, role, line) => {
-        if (name === 'Aldeão Bibliotecário' || name === 'Aldeão Ferreiro') {
+        if (PROFISSAO_DO_ALDEAO[name]) {
           setTrocaAldeao(name);
           setTrocaAberta(true);
           engine.setMenuOpen(true);
@@ -3854,43 +3883,127 @@ export default function App() {
       )}
 
 
-      {/* Trocas dos aldeões: bibliotecário (livros) e ferreiro (itens) */}
+      {/* Trocas dos aldeoes normais igual Minecraft: profissao,
+          nivel que sobe trocando e ofertas novas destravando */}
       {entered && trocaAberta && (() => {
-        const ehFerreiro = trocaAldeao === 'Aldeão Ferreiro';
-        type Troca = { recebe: number; qtd: number; nome: string; detalhe?: string; custo: { id: number; qtd: number; rotulo: string }[] };
-        const trocasLivros: Troca[] = ENCANTAMENTOS.map((e) => ({
-          recebe: e.livroId, qtd: 1,
-          nome: `Livro de ${e.nome}${e.maxNivel > 1 ? ` (até nível ${e.maxNivel})` : ''}`,
-          detalhe: `${e.ondeEntra} · ${e.efeito}`,
-          custo: [{ id: MOEDA_OURO_ID, qtd: e.preco, rotulo: `${e.preco} moedas de ouro` }],
-        }));
-        const trocasFerreiro: Troca[] = [
-          { recebe: ITEM_IDS.IRON_SHIELD, qtd: 1, nome: 'Escudo de Ferro', detalhe: 'Defende flecha de frente', custo: [{ id: MOEDA_OURO_ID, qtd: 10, rotulo: '10 moedas de ouro' }] },
-          { recebe: ITEM_IDS.DIAMOND_PICKAXE, qtd: 1, nome: 'Picareta de Diamante', detalhe: 'Quebra minério raro', custo: [{ id: MOEDA_OURO_ID, qtd: 25, rotulo: '25 moedas de ouro' }] },
-          { recebe: ITEM_IDS.FLECHA, qtd: 16, nome: '16 Flechas', detalhe: 'Para o arco', custo: [{ id: MOEDA_OURO_ID, qtd: 4, rotulo: '4 moedas de ouro' }] },
-          { recebe: ITEM_IDS.PAO_DE_QUEIJO, qtd: 4, nome: '4 Pães de Queijo', detalhe: 'Comida boa', custo: [{ id: MOEDA_OURO_ID, qtd: 3, rotulo: '3 moedas de ouro' }] },
-          { recebe: MOEDA_OURO_ID, qtd: 8, nome: '8 Moedas de Ouro', detalhe: 'Ele compra teu ferro', custo: [{ id: ITEM_IDS.IRON_INGOT, qtd: 4, rotulo: '4 barras de ferro' }] },
-          { recebe: MOEDA_OURO_ID, qtd: 20, nome: '20 Moedas de Ouro', detalhe: 'Ele compra teu diamante', custo: [{ id: ITEM_IDS.DIAMOND, qtd: 2, rotulo: '2 diamantes' }] },
-          ...ENCANTAMENTOS.filter((e) => ['afiacao', 'eficiencia', 'fortuna', 'remendo', 'inquebravel', 'protecao'].includes(e.tipo)).map((e) => ({
+        const profissao = PROFISSAO_DO_ALDEAO[trocaAldeao] ?? 'Comerciante';
+        const xp = trocaXp[trocaAldeao] || 0;
+        const nivel = nivelDoAldeao(xp);
+        const xpProx = nivel < 5 ? XP_NIVEL_ALDEAO[nivel] : null;
+        type Troca = { nivel: number; recebe: number; qtd: number; nome: string; detalhe?: string; custo: { id: number; qtd: number; rotulo: string }[] };
+        const moeda = (qtd: number) => [{ id: MOEDA_OURO_ID, qtd, rotulo: `${qtd} moedas de ouro` }];
+        const item = (id: number, qtd: number, rotulo: string) => [{ id, qtd, rotulo }];
+        const OFERTAS: Record<string, Troca[]> = {
+          'Agricultor': [
+            { nivel: 1, recebe: MOEDA_OURO_ID, qtd: 6, nome: '6 Moedas de Ouro', detalhe: 'Ele compra teu trigo', custo: item(ITEM_IDS.TRIGO, 8, '8 trigos') },
+            { nivel: 1, recebe: ITEM_IDS.SEMENTE_MILHO, qtd: 6, nome: '6 Sementes de Milho', custo: moeda(3) },
+            { nivel: 2, recebe: ITEM_IDS.PAO, qtd: 4, nome: '4 Pães', custo: moeda(4) },
+            { nivel: 2, recebe: MOEDA_OURO_ID, qtd: 10, nome: '10 Moedas de Ouro', detalhe: 'Ele compra tua mandioca', custo: item(ITEM_IDS.MANDIOCA, 8, '8 mandiocas') },
+            { nivel: 3, recebe: ITEM_IDS.MUDA_PAU_BRASIL, qtd: 2, nome: '2 Mudas de Pau-Brasil', custo: moeda(6) },
+            { nivel: 3, recebe: ITEM_IDS.FARINHA_OSSO, qtd: 6, nome: '6 Farinhas de Osso', detalhe: 'Cresce muda, plantação e cana', custo: moeda(5) },
+            { nivel: 4, recebe: ITEM_IDS.MACA_DOURADA, qtd: 1, nome: 'Maçã Dourada', custo: moeda(18) },
+            { nivel: 5, recebe: ITEM_IDS.FEIJOADA, qtd: 2, nome: '2 Feijoadas', detalhe: 'Comida de mestre', custo: moeda(14) },
+          ],
+          'Pescador': [
+            { nivel: 1, recebe: MOEDA_OURO_ID, qtd: 6, nome: '6 Moedas de Ouro', detalhe: 'Ele compra teu peixe cru', custo: item(ITEM_IDS.RAW_FISH, 6, '6 peixes crus') },
+            { nivel: 1, recebe: ITEM_IDS.COOKED_FISH, qtd: 3, nome: '3 Peixes Assados', custo: moeda(4) },
+            { nivel: 2, recebe: ITEM_IDS.STRING, qtd: 8, nome: '8 Fios', detalhe: 'Pra vara e arco', custo: moeda(4) },
+            { nivel: 3, recebe: ITEM_IDS.BUSSOLA, qtd: 1, nome: 'Bússola', custo: moeda(12) },
+            { nivel: 4, recebe: MOEDA_OURO_ID, qtd: 16, nome: '16 Moedas de Ouro', detalhe: 'Ele compra teu peixe assado', custo: item(ITEM_IDS.COOKED_FISH, 8, '8 peixes assados') },
+            { nivel: 5, recebe: ITEM_IDS.MACA_DOURADA, qtd: 1, nome: 'Maçã Dourada', custo: moeda(16) },
+          ],
+          'Padeiro': [
+            { nivel: 1, recebe: ITEM_IDS.PAO, qtd: 4, nome: '4 Pães', custo: moeda(3) },
+            { nivel: 1, recebe: ITEM_IDS.BISCOITO, qtd: 6, nome: '6 Biscoitos', custo: moeda(3) },
+            { nivel: 2, recebe: ITEM_IDS.PAO_DE_QUEIJO, qtd: 4, nome: '4 Pães de Queijo', custo: moeda(4) },
+            { nivel: 3, recebe: ITEM_IDS.BOLO, qtd: 1, nome: 'Bolo', custo: moeda(10) },
+            { nivel: 4, recebe: ITEM_IDS.BRIGADEIRO, qtd: 4, nome: '4 Brigadeiros', custo: moeda(8) },
+            { nivel: 5, recebe: ITEM_IDS.TORTA_ABOBORA, qtd: 2, nome: '2 Tortas de Abóbora', custo: moeda(12) },
+          ],
+          'Pastor': [
+            { nivel: 1, recebe: MOEDA_OURO_ID, qtd: 6, nome: '6 Moedas de Ouro', detalhe: 'Ele compra tua lã', custo: item(ITEM_IDS.LA_BRANCA, 8, '8 lãs brancas') },
+            { nivel: 1, recebe: ITEM_IDS.TESOURA, qtd: 1, nome: 'Tesoura', detalhe: 'Tosa ovelha igual Minecraft', custo: moeda(6) },
+            { nivel: 2, recebe: ITEM_IDS.COURO, qtd: 6, nome: '6 Couros', custo: moeda(5) },
+            { nivel: 3, recebe: ITEM_IDS.LA_DOURADA, qtd: 4, nome: '4 Lãs Douradas', custo: moeda(10) },
+            { nivel: 4, recebe: ITEM_IDS.SELA_COURO, qtd: 1, nome: 'Sela de Couro', detalhe: 'Pra montar cavalo', custo: moeda(16) },
+            { nivel: 5, recebe: ITEM_IDS.COLEIRA, qtd: 1, nome: 'Coleira Vermelha', custo: moeda(12) },
+          ],
+          'Sapateiro': [
+            { nivel: 1, recebe: ITEM_IDS.BOOTS_TURBO, qtd: 1, nome: 'Botas Turbo', custo: moeda(8) },
+            { nivel: 2, recebe: ITEM_IDS.IRON_BOOTS, qtd: 1, nome: 'Botas de Ferro', custo: moeda(14) },
+            { nivel: 3, recebe: ITEM_IDS.COURO, qtd: 8, nome: '8 Couros', custo: moeda(6) },
+            { nivel: 4, recebe: ITEM_IDS.DIAMOND_BOOTS, qtd: 1, nome: 'Botas de Diamante', custo: moeda(30) },
+            { nivel: 5, recebe: ITEM_IDS.BOTAS_LENDARIAS_VENTO, qtd: 1, nome: 'Botas Lendárias do Vento', detalhe: 'Corre muito mais rápido', custo: moeda(60) },
+          ],
+          'Cartógrafo': [
+            { nivel: 1, recebe: ITEM_IDS.PAPEL, qtd: 8, nome: '8 Papéis', custo: moeda(3) },
+            { nivel: 1, recebe: MOEDA_OURO_ID, qtd: 8, nome: '8 Moedas de Ouro', detalhe: 'Ele compra teu papel', custo: item(ITEM_IDS.PAPEL, 12, '12 papéis') },
+            { nivel: 2, recebe: ITEM_IDS.MAPA_ITEM, qtd: 1, nome: 'Mapa', custo: moeda(10) },
+            { nivel: 3, recebe: ITEM_IDS.BUSSOLA, qtd: 1, nome: 'Bússola', custo: moeda(12) },
+            { nivel: 4, recebe: ITEM_IDS.RELOGIO, qtd: 1, nome: 'Relógio', custo: moeda(14) },
+            { nivel: 5, recebe: ITEM_IDS.LIVRO_PORTAIS, qtd: 1, nome: 'Guia dos Portais', detalhe: 'Livro dos portais do Tesouro e Sombrio', custo: moeda(25) },
+          ],
+          'Minerador': [
+            { nivel: 1, recebe: MOEDA_OURO_ID, qtd: 8, nome: '8 Moedas de Ouro', detalhe: 'Ele compra teu carvão', custo: item(ITEM_IDS.COAL, 12, '12 carvões') },
+            { nivel: 1, recebe: ITEM_IDS.IRON_PICKAXE, qtd: 1, nome: 'Picareta de Ferro', custo: moeda(12) },
+            { nivel: 2, recebe: MOEDA_OURO_ID, qtd: 14, nome: '14 Moedas de Ouro', detalhe: 'Ele compra teu ferro', custo: item(ITEM_IDS.IRON_INGOT, 6, '6 barras de ferro') },
+            { nivel: 3, recebe: ITEM_IDS.TOPAZ, qtd: 2, nome: '2 Topázios', custo: moeda(20) },
+            { nivel: 4, recebe: ITEM_IDS.DIAMOND_PICKAXE, qtd: 1, nome: 'Picareta de Diamante', custo: moeda(30) },
+            { nivel: 5, recebe: ITEM_IDS.CRISTAL_BRASA_VIVA, qtd: 4, nome: '4 Pós de Brasa Viva', custo: moeda(28) },
+          ],
+          'Comerciante': [
+            { nivel: 1, recebe: ITEM_IDS.MACA, qtd: 4, nome: '4 Maçãs', custo: moeda(4) },
+            { nivel: 1, recebe: MOEDA_OURO_ID, qtd: 6, nome: '6 Moedas de Ouro', detalhe: 'Ele compra teu coco', custo: item(ITEM_IDS.COCO_VERDE, 6, '6 cocos verdes') },
+            { nivel: 2, recebe: ITEM_IDS.ESPETINHO, qtd: 3, nome: '3 Espetinhos', custo: moeda(6) },
+            { nivel: 3, recebe: ITEM_IDS.PASTEL, qtd: 3, nome: '3 Pastéis', custo: moeda(7) },
+            { nivel: 4, recebe: ITEM_IDS.ACAI, qtd: 2, nome: '2 Açaís', custo: moeda(10) },
+            { nivel: 5, recebe: ITEM_IDS.GUARANA, qtd: 2, nome: '2 Guaranás', custo: moeda(10) },
+          ],
+          'Ferreiro': [
+            { nivel: 1, recebe: ITEM_IDS.IRON_SHIELD, qtd: 1, nome: 'Escudo de Ferro', detalhe: 'Defende flecha de frente', custo: moeda(10) },
+            { nivel: 1, recebe: ITEM_IDS.FLECHA, qtd: 16, nome: '16 Flechas', custo: moeda(4) },
+            { nivel: 1, recebe: MOEDA_OURO_ID, qtd: 8, nome: '8 Moedas de Ouro', detalhe: 'Ele compra teu ferro', custo: item(ITEM_IDS.IRON_INGOT, 4, '4 barras de ferro') },
+            { nivel: 2, recebe: ITEM_IDS.IRON_SWORD, qtd: 1, nome: 'Espada de Ferro', custo: moeda(14) },
+            { nivel: 2, recebe: ITEM_IDS.IRON_CHESTPLATE, qtd: 1, nome: 'Peitoral de Ferro', custo: moeda(18) },
+            { nivel: 3, recebe: ITEM_IDS.DIAMOND_PICKAXE, qtd: 1, nome: 'Picareta de Diamante', custo: moeda(25) },
+            { nivel: 3, recebe: MOEDA_OURO_ID, qtd: 20, nome: '20 Moedas de Ouro', detalhe: 'Ele compra teu diamante', custo: item(ITEM_IDS.DIAMOND, 2, '2 diamantes') },
+            { nivel: 4, recebe: ITEM_IDS.DIAMOND_SWORD, qtd: 1, nome: 'Espada de Diamante', custo: moeda(32) },
+            { nivel: 4, recebe: ITEM_IDS.DIAMOND_CHESTPLATE, qtd: 1, nome: 'Peitoral de Diamante', custo: moeda(38) },
+            { nivel: 5, recebe: ITEM_IDS.DIAMOND_SHIELD, qtd: 1, nome: 'Escudo de Diamante', custo: moeda(45) },
+            ...ENCANTAMENTOS.filter((e) => ['afiacao', 'eficiencia', 'fortuna', 'remendo', 'inquebravel', 'protecao'].includes(e.tipo)).map((e, i) => ({
+              nivel: Math.min(5, 2 + Math.floor(i / 2)), recebe: e.livroId, qtd: 1,
+              nome: `Livro de ${e.nome}${e.maxNivel > 1 ? ` (até nível ${e.maxNivel})` : ''}`,
+              detalhe: `${e.ondeEntra} · ${e.efeito}`, custo: moeda(e.preco),
+            })),
+          ],
+          'Bibliotecário': ENCANTAMENTOS.map((e, i) => ({
+            nivel: Math.min(5, 1 + Math.floor(i / Math.max(1, Math.ceil(ENCANTAMENTOS.length / 5)))),
             recebe: e.livroId, qtd: 1,
             nome: `Livro de ${e.nome}${e.maxNivel > 1 ? ` (até nível ${e.maxNivel})` : ''}`,
-            detalhe: `${e.ondeEntra} · ${e.efeito}`,
-            custo: [{ id: MOEDA_OURO_ID, qtd: e.preco, rotulo: `${e.preco} moedas de ouro` }],
+            detalhe: `${e.ondeEntra} · ${e.efeito}`, custo: moeda(e.preco),
           })),
-        ];
-        const trocas = ehFerreiro ? trocasFerreiro : trocasLivros;
+        };
+        const trocas = OFERTAS[profissao] ?? OFERTAS['Comerciante'];
+        const emojiProf: Record<string, string> = {
+          'Agricultor': '🧑‍🌾', 'Pescador': '🎣', 'Padeiro': '🍞', 'Pastor': '🐑',
+          'Sapateiro': '👢', 'Cartógrafo': '🗺️', 'Minerador': '⛏️',
+          'Comerciante': '🛒', 'Ferreiro': '🔨', 'Bibliotecário': '📚',
+        };
         return (
         <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 px-4">
           <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-2xl border-2 border-amber-700 bg-[#1c1410] p-5 text-white shadow-2xl">
-            <div className="text-xl font-black">{ehFerreiro ? '🔨 Aldeão Ferreiro' : '📚 Aldeão Bibliotecário'}</div>
+            <div className="text-xl font-black">{emojiProf[profissao] ?? '🧑'} {trocaAldeao}</div>
             <p className="mt-1 text-sm text-amber-100/80">
-              {ehFerreiro
-                ? 'Troco itens e livros encantados! Funde o livro na Mesa de Encantamento ou na Mesa de Fusão.'
-                : 'Troco todos os livros encantados do Minecraft! Funde o livro na Mesa de Encantamento ou na Mesa de Fusão — o mesmo livro de novo sobe o nível.'}
+              {profissao} · Nível {nivel} — {NIVEIS_ALDEAO[nivel - 1]}
+              {xpProx !== null ? ` · troca pra subir (${xp}/${xpProx} XP) e destravar oferta nova` : ' · nível máximo!'}
             </p>
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-black/60">
+              <div className="h-full bg-emerald-400" style={{ width: `${xpProx !== null ? Math.min(100, (xp / xpProx) * 100) : 100}%` }} />
+            </div>
             <div className="mt-4 flex flex-col gap-2">
               {trocas.map((troca, idx) => {
-                const pode = troca.custo.every((c) => (inventory[c.id] || 0) >= c.qtd);
+                const destravada = nivel >= troca.nivel;
+                const pode = destravada && troca.custo.every((c) => (inventory[c.id] || 0) >= c.qtd);
                 return (
                   <button key={`${troca.recebe}-${idx}`} disabled={!pode}
                     onClick={() => {
@@ -3901,11 +4014,22 @@ export default function App() {
                         return next;
                       });
                       ensureInHotbar(troca.recebe);
-                      showToast(`🤝 Troca feita: ${troca.nome}!`);
+                      const xpNovo = xp + 5;
+                      const nivelNovo = nivelDoAldeao(xpNovo);
+                      setTrocaXp((prev) => {
+                        const next = { ...prev, [trocaAldeao]: xpNovo };
+                        try { localStorage.setItem('brasilcraft_trocas_aldeao', JSON.stringify(next)); } catch { /* segue */ }
+                        return next;
+                      });
+                      showToast(nivelNovo > nivel
+                        ? `🎉 ${trocaAldeao} subiu pro nível ${nivelNovo} (${NIVEIS_ALDEAO[nivelNovo - 1]})! Oferta nova destravada!`
+                        : `🤝 Troca feita: ${troca.nome}! (+5 XP do aldeão)`);
                     }}
                     className="flex items-center justify-between gap-2 rounded-xl border border-amber-800 bg-black/40 px-3 py-2 text-left font-bold disabled:opacity-40">
-                    <span>{troca.nome}
-                      {troca.detalhe && <span className="block text-xs font-semibold text-amber-100/60">{troca.detalhe}</span>}
+                    <span>{destravada ? troca.nome : `🔒 ${troca.nome}`}
+                      <span className="block text-xs font-semibold text-amber-100/60">
+                        {destravada ? (troca.detalhe ?? `Oferta de ${NIVEIS_ALDEAO[troca.nivel - 1]}`) : `Destrava no nível ${troca.nivel} (${NIVEIS_ALDEAO[troca.nivel - 1]})`}
+                      </span>
                     </span>
                     <span className="shrink-0 text-sm text-amber-300">{troca.custo.map((c) => c.rotulo).join(' + ')}</span>
                   </button>

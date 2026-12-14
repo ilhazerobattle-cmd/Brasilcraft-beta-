@@ -211,6 +211,7 @@ export const TILE_INDEX = {
   // La colocavel (ponte do Bed Wars): uma textura por cor.
   LA_BRANCA: 171, LA_PRETA: 172, LA_MARROM: 173,
   LA_CINZA: 174, LA_ROSA: 175, LA_DOURADA: 176,
+  MINERIO_CAIPIRA: 177,
 } as const;
 
 export const TELHADO_TILES = {
@@ -244,6 +245,7 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
       ? TILE_INDEX.FIO_BRASA_LIGADO : TILE_INDEX.FIO_BRASA;
   }
   if (blockId === BLOCK_IDS.BRASA_VIVA_ORE) return TILE_INDEX.BRASA_VIVA_ORE;
+  if (blockId === BLOCK_IDS.MINERIO_CAIPIRA_ORE) return TILE_INDEX.MINERIO_CAIPIRA;
   if (ehPistao(blockId) || ehCabecaPistao(blockId)) {
     const grudento = infoPistao(blockId)?.grudento ??
       blockId >= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N;
@@ -2099,6 +2101,8 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   // clarinho no meio de cada manchinha (pedido do Gilberto: nada
   // de vermelho tipo redstone).
   drawOreTile(ctx, TILE_INDEX.BRASA_VIVA_ORE, '#39ff14', '#8aff5a', 14, '#15803d', '#eaffb0');
+  // Minerio Caipira: pedra cinza-marrom com dourado brilhando.
+  drawOreTile(ctx, TILE_INDEX.MINERIO_CAIPIRA, '#facc15', '#fde68a', 21, '#92400e', '#fff7cc');
   // Placas de pressao iguais as do Minecraft: madeira clara em
   // tabuas horizontais e pedra cinza lisa, sem desenho no meio.
   drawTile(ctx, TILE_INDEX.PLACA_MADEIRA, (x, y) => {
