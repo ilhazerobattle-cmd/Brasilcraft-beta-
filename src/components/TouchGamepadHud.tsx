@@ -144,12 +144,12 @@ export function TouchGamepadHud({
   // Tamanho médio: analógico e botões menores que antes, para a visão ficar
   // mais limpa. O tamanho exato vem de hudScale (Pequeno / Médio / Grande).
   const btnPrimary =
-    'flex h-8 min-w-[54px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 text-[10px] font-bold text-white active:scale-95';
+    'flex h-[30px] min-w-[50px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 text-[10px] font-bold text-white active:scale-95';
   const btnSecondary =
-    'flex h-7 min-w-[54px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 text-[10px] font-bold active:scale-95';
+    'flex h-[28px] min-w-[50px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 text-[10px] font-bold active:scale-95';
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-12 z-20 flex items-end justify-between px-3 sm:bottom-16 sm:px-6">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[54px] z-20 flex items-end justify-between px-2">
       {/* Left: Virtual Analog Stick */}
       <div style={{ transform: `translate(${stickOff.x}px, ${-stickOff.y}px)` }}>
         <div
@@ -185,15 +185,11 @@ export function TouchGamepadHud({
               resetStick();
             }}
             onContextMenu={(e) => e.preventDefault()}
-            className="pointer-events-auto relative flex h-24 w-24 touch-none select-none items-center justify-center rounded-full border-2 border-white/25 bg-slate-950/75 shadow-xl"
+            className="pointer-events-auto relative flex h-[84px] w-[84px] touch-none select-none items-center justify-center rounded-full border-2 border-white/25 bg-slate-950/75 shadow-xl"
           >
             <div className="pointer-events-none absolute inset-3 rounded-full border border-white/10" />
-            <span className="pointer-events-none absolute top-1 text-[9px] font-bold text-slate-400">W</span>
-            <span className="pointer-events-none absolute bottom-1 text-[9px] font-bold text-slate-400">S</span>
-            <span className="pointer-events-none absolute left-1.5 text-[9px] font-bold text-slate-400">A</span>
-            <span className="pointer-events-none absolute right-1.5 text-[9px] font-bold text-slate-400">D</span>
             <div
-              className="pointer-events-none h-9 w-9 rounded-full border-2 border-emerald-400 bg-emerald-500/80 shadow-lg"
+              className="pointer-events-none h-[32px] w-[32px] rounded-full border-2 border-emerald-400 bg-emerald-500/80 shadow-lg"
               style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
             />
             {editMode && (
@@ -206,7 +202,7 @@ export function TouchGamepadHud({
                 title="Arraste para mover o analógico"
               >
                 <span className="flex items-center gap-1 rounded bg-slate-950/90 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
-                  <Move className="h-3 w-3" /> Mover
+                  <Move className="h-[12px] w-[12px]" /> Mover
                 </span>
               </div>
             )}
@@ -220,7 +216,7 @@ export function TouchGamepadHud({
           style={{ transform: `scale(${hudScale})`, transformOrigin: 'bottom right' }}
           className="relative"
         >
-          <div className="pointer-events-auto grid grid-cols-2 gap-1.5 touch-none select-none">
+          <div className="pointer-events-auto grid grid-cols-2 gap-[5px] touch-none select-none">
             {inVehicle ? (
               <>
                   <button
@@ -229,14 +225,14 @@ export function TouchGamepadHud({
                     onPointerCancel={() => onVirtualKey('boost', false)}
                     className={`${btnPrimary} border-amber-400/50 bg-amber-600/85`}
                   >
-                    <Zap className="h-3.5 w-3.5" />
+                    <Zap className="h-[14px] w-[14px]" />
                     <span>Turbo</span>
                   </button>
                   <button
                     onClick={() => onAction('horn')}
                     className={`${btnPrimary} border-white/20 bg-slate-900/90 text-slate-100`}
                   >
-                    <Volume2 className="h-3.5 w-3.5 text-sky-400" />
+                    <Volume2 className="h-[14px] w-[14px] text-sky-400" />
                     <span>Buzina</span>
                   </button>
               </>
@@ -248,9 +244,9 @@ export function TouchGamepadHud({
                       e.preventDefault();
                       onAction('eat');
                     }}
-                    className="col-span-2 flex h-7 touch-none select-none items-center justify-center gap-1 rounded-xl border border-orange-400/60 bg-orange-600/85 px-2 text-[10px] font-bold text-white active:scale-95"
+                    className="col-span-2 flex h-[28px] touch-none select-none items-center justify-center gap-1 rounded-xl border border-orange-400/60 bg-orange-600/85 px-2 text-[10px] font-bold text-white active:scale-95"
                   >
-                    <Utensils className="h-3.5 w-3.5" />
+                    <Utensils className="h-[14px] w-[14px]" />
                     <span>Comer</span>
                   </button>
                 )}
@@ -263,9 +259,9 @@ export function TouchGamepadHud({
                     }}
                     onPointerUp={() => onShieldHold(false)}
                     onPointerCancel={() => onShieldHold(false)}
-                    className="col-span-2 flex h-7 touch-none select-none items-center justify-center gap-1 rounded-xl border border-sky-400/60 bg-sky-700/85 px-2 text-[10px] font-bold text-white active:scale-95"
+                    className="col-span-2 flex h-[28px] touch-none select-none items-center justify-center gap-1 rounded-xl border border-sky-400/60 bg-sky-700/85 px-2 text-[10px] font-bold text-white active:scale-95"
                   >
-                    <Shield className="h-3.5 w-3.5" />
+                    <Shield className="h-[14px] w-[14px]" />
                     <span>Defender (Segurar)</span>
                   </button>
                 )}
@@ -291,7 +287,7 @@ export function TouchGamepadHud({
                   onContextMenu={(e) => e.preventDefault()}
                   className={`${btnPrimary} border-rose-400/40 bg-slate-950/90 text-rose-300`}
                 >
-                  <Hammer className="h-3.5 w-3.5" />
+                  <Hammer className="h-[14px] w-[14px]" />
                   <span>Quebrar</span>
                 </button>
                 <button
@@ -301,7 +297,7 @@ export function TouchGamepadHud({
                   }}
                   className={`${btnPrimary} border-emerald-400/40 bg-slate-950/90 text-emerald-300`}
                 >
-                  <Box className="h-3.5 w-3.5" />
+                  <Box className="h-[14px] w-[14px]" />
                   <span>Colocar</span>
                 </button>
                 <button
@@ -311,7 +307,7 @@ export function TouchGamepadHud({
                   }}
                   className={`${btnSecondary} border-sky-400/35 bg-slate-950/90 text-sky-300`}
                 >
-                  <ArrowLeftRight className="h-3 w-3" />
+                  <ArrowLeftRight className="h-[12px] w-[12px]" />
                   <span>Mão Esq.</span>
                 </button>
                 <button
@@ -321,7 +317,7 @@ export function TouchGamepadHud({
                   }}
                   className={`${btnSecondary} border-white/20 bg-slate-950/90 text-slate-200`}
                 >
-                  <PackageMinus className="h-3 w-3 text-amber-300" />
+                  <PackageMinus className="h-[12px] w-[12px] text-amber-300" />
                   <span>Soltar</span>
                 </button>
                 {!isFlying && !underwater && (
@@ -342,7 +338,7 @@ export function TouchGamepadHud({
                         : 'border-amber-400/50 bg-slate-950/90 text-amber-200'
                     }`}
                   >
-                    <ArrowDown className="h-3.5 w-3.5" />
+                    <ArrowDown className="h-[14px] w-[14px]" />
                     <span>Agachar</span>
                   </button>
                 )}
@@ -355,7 +351,7 @@ export function TouchGamepadHud({
                   onPointerCancel={() => onVirtualKey('boost', false)}
                   className={`${btnPrimary} border-white/20 bg-slate-950/90 text-slate-200`}
                 >
-                  <Zap className="h-3.5 w-3.5 text-amber-300" />
+                  <Zap className="h-[14px] w-[14px] text-amber-300" />
                   <span>Correr</span>
                 </button>
                 <button
@@ -371,7 +367,7 @@ export function TouchGamepadHud({
                   onPointerCancel={() => onVirtualKey('jump', false)}
                   className={`${btnPrimary} border-sky-400/50 bg-sky-600/85`}
                 >
-                  <ArrowUp className="h-3.5 w-3.5" />
+                  <ArrowUp className="h-[14px] w-[14px]" />
                   <span>{isFlying || underwater ? 'Subir' : 'Pular'}</span>
                 </button>
                 {creativeMode && (
@@ -386,7 +382,7 @@ export function TouchGamepadHud({
                         : 'border-white/20 bg-slate-950/90 text-slate-200'
                     }`}
                   >
-                    <Feather className="h-3 w-3 text-sky-300" />
+                    <Feather className="h-[12px] w-[12px] text-sky-300" />
                     <span>{isFlying ? 'Voando' : 'Voar'}</span>
                   </button>
                 )}
@@ -400,7 +396,7 @@ export function TouchGamepadHud({
                     onPointerCancel={() => onVirtualKey('down', false)}
                     className={`${btnSecondary} border-white/20 bg-slate-950/90 text-slate-200`}
                   >
-                    <ArrowDown className="h-3 w-3 text-cyan-300" />
+                    <ArrowDown className="h-[12px] w-[12px] text-cyan-300" />
                     <span>Descer</span>
                   </button>
                 )}
@@ -410,16 +406,16 @@ export function TouchGamepadHud({
             {(hasNearbyAction || inVehicle) ? (
               <button
                 onClick={() => onAction('vehicle')}
-                className="col-span-2 flex h-8 touch-none select-none items-center justify-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-500/90 px-3 text-[10px] font-extrabold text-slate-950 active:scale-95"
+                className="col-span-2 flex h-[30px] touch-none select-none items-center justify-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-500/90 px-3 text-[10px] font-extrabold text-slate-950 active:scale-95"
               >
-                <Hand className="h-3.5 w-3.5" />
+                <Hand className="h-[14px] w-[14px]" />
                 <span>{inVehicle ? 'Sair (E)' : nearbyLabel}</span>
               </button>
             ) : (
               // Espaço reservado: sem ele, o botão de ação (Abrir Baú
               // etc.) aparecia e empurrava o botão Quebrar pra cima
               // bem na hora de segurar pra quebrar cama/baú/tocha.
-              <div aria-hidden className="pointer-events-none col-span-2 h-8" />
+              <div aria-hidden className="pointer-events-none col-span-2 h-[30px]" />
             )}
           </div>
           {editMode && (
@@ -432,7 +428,7 @@ export function TouchGamepadHud({
               title="Arraste para mover os botões"
             >
               <span className="absolute -top-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded bg-slate-950/90 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
-                <Move className="h-3 w-3" /> Arraste para mover
+                <Move className="h-[12px] w-[12px]" /> Arraste para mover
               </span>
             </div>
           )}

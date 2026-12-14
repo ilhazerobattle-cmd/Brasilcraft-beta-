@@ -1324,6 +1324,7 @@ export class BrasilWorldEngine {
    *  timer, promise, vigia) consulta AQUI - flag solta dessincronizada
    *  era o que recapturava na tela de morte/bau ou soltava no mundo. */
   private deveCapturarMouse(): boolean {
+    if (this.modoManualToque) return false;
     return this.enteredWorld && !this.menuOpen && !this.chatFocused &&
       !this.morto && !this.telaAbertaControle;
   }
@@ -1630,6 +1631,8 @@ export class BrasilWorldEngine {
   }
   private avisouControle = false;
   private touchMove = { x: 0, y: 0 };
+  /** Modo Manual (toque forçado nas Configurações): ignora detector de mouse/teclado/controle. */
+  private modoManualToque = false;
   private gamepadConnected = false;
   private gamepadName: string | null = null;
   private gpMoveX = 0;
@@ -2425,7 +2428,21 @@ export class BrasilWorldEngine {
   };
 
   /** Troca a fonte de entrada ativa (último aparelho usado) e avisa o HUD. */
+  /** Liga/desliga o modo Manual de toque (Configurações > Controles).
+   *  Ligado: só o dedo manda — mouse/teclado/controle não escondem o
+   *  HUD nem capturam o cursor. Desligado: volta o detector automático
+   *  (mobilador com fio e controle Bluetooth trocam sozinhos). */
+  public setModoManualToque(ligado: boolean) {
+    this.modoManualToque = ligado;
+    if (ligado) {
+      this.isTouch = true;
+      this.setInputSource('toque');
+      this.exitPointerLock();
+    }
+  }
+
   private setInputSource(src: 'toque' | 'mouse' | 'teclado' | 'controle') {
+    if (this.modoManualToque && src !== 'toque') return;
     if (src !== 'toque') this.isTouch = false;
     if (src !== 'controle' && this.inputSource !== 'controle') {
       this.fonteAntesControle = src;

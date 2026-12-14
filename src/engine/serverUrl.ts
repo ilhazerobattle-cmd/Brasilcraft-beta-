@@ -16,13 +16,15 @@ export function buildServerWsUrl(custom: string): string {
     return cleaned.endsWith('/ws') ? cleaned : `${cleaned}/ws`;
   }
 
-  if (window.location.protocol.startsWith('http') && window.location.host) {
+  // APK/emulador (file:// ou localhost do Capacitor): servidor oficial.
+  const hostLocal = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(window.location.host || '');
+  if (window.location.protocol.startsWith('http') && window.location.host && !hostLocal) {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${proto}//${window.location.host}/ws`;
   }
 
-  // Fallback when running packaged inside an Android APK without a custom server configured
-  return 'wss://ais-pre-r75r3i5piayustl5mx7g3q-920938033063.us-east1.run.app/ws';
+  // Servidor oficial do Gilberto no Render (mundo online + salas + nicks).
+  return 'wss://brasilcraft-beta.onrender.com/ws';
 }
 
 /** Mesma base do servidor, mas no caminho da sala (/lobby). */

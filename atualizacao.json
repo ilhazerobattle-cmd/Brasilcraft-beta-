@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121221,
-  "marca": "pc-emulador-msi5 · 14/12",
+  "versionCode": 2026121222,
+  "marca": "nick-offline · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "VERSAO PC EMULADOR MSI 5: lobby preenchendo a tela em 1280x720, 1600x900 e 1920x1080, HUD/hotbar/inventario/menus com escala de interface igual ao Minecraft (nada miudinho no monitor), mundo renderizando na resolucao cheia do emulador sem borrao, teclado e mouse igual Minecraft (WASD anda, mouse gira a visao com mira fixa no centro, esquerdo quebra, direito coloca, Esc solta o cursor) e HUD de toque sem atrapalhar quando teclado/mouse estao em uso. No celular continua tudo igual. Instala por cima pra nao perder o mundo!"
+  "novidades": "ONLINE DE VERDADE + NICK OFFLINE + HUD MOBILE: o app agora conecta no servidor oficial brasilcraft-beta.onrender.com (antes apontava pra um endereco antigo morto, por isso dava Sem conexao). Se o servidor estiver fora do ar, o nick IIBERTOX trava neste aparelho com poderes de dono e sincroniza quando voltar. HUD do celular menor e limpo, analogico normal sem letras WASD, painel de info enxuto e placar do One Block pequeno. Instala por cima pra nao perder o mundo!"
 }

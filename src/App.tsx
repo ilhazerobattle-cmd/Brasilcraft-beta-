@@ -114,7 +114,7 @@ import {
 import { LobbyRoom } from './components/LobbyRoom.tsx';
 import { buildLobbyWsUrl } from './engine/serverUrl.ts';
 import { claimNick } from './engine/lobbyClient.ts';
-import { getDeviceToken, loadLockedNick, type LockedNick, saveLockedNick } from './engine/nick.ts';
+import { ehErroDeConexaoNick, getDeviceToken, hashSenhaNick, loadLockedNick, type LockedNick, saveLockedNick } from './engine/nick.ts';
 import {
   VERSAO_ATUAL_MARCA,
   baixarEInstalarAtualizacao,
@@ -800,7 +800,12 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [npcDialog, setNpcDialog] = useState<{ name: string; role: string; line: string } | null>(null);
   const [victoryDismissed, setVictoryDismissed] = useState(false);
-  const [touchHudMode, setTouchHudMode] = useState<'auto' | 'on' | 'off'>('auto');
+  const [touchHudMode, setTouchHudMode] = useState<'auto' | 'on' | 'off'>(() => {
+    try {
+      const salvo = localStorage.getItem('brasilcraft_controles_modo');
+      return salvo === 'on' || salvo === 'off' ? salvo : 'auto';
+    } catch { return 'auto'; }
+  });
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
   // Personalização do HUD do celular (tamanho médio por padrão, posição salva).
@@ -3073,11 +3078,83 @@ export default function App() {
       engineRef.current?.updateLocalLook(res.nick, skin);
       showToast(`Nick travado: ${res.nick}`);
     } catch (err) {
-      setNickError(err instanceof Error ? err.message : 'Não foi possível travar o nick.');
+      if (ehErroDeConexaoNick(err)) {
+        // Servidor fora do ar: trava neste aparelho mesmo assim, com a
+        // senha só como hash, e sincroniza quando o servidor voltar.
+        const ehDono = nick.toLowerCase() === 'iibertox';
+        const senha = nickOwnerKey.trim();
+        const offline: LockedNick = {
+          nick,
+          owner: ehDono,
+          pendenteSync: true,
+          senhaHash: senha ? await hashSenhaNick(senha) : undefined,
+        };
+        saveLockedNick(offline);
+        setLockedNick(offline);
+        setPlayerName(nick);
+        setNickDraft('');
+        setNickOwnerKey('');
+        engineRef.current?.updateLocalLook(nick, skin);
+        showToast(
+          ehDono
+            ? `👑 Nick travado neste aparelho: ${nick}. O servidor está fora do ar, mas você já é o dono aqui. Quando ele voltar, sincroniza.`
+            : `Nick travado neste aparelho: ${nick}. O servidor está fora do ar; quando ele voltar, sincroniza.`,
+        );
+      } else {
+        setNickError(err instanceof Error ? err.message : 'Não foi possível travar o nick.');
+      }
     } finally {
       setNickBusy(false);
     }
   }, [nickDraft, nickOwnerKey, nickBusy, serverUrl, skin, showToast]);
+
+  // Nick travado offline esperando o servidor: tenta registrar quando der.
+  // Nick comum sincroniza sozinho; o do dono precisa da chave digitada de
+  // novo (a senha nunca fica salva pura). Se o servidor recusar, o aparelho
+  // NÃO destrava: guarda o aviso para mostrar na tela do nick.
+  const sincronizarNickPendente = useCallback(
+    async (chaveDono: string): Promise<boolean> => {
+      const atual = loadLockedNick();
+      if (!atual?.pendenteSync) return true;
+      try {
+        const res = await claimNick(buildLobbyWsUrl(serverUrl), getDeviceToken(), atual.nick, chaveDono);
+        const sincronizado: LockedNick = { nick: res.nick, owner: res.owner, senhaHash: atual.senhaHash };
+        saveLockedNick(sincronizado);
+        setLockedNick(sincronizado);
+        setPlayerName(res.nick);
+        showToast(`✅ Nick ${res.nick} sincronizado com o servidor!`);
+        return true;
+      } catch (err) {
+        if (!ehErroDeConexaoNick(err)) {
+          const aviso: LockedNick = {
+            ...atual,
+            syncErro: err instanceof Error ? err.message : 'O servidor recusou a sincronização.',
+          };
+          saveLockedNick(aviso);
+          setLockedNick(aviso);
+        }
+        return false;
+      }
+    },
+    [serverUrl, showToast],
+  );
+
+  useEffect(() => {
+    const atual = loadLockedNick();
+    if (!atual?.pendenteSync || atual.owner) return;
+    let vivo = true;
+    const tentar = () => {
+      if (vivo) void sincronizarNickPendente('');
+    };
+    const timer = window.setTimeout(tentar, 4000);
+    window.addEventListener('online', tentar);
+    return () => {
+      vivo = false;
+      window.clearTimeout(timer);
+      window.removeEventListener('online', tentar);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleTeleport = useCallback((x: number, z: number) => {
     engineRef.current?.teleportTo(x, z);
@@ -3302,8 +3379,26 @@ export default function App() {
     (touchHudMode === 'auto' && (hud.inputSource ? hud.inputSource === 'toque' : isTouchDevice));
 
   const cycleTouchHud = () => {
-    setTouchHudMode((prev) => (prev === 'auto' ? 'on' : prev === 'on' ? 'off' : 'auto'));
+    setTouchHudMode((prev) => {
+      const next = prev === 'auto' ? 'on' : prev === 'on' ? 'off' : 'auto';
+      try { localStorage.setItem('brasilcraft_controles_modo', next); } catch { /* sem storage */ }
+      engineRef.current?.setModoManualToque(next === 'on');
+      showToast(
+        next === 'on'
+          ? '📱 Modo Manual: só o dedo manda (sem mobilador).'
+          : next === 'off'
+            ? '🖱️🎮 Modo Mobilador/Controle: sem botões de toque.'
+            : '🔄 Controles Automáticos: toque, mobilador e controle trocam sozinhos.',
+      );
+      return next;
+    });
   };
+
+  // Modo Manual salvo vale desde a abertura (engine nasce depois).
+  useEffect(() => {
+    if (entered) engineRef.current?.setModoManualToque(touchHudMode === 'on');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entered]);
 
   const offhandInfo = getItemInfo(offhandItem);
   const mainInfo = getItemInfo(hotbar[activeSlot]);
@@ -3678,7 +3773,7 @@ export default function App() {
           onClick={cycleTouchHud}
           className="rounded border border-white/15 bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-sky-200"
         >
-          Touch: {touchHudMode === 'auto' ? 'Auto' : touchHudMode === 'on' ? 'On' : 'Off'}
+          📱 Controles: {touchHudMode === 'auto' ? 'Automático (toque/mobilador/controle)' : touchHudMode === 'on' ? 'Manual (só toque, sem mobilador)' : 'Mobilador/Controle (sem toque)'}
         </button>
       </div>
       <label className="mt-2 flex w-full items-center gap-1.5 text-[11px] font-semibold text-slate-300">
@@ -4267,7 +4362,7 @@ export default function App() {
 
       {/* Placar dos servidores Bed Wars / One Block */}
       {entered && hud.servidor && (
-        <div className="pointer-events-none fixed left-1/2 top-11 z-20 -translate-x-1/2 rounded-md border-2 border-black/70 bg-slate-950/85 px-2 py-1 shadow-lg sm:top-28">
+        <div className="pointer-events-none fixed left-1/2 top-[40px] z-20 -translate-x-1/2 rounded-md border border-black/70 bg-slate-950/80 px-2 py-0.5 shadow-lg lg:top-28">
           <div className="text-[11px] font-black tracking-wide text-white [text-shadow:1px_1px_0_#000]">
             {hud.servidor.titulo}
           </div>
@@ -4393,13 +4488,13 @@ export default function App() {
                 {timeLabel} ({hud.timePhase})
               </span>
             </div>
-            <div className="mt-0.5 flex items-center gap-1 text-[9px] font-semibold text-orange-200 sm:text-[10px]">
+            <div className="mt-0.5 hidden items-center gap-1 text-[9px] font-semibold text-orange-200 lg:flex lg:text-[10px]">
               <span>
                 {hud.weather === 'tempestade' ? '⛈️' : hud.weather === 'chuva' ? '🌧️' : '☀️'}{' '}
                 {hud.climaTemp}° · {hud.biome.climaRotulo}
               </span>
             </div>
-            <div className="mt-0.5 flex items-center gap-1 text-[9px] font-bold text-amber-300 sm:text-[10px]">
+            <div className="mt-0.5 hidden items-center gap-1 text-[9px] font-bold text-amber-300 lg:flex lg:text-[10px]">
               <span>🏆 {hud.questLabel}</span>
             </div>
             {hud.placeName && (
@@ -4407,7 +4502,7 @@ export default function App() {
                 <span>📍 {hud.placeName}</span>
               </div>
             )}
-            <div className="hidden flex-wrap items-center gap-x-2 gap-y-0 text-[9px] text-slate-400 sm:flex sm:text-[10px]">
+            <div className="hidden flex-wrap items-center gap-x-2 gap-y-0 text-[9px] text-slate-400 lg:flex lg:text-[10px]">
               <span className="font-mono-hud text-slate-200">
                 X {hud.x} · Y {hud.y} · Z {hud.z}
               </span>
@@ -4463,7 +4558,7 @@ export default function App() {
                 className="flex items-center gap-1 rounded-md border border-white/15 bg-slate-950/88 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
               >
                 <Hammer className="h-3.5 w-3.5 text-amber-400" />
-                <span className="hidden sm:inline">Crafting</span>
+                <span className="hidden lg:inline">Crafting</span>
               </button>
               {/* A Loja saiu do HUD em jogo: ela só abre pelo botão LOJA da tela inicial (lobby). */}
               {euSouDono && (
@@ -4474,7 +4569,7 @@ export default function App() {
                   className="flex items-center gap-1 rounded-md border border-amber-400 bg-amber-500 px-1.5 py-1 text-[10px] font-bold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
                 >
                   <Crown className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Dono</span>
+                  <span className="hidden lg:inline">Dono</span>
                 </button>
               )}
               <button
@@ -4482,7 +4577,7 @@ export default function App() {
                 className="flex items-center gap-1 rounded-md border border-white/15 bg-slate-950/88 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 sm:px-2 sm:text-[11px]"
               >
                 <Menu className="h-3.5 w-3.5 text-emerald-400" />
-                <span className="hidden sm:inline">Menu</span>
+                <span className="hidden lg:inline">Menu</span>
               </button>
               <button
                 onClick={() => openMenuTab('configuracoes')}
@@ -4494,7 +4589,7 @@ export default function App() {
                 {estadoAtualizacao.tipo === 'nova' && (
                   <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-black bg-emerald-400" aria-label="Atualização disponível" />
                 )}
-                <span className="hidden sm:inline">Configurações</span>
+                <span className="hidden lg:inline">Configurações</span>
               </button>
               <button
                 onClick={() => engineRef.current?.toggleCameraMode()}
@@ -4575,7 +4670,7 @@ export default function App() {
                 vehicles={hud.vehicles}
                 localPlayerId={localPlayerId}
                 collectedTrophies={hud.collectedTrophies}
-                tamanho={showTouchHud ? 72 : 128}
+                tamanho={showTouchHud ? 60 : 128}
                 onClick={() => setMapaAberto(true)}
               />
             </div>
@@ -4629,11 +4724,12 @@ export default function App() {
       {/* Bottom-Left: Live Multiplayer Chat */}
       {entered && (
         <div
-          className={`pointer-events-auto fixed left-3 z-20 flex w-64 max-w-[34vw] flex-col gap-1.5 ${
-            showTouchHud ? 'bottom-44 hidden sm:flex' : 'bottom-3'
+          className={`pointer-events-auto fixed left-2 z-20 flex w-[210px] max-w-[30vw] flex-col gap-1 ${
+            showTouchHud ? 'bottom-[146px]' : 'bottom-3'
           }`}
         >
-          <div className="max-h-28 space-y-1 overflow-y-auto rounded-lg border border-white/10 bg-slate-950/82 p-2 text-[11px]">
+          {chatMessages.length > 0 && (
+          <div className="max-h-20 space-y-1 overflow-y-auto rounded-lg border border-white/10 bg-slate-950/70 p-1.5 text-[10px]">
             {chatMessages.slice(-4).map((m) => (
               <div key={m.id} className="leading-snug">
                 {m.system ? (
@@ -4647,6 +4743,7 @@ export default function App() {
               </div>
             ))}
           </div>
+          )}
 
           {chatOpen ? (
             <form onSubmit={handleSendChat} className="flex items-center gap-1.5">
@@ -5199,7 +5296,7 @@ export default function App() {
                     return (
                       <Heart
                         key={idx}
-                        className={`h-2.5 w-2.5 sm:h-3 sm:w-3 ${
+                        className={`h-[10px] w-[10px] lg:h-3 lg:w-3 ${
                           filled ? 'fill-rose-500 text-rose-400' : 'text-slate-700'
                         }`}
                       />
@@ -5220,7 +5317,7 @@ export default function App() {
                       return (
                         <span
                           key={idx}
-                          className={`relative inline-block h-2.5 w-2.5 sm:h-3 sm:w-3 ${treme ? 'fome-treme' : ''}`}
+                          className={`relative inline-block h-[10px] w-[10px] lg:h-3 lg:w-3 ${treme ? 'fome-treme' : ''}`}
                           style={treme ? { animationDelay: `${idx * 0.05}s` } : undefined}
                         >
                           <Utensils className="absolute inset-0 h-full w-full text-slate-700" />
@@ -5248,7 +5345,7 @@ export default function App() {
                       return (
                         <Droplets
                           key={idx}
-                          className={`h-2.5 w-2.5 sm:h-3 sm:w-3 ${
+                          className={`h-[10px] w-[10px] lg:h-3 lg:w-3 ${
                             filled ? 'fill-cyan-400 text-cyan-300' : 'text-slate-700'
                           }`}
                         />
@@ -5313,7 +5410,7 @@ export default function App() {
                 <button
                   onClick={handleSwapOffhand}
                   title={`Mão Esquerda (F): ${offhandInfo?.name || 'Vazia'}`}
-                  className="relative flex h-8 w-8 items-center justify-center rounded-md border border-sky-400/50 bg-slate-900 hover:border-sky-300"
+                  className="relative flex h-[30px] w-[30px] items-center justify-center rounded-md border border-sky-400/50 bg-slate-900 hover:border-sky-300"
                 >
                   {offhandItem ? (
                     <ItemIcon itemId={offhandItem} sizeClass="h-5 w-5" />
@@ -5347,7 +5444,7 @@ export default function App() {
                       key={idx}
                       onClick={() => setActiveSlot(idx)}
                       title={info ? `${info.name} (${count})` : `Slot ${idx + 1} (Vazio)`}
-                      className={`relative flex h-8 w-8 items-center justify-center rounded-md border transition-transform ${
+                      className={`relative flex h-[30px] w-[30px] items-center justify-center rounded-md border transition-transform ${
                         active
                           ? '-translate-y-1 border-emerald-400 bg-emerald-500/20'
                           : 'border-white/10 bg-slate-900 hover:border-white/25'
@@ -5458,13 +5555,60 @@ export default function App() {
               </button>
             </div>
             {lockedNick ? (
-              <div className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm">
-                <Lock className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                <span className="truncate font-bold text-white">{lockedNick.nick}</span>
-                {lockedNick.owner && (
-                  <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">DONO</span>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm">
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                  <span className="truncate font-bold text-white">{lockedNick.nick}</span>
+                  {lockedNick.owner && (
+                    <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">DONO</span>
+                  )}
+                  <span className="ml-auto text-[11px] text-slate-400">travado</span>
+                </div>
+                {lockedNick.pendenteSync && (
+                  <>
+                    <p className="text-[11px] leading-snug text-amber-200">
+                      🔒 Travado neste aparelho. O servidor está fora do ar, então ainda falta
+                      sincronizar — quando ele voltar, o nick registra lá também. Seus poderes
+                      já valem aqui.
+                    </p>
+                    {lockedNick.syncErro && (
+                      <p className="text-[11px] leading-snug text-rose-300">
+                        ⚠️ O servidor respondeu: “{lockedNick.syncErro}” Seu nick continua
+                        travado neste aparelho.
+                      </p>
+                    )}
+                    {lockedNick.owner && (
+                      <div className="flex gap-2">
+                        <input
+                          type="password"
+                          value={nickOwnerKey}
+                          onChange={(e) => setNickOwnerKey(e.target.value)}
+                          className="min-w-0 flex-1 rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-amber-300"
+                          placeholder="Chave do dono (pra sincronizar)"
+                        />
+                        <button
+                          type="button"
+                          disabled={nickBusy || !nickOwnerKey.trim()}
+                          onClick={async () => {
+                            setNickBusy(true);
+                            const ok = await sincronizarNickPendente(nickOwnerKey.trim());
+                            if (!ok) {
+                              setNickError('Ainda sem conexão com o servidor. Seu nick segue travado neste aparelho.');
+                            } else {
+                              setNickError('');
+                              setNickOwnerKey('');
+                            }
+                            setNickBusy(false);
+                          }}
+                          className="shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+                        >
+                          {nickBusy ? 'Sincronizando...' : 'Sincronizar'}
+                        </button>
+                      </div>
+                    )}
+                    {nickError && <p className="text-xs text-amber-300">{nickError}</p>}
+                  </>
                 )}
-                <span className="ml-auto text-[11px] text-slate-400">travado</span>
               </div>
             ) : (
               <div className="space-y-2">

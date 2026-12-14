@@ -1,0 +1,16 @@
+# Servidor online do BrasilCraft (mundo online + salas + nicks).
+# No Render: New > Blueprint > escolher este repositorio.
+# Depois, em Environment, cadastrar OWNER_KEY com a chave do dono
+# (a mesma senha digitada ao travar o nick IIBERTOX).
+# A URL gerada (https://....onrender.com) vai no jogo, em
+# Jogar > Online > Servidor, uma vez em cada aparelho.
+services:
+  - type: web
+    name: brasilcraft-servidor
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npx tsx server.ts
+    envVars:
+      - key: OWNER_KEY
+        sync: false
