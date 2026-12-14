@@ -24,7 +24,7 @@ function caixaBonita(
 ): THREE.Mesh {
   const m = new THREE.Mesh(
     new THREE.BoxGeometry(...size),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.9 }),
+    new THREE.MeshLambertMaterial({ color}),
   );
   m.position.set(...pos);
   if (rot) m.rotation.set(...rot);
@@ -151,7 +151,7 @@ function texturaPixelAnimal(chave: string, base: string, padrao: PadraoAnimal, c
 }
 
 function materialAnimal(chave: string, cor: string, padrao: PadraoAnimal = 'pelagem', corPadrao?: string, roughness = 0.95) {
-  return new THREE.MeshStandardMaterial({ map: texturaPixelAnimal(chave, cor, padrao, corPadrao), roughness });
+  void roughness; return new THREE.MeshLambertMaterial({ map: texturaPixelAnimal(chave, cor, padrao, corPadrao) });
 }
 
 const PADRAO_TERRESTRE: Record<string, { padrao: PadraoAnimal; cor?: string }> = {
@@ -490,7 +490,7 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
 
   const mainMat = new THREE.MeshStandardMaterial({ color: info.previewColor, roughness, metalness });
   const accentMat = new THREE.MeshStandardMaterial({ color: info.accentColor, roughness: roughness + 0.08, metalness });
-  const handleMat = new THREE.MeshStandardMaterial({ color: '#784824', roughness: 0.85 });
+  const handleMat = new THREE.MeshLambertMaterial({ color: '#784824'});
   const iconMat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide, roughness: 0.45, metalness: metalness * 0.6 });
 
   if (info.kind === 'pickaxe') {
@@ -639,10 +639,10 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     // Cama INTEIRA na mão e no chão (drop): estrado de madeira,
     // colchão, coberta vermelha, travesseiro e cabeceira — não é um
     // bloquinho só. Comprimento no eixo Z (2x a largura, igual 1x2).
-    const madeira = new THREE.MeshStandardMaterial({ color: '#8a5a2b', roughness: 0.85 });
-    const madeiraEscura = new THREE.MeshStandardMaterial({ color: '#5d3413', roughness: 0.9 });
-    const coberta = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.8 });
-    const lencol = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.85 });
+    const madeira = new THREE.MeshLambertMaterial({ color: '#8a5a2b'});
+    const madeiraEscura = new THREE.MeshLambertMaterial({ color: '#5d3413'});
+    const coberta = new THREE.MeshLambertMaterial({ color: '#dc2626'});
+    const lencol = new THREE.MeshLambertMaterial({ color: '#f8fafc'});
     const estrado = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.68), madeira);
     estrado.position.y = 0.07;
     const colchao = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, 0.66), lencol);
@@ -671,7 +671,7 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     capa.position.y = 0.18;
     const paginas = new THREE.Mesh(
       new THREE.BoxGeometry(0.18, 0.25, 0.04),
-      new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.9 }),
+      new THREE.MeshLambertMaterial({ color: '#fef3c7'}),
     );
     paginas.position.set(0.012, 0.18, -0.012);
     const lombada = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.27, 0.06), accentMat);
@@ -680,7 +680,7 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     g.scale.setScalar(0.78);
   } else if (itemId === ITEM_IDS.ARCO) {
     // Arco na mão: madeira curvada, corda e flecha encaixada.
-    const madeira = new THREE.MeshStandardMaterial({ color: '#7c4d29', roughness: 0.75 });
+    const madeira = new THREE.MeshLambertMaterial({ color: '#7c4d29'});
     const punho = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.05), madeira);
     punho.position.y = 0.2;
     g.add(punho);
@@ -727,9 +727,9 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     const texLado = getBlockFaceTexture(itemId, 'side');
     const texBaixo = getBlockFaceTexture(itemId, 'bottom');
     if (texTopo && texLado && texBaixo) {
-      const matLado = new THREE.MeshStandardMaterial({ map: texLado, roughness: 0.85, alphaTest: 0.4 });
-      const matTopo = new THREE.MeshStandardMaterial({ map: texTopo, roughness: 0.85, alphaTest: 0.4 });
-      const matBaixo = new THREE.MeshStandardMaterial({ map: texBaixo, roughness: 0.85, alphaTest: 0.4 });
+      const matLado = new THREE.MeshLambertMaterial({ map: texLado, alphaTest: 0.4 });
+      const matTopo = new THREE.MeshLambertMaterial({ map: texTopo, alphaTest: 0.4 });
+      const matBaixo = new THREE.MeshLambertMaterial({ map: texBaixo, alphaTest: 0.4 });
       const fino =
         itemId === BLOCK_IDS.CERCA || itemId === BLOCK_IDS.PORTAO || itemId === BLOCK_IDS.PORTAO_ABERTO;
       const cube = new THREE.Mesh(
@@ -784,17 +784,15 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   // porta de 2 blocos e teto de 3+ blocos fica bem acima da cabeca.
   group.scale.setScalar(0.94);
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: skin.skinTone, roughness: 0.78 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: skin.hairColor, roughness: 0.85 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: skin.pantsColor, roughness: 0.8 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.9 });
-  const shirtMat = new THREE.MeshStandardMaterial({
+  const skinMat = new THREE.MeshLambertMaterial({ color: skin.skinTone});
+  const hairMat = new THREE.MeshLambertMaterial({ color: skin.hairColor});
+  const pantsMat = new THREE.MeshLambertMaterial({ color: skin.pantsColor});
+  const shoeMat = new THREE.MeshLambertMaterial({ color: '#1e293b'});
+  const shirtMat = new THREE.MeshLambertMaterial({
     map: createShirtTexture(skin.shirtStyle),
-    roughness: 0.72,
   });
-  const faceMat = new THREE.MeshStandardMaterial({
+  const faceMat = new THREE.MeshLambertMaterial({
     map: createFaceTexture(skin.skinTone, skin.hairColor, skin.genero === 'feminino'),
-    roughness: 0.75,
   });
 
   // Pernas em dois segmentos (coxa + canela, joelho no meio), pivô da
@@ -884,7 +882,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
 
   // Barba branca do Papai Noel — só aparece quando a camisa é
   // 'papai_noel' (ver updateLook). Mamãe Noel não tem barba.
-  const beardMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.95 });
+  const beardMat = new THREE.MeshLambertMaterial({ color: '#f8fafc'});
   const beardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.08), beardMat);
   beardMesh.position.set(0, 0.08, 0.26);
   beardMesh.visible = skin.shirtStyle === 'papai_noel';
@@ -941,7 +939,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   // cintura, na cor da saia (pantsColor), com a canela de pele
   // aparecendo embaixo. Presa no tronco, acompanha andar, agachar,
   // nadar e montar. Roupa normal de jogo, sem exagero.
-  const saiaMat = new THREE.MeshStandardMaterial({ color: skin.pantsColor, roughness: 0.8, side: THREE.DoubleSide });
+  const saiaMat = new THREE.MeshLambertMaterial({ color: skin.pantsColor, side: THREE.DoubleSide });
   const saiaMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.46, 0.42, 4, 1, true), saiaMat);
   saiaMesh.rotation.y = Math.PI / 4;
   saiaMesh.position.set(0, 0.66, 0);
@@ -966,15 +964,15 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       hatGroup.remove(ch);
     }
     if (hatStyle === 'bone') {
-      const capMat = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.7 });
+      const capMat = new THREE.MeshLambertMaterial({ color: '#16a34a'});
       const crown = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.52), capMat);
       crown.position.y = 0.04;
-      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.26), new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.6 }));
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.26), new THREE.MeshLambertMaterial({ color: '#facc15'}));
       brim.position.set(0, -0.01, 0.28);
       hatGroup.add(crown, brim);
     } else if (hatStyle === 'palha') {
-      const strawMat = new THREE.MeshStandardMaterial({ color: '#e7c676', roughness: 0.92 });
-      const bandMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.7 });
+      const strawMat = new THREE.MeshLambertMaterial({ color: '#e7c676'});
+      const bandMat = new THREE.MeshLambertMaterial({ color: '#dc2626'});
       const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.5, 0.05, 12), strawMat);
       brim.position.y = 0.01;
       const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.18, 12), strawMat);
@@ -983,7 +981,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       band.position.y = 0.05;
       hatGroup.add(brim, crown, band);
     } else if (hatStyle === 'cangaceiro') {
-      const leatherMat = new THREE.MeshStandardMaterial({ color: '#7c4521', roughness: 0.82 });
+      const leatherMat = new THREE.MeshLambertMaterial({ color: '#7c4521'});
       const goldMat = new THREE.MeshStandardMaterial({ color: '#eab308', metalness: 0.7, roughness: 0.3 });
       const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 0.2, 8), leatherMat);
       crown.position.y = 0.08;
@@ -1004,7 +1002,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       visor.position.set(0, -0.14, 0.24);
       hatGroup.add(dome, visor);
     } else if (hatStyle === 'chef') {
-      const white = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.8 });
+      const white = new THREE.MeshLambertMaterial({ color: '#f8fafc'});
       const band = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.14, 0.54), white);
       band.position.y = 0.02;
       const top = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.3, 0.62), white);
@@ -1013,7 +1011,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       puff.position.y = 0.46;
       hatGroup.add(band, top, puff);
     } else if (hatStyle === 'capacete') {
-      const yellow = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.45 });
+      const yellow = new THREE.MeshLambertMaterial({ color: '#facc15'});
       const dome = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.56), yellow);
       dome.position.y = 0.08;
       const brim = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.06, 0.66), yellow);
@@ -1040,8 +1038,8 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
     } else if (hatStyle === 'gorro_natal') {
       // Gorro de Papai Noel: aba de pele branca, cone vermelho caído
       // para trás e pompom branco na ponta.
-      const redMat = new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.75 });
-      const furMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.95 });
+      const redMat = new THREE.MeshLambertMaterial({ color: '#b91c1c'});
+      const furMat = new THREE.MeshLambertMaterial({ color: '#f8fafc'});
       const brim = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.1, 0.54), furMat);
       brim.position.y = 0.02;
       const cone = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.16, 0.48), redMat);
@@ -1609,8 +1607,8 @@ export function createVehicleModel(type: VehicleType, color: string): VehicleRig
 
   if (type === 'lancha') {
     const whiteHullMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28, metalness: 0.1 });
-    const seatMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.7 });
-    const teakMat = new THREE.MeshStandardMaterial({ color: '#9a5b2e', roughness: 0.75 });
+    const seatMat = new THREE.MeshLambertMaterial({ color: '#1e293b'});
+    const teakMat = new THREE.MeshLambertMaterial({ color: '#9a5b2e'});
 
     // Pointed boat hull using ExtrudeGeometry
     const hullShape = new THREE.Shape();
@@ -1679,11 +1677,11 @@ export function createVehicleModel(type: VehicleType, color: string): VehicleRig
 
     group.add(hull, accentDeck, teakFloor, windshield, rearBench, bowLight, motorHousing, motorCap, propeller);
   } else if (type === 'navio_explorador') {
-    const hullMat = new THREE.MeshStandardMaterial({ color, roughness: 0.72 });
-    const deckMat = new THREE.MeshStandardMaterial({ color: '#b47b44', roughness: 0.78 });
-    const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#451a03', roughness: 0.85 });
-    const sailMat = new THREE.MeshStandardMaterial({ color: '#fefce8', roughness: 0.85, side: THREE.DoubleSide });
-    const greenEmblemMat = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.65 });
+    const hullMat = new THREE.MeshLambertMaterial({ color});
+    const deckMat = new THREE.MeshLambertMaterial({ color: '#b47b44'});
+    const darkWoodMat = new THREE.MeshLambertMaterial({ color: '#451a03'});
+    const sailMat = new THREE.MeshLambertMaterial({ color: '#fefce8', side: THREE.DoubleSide });
+    const greenEmblemMat = new THREE.MeshLambertMaterial({ color: '#16a34a'});
     const goldEmblemMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.4, metalness: 0.4 });
 
     // Wooden ship hull
@@ -1783,8 +1781,8 @@ export function createVehicleModel(type: VehicleType, color: string): VehicleRig
 
 export function createFirstPersonHand(skin: SkinConfig) {
   const handGroup = new THREE.Group();
-  const armMat = new THREE.MeshStandardMaterial({ color: skin.skinTone, roughness: 0.78 });
-  const sleeveMat = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.75 });
+  const armMat = new THREE.MeshLambertMaterial({ color: skin.skinTone});
+  const sleeveMat = new THREE.MeshLambertMaterial({ color: '#16a34a'});
 
   // Right hand (main)
   const rightGroup = new THREE.Group();
@@ -1906,7 +1904,7 @@ export function createSoccerBallModel(): THREE.Mesh {
   tex.colorSpace = THREE.SRGBColorSpace;
   const ball = new THREE.Mesh(
     new THREE.SphereGeometry(0.36, 16, 16),
-    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 }),
+    new THREE.MeshLambertMaterial({ map: tex}),
   );
   ball.castShadow = true;
   return ball;
@@ -1945,7 +1943,7 @@ export function createBrazilFlagModel() {
   tex.colorSpace = THREE.SRGBColorSpace;
   const flag = new THREE.Mesh(
     new THREE.PlaneGeometry(2.4, 1.6, 8, 2),
-    new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.65 }),
+    new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide}),
   );
   flag.position.set(1.22, 5.2, 0);
   group.add(pole, flag);
@@ -1954,9 +1952,9 @@ export function createBrazilFlagModel() {
 
 export function createToucanModel() {
   const group = new THREE.Group();
-  const blackMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.7 });
-  const yellowMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.6 });
-  const beakMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.5 });
+  const blackMat = new THREE.MeshLambertMaterial({ color: '#18181b'});
+  const yellowMat = new THREE.MeshLambertMaterial({ color: '#facc15'});
+  const beakMat = new THREE.MeshLambertMaterial({ color: '#f97316'});
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.56), blackMat);
   const chest = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.22), yellowMat);
@@ -1983,7 +1981,7 @@ export function createToucanModel() {
 export function createCapybaraModel() {
   const group = new THREE.Group();
   const furMat = materialAnimal('capivara', '#7c5338', 'pelagem');
-  const darkMat = new THREE.MeshStandardMaterial({ color: '#3b2517', roughness: 0.85 });
+  const darkMat = new THREE.MeshLambertMaterial({ color: '#3b2517'});
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.88), furMat);
   body.position.set(0, 0.4, 0);
@@ -2034,9 +2032,9 @@ export function createCapybaraModel() {
 export function createJacareModel() {
   const group = new THREE.Group();
   const skinMat = materialAnimal('jacare', '#3f6212', 'escamas', '#65a30d');
-  const darkMat = new THREE.MeshStandardMaterial({ color: '#365314', roughness: 0.85 });
-  const bellyMat = new THREE.MeshStandardMaterial({ color: '#a3a380', roughness: 0.9 });
-  const eyeMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.4 });
+  const darkMat = new THREE.MeshLambertMaterial({ color: '#365314'});
+  const bellyMat = new THREE.MeshLambertMaterial({ color: '#a3a380'});
+  const eyeMat = new THREE.MeshLambertMaterial({ color: '#facc15'});
 
   // Corpo longo e baixo
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.3, 1.5), skinMat);
@@ -2162,7 +2160,7 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
   const bodyMat = materialAnimal(kind, v.bodyColor, desenho.padrao, desenho.cor);
   const headMat = materialAnimal(`${kind}-cabeca`, v.headColor, kind === 'ovelha' ? 'pelagem' : desenho.padrao, desenho.cor);
   const legMat = materialAnimal(`${kind}-perna`, v.legColor, 'pelagem');
-  const darkMat = new THREE.MeshStandardMaterial({ color: '#1c1917', roughness: 0.85 });
+  const darkMat = new THREE.MeshLambertMaterial({ color: '#1c1917'});
 
   const bodyY = v.legSize[1] + v.body[1] / 2;
   const body = new THREE.Mesh(new THREE.BoxGeometry(...v.body), bodyMat);
@@ -2217,7 +2215,7 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
   if (v.snout) {
     const snout = new THREE.Mesh(
       new THREE.BoxGeometry(v.headSize[0] * 0.62, v.headSize[1] * 0.42, 0.22),
-      new THREE.MeshStandardMaterial({ color: v.snout, roughness: 0.9 }),
+      new THREE.MeshLambertMaterial({ color: v.snout}),
     );
     snout.position.set(v.headPos[0], v.headPos[1] - v.headSize[1] * 0.08, v.headPos[2] + v.headSize[2] / 2 + 0.09);
     group.add(snout);
@@ -2225,7 +2223,7 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
   if (v.beak) {
     const beak = new THREE.Mesh(
       new THREE.BoxGeometry(0.12, 0.08, 0.14),
-      new THREE.MeshStandardMaterial({ color: v.beak, roughness: 0.7 }),
+      new THREE.MeshLambertMaterial({ color: v.beak}),
     );
     beak.position.set(v.headPos[0], v.headPos[1] - 0.02, v.headPos[2] + v.headSize[2] / 2 + 0.05);
     group.add(beak);
@@ -2250,7 +2248,7 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
     }
   }
   if (v.horns) {
-    const hornMat = new THREE.MeshStandardMaterial({ color: v.horns, roughness: 0.7 });
+    const hornMat = new THREE.MeshLambertMaterial({ color: v.horns});
     for (const sx of [-0.12, 0.12]) {
       const horn = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.06), hornMat);
       horn.position.set(v.headPos[0] + sx, v.headPos[1] + v.headSize[1] / 2 + 0.06, v.headPos[2]);
@@ -2260,7 +2258,7 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
   if (v.mane) {
     const mane = new THREE.Mesh(
       new THREE.BoxGeometry(0.12, v.body[1] * 0.8, v.body[2] * 0.7),
-      new THREE.MeshStandardMaterial({ color: v.mane, roughness: 1 }),
+      new THREE.MeshLambertMaterial({ color: v.mane}),
     );
     mane.position.set(0, bodyY + v.body[1] * 0.25, -v.body[2] * 0.1);
     group.add(mane);
@@ -2479,7 +2477,7 @@ export function createAquaticModel(kind: AquaticKind): {
   const [bw, bh, bl] = v.body;
   const desenhoAq = PADRAO_AQUATICO[kind] ?? { padrao: 'escamas' as PadraoAnimal };
   const bodyMat = materialAnimal(`aq-${kind}`, v.bodyColor, desenhoAq.padrao, desenhoAq.cor);
-  const darkMat = new THREE.MeshStandardMaterial({ color: '#1c1917', roughness: 0.85 });
+  const darkMat = new THREE.MeshLambertMaterial({ color: '#1c1917'});
   const tailMat = materialAnimal(`aq-${kind}-cauda`, v.tailColor ?? v.bodyColor, 'escamas');
   const fins: THREE.Mesh[] = [];
   let tail: THREE.Mesh | null = null;
@@ -2491,7 +2489,7 @@ export function createAquaticModel(kind: AquaticKind): {
   if (v.bellyColor) {
     const belly = new THREE.Mesh(
       new THREE.BoxGeometry(bw * 0.8, bh * 0.4, bl * 0.85),
-      new THREE.MeshStandardMaterial({ color: v.bellyColor, roughness: 0.9 }),
+      new THREE.MeshLambertMaterial({ color: v.bellyColor}),
     );
     belly.position.set(0, -bh * 0.28, 0);
     group.add(belly);
@@ -2507,7 +2505,7 @@ export function createAquaticModel(kind: AquaticKind): {
   if (v.shell) {
     const shell = new THREE.Mesh(
       new THREE.BoxGeometry(bw + 0.08, bh * 0.55, bl + 0.04),
-      new THREE.MeshStandardMaterial({ color: v.shell, roughness: 0.9 }),
+      new THREE.MeshLambertMaterial({ color: v.shell}),
     );
     shell.position.set(0, bh * 0.3, 0);
     shell.castShadow = true;
@@ -2619,7 +2617,7 @@ export function createAquaticModel(kind: AquaticKind): {
   if (v.snout) {
     const snout = new THREE.Mesh(
       new THREE.BoxGeometry(bw * 0.45, bh * 0.35, 0.32),
-      new THREE.MeshStandardMaterial({ color: v.snout, roughness: 0.9 }),
+      new THREE.MeshLambertMaterial({ color: v.snout}),
     );
     snout.position.set(0, -bh * 0.05, bl / 2 + 0.14);
     group.add(snout);
@@ -2632,7 +2630,7 @@ export function createAquaticModel(kind: AquaticKind): {
   }
 
   if (v.spots) {
-    const spotMat = new THREE.MeshStandardMaterial({ color: v.spots, roughness: 0.9 });
+    const spotMat = new THREE.MeshLambertMaterial({ color: v.spots});
     for (const sx of [-1, 1]) {
       for (const sz of [-0.15, 0.1]) {
         const spot = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.1, 0.12), spotMat);
@@ -2702,7 +2700,7 @@ export function createAquaticModel(kind: AquaticKind): {
     for (const sx of [-1, 1]) {
       const claw = new THREE.Mesh(
         new THREE.BoxGeometry(0.18, 0.12, 0.22),
-        new THREE.MeshStandardMaterial({ color: '#991b1b', roughness: 0.9 }),
+        new THREE.MeshLambertMaterial({ color: '#991b1b'}),
       );
       claw.position.set(sx * (bw / 2 + 0.05), 0, bl / 2 + 0.08);
       group.add(claw);
@@ -2761,7 +2759,7 @@ export interface NightMobRig {
 
 export function createNightMobModel(kind: NightMobKind): NightMobRig {
   const group = new THREE.Group();
-  const flashMaterials: THREE.MeshStandardMaterial[] = [];
+  const flashMaterials: (THREE.MeshStandardMaterial | THREE.MeshLambertMaterial)[] = [];
 
 
   // VULTROX — Guardiao da Escuridao (imagem do Gilberto): alto e
@@ -2946,7 +2944,7 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   }
 
   if (kind === 'spider') {
-    const bodyMat = new THREE.MeshStandardMaterial({ color: '#1e1b24', roughness: 0.85 });
+    const bodyMat = new THREE.MeshLambertMaterial({ color: '#1e1b24'});
     const eyeMat = new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#dc2626', emissiveIntensity: 0.9, roughness: 0.3 });
     flashMaterials.push(bodyMat);
 
@@ -3127,7 +3125,7 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
     const boca = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.4), bocaMat);
     boca.position.set(0, -0.145, 0.34);
     cabeca.add(boca);
-    const presaMat = new THREE.MeshStandardMaterial({ color: '#fefce8', roughness: 0.35 });
+    const presaMat = new THREE.MeshLambertMaterial({ color: '#fefce8'});
     for (const sx of [-1, 1]) {
       const presa = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.17, 6), presaMat);
       presa.position.set(sx * 0.11, -0.19, 0.52);
@@ -3303,9 +3301,9 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   const shirtCol = isGoldBoss ? '#f59e0b' : isSkeleton ? '#23202b' : '#1e3a5f'; // esqueleto: fundo escuro p/ costelas destacarem
   const pantsCol = isGoldBoss ? '#b45309' : isSkeleton ? '#e7dec8' : '#312e81';
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.78 });
-  const torsoMat = new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.8 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: pantsCol, roughness: 0.85 });
+  const skinMat = new THREE.MeshLambertMaterial({ color: skinCol});
+  const torsoMat = new THREE.MeshLambertMaterial({ color: shirtCol});
+  const pantsMat = new THREE.MeshLambertMaterial({ color: pantsCol});
   const eyeMat = new THREE.MeshStandardMaterial({
     color: isGoldBoss ? '#22c55e' : isSkeleton ? '#0f172a' : '#ef4444',
     emissive: isGoldBoss ? '#16a34a' : isSkeleton ? '#000000' : '#991b1b',
@@ -3365,8 +3363,8 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   let flechaEncaixada: THREE.Group | null = null;
   let cordaArco: THREE.Mesh | null = null;
   if (isSkeleton) {
-    const madeiraArco = new THREE.MeshStandardMaterial({ color: '#9a6a3b', roughness: 0.7 });
-    const madeiraClara = new THREE.MeshStandardMaterial({ color: '#a97c50', roughness: 0.7 });
+    const madeiraArco = new THREE.MeshLambertMaterial({ color: '#9a6a3b'});
+    const madeiraClara = new THREE.MeshLambertMaterial({ color: '#a97c50'});
     arcoGrupo = new THREE.Group();
     arcoGrupo.position.set(0, -0.6, 0.02);
     // Punho central + braços do arco curvando para frente nas pontas.
@@ -3395,7 +3393,7 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
     flechaEncaixada = new THREE.Group();
     const haste = new THREE.Mesh(
       new THREE.BoxGeometry(0.025, 0.72, 0.025),
-      new THREE.MeshStandardMaterial({ color: '#d6c7a8', roughness: 0.8 }),
+      new THREE.MeshLambertMaterial({ color: '#d6c7a8'}),
     );
     haste.position.y = -0.3;
     const pontaFlecha = new THREE.Mesh(
@@ -3408,7 +3406,7 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
     for (const px of [-0.045, 0.045]) {
       const pena = new THREE.Mesh(
         new THREE.BoxGeometry(0.07, 0.12, 0.015),
-        new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.9 }),
+        new THREE.MeshLambertMaterial({ color: '#f8fafc'}),
       );
       pena.position.set(px, 0.02, 0);
       pena.rotation.y = px < 0 ? 0.5 : -0.5;
@@ -3517,7 +3515,7 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   for (const leg of isSkeleton ? [] : [leftLeg, rightLeg]) {
     const shoe = new THREE.Mesh(
       new THREE.BoxGeometry(limbW + 0.03, 0.1, limbW + 0.1),
-      new THREE.MeshStandardMaterial({ color: isSkeleton ? '#cbd5e1' : '#292524', roughness: 0.8 }),
+      new THREE.MeshLambertMaterial({ color: isSkeleton ? '#cbd5e1' : '#292524'}),
     );
     shoe.position.set(0, -0.7, 0.03);
     leg.add(shoe);
@@ -3602,9 +3600,9 @@ export interface ShipwreckRig {
 
 export function createShipwreckModel(): ShipwreckRig {
   const group = new THREE.Group();
-  const hullMat = new THREE.MeshStandardMaterial({ color: '#5c381b', roughness: 0.92 });
-  const plankMat = new THREE.MeshStandardMaterial({ color: '#7c4d29', roughness: 0.88 });
-  const mossMat = new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.9 });
+  const hullMat = new THREE.MeshLambertMaterial({ color: '#5c381b'});
+  const plankMat = new THREE.MeshLambertMaterial({ color: '#7c4d29'});
+  const mossMat = new THREE.MeshLambertMaterial({ color: '#15803d'});
   const goldTrimMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.3, metalness: 0.75 });
 
   // Sunken tilted oak hull half-buried on the ocean floor

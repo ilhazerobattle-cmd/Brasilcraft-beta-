@@ -2826,7 +2826,6 @@ export class BrasilWorldEngine {
       for (const agua of [this.materials.waterMaterial, this.materials.waterFlowMaterial]) {
         agua.transparent = bonita;
         agua.opacity = bonita ? 0.78 : 1;
-        agua.roughness = bonita ? 0.12 : 0.9;
         agua.needsUpdate = true;
       }
       // Raio de sol na água: qualidade Leve/otimização mantém só o
@@ -11766,42 +11765,58 @@ export class BrasilWorldEngine {
    * alcancava la); perto, volta tudo.
    */
   private sombraRigPorDistancia(group: THREE.Group, dist: number, detalhe = true) {
-    const perto = dist < 38;
-    // Detalhe longe: pecinha pequena (sapato, manga, olho, enfeite
-    // de chapeu) some alem de 26 m — a essa distancia ela tem 2-3
-    // pixels na tela, mas custava um desenho inteiro por peca, em
-    // dezenas de bichos/aldeoes na tela. Perto volta tudo.
-    const detalheCheio = !detalhe || dist <= 26;
+    // Render leve, LOD em camadas (perto continua igualzinho):
+    // - sombra so ate 34 m (alcance da camera de sombra) e pecinha
+    //   pequena nunca entra na passada de sombra (sombra dela nem
+    //   se ve, mas custava um desenho por peca);
+    // - pecinha pequena (sapato, olho, enfeite) some alem de 18 m;
+    // - peca media (manga, orelha, rabo, chapeu) some alem de 36 m,
+    //   sobra o corpo/cabeca/pernas — o bicho continua reconhecivel
+    //   de longe, com metade dos desenhos.
+    const perto = dist < 34;
+    const detalheCheio = !detalhe || dist <= 18;
+    const medioCheio = !detalhe || dist <= 36;
     const nomeVisivel = dist <= 42;
-    const estado = `${perto ? 1 : 0}${detalheCheio ? 1 : 0}${nomeVisivel ? 1 : 0}`;
+    const estado = `${perto ? 1 : 0}${detalheCheio ? 1 : 0}${medioCheio ? 1 : 0}${nomeVisivel ? 1 : 0}`;
     if (group.userData.__lodEstado === estado) return;
     group.userData.__lodEstado = estado;
     let pecas = group.userData.__pecasSombra as THREE.Mesh[] | undefined;
     let pequenas = group.userData.__pecasPequenas as { m: THREE.Mesh; visivel: boolean }[] | undefined;
+    let medias = group.userData.__pecasMedias as { m: THREE.Mesh; visivel: boolean }[] | undefined;
     let nomes = group.userData.__nomesRig as THREE.Sprite[] | undefined;
-    if (!pecas || !pequenas || !nomes) {
+    if (!pecas || !pequenas || !medias || !nomes) {
       pecas = [];
       pequenas = [];
+      medias = [];
       nomes = [];
       group.traverse((o) => {
         if ((o as THREE.Sprite).isSprite) nomes!.push(o as THREE.Sprite);
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
-        if (m.castShadow) pecas!.push(m);
         const geo = m.geometry as THREE.BufferGeometry;
         if (!geo.boundingBox) geo.computeBoundingBox();
         const bb = geo.boundingBox;
-        if (bb) {
-          const maior = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z);
-          if (maior <= 0.28) pequenas!.push({ m, visivel: m.visible });
-        }
+        const maior = bb
+          ? Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z)
+          : 1;
+        if (m.castShadow && maior > 0.28) pecas!.push(m);
+        else if (m.castShadow) m.castShadow = false;
+        // Media = peca fina (orelha, rabo, aba de chapeu, manga
+        // curta): cabeca/corpo sao gordinhos e NUNCA somem.
+        const dims = bb
+          ? [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z].sort((a, b) => a - b)
+          : [1, 1, 1];
+        if (maior <= 0.28) pequenas!.push({ m, visivel: m.visible });
+        else if (maior <= 0.55 && dims[0] <= 0.18) medias!.push({ m, visivel: m.visible });
       });
       group.userData.__pecasSombra = pecas;
       group.userData.__pecasPequenas = pequenas;
+      group.userData.__pecasMedias = medias;
       group.userData.__nomesRig = nomes;
     }
     for (const m of pecas) m.castShadow = perto;
     for (const p of pequenas) p.m.visible = detalheCheio ? p.visivel : false;
+    for (const p of medias) p.m.visible = medioCheio ? p.visivel : false;
     for (const n of nomes) n.visible = nomeVisivel;
   }
 

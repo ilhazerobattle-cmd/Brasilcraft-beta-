@@ -1419,7 +1419,8 @@ function* buildChunkMeshSteps(
     waterMesh = new THREE.Mesh(geo, materials.waterMaterial);
     waterMesh.frustumCulled = false;
     waterMesh.matrixAutoUpdate = false;
-    waterMesh.receiveShadow = true;
+    // Agua nao recebe sombra: transparente recebendo sombra custava
+    // amostragem do mapa em toda a superficie e quase nao se via.
     waterMesh.renderOrder = 2;
     group.add(waterMesh);
   }
@@ -1435,7 +1436,6 @@ function* buildChunkMeshSteps(
     flowWaterMesh = new THREE.Mesh(geo, materials.waterFlowMaterial);
     flowWaterMesh.frustumCulled = false;
     flowWaterMesh.matrixAutoUpdate = false;
-    flowWaterMesh.receiveShadow = true;
     flowWaterMesh.renderOrder = 2;
     group.add(flowWaterMesh);
   }

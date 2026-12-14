@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121203,
-  "marca": "so-barcos · 13/12",
+  "versionCode": 2026121204,
+  "marca": "render-leve · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "SO BARCOS E LANCHAS! Saíram os aviões (Teco-Teco e Caça Tucano) e os carros (Fusca, Fusca Tunado, Buggy e Picape): agora os únicos veículos são a Lancha Copacabana e o Navio Explorador, atracados no Pier da Praia e na Amazônia, e dá pra montar os dois na Mesa de Construção ou chamar no Porto do menu. Carro ou avião que estava no teu mundo antigo some sozinho sem quebrar o save. Instala por cima pra nao perder o mundo!"
+  "novidades": "RENDERIZACAO MAIS LEVE, SEM LAG! O material do mundo trocou o brilho caro de plastico por um material leve (mesma cor natural e mesma textura, sem ficar borrado nem escuro), bicho e aldeao de longe simplificam as pecinhas que nem da pra ver (perto continua igualzinho, com cabeca e corpo sempre), pecinha pequena nao entra mais na sombra e a agua nao recebe sombra a toa. Resultado: bem menos desenhos por frame na vila, na praia e na Capital. Instala por cima pra nao perder o mundo!"
 }

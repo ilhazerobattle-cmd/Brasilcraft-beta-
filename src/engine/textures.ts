@@ -606,20 +606,20 @@ function drawOreTile(
 
 export interface WorldMaterials {
   atlasTexture: THREE.CanvasTexture;
-  opaqueMaterial: THREE.MeshStandardMaterial;
-  waterMaterial: THREE.MeshStandardMaterial;
+  opaqueMaterial: THREE.MeshLambertMaterial;
+  waterMaterial: THREE.MeshLambertMaterial;
   // Água caindo/escorrendo (cascata no buraco): azul liso, SEM as
   // listras de onda — onda é só na superfície calma (mar/rio/lagoa).
-  waterFlowMaterial: THREE.MeshStandardMaterial;
+  waterFlowMaterial: THREE.MeshLambertMaterial;
   // Textura própria da água (fora do atlas): é ela que o motor desloca
   // a cada frame para as listras de onda andarem na superfície.
   waterTexture: THREE.CanvasTexture;
   // Lava bonitinha igual ao Minecraft: textura própria pixelada
   // (crosta vermelha escura, laranja vivo, veios amarelos e bolhas),
   // fora do atlas para andar devagar sem mexer nos outros blocos.
-  lavaMaterial: THREE.MeshStandardMaterial;
+  lavaMaterial: THREE.MeshLambertMaterial;
   lavaTexture: THREE.CanvasTexture;
-  glassMaterial: THREE.MeshStandardMaterial;
+  glassMaterial: THREE.MeshLambertMaterial;
 }
 
 // Canvas do atlas guardado para recortar a textura de um bloco só
@@ -2463,13 +2463,15 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   atlasTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   atlasTexture.needsUpdate = true;
 
-  const opaqueMaterial = new THREE.MeshStandardMaterial({
+  // Render leve: material do mundo e Lambert (difuso simples), nao o
+  // PBR caro do MeshStandardMaterial — no Adreno 610 do Moto G9 o
+  // fragmento PBR em tela cheia era o maior custo da renderizacao.
+  // Visual: mesma textura/cor natural, sem brilho especular de plastico.
+  const opaqueMaterial = new THREE.MeshLambertMaterial({
     map: atlasTexture,
     // Recorta os pixels transparentes das plantas cruzadas e do portão.
     alphaTest: 0.5,
     vertexColors: true,
-    roughness: 0.85,
-    metalness: 0.05,
   });
 
   // Água cor do Minecraft (#3f76e4) COM ondas de verdade: textura própria
@@ -2509,10 +2511,8 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   waterTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   waterTexture.needsUpdate = true;
 
-  const waterMaterial = new THREE.MeshStandardMaterial({
+  const waterMaterial = new THREE.MeshLambertMaterial({
     map: waterTexture,
-    roughness: 0.12,
-    metalness: 0.05,
     transparent: true,
     opacity: 0.78,
     depthWrite: false,
@@ -2521,10 +2521,8 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
 
   // Água que cai no buraco / escorre: mesmo azul e transparência da
   // água calma, mas sem textura de ondas (pedido do Gilberto).
-  const waterFlowMaterial = new THREE.MeshStandardMaterial({
+  const waterFlowMaterial = new THREE.MeshLambertMaterial({
     color: 0x4c79d4,
-    roughness: 0.12,
-    metalness: 0.05,
     transparent: true,
     opacity: 0.78,
     depthWrite: false,
@@ -2594,20 +2592,16 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   // Lava brilha sozinha (emissive com a própria textura): o mar de
   // lava, o lago do vulcão e os rios ficam laranja vivo mesmo no
   // escuro da caverna, igual ao Minecraft.
-  const lavaMaterial = new THREE.MeshStandardMaterial({
+  const lavaMaterial = new THREE.MeshLambertMaterial({
     map: lavaTexture,
     emissive: 0xffffff,
     emissiveMap: lavaTexture,
     emissiveIntensity: 0.34,
-    roughness: 0.55,
-    metalness: 0,
     side: THREE.DoubleSide,
   });
 
-  const glassMaterial = new THREE.MeshStandardMaterial({
+  const glassMaterial = new THREE.MeshLambertMaterial({
     color: 0xbae6fd,
-    roughness: 0.1,
-    metalness: 0.15,
     transparent: true,
     opacity: 0.45,
     depthWrite: false,

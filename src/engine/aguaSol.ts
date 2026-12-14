@@ -102,7 +102,7 @@ function injetarVaryings(shader: { vertexShader: string; fragmentShader: string 
  * nas paredes da cascata). A transparência continua a mesma.
  */
 export function aplicarBrilhoSolNaAgua(
-  material: THREE.MeshStandardMaterial,
+  material: THREE.MeshLambertMaterial,
   uniformes: UniformesAguaSol,
   chave: string,
 ) {
@@ -164,7 +164,7 @@ export function aplicarBrilhoSolNaAgua(
  * jogador está longe da água, para caverna seca não ganhar luz falsa.
  */
 export function aplicarCausticasNoFundo(
-  material: THREE.MeshStandardMaterial,
+  material: THREE.MeshLambertMaterial,
   uniformes: UniformesAguaSol,
 ) {
   material.onBeforeCompile = (shader) => {
