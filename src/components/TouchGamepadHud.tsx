@@ -43,6 +43,8 @@ interface TouchGamepadHudProps {
   onAction: (
     action: 'jump' | 'break' | 'place' | 'vehicle' | 'horn' | 'camera' | 'unstuck' | 'swap' | 'drop' | 'eat' | 'fly',
   ) => void;
+  /** Diagnóstico fotografável do toque (vetor/Quebrar/fonte). */
+  diagToque?: string;
 }
 
 type DragState = {
@@ -76,9 +78,9 @@ export function TouchGamepadHud({
   onShieldHold,
   onVirtualKey,
   onAction,
+  diagToque,
 }: TouchGamepadHudProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
-  const quebrarPointerId = useRef<number | null>(null);
   const stickPointerId = useRef<number | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -107,6 +109,29 @@ export function TouchGamepadHud({
     setKnob({ x: 0, y: 0 });
     onMove(0, 0);
   };
+
+  // MECANISMO NOVO (14/12, falha repetida no Moto G9: analogico so
+  // pra frente, Quebrar/atacar mortos no toque): Pointer Events +
+  // setPointerCapture saiem do HUD. No aparelho dele, com a captura
+  // nativa do mouse ligada por cima, os pointer events do dedo
+  // chegavam convertidos/cancelados - so o primeiro vetor (frente)
+  // registrava. Agora e Touch Events nativos com identifier (o
+  // mesmo canal da camera no canvas, que funciona no aparelho) +
+  // mouse pro emulador/PC. Cada dedo manda no seu botao.
+  const segurar = (fn: (held: boolean) => void) => ({
+    onTouchStart: (e: React.TouchEvent) => { e.preventDefault(); e.stopPropagation(); fn(true); },
+    onTouchEnd: (e: React.TouchEvent) => { e.preventDefault(); fn(false); },
+    onTouchCancel: () => fn(false),
+    onMouseDown: (e: React.MouseEvent) => { e.preventDefault(); fn(true); },
+    onMouseUp: () => fn(false),
+    onMouseLeave: () => fn(false),
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
+  const tocar = (fn: () => void) => ({
+    onTouchStart: (e: React.TouchEvent) => { e.preventDefault(); e.stopPropagation(); fn(); },
+    onMouseDown: (e: React.MouseEvent) => { e.preventDefault(); fn(); },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
 
   // --- Modo de edição: arrastar os grupos (analógico / botões) para mover ---
   const offsetFor = (group: 'stick' | 'actions'): HudOffset => {
@@ -150,6 +175,11 @@ export function TouchGamepadHud({
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-[54px] z-20 flex items-end justify-between px-2">
+      {diagToque && (
+        <div className="pointer-events-none fixed left-1/2 top-[54px] z-30 -translate-x-1/2 whitespace-nowrap rounded bg-slate-950/70 px-1.5 py-0.5 text-[9px] font-bold text-cyan-200">
+          🕹️ {diagToque}
+        </div>
+      )}
       {/* Left: Virtual Analog Stick */}
       <div style={{ transform: `translate(${stickOff.x}px, ${-stickOff.y}px)` }}>
         <div
@@ -158,32 +188,44 @@ export function TouchGamepadHud({
         >
           <div
             ref={padRef}
-            onPointerDown={(e) => {
+            onTouchStart={(e) => {
               if (editMode) return;
               e.preventDefault();
-              // So o dedo que comecou no analogico manda nele: outro
-              // dedo (camera/Quebrar) nao reseta nem inverte o rumo.
-              stickPointerId.current = e.pointerId;
-              e.currentTarget.setPointerCapture(e.pointerId);
+              e.stopPropagation();
+              const t = e.changedTouches[0];
+              if (!t) return;
+              stickPointerId.current = t.identifier;
+              updateStick(t.clientX, t.clientY);
+            }}
+            onTouchMove={(e) => {
+              if (editMode) return;
+              e.preventDefault();
+              for (let i = 0; i < e.changedTouches.length; i++) {
+                const t = e.changedTouches[i];
+                if (t.identifier === stickPointerId.current) updateStick(t.clientX, t.clientY);
+              }
+            }}
+            onTouchEnd={(e) => {
+              for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === stickPointerId.current) {
+                  stickPointerId.current = null;
+                  resetStick();
+                }
+              }
+            }}
+            onTouchCancel={() => { stickPointerId.current = null; resetStick(); }}
+            onMouseDown={(e) => {
+              if (editMode) return;
+              e.preventDefault();
+              stickPointerId.current = -1;
               updateStick(e.clientX, e.clientY);
             }}
-            onPointerMove={(e) => {
-              if (editMode) return;
-              if (stickPointerId.current !== e.pointerId) return;
-              if (e.buttons === 0 && e.pointerType === 'mouse') return;
+            onMouseMove={(e) => {
+              if (stickPointerId.current !== -1 || e.buttons === 0) return;
               updateStick(e.clientX, e.clientY);
             }}
-            onPointerUp={(e) => {
-              if (editMode) return;
-              if (stickPointerId.current !== e.pointerId) return;
-              stickPointerId.current = null;
-              resetStick();
-            }}
-            onPointerCancel={(e) => {
-              if (stickPointerId.current !== e.pointerId) return;
-              stickPointerId.current = null;
-              resetStick();
-            }}
+            onMouseUp={() => { if (stickPointerId.current === -1) { stickPointerId.current = null; resetStick(); } }}
+            onMouseLeave={() => { if (stickPointerId.current === -1) { stickPointerId.current = null; resetStick(); } }}
             onContextMenu={(e) => e.preventDefault()}
             className="pointer-events-auto relative flex h-[84px] w-[84px] touch-none select-none items-center justify-center rounded-full border-2 border-white/25 bg-slate-950/75 shadow-xl"
           >
@@ -220,16 +262,14 @@ export function TouchGamepadHud({
             {inVehicle ? (
               <>
                   <button
-                    onPointerDown={() => onVirtualKey('boost', true)}
-                    onPointerUp={() => onVirtualKey('boost', false)}
-                    onPointerCancel={() => onVirtualKey('boost', false)}
+                    {...segurar((h) => onVirtualKey('boost', h))}
                     className={`${btnPrimary} border-amber-400/50 bg-amber-600/85`}
                   >
                     <Zap className="h-[14px] w-[14px]" />
                     <span>Turbo</span>
                   </button>
                   <button
-                    onClick={() => onAction('horn')}
+                    {...tocar(() => onAction('horn'))}
                     className={`${btnPrimary} border-white/20 bg-slate-900/90 text-slate-100`}
                   >
                     <Volume2 className="h-[14px] w-[14px] text-sky-400" />
@@ -240,10 +280,7 @@ export function TouchGamepadHud({
               <>
                 {holdingFood && (
                   <button
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      onAction('eat');
-                    }}
+                    {...tocar(() => onAction('eat'))}
                     className="col-span-2 flex h-[28px] touch-none select-none items-center justify-center gap-1 rounded-xl border border-orange-400/60 bg-orange-600/85 px-2 text-[10px] font-bold text-white active:scale-95"
                   >
                     <Utensils className="h-[14px] w-[14px]" />
@@ -252,13 +289,7 @@ export function TouchGamepadHud({
                 )}
                 {hasShield && (
                   <button
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      onShieldHold(true);
-                    }}
-                    onPointerUp={() => onShieldHold(false)}
-                    onPointerCancel={() => onShieldHold(false)}
+                    {...segurar(onShieldHold)}
                     className="col-span-2 flex h-[28px] touch-none select-none items-center justify-center gap-1 rounded-xl border border-sky-400/60 bg-sky-700/85 px-2 text-[10px] font-bold text-white active:scale-95"
                   >
                     <Shield className="h-[14px] w-[14px]" />
@@ -266,55 +297,28 @@ export function TouchGamepadHud({
                   </button>
                 )}
                 <button
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    quebrarPointerId.current = e.pointerId;
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    onBreakHold(true);
-                  }}
-                  onPointerUp={(e) => {
-                    // Só o dedo que apertou solta a quebra: outro toque
-                    // (girar a câmera/analógico) não cancela no meio.
-                    if (quebrarPointerId.current !== e.pointerId) return;
-                    quebrarPointerId.current = null;
-                    onBreakHold(false);
-                  }}
-                  onPointerCancel={(e) => {
-                    if (quebrarPointerId.current !== e.pointerId) return;
-                    quebrarPointerId.current = null;
-                    onBreakHold(false);
-                  }}
-                  onContextMenu={(e) => e.preventDefault()}
+                  {...segurar(onBreakHold)}
                   className={`${btnPrimary} border-rose-400/40 bg-slate-950/90 text-rose-300`}
                 >
                   <Hammer className="h-[14px] w-[14px]" />
                   <span>Quebrar</span>
                 </button>
                 <button
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    onAction('place');
-                  }}
+                  {...tocar(() => onAction('place'))}
                   className={`${btnPrimary} border-emerald-400/40 bg-slate-950/90 text-emerald-300`}
                 >
                   <Box className="h-[14px] w-[14px]" />
                   <span>Colocar</span>
                 </button>
                 <button
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    onAction('swap');
-                  }}
+                  {...tocar(() => onAction('swap'))}
                   className={`${btnSecondary} border-sky-400/35 bg-slate-950/90 text-sky-300`}
                 >
                   <ArrowLeftRight className="h-[12px] w-[12px]" />
                   <span>Mão Esq.</span>
                 </button>
                 <button
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    onAction('drop');
-                  }}
+                  {...tocar(() => onAction('drop'))}
                   className={`${btnSecondary} border-white/20 bg-slate-950/90 text-slate-200`}
                 >
                   <PackageMinus className="h-[12px] w-[12px] text-amber-300" />
@@ -325,13 +329,7 @@ export function TouchGamepadHud({
                   // sem segurar, botão aceso), tocar de novo levanta. O
                   // motor alterna no aperto; soltar não faz nada.
                   <button
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      onVirtualKey('down', true);
-                    }}
-                    onPointerUp={() => onVirtualKey('down', false)}
-                    onPointerCancel={() => onVirtualKey('down', false)}
+                    {...segurar((h) => onVirtualKey('down', h))}
                     className={`${btnPrimary} ${
                       agachado
                         ? 'border-amber-300 bg-amber-500/90 text-slate-950'
@@ -343,28 +341,14 @@ export function TouchGamepadHud({
                   </button>
                 )}
                 <button
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    onVirtualKey('boost', true);
-                  }}
-                  onPointerUp={() => onVirtualKey('boost', false)}
-                  onPointerCancel={() => onVirtualKey('boost', false)}
+                  {...segurar((h) => onVirtualKey('boost', h))}
                   className={`${btnPrimary} border-white/20 bg-slate-950/90 text-slate-200`}
                 >
                   <Zap className="h-[14px] w-[14px] text-amber-300" />
                   <span>Correr</span>
                 </button>
                 <button
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    if (isFlying || underwater) {
-                      onVirtualKey('jump', true);
-                    } else {
-                      onAction('jump');
-                    }
-                  }}
-                  onPointerUp={() => onVirtualKey('jump', false)}
-                  onPointerCancel={() => onVirtualKey('jump', false)}
+                  {...segurar((h) => { if (isFlying || underwater) onVirtualKey('jump', h); else if (h) onAction('jump'); })}
                   className={`${btnPrimary} border-sky-400/50 bg-sky-600/85`}
                 >
                   <ArrowUp className="h-[14px] w-[14px]" />
@@ -372,10 +356,7 @@ export function TouchGamepadHud({
                 </button>
                 {creativeMode && (
                   <button
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      onAction('fly');
-                    }}
+                    {...tocar(() => onAction('fly'))}
                     className={`${btnSecondary} ${
                       isFlying
                         ? 'border-sky-400 bg-sky-500/35 text-white'
@@ -388,12 +369,7 @@ export function TouchGamepadHud({
                 )}
                 {(isFlying || underwater) && (
                   <button
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      onVirtualKey('down', true);
-                    }}
-                    onPointerUp={() => onVirtualKey('down', false)}
-                    onPointerCancel={() => onVirtualKey('down', false)}
+                    {...segurar((h) => onVirtualKey('down', h))}
                     className={`${btnSecondary} border-white/20 bg-slate-950/90 text-slate-200`}
                   >
                     <ArrowDown className="h-[12px] w-[12px] text-cyan-300" />
@@ -405,7 +381,7 @@ export function TouchGamepadHud({
 
             {(hasNearbyAction || inVehicle) ? (
               <button
-                onClick={() => onAction('vehicle')}
+                {...tocar(() => onAction('vehicle'))}
                 className="col-span-2 flex h-[30px] touch-none select-none items-center justify-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-500/90 px-3 text-[10px] font-extrabold text-slate-950 active:scale-95"
               >
                 <Hand className="h-[14px] w-[14px]" />

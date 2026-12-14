@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121222,
-  "marca": "nick-offline · 14/12",
+  "versionCode": 2026121223,
+  "marca": "analogico-quebrar · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "ONLINE DE VERDADE + NICK OFFLINE + HUD MOBILE: o app agora conecta no servidor oficial brasilcraft-beta.onrender.com (antes apontava pra um endereco antigo morto, por isso dava Sem conexao). Se o servidor estiver fora do ar, o nick IIBERTOX trava neste aparelho com poderes de dono e sincroniza quando voltar. HUD do celular menor e limpo, analogico normal sem letras WASD, painel de info enxuto e placar do One Block pequeno. Instala por cima pra nao perder o mundo!"
+  "novidades": "ANALOGICO E QUEBRAR NO TOQUE ARRUMADOS DE VERDADE: o analogico anda pra frente, tras, esquerda, direita e diagonal, e o botao Quebrar/atacar funciona segurando. Mecanismo novo de toque e a captura do mouse pausa enquanto o dedo esta na tela (era ela que roubava o toque com mouse/teclado plugados). Caixinha de diagnostico do toque na tela pra fotografar se precisar. Instala por cima pra nao perder o mundo!"
 }

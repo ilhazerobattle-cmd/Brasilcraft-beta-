@@ -251,6 +251,8 @@ export interface HudSnapshot {
   inputSource: 'toque' | 'mouse' | 'teclado' | 'controle';
   /** Diagnóstico do detector de mouse (Configurações): fonte, captura, eventos. */
   mouseDiag: string;
+  /** Diagnóstico do toque fotografável: vetor do analógico + Quebrar. */
+  diagToque: string;
   /** Barra de vida do mob/animal atingido por último (combate). */
   alvoBar: { name: string; hp: number; maxHp: number } | null;
   voiceActive: boolean;
@@ -1268,6 +1270,7 @@ export class BrasilWorldEngine {
 
   private ponteAndroid(): {
     setMouseCapture: (on: boolean) => boolean;
+    setMouseCapturePausada?: (on: boolean) => boolean;
     setCursorHidden: (on: boolean) => void;
     consumeMouseDelta: () => string;
     getMouseDiag?: () => string;
@@ -1356,6 +1359,24 @@ export class BrasilWorldEngine {
     return this.inputSource === 'mouse' || this.inputSource === 'teclado';
   }
 
+  /** Pausa a captura NATIVA do mouse enquanto o dedo esta na tela
+   *  (14/12, causa provavel da falha repetida no Moto G9 dele com
+   *  mouse/teclado de fio plugados: a captura de ponteiro do
+   *  Android ligada por cima do toque converte/rouba os eventos
+   *  do dedo - analogico so registrava o primeiro vetor (frente)
+   *  e Quebrar/atacar nao chegavam). O desejo continua SIM e o
+   *  cursor continua escondido; mexer o mouse/tecla despausa e
+   *  recaptura no mesmo instante (hover nativo gira no intervalo). */
+  private capturaPausadaToque = false;
+  private pausarCapturaParaToque(pausar: boolean) {
+    if (this.capturaPausadaToque === pausar) return;
+    this.capturaPausadaToque = pausar;
+    try { this.ponteAndroid()?.setMouseCapturePausada?.(pausar); } catch { /* ponte antiga */ }
+    if (!pausar && this.deveCapturarMouse() && this.temMouseOuTeclado()) {
+      this.fixarMouseAutomatico();
+    }
+  }
+
   /** Evento de mouse emulado pelo toque (dedo na tela ou acabou de
    *  sair): nao e mouse de verdade, nao detecta nem captura. */
   private mouseEmuladoDoToque(): boolean {
@@ -1388,6 +1409,16 @@ export class BrasilWorldEngine {
     // tocando no HUD normalmente).
     void force;
     this.mouseFixoDesejado = true;
+    // Fonte ativa e dedo/controle: desejo SIM e cursor escondido,
+    // mas captura nativa PAUSADA pra nao roubar o toque (ver
+    // pausarCapturaParaToque). Mexeu o mouse/tecla, recaptura.
+    if (!this.fonteEhMouseTeclado()) {
+      this.pausarCapturaParaToque(true);
+      this.atualizarCursorMouse(true);
+      this.pushHudSnapshot(true);
+      return;
+    }
+    this.pausarCapturaParaToque(false);
     // Visao ja gira no mouse livre (delta nativo/web) enquanto a
     // captura nao pega, e o cursor some NA HORA, forcando reaplicar
     // o icone invisivel: ao fechar Configuracoes/inventario o menu
@@ -1486,6 +1517,7 @@ export class BrasilWorldEngine {
     }
     if (!this.mouseFixoDesejado || this.mousePreso || !this.deveCapturarMouse()) return;
     if (!this.temMouseOuTeclado()) return;
+    if (this.capturaPausadaToque || !this.fonteEhMouseTeclado()) return;
     const ponte = this.ponteAndroid();
     if (!ponte) {
       // Web/emulador: retry do pointer lock quando o cooldown passa
@@ -2443,6 +2475,7 @@ export class BrasilWorldEngine {
 
   private setInputSource(src: 'toque' | 'mouse' | 'teclado' | 'controle') {
     if (this.modoManualToque && src !== 'toque') return;
+    if (src === 'toque' || src === 'controle') this.pausarCapturaParaToque(true);
     if (src !== 'toque') this.isTouch = false;
     if (src !== 'controle' && this.inputSource !== 'controle') {
       this.fonteAntesControle = src;
@@ -5286,14 +5319,16 @@ export class BrasilWorldEngine {
       this.lastTouchAt = performance.now();
       this.setInputSource('toque');
     }
-    // Analogico limpo: zona morta no centro e eixo dominante quando
-    // o dedo esta quase reto (pra tras e pra tras, sem escorregar
-    // de lado) - direcao tem que ir pra onde ele aperta.
+    // Analogico DIRETO (14/12, falha repetida no Moto G9: so ia pra
+    // frente, tras/lados mortos): sem eixo dominante - ele zerava o
+    // eixo menor e qualquer dedo um pouco torto perdia o lado/tras.
+    // So zona morta pequena no centro, vetor cru nas 4 direcoes e
+    // diagonais, igual Minecraft mobile.
     let x = Math.max(-1, Math.min(1, mx));
     let y = Math.max(-1, Math.min(1, my));
-    if (Math.hypot(x, y) < 0.14) { x = 0; y = 0; }
-    else if (Math.abs(y) > Math.abs(x) * 2.4) x = 0;
-    else if (Math.abs(x) > Math.abs(y) * 2.4) y = 0;
+    const mag = Math.hypot(x, y);
+    if (mag < 0.12) { x = 0; y = 0; }
+    else if (mag > 1) { x /= mag; y /= mag; }
     this.touchMove.x = x;
     this.touchMove.y = y;
   }
@@ -16915,6 +16950,12 @@ export class BrasilWorldEngine {
       voiceActive: this.voice.active,
       voiceSpeaking: this.voice.speaking,
       nearbySpeakers: this.voice.nearbySpeakers,
+      diagToque: `vetor ${this.touchMove.x.toFixed(2)},${this.touchMove.y.toFixed(2)} · ${
+        Math.hypot(this.touchMove.x, this.touchMove.y) < 0.12 ? 'parado'
+        : Math.abs(this.touchMove.y) >= Math.abs(this.touchMove.x)
+          ? (this.touchMove.y < 0 ? 'frente' : 'tras')
+          : (this.touchMove.x < 0 ? 'esquerda' : 'direita')
+      } · Quebrar ${this.miningHeld || this.toqueQuebrando ? 'SEGURADO' : 'solto'} · fonte ${this.inputSource} · captura ${this.nativeMouseCaptured ? 'SIM' : this.capturaPausadaToque ? 'pausada-toque' : 'nao'}`,
       miningProgress: this.mineProgress,
       hp: this.hp,
       maxHp: this.maxHp,

@@ -946,6 +946,7 @@ export default function App() {
     gamepadName: null,
     inputSource: 'toque',
     mouseDiag: 'aguardando sinal do mouse…',
+    diagToque: 'vetor 0.00,0.00 · parado · Quebrar solto',
     alvoBar: null,
     voiceActive: false,
     voiceSpeaking: false,
@@ -4853,6 +4854,7 @@ export default function App() {
         onShieldHold={(held) => engineRef.current?.setTouchShieldHeld(held)}
         onVirtualKey={(code, pressed) => engineRef.current?.setVirtualKey(code, pressed)}
         onAction={(action) => engineRef.current?.triggerTouchAction(action)}
+        diagToque={hud.diagToque}
       />
 
       {/* Painel do telhado PEQUENO na lateral esquerda, translúcido

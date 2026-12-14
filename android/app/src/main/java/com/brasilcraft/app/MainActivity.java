@@ -72,6 +72,12 @@ public class MainActivity extends Activity {
     // ponte. Contadores de diagnostico vao junto para a tela de
     // Configuracoes mostrar onde quebrou, sem chute.
     private volatile boolean desejoCaptura = false;
+    // Dedo na tela pausa a captura do mouse (14/12): com a captura de
+    // ponteiro ligada por cima do toque, os eventos do dedo chegavam
+    // convertidos/cancelados no WebView do Moto G9 - analogico so
+    // registrava frente e Quebrar/atacar nao chegavam. Desejo continua
+    // SIM e cursor escondido; mouse/tecla despausa e recaptura.
+    private volatile boolean capturaPausadaToque = false;
     private float ultimoMouseX = -1;
     private float ultimoMouseY = -1;
     private volatile long diagEventosMouse = 0;
@@ -225,6 +231,19 @@ public class MainActivity extends Activity {
                 } else {
                     liberarCapturaMouse();
                 }
+                aplicarCursorNativo();
+            });
+            return true;
+        }
+
+        /** Pausa/retoma a captura sem desligar o desejo (dedo na tela). */
+        @JavascriptInterface
+        public boolean setMouseCapturePausada(boolean on) {
+            capturaPausadaToque = on;
+            runOnUiThread(() -> {
+                if (webView == null) return;
+                if (on) liberarCapturaMouse();
+                else if (desejoCaptura) tentarCapturarMouse();
                 aplicarCursorNativo();
             });
             return true;
@@ -529,7 +548,7 @@ public class MainActivity extends Activity {
      *  de movimento capturado esta nas duas views. */
     private void tentarCapturarMouse() {
         if (webView == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-        if (mouseCapturado || !desejoCaptura) return;
+        if (mouseCapturado || !desejoCaptura || capturaPausadaToque) return;
         // Jeito da documentacao do Android (pesquisa 14/12): pointer
         // capture so pega com a hierarquia da view COM FOCO, pedido
         // numa acao do usuario ou no onWindowFocusChanged, na view
@@ -750,12 +769,14 @@ public class MainActivity extends Activity {
             else if (e.getAction() == KeyEvent.ACTION_UP) controleBotoes[botao] = 0f;
             return true; // nativo manda; WebView nao duplica o aperto
         }
+        capturaPausadaToque = false;
         return super.dispatchKeyEvent(e);
     }
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent e) {
         if (registrarControleMovimento(e)) return true;
+        if (ehMouse(e)) capturaPausadaToque = false;
         if (ehMouse(e) && !mouseCapturado) {
             registrarMouseLivre(e);
             // Dentro do mundo (desejo de captura) o nativo e a fonte do
@@ -774,6 +795,15 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
+        // Dedo de verdade na tela: pausa e solta a captura do mouse
+        // NA HORA, antes do WebView receber o toque - captura ligada
+        // por cima convertia/roubava os eventos do dedo.
+        if (!ehMouse(e) && (e.getSource() & InputDevice.SOURCE_TOUCHSCREEN) != 0
+                && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            capturaPausadaToque = true;
+            liberarCapturaMouse();
+        }
+        if (ehMouse(e)) capturaPausadaToque = false;
         if (ehMouse(e) && !mouseCapturado) {
             int acao = e.getActionMasked();
             if (acao == MotionEvent.ACTION_DOWN || acao == MotionEvent.ACTION_UP
@@ -1067,9 +1097,9 @@ public class MainActivity extends Activity {
         // rapido, sem ele precisar abrir Configuracoes com a mao.
         // Com menu/bau/chat aberto o desejo esta desligado e nada
         // recaptura por tras da tela.
-        if (!hasCapture && desejoCaptura && webView != null) {
+        if (!hasCapture && desejoCaptura && !capturaPausadaToque && webView != null) {
             webView.postDelayed(() -> {
-                if (desejoCaptura && !mouseCapturado) {
+                if (desejoCaptura && !mouseCapturado && !capturaPausadaToque) {
                     aplicarCursorNativo();
                     tentarCapturarMouse();
                 }
