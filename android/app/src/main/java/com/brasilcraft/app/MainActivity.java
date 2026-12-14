@@ -287,6 +287,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean baixarEInstalarApk2(String url, String reserva, int versionCodeEsperado) {
             if (url == null || !url.startsWith("https://")) return false;
+            // Nunca instalar a MESMA versao (nem mais velha): foi o
+            // loop da quebrar-de-vez - oferecia a versao ja instalada,
+            // ele tocava Instalar, o Android substituia o pacote e
+            // fechava o app pra tela inicial.
+            if (versionCodeEsperado > 0 && versionCodeEsperado <= getVersionCodeAtual()) {
+                atualizacaoEstado = "atualizado";
+                atualizacaoMotivo = "";
+                return false;
+            }
             final int geracao = ++atualizacaoGeracao;
             atualizacaoEstado = "baixando";
             atualizacaoBaixado = 0;
@@ -294,6 +303,17 @@ public class MainActivity extends Activity {
             atualizacaoMotivo = "";
             new Thread(() -> baixarAtualizacao(url, reserva, versionCodeEsperado, geracao)).start();
             return true;
+        }
+
+        /** versionCode REAL instalado (PackageManager). O JS usa o
+         *  maior entre isto e a constante dele: nunca oferece
+         *  atualizar pra versao que ja esta no aparelho. */
+        @JavascriptInterface
+        public long getVersionCodeAtual() {
+            try {
+                PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            } catch (Exception e) { return 0; }
         }
 
         /** "estado,baixado,total,motivo" para a tela de atualizacao. */
@@ -503,9 +523,29 @@ public class MainActivity extends Activity {
         try {
             atualizacaoEstado = "instalando";
             atualizacaoMotivo = "";
+            // Sem a permissao "instalar apps desconhecidos" o
+            // PackageInstaller falha; abre a tela de permissao do
+            // Android (com tratamento: nunca fecha calado).
+            if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                atualizacaoEstado = "erro";
+                atualizacaoMotivo = "permissao-instalar";
+                runOnUiThread(() -> {
+                    try {
+                        Intent perm = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            android.net.Uri.parse("package:" + getPackageName()));
+                        perm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(perm);
+                    } catch (Exception e) { diagUltimoErro = e.getClass().getSimpleName(); }
+                });
+                return;
+            }
             PackageInstaller instalador = getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
                 PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            params.setAppPackageName(getPackageName());
+            if (Build.VERSION.SDK_INT >= 31) {
+                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
+            }
             int sessaoId = instalador.createSession(params);
             try (PackageInstaller.Session sessao = instalador.openSession(sessaoId)) {
                 try (OutputStream saida = sessao.openWrite("brasilcraft.apk", 0, apk.length());
@@ -934,13 +974,35 @@ public class MainActivity extends Activity {
         BroadcastReceiver receptorInstalacao = new BroadcastReceiver() {
             @Override
             public void onReceive(Context contexto, Intent intent) {
-                int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1);
-                if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                    Intent confirmar = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-                    if (confirmar != null) {
-                        confirmar.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(confirmar);
+                // NUNCA fechar calado: qualquer excecao aqui derrubava
+                // o app ao tocar Instalar. Todo status vira estado
+                // visivel pra barrinha sumir ou mostrar o erro.
+                try {
+                    int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1);
+                    if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                        Intent confirmar = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                        if (confirmar != null) {
+                            confirmar.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(confirmar);
+                        } else {
+                            atualizacaoEstado = "erro";
+                            atualizacaoMotivo = "instalacao";
+                        }
+                    } else if (status == PackageInstaller.STATUS_SUCCESS) {
+                        atualizacaoEstado = "concluida";
+                        atualizacaoMotivo = "";
+                    } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
+                        atualizacaoEstado = "cancelada";
+                        atualizacaoMotivo = "";
+                    } else if (status != -1) {
+                        atualizacaoEstado = "erro";
+                        atualizacaoMotivo = "instalacao-" + status;
+                        diagUltimoErro = "status-" + status;
                     }
+                } catch (Exception e) {
+                    atualizacaoEstado = "erro";
+                    atualizacaoMotivo = "instalacao";
+                    diagUltimoErro = e.getClass().getSimpleName();
                 }
             }
         };

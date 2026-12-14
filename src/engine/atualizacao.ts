@@ -17,8 +17,26 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121231;
-export const VERSAO_ATUAL_MARCA = 'quebrar-de-vez · 14/12';
+export const VERSAO_ATUAL_CODIGO = 2026121233;
+export const VERSAO_ATUAL_MARCA = 'instala-sem-fechar · 14/12';
+
+// Codigo REAL instalado, lido do Android pela ponte. Na quebrar-de-vez
+// a constante ficou 2026121231 com o APK/json em 2026121232: o jogo
+// oferecia atualizar pra MESMA versao ja instalada, em loop, e ao
+// tocar Instalar o Android substituia o pacote e fechava o app.
+// Vale o MAIOR entre a constante e o instalado: nunca oferece a
+// mesma versao (nem uma mais velha) de novo.
+export function codigoInstalado(): number {
+  try {
+    const w = window as unknown as { BrasilcraftAndroid?: Record<string, unknown>; BrasilCraftAndroid?: Record<string, unknown> };
+    const ponte = w.BrasilcraftAndroid ?? w.BrasilCraftAndroid;
+    if (ponte && ponte.getVersionCodeAtual != null) {
+      const n = Number((ponte.getVersionCodeAtual as () => number)());
+      if (Number.isFinite(n) && n > 0) return Math.max(VERSAO_ATUAL_CODIGO, n);
+    }
+  } catch { /* navegador sem ponte: vale a constante */ }
+  return VERSAO_ATUAL_CODIGO;
+}
 
 // O jogo confere a versao nova SOZINHO, primeiro no servidor do
 // Gilberto e depois no repositorio. Vale a maior versao que
@@ -77,7 +95,7 @@ export async function verificarAtualizacao(): Promise<EstadoAtualizacao> {
       const codigo = Number(dados.versionCode);
       if (!Number.isFinite(codigo)) continue;
       respondeu = true;
-      if (codigo > VERSAO_ATUAL_CODIGO && (!melhor || codigo > melhor.versionCode)) {
+      if (codigo > codigoInstalado() && (!melhor || codigo > melhor.versionCode)) {
         melhor = {
           versionCode: codigo,
           marca: typeof dados.marca === 'string' ? dados.marca : 'nova versão',

@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121232,
-  "marca": "quebrar-de-vez · 14/12",
+  "versionCode": 2026121233,
+  "marca": "instala-sem-fechar · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "QUEBRAR DE VEZ: o bloco quebra de verdade com mouse com fio, dedo no bloco e botao Quebrar - no One Block, Bed Wars e mundo normal, mesmo no modo Manual de toque e mesmo se a captura do mouse falhar. APK com nome novo pra nao confundir com o velho da pasta Download. Instala por cima sem apagar teu mundo."
+  "novidades": "INSTALA SEM FECHAR: acabou o loop de oferecer a mesma versao ja instalada (a quebrar-de-vez oferecia ela mesma e ao tocar Instalar o app fechava). Agora o jogo le a versao real instalada e nunca oferece a mesma; a barrinha some depois de instalar ou cancelar; erro de instalacao aparece na tela em vez de fechar calado. Instala por cima sem apagar teu mundo."
 }

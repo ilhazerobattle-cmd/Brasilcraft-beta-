@@ -500,11 +500,21 @@ export default function App() {
           return;
         }
         if (estado === 'instalando') salvarRef.current(); // ultimo save antes do instalador abrir
+        if (estado === 'concluida' || estado === 'cancelada' || estado === 'atualizado') {
+          // Instalou, cancelou ou ja estava na versao: a barrinha
+          // SOME (antes ficava presa em 100%) e confere de novo.
+          setBaixandoAtualizacao(false);
+          setAtualizacaoFundo(false);
+          setProgressoAtualizacao(null);
+          setEstadoAtualizacao({ tipo: 'atualizado' });
+          window.setTimeout(() => void conferirAtualizacao(), 1500);
+          return;
+        }
         setProgressoAtualizacao({ estado: estado || 'baixando', pct, baixado: b, total: t, motivo: motivo || '' });
       } catch { /* ponte ocupada: próximo ciclo lê de novo */ }
     }, 400);
     return () => window.clearInterval(id);
-  }, [baixandoAtualizacao]);
+  }, [baixandoAtualizacao, conferirAtualizacao]);
   const [lobbyView, setLobbyView] = useState<'home' | 'worlds' | 'skin' | 'settings'>('home');
   const [lockedNick, setLockedNick] = useState<LockedNick | null>(loadLockedNick);
   const [playerName, setPlayerName] = useState(() => loadLockedNick()?.nick ?? 'Brasuca10');
