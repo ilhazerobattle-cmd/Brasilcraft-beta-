@@ -67,3 +67,16 @@ html.bc-mouse-sem-cursor, html.bc-mouse-sem-cursor * {
   to { transform: translateY(1.5px); }
 }
 .fome-treme { animation: fome-treme 0.22s ease-in-out infinite alternate; }
+
+/* PC/emulador (MSI App Player 5 em 1280x720, 1600x900, 1920x1080):
+   escala de interface igual ao Minecraft - HUD, hotbar, inventario e
+   menus crescem com a tela em vez de ficarem miudinhos no monitor.
+   A altura minima de 500px protege o celular (paisagem ~360px de
+   altura CSS): no Moto G9 nada muda. O lobby usa palco em px proprio
+   e nao e afetado. */
+@media (min-width: 1100px) and (min-height: 500px) {
+  html { font-size: 18px; }
+}
+@media (min-width: 1600px) and (min-height: 800px) {
+  html { font-size: 20px; }
+}

@@ -1150,7 +1150,22 @@ export class BrasilWorldEngine {
   // prendia no jogo (pointer lock) — era o bug de ter que segurar o
   // clique para virar a visão.
   private inputSource: 'toque' | 'mouse' | 'teclado' | 'controle' =
-    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 'toque' : 'mouse';
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(pointer: coarse)').matches &&
+    !BrasilWorldEngine.telaGrandePc()
+      ? 'toque'
+      : 'mouse';
+
+  /** Tela de PC/emulador (MSI App Player 5: 1280x720 pra cima, mesmo
+   *  com o Android do emulador se dizendo "toque"): largura e altura
+   *  CSS que nenhum celular em paisagem tem (Moto G9 ~800x360). */
+  private static telaGrandePc(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      window.innerWidth >= 1100 &&
+      window.innerHeight >= 500
+    );
+  }
   private lastTouchAt = 0;
   // Detector igual ao Minecraft: ultimo aparelho REAL usado manda.
   // Dedos na tela agora (qualquer lugar: canvas, HUD, menu) e o
@@ -1700,8 +1715,9 @@ export class BrasilWorldEngine {
     // pequena com blocos quadrados: só no PC (mouse fino + tela larga).
     const ehPc =
       typeof window !== 'undefined' &&
-      window.matchMedia?.('(pointer: fine)').matches &&
-      window.innerWidth > 900;
+      window.innerWidth > 900 &&
+      (window.matchMedia?.('(pointer: fine)').matches ||
+        window.innerHeight >= 500);
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl && ehPc,
       powerPreference: 'high-performance',
@@ -2231,6 +2247,11 @@ export class BrasilWorldEngine {
     this.toquesAtivos = Math.max(this.toquesAtivos, e.touches.length);
     this.isTouch = true;
     this.lastTouchAt = performance.now();
+    // Emulador de PC (MSI 5): o clique do mouse chega como "toque" do
+    // Android emulado. Se mouse/teclado real ja foi detectado numa
+    // tela grande, esse toque emulado nao pode trazer o HUD de toque
+    // de volta nem derrubar a captura. No celular nada muda.
+    if (BrasilWorldEngine.telaGrandePc() && this.mouseDetectado) return;
     this.setInputSource('toque');
   };
 
@@ -3169,9 +3190,21 @@ export class BrasilWorldEngine {
     // dinamica tem piso de 0.8: o pior caso do medio e
     // 1.3*0.82*0.8 = 0.85x — legivel, nunca a sopa de 0.42x de antes.
     // Modo de Otimizacao alivia de verdade: teto de 1.0x.
+    // PC/emulador (MSI 5, tela grande): a GPU do PC aguenta a
+    // resolucao cheia do emulador - o teto de 1.3 do celular deixava
+    // 1920x1080 borrado (canvas menor esticado). Medio/alto vao ate
+    // 2.0x (o DPR real manda); baixo continua leve. Celular igual.
+    const tetoPreset = BrasilWorldEngine.telaGrandePc()
+      ? cfg.graficos === 'baixo'
+        ? 1.15
+        : 2.0
+      : cfg.graficos === 'alto'
+        ? 2.0
+        : cfg.graficos === 'baixo'
+          ? 1.15
+          : 1.3;
     const baseDpr = Math.min(
-      (cfg.graficos === 'alto' ? 2.0 : cfg.graficos === 'baixo' ? 1.15 : 1.3) *
-        cfg.escalaResolucao,
+      tetoPreset * cfg.escalaResolucao,
       this.modoOtimizacao ? 1.0 : 99,
     );
     const fatorNivel = nivel === 2 ? 0.82 : nivel === 1 ? 0.92 : 1;

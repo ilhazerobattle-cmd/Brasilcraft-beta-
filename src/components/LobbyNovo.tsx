@@ -247,14 +247,18 @@ export function LobbyNovo(props: LobbyNovoProps) {
   const [onlineRede, setOnlineRede] = useState(
     () => typeof navigator === 'undefined' || navigator.onLine,
   );
+  // PC/emulador (MSI App Player 5: 1280x720, 1600x900, 1920x1080):
+  // o teto antigo de 1.75 deixava o lobby pequeno no meio da tela
+  // grande. Agora o palco cresce ate preencher a largura (1920 =
+  // escala 2.4); no celular nada muda (800x360 = escala 1).
   const [escalaPalco, setEscalaPalco] = useState(() =>
     typeof window === 'undefined'
       ? 1
-      : Math.min(window.innerWidth / 800, window.innerHeight / 360, 1.75),
+      : Math.min(window.innerWidth / 800, window.innerHeight / 360, 2.6),
   );
   useEffect(() => {
     const ajustar = () =>
-      setEscalaPalco(Math.min(window.innerWidth / 800, window.innerHeight / 360, 1.75));
+      setEscalaPalco(Math.min(window.innerWidth / 800, window.innerHeight / 360, 2.6));
     ajustar();
     window.addEventListener('resize', ajustar);
     window.addEventListener('orientationchange', ajustar);

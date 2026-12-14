@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121220,
-  "marca": "lobby-celular · 14/12",
+  "versionCode": 2026121221,
+  "marca": "pc-emulador-msi5 · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "LOBBY ARRUMADO NO CELULAR: nada de botao gigante um por cima do outro - logo BRASILCRAFT visivel, nick, moedas, NICK, Loja, Recarga Pix, ADICIONAR, JOGAR, CONFIGURACAO, SAIR, SKIN com o personagem em cima, Online, Bed Wars PVP e One Block, tudo cabendo na tela e clicavel de verdade, mesmo com a fonte do aparelho grande. O Guardiao Caipira 3D, Bed Wars, One Block, MLG e tudo do resto continuam iguais. Instala por cima pra nao perder o mundo!"
+  "novidades": "VERSAO PC EMULADOR MSI 5: lobby preenchendo a tela em 1280x720, 1600x900 e 1920x1080, HUD/hotbar/inventario/menus com escala de interface igual ao Minecraft (nada miudinho no monitor), mundo renderizando na resolucao cheia do emulador sem borrao, teclado e mouse igual Minecraft (WASD anda, mouse gira a visao com mira fixa no centro, esquerdo quebra, direito coloca, Esc solta o cursor) e HUD de toque sem atrapalhar quando teclado/mouse estao em uso. No celular continua tudo igual. Instala por cima pra nao perder o mundo!"
 }
