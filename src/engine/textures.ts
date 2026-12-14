@@ -2086,9 +2086,10 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   });
 
   // --- Energia da Brasa Viva: mesmo bloco de minerio da imagem
-  // (pedra cinza com manchinhas), verde-azulado com nucleo
-  // amarelo de brasa no meio de cada manchinha.
-  drawOreTile(ctx, TILE_INDEX.BRASA_VIVA_ORE, '#14b8a6', '#5eead4', 14, '#0f766e', '#facc15');
+  // (pedra cinza com manchinhas), VERDE NEON brilhante com nucleo
+  // clarinho no meio de cada manchinha (pedido do Gilberto: nada
+  // de vermelho tipo redstone).
+  drawOreTile(ctx, TILE_INDEX.BRASA_VIVA_ORE, '#39ff14', '#8aff5a', 14, '#15803d', '#eaffb0');
   // Placas de pressao iguais as do Minecraft: madeira clara em
   // tabuas horizontais e pedra cinza lisa, sem desenho no meio.
   drawTile(ctx, TILE_INDEX.PLACA_MADEIRA, (x, y) => {
@@ -2106,19 +2107,19 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     return '#828282';
   });
   // Fio de Brasa Viva: trilha de cristalzinhos no chao. Desligado e
-  // verde escuro; ligado acende verde-azulado com nucleo amarelo.
+  // verde escuro; ligado acende VERDE NEON com nucleo clarinho.
   const desenharFio = (tile: number, ligado: boolean) => {
     drawTile(ctx, tile, (x, y) => {
       const trilha = (x >= 6 && x <= 9) || (y >= 6 && y <= 9);
       const cristalzinho = trilha && ((x + y) % 3 !== 0);
       if (cristalzinho) {
-        if (!ligado) return noiseByte(x, y, 136) > 0.5 ? '#0f766e' : '#115e59';
+        if (!ligado) return noiseByte(x, y, 136) > 0.5 ? '#16a34a' : '#15803d';
         const r = noiseByte(x, y, 137);
-        if (r > 0.8) return '#facc15';
-        if (r > 0.4) return '#5eead4';
-        return '#2dd4bf';
+        if (r > 0.8) return '#eaffb0';
+        if (r > 0.4) return '#8aff5a';
+        return '#39ff14';
       }
-      if (trilha) return ligado ? '#134e4a' : '#292524';
+      if (trilha) return ligado ? '#052e16' : '#292524';
       return 'rgba(0,0,0,0)';
     });
   };
@@ -2130,7 +2131,7 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (y <= 2) return '#8a5a2b';
     if (y === 3 || y === 12) return '#64748b';
     if (x >= 6 && x <= 9 && y >= 6 && y <= 9) {
-      return noiseByte(x, y, 138) > 0.55 ? '#5eead4' : '#14b8a6';
+      return noiseByte(x, y, 138) > 0.55 ? '#8aff5a' : '#39ff14';
     }
     if (x === 0 || x === 15 || y === 15) return '#4b4f55';
     const r = noiseByte(x, y, 139);

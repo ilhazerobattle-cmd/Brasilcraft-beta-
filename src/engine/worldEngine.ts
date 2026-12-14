@@ -12757,14 +12757,20 @@ export class BrasilWorldEngine {
     }
   }
 
-  /** Há fonte de luz (lampião/tocha, fruta brilhante, lava) num
-   *  raio do ponto? Segura spawn de mob na caverna iluminada. */
+  /** Raio (em blocos) que tocha/lampião colocado protege do spawn
+   *  de mob noturno, igual Minecraft: iluminou em volta, nao nasce. */
+  private static readonly RAIO_LUZ_SEGURA_SPAWN = 8;
+
+  /** Há fonte de luz (tocha no chão/parede acesa, lampião, fruta
+   *  brilhante, lava) num raio do ponto? Segura spawn de mob
+   *  noturno em volta — superfície, caverna e caixa da mob-trap.
+   *  Tocha apagada pelo VULTROX nao segura. Le sem gerar chunk. */
   private temLuzPerto(bx: number, by: number, bz: number, raio: number): boolean {
     for (let dx = -raio; dx <= raio; dx++) {
-      for (let dy = -3; dy <= 3; dy++) {
+      for (let dy = -4; dy <= 4; dy++) {
         for (let dz = -raio; dz <= raio; dz++) {
           if (dx * dx + dz * dz > raio * raio) continue;
-          const b = this.getBlockAt(bx + dx, by + dy, bz + dz);
+          const b = this.getBlockAtSemGerar(bx + dx, by + dy, bz + dz);
           if (b === BLOCK_IDS.LANTERN || b === BLOCK_IDS.FRUTA_BRILHANTE ||
               b === BLOCK_IDS.LAVA || ehTochaAcesa(b)) return true;
         }
@@ -12803,7 +12809,7 @@ export class BrasilWorldEngine {
           b === BLOCK_IDS.LEAVES_GREEN || b === BLOCK_IDS.LEAVES_IPE_YELLOW ||
           b === BLOCK_IDS.LEAVES_IPE_PURPLE) return false;
     }
-    return !this.temLuzPerto(bx, by, bz, 6);
+    return !this.temLuzPerto(bx, by, bz, BrasilWorldEngine.RAIO_LUZ_SEGURA_SPAWN);
   }
 
   private geradorCd = 0;
@@ -12835,13 +12841,14 @@ export class BrasilWorldEngine {
     }
     if (!gerador) return;
     const [gx, gy, gz] = gerador;
-    if (this.temLuzPerto(gx, gy, gz, 5)) return;
+    if (this.temLuzPerto(gx, gy, gz, BrasilWorldEngine.RAIO_LUZ_SEGURA_SPAWN)) return;
     for (let t = 0; t < 12; t++) {
       const sx = gx + Math.floor(Math.random() * 9) - 4;
       const sz = gz + Math.floor(Math.random() * 9) - 4;
       for (let y = gy + 2; y >= gy - 3; y--) {
         if (this.isSolidAt(sx, y, sz) && !this.isSolidAt(sx, y + 1, sz) &&
-            !this.isSolidAt(sx, y + 2, sz)) {
+            !this.isSolidAt(sx, y + 2, sz) &&
+            !this.temLuzPerto(sx, y + 1, sz, BrasilWorldEngine.RAIO_LUZ_SEGURA_SPAWN)) {
           const kind: NightMobKind =
             (['zombie', 'skeleton', 'spider'] as NightMobKind[])[this.cicloMobCaverna++ % 3];
           const maxHp = kind === 'spider' ? 14 : kind === 'skeleton' ? 16 : 20;
@@ -13072,9 +13079,11 @@ export class BrasilWorldEngine {
           const insideCave = surfY < getTerrainHeight(bx, bz) - 3;
           if (!isNight && !insideCave && !escuro) continue;
           if (dist < 9 && !escuro) continue;
-          // Tocha/lampião, fruta brilhante e lava seguram o spawn
-          // perto, igual Minecraft: caverna iluminada é caverna segura.
-          if (insideCave && !escuro && this.temLuzPerto(bx, surfY, bz, 6)) continue;
+          // Tocha (chao/parede) e lampiao colocados seguram o spawn
+          // num raio de 8 blocos em TODO lugar — superficie a noite,
+          // caverna e caixa da mob-trap (escuro ja conferiu a luz).
+          // Iluminou em volta da casa, mob noturno nao nasce perto.
+          if (!escuro && this.temLuzPerto(bx, surfY, bz, BrasilWorldEngine.RAIO_LUZ_SEGURA_SPAWN)) continue;
           if (!insideCave && !escuro && surfY <= WATER_LEVEL) continue;
           // Proteção da Vila Brasilis: mob hostil não nasce dentro da
           // muralha — mas a caixa escura da farm do jogador spawna
@@ -13144,7 +13153,7 @@ export class BrasilWorldEngine {
           if (pe === BLOCK_IDS.WATER || pe === BLOCK_IDS.LAVA) continue;
           const insideCave = surfY < getTerrainHeight(bx, bz) - 3;
           if (!isNight && !insideCave) continue;
-          if (insideCave && this.temLuzPerto(bx, surfY, bz, 7)) continue;
+          if (this.temLuzPerto(bx, surfY, bz, BrasilWorldEngine.RAIO_LUZ_SEGURA_SPAWN)) continue;
           if (!insideCave && surfY <= WATER_LEVEL) continue;
           const v = this.criarVultrox('vultrox', sx, surfY + 0.42, sz);
           this.explodirRoxo(v.x, v.y, v.z, 20);

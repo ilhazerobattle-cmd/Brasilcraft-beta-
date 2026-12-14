@@ -2056,7 +2056,7 @@ const ITENS_NOVOS: [number, string, ItemKind, number, string, string, number?][]
   [ITEM_IDS.QUARTZO, 'Quartzo', 'material', 0, '#f8fafc', '#cbd5e1'],
   [ITEM_IDS.PLACA_MADEIRA, 'Placa de Madeira', 'material', 0, '#b07a3f', '#5c381b'],
   [ITEM_IDS.MACA, 'Maçã', 'food', 0, '#dc2626', '#65a30d', 4],
-  [ITEM_IDS.CRISTAL_BRASA_VIVA, 'Pó de Brasa Viva', 'material', 0, '#2dd4bf', '#facc15'],
+  [ITEM_IDS.CRISTAL_BRASA_VIVA, 'Pó de Brasa Viva', 'material', 0, '#39ff14', '#eaffb0'],
   [ITEM_IDS.ESSENCIA_VULTROX, 'Fragmento Sombrio', 'material', 0, '#a855f7', '#3b0764'],
 ];
 for (const [id, name, kind, tier, previewColor, accentColor, hungerRestore] of ITENS_NOVOS) {
@@ -2935,9 +2935,9 @@ Object.assign(BLOCK_DEFS, {
   [BLOCK_IDS.PLACA_PRESSAO_PEDRA]: { id: BLOCK_IDS.PLACA_PRESSAO_PEDRA, name: 'Placa de Pressão de Pedra', category: 'especial', transparent: true, solid: false, previewColor: '#828282', accentColor: '#5c5c5c' },
   [BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA]: { id: BLOCK_IDS.PLACA_PRESSAO_MADEIRA_PISADA, name: 'Placa de Pressão de Madeira', category: 'especial', transparent: true, solid: false, previewColor: '#b08d55', accentColor: '#8a6a3b' },
   [BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA]: { id: BLOCK_IDS.PLACA_PRESSAO_PEDRA_PISADA, name: 'Placa de Pressão de Pedra', category: 'especial', transparent: true, solid: false, previewColor: '#6e6e6e', accentColor: '#5c5c5c' },
-  [BLOCK_IDS.FIO_BRASA_VIVA]: { id: BLOCK_IDS.FIO_BRASA_VIVA, name: 'Fio de Brasa Viva', category: 'especial', transparent: true, solid: false, previewColor: '#0f766e', accentColor: '#134e4a' },
-  [BLOCK_IDS.FIO_BRASA_VIVA_LIGADO]: { id: BLOCK_IDS.FIO_BRASA_VIVA_LIGADO, name: 'Fio de Brasa Viva', category: 'especial', transparent: true, solid: false, emissive: true, previewColor: '#2dd4bf', accentColor: '#facc15' },
-  [BLOCK_IDS.BRASA_VIVA_ORE]: { id: BLOCK_IDS.BRASA_VIVA_ORE, name: 'Minério de Brasa Viva', category: 'minerio', transparent: false, solid: true, emissive: true, previewColor: '#6a6357', accentColor: '#14b8a6' },
+  [BLOCK_IDS.FIO_BRASA_VIVA]: { id: BLOCK_IDS.FIO_BRASA_VIVA, name: 'Fio de Brasa Viva', category: 'especial', transparent: true, solid: false, previewColor: '#16a34a', accentColor: '#052e16' },
+  [BLOCK_IDS.FIO_BRASA_VIVA_LIGADO]: { id: BLOCK_IDS.FIO_BRASA_VIVA_LIGADO, name: 'Fio de Brasa Viva', category: 'especial', transparent: true, solid: false, emissive: true, previewColor: '#39ff14', accentColor: '#eaffb0' },
+  [BLOCK_IDS.BRASA_VIVA_ORE]: { id: BLOCK_IDS.BRASA_VIVA_ORE, name: 'Minério de Brasa Viva', category: 'minerio', transparent: false, solid: true, emissive: true, previewColor: '#6a6357', accentColor: '#39ff14' },
 });
 for (let id = BLOCK_IDS.PISTAO_N; id <= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_O; id++) {
   const info = infoPistao(id);

@@ -933,9 +933,9 @@ function desenharItemProprio(
     return true;
   }
   if (itemId === I.CRISTAL_BRASA_VIVA) {
-    // Po de Brasa Viva: montinho piramidal verde-azulado com brasas amarelas.
+    // Po de Brasa Viva: montinho piramidal VERDE NEON brilhante.
     desenharMontinho(ctx, {
-      d: '#03211f', s: '#065f57', m: '#0d9488', l: '#2dd4bf', h: '#a7f3ea', y: '#facc15',
+      d: '#052e16', s: '#15803d', m: '#22c55e', l: '#39ff14', h: '#d2ffb3', y: '#eaffb0',
     });
     return true;
   }
@@ -969,12 +969,12 @@ function desenharItemProprio(
   }
   if (itemId === B.FIO_BRASA_VIVA) {
     // Fio de Brasa Viva: trilha de cristalzinhos em cruz.
-    px(ctx, 6, 1, '#0f766e', 4, 14);
-    px(ctx, 1, 6, '#0f766e', 14, 4);
+    px(ctx, 6, 1, '#16a34a', 4, 14);
+    px(ctx, 1, 6, '#16a34a', 14, 4);
     for (const [ox, oy] of [[7,2],[7,6],[7,11],[2,7],[11,7]] as [number,number][]) {
-      px(ctx, ox, oy, '#2dd4bf', 2, 2);
+      px(ctx, ox, oy, '#39ff14', 2, 2);
     }
-    px(ctx, 7, 7, '#facc15', 2, 2);
+    px(ctx, 7, 7, '#eaffb0', 2, 2);
     return true;
   }
   if (itemId === B.PISTAO_N || itemId === B.PISTAO_GRUDENTO_N || itemId === B.BRASA_VIVA_ORE) {
@@ -984,10 +984,10 @@ function desenharItemProprio(
       px(ctx, 3, 4, '#7c766c', 3, 1); px(ctx, 10, 12, '#7c766c', 3, 1);
       for (const [ox, oy] of [[4,5],[10,4],[7,10],[12,11]] as [number,number][]) {
         // Losango de cristal: pontas, meio claro e nucleo de brasa.
-        px(ctx, ox + 1, oy, '#14b8a6');
-        px(ctx, ox, oy + 1, '#14b8a6', 3, 1);
-        px(ctx, ox + 1, oy + 1, '#facc15');
-        px(ctx, ox + 1, oy + 2, '#5eead4');
+        px(ctx, ox + 1, oy, '#39ff14');
+        px(ctx, ox, oy + 1, '#39ff14', 3, 1);
+        px(ctx, ox + 1, oy + 1, '#eaffb0');
+        px(ctx, ox + 1, oy + 2, '#8aff5a');
       }
       return true;
     }
@@ -997,7 +997,7 @@ function desenharItemProprio(
     px(ctx, 2, 3, '#8a5a2b', 12, 2);
     px(ctx, 4, 6, lo, 8, 6);
     px(ctx, 5, 7, main, 6, 4);
-    px(ctx, 7, 8, '#2dd4bf', 2, 2);
+    px(ctx, 7, 8, '#39ff14', 2, 2);
     return true;
   }
   if (itemId === I.ARCO) {

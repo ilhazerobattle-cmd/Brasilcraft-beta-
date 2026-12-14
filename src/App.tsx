@@ -4783,6 +4783,9 @@ export default function App() {
             <div className="flex flex-col items-center gap-1">
               {/* Survival Hearts, Armor Defense, Shield Guard, Hunger & Underwater Oxygen */}
               <div className="pointer-events-none flex flex-wrap items-center justify-center gap-2.5 rounded-lg border border-white/10 bg-slate-950/88 px-2.5 py-1 shadow">
+                {/* Criativo sem coracoes, igual Minecraft (fome, oxigenio
+                    e XP ja sumiam; escudo fica porque e botao do menu). */}
+                {!creativeMode && (
                 <div className="flex items-center gap-0.5" title={`Vida: ${hud.hp}/${hud.maxHp}`}>
                   {Array.from({ length: 10 }).map((_, idx) => {
                     const filled = idx < heartsCount;
@@ -4796,6 +4799,7 @@ export default function App() {
                     );
                   })}
                 </div>
+                )}
 
                 {!creativeMode && (
                   <div
