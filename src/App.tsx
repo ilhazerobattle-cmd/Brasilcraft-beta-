@@ -61,6 +61,7 @@ import { PainelDono } from './components/PainelDono.tsx';
 import { PainelAmizade } from './components/PainelAmizade.tsx';
 import { RecargaPix } from './components/RecargaPix.tsx';
 import { LobbyNovo } from './components/LobbyNovo.tsx';
+import { PAISAGEM_LOBBY } from './assets/lobbyPaisagem.ts';
 import { darOuro, interpretarDarouro, resgatarPresentesOuro } from './engine/recarga.ts';
 import {
   AJUDA_COMANDOS,
@@ -541,6 +542,8 @@ export default function App() {
   const [victoryOpen, setVictoryOpen] = useState(false);
   // Tela de morte: causa da morte (null = vivo). Jogar de novo / Sair.
   const [causaMorte, setCausaMorte] = useState<string | null>(null);
+  // Fim da partida Bed Wars: tela de vitoria/derrota com botoes.
+  const [fimBedWars, setFimBedWars] = useState<{ vitoria: boolean; titulo: string; subtitulo: string } | null>(null);
   const [armor, setArmor] = useState<ArmorLoadout>({ helmet: 0, chestplate: 0, leggings: 0, boots: 0 });
   const armorRef = useRef(armor);
   armorRef.current = armor;
@@ -1725,6 +1728,10 @@ export default function App() {
         setLojaBedWarsAberta(tipo);
         engine.setMenuOpen(true);
       },
+      onFimBedWars: (info) => {
+        setLojaBedWarsAberta(false);
+        setFimBedWars(info);
+      },
       onCycleHotbar: (dir) => {
         setActiveSlot((prev) => (prev + (dir > 0 ? 1 : 8)) % 9);
       },
@@ -1944,6 +1951,8 @@ export default function App() {
     });
     engine.setMenuOpen(true);
     engineRef.current = engine;
+    // Gancho de teste/diagnostico (prints e prova no navegador).
+    (window as unknown as { __brasilcraftEngine?: unknown }).__brasilcraftEngine = engine;
     return () => {
       engine.dispose();
       engineRef.current = null;
@@ -1990,7 +1999,7 @@ export default function App() {
     // depois de morrer e apertar Jogar de novo.
     const algumaTelaAberta = Boolean(
       menuOpen || chatOpen || activeChest || activeBau || livroPagina !== null ||
-      trocaAberta || fusaoAberta || dormindo || causaMorte || caixaoAbertoId ||
+      trocaAberta || fusaoAberta || dormindo || causaMorte || fimBedWars || caixaoAbertoId ||
       mapaAberto || painelDonoAberto || creditsOpen || victoryOpen ||
       mesaAberta || mesaEncantamentoAberta || lojaAberta || recargaAberta ||
       nickAberto || amizadeAberta || hudEditMode,
@@ -2008,7 +2017,7 @@ export default function App() {
     engineRef.current?.setChatFocused(false);
     // Voltou ao jogo: cursor some e a visao gira de novo na hora.
     engineRef.current?.refixarMouseAoVoltar();
-  }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina, trocaAberta, fusaoAberta, dormindo, causaMorte, caixaoAbertoId, mapaAberto, painelDonoAberto, creditsOpen, victoryOpen, mesaAberta, mesaEncantamentoAberta, lojaAberta, recargaAberta, nickAberto, amizadeAberta, hudEditMode]);
+  }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina, trocaAberta, fusaoAberta, dormindo, causaMorte, caixaoAbertoId, mapaAberto, painelDonoAberto, creditsOpen, victoryOpen, mesaAberta, mesaEncantamentoAberta, lojaAberta, recargaAberta, nickAberto, amizadeAberta, hudEditMode, fimBedWars]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2078,6 +2087,7 @@ export default function App() {
       setActiveBau(null);
       setCaixaoAbertoId(null);
       setCausaMorte(null);
+      setFimBedWars(null);
       setPreviaEstrutura(null);
       engineRef.current?.cancelarPreviaEstrutura();
       // Painel do lobby aberto não pode ficar por cima do mundo.
@@ -4307,6 +4317,43 @@ export default function App() {
             >
               Sair
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Fim da partida Bed Wars: imagem de vitoria + Sair / Jogar outra */}
+      {entered && fimBedWars && (
+        <div className="fixed inset-0 z-[145] flex flex-col items-center justify-center overflow-hidden px-6 text-center">
+          <img src={PAISAGEM_LOBBY} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          <div className={`absolute inset-0 ${fimBedWars.vitoria ? 'bg-emerald-950/55' : 'bg-red-950/65'}`} />
+          <div className="relative flex flex-col items-center">
+            <div className="text-5xl drop-shadow-[0_6px_0_rgba(0,0,0,0.45)] sm:text-6xl">
+              {fimBedWars.vitoria ? '🏆' : '🏳️'}
+            </div>
+            <div className="font-display mt-1 text-4xl font-black tracking-wide text-amber-300 [text-shadow:3px_3px_0_#7c2d12] sm:text-5xl">
+              {fimBedWars.titulo}
+            </div>
+            <div className="mt-2 max-w-md rounded-2xl bg-black/60 px-5 py-2 text-sm font-bold text-white sm:text-base">
+              {fimBedWars.subtitulo}
+            </div>
+            <div className="mt-4 flex w-full max-w-xs flex-col gap-2">
+              <button
+                onClick={() => {
+                  engineRef.current?.pedirNovaPartidaBedWars();
+                  setFimBedWars(null);
+                  enterServidor('bedwars');
+                }}
+                className="h-14 rounded-xl border-2 border-emerald-300 bg-emerald-600 text-lg font-black text-white shadow-2xl active:scale-95"
+              >
+                🔄 Jogar outra partida
+              </button>
+              <button
+                onClick={() => { setFimBedWars(null); sairDoMundo(); }}
+                className="h-14 rounded-xl border-2 border-white/40 bg-slate-900/90 text-lg font-black text-white shadow-2xl active:scale-95"
+              >
+                Sair pro lobby
+              </button>
+            </div>
           </div>
         </div>
       )}

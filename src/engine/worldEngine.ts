@@ -337,6 +337,9 @@ export interface WorldCallbacks {
   onNpcTalk: (name: string, role: string, line: string) => void;
   /** Falou com aldeao da loja do Bed Wars: abre a loja dele. */
   onAbrirLojaBedWars?: (tipo: 'equipamentos' | 'blocos') => void;
+  /** Fim da partida Bed Wars: App mostra a tela de vitoria/derrota
+   *  com Sair (lobby) e Jogar outra partida. */
+  onFimBedWars?: (info: { vitoria: boolean; titulo: string; subtitulo: string }) => void;
   onCycleHotbar?: (dir: 1 | -1) => void;
   onPlayerStatusMsg?: (msg: string) => void;
   /** O jogador morreu: o App mostra a tela de morte (Jogar de novo / Sair). */
@@ -658,6 +661,7 @@ export class BrasilWorldEngine {
   private bwCamaJogadorViva = true;
   private bwGeradorTimer = 0;
   private bwFimPartida = false;
+  private bwEliminadosOnline = new Set<string>();
   private bwBots: {
     time: string; nome: string; rig: CharacterRig;
     x: number; y: number; z: number; yaw: number;
@@ -1130,6 +1134,8 @@ export class BrasilWorldEngine {
   private remotePlayers = new Map<string, PlayerState>();
   private remoteRigs = new Map<string, CharacterRig>();
   private remoteTargets = new Map<string, { x: number; y: number; z: number; yaw: number }>();
+  private remoteFlashAte = new Map<string, number>();
+  private remoteFlashAtivo = new Set<string>();
   private voice!: ProximityVoiceManager;
 
   // Input state (normal Minecraft PC mouse, direct finger touch look, Emulator & Bluetooth Gamepad)
@@ -2912,7 +2918,8 @@ export class BrasilWorldEngine {
       return;
     }
     if (e.button === 0) {
-      this.attackCooldown = 0;
+      // Cooldown de ataque igual Minecraft: clicar rapido nao fura
+      // o tempo entre golpes (antes o clique zerava o cooldown).
       this.tryAttackMob();
       this.miningHeld = true;
     } else if (e.button === 2) {
@@ -4942,6 +4949,7 @@ export class BrasilWorldEngine {
     this.servidorOnlinePendente = opts.servidor ?? null;
     this.bwMeuTime = 0;
     this.bwTimesReais = new Set();
+    this.bwEliminadosOnline = new Set();
     this.bwCamasOnline = null;
     this.editsServidorPendentes = [];
     this.ocultarPropsMundoNormal(false);
@@ -5720,6 +5728,7 @@ export class BrasilWorldEngine {
   private aplicarEstadoServidor(estado: {
     modo: 'bedwars' | 'oneblock'; meuTime: number; camas: boolean[];
     quebradosOneBlock: number; jogadores: { id: string; name: string; time: number }[];
+    eliminados?: string[]; vencedor?: { nome: string; time: number } | null;
   }) {
     if (estado.modo === 'oneblock') {
       if (estado.quebradosOneBlock > this.obQuebrados) {
@@ -5764,6 +5773,27 @@ export class BrasilWorldEngine {
         );
       }
       this.reconciliarBotsBedWars();
+      // Vitoria/derrota online: vencedor do servidor ou todos os
+      // inimigos (bots + jogadores reais) eliminados.
+      this.bwEliminadosOnline = new Set(estado.eliminados || []);
+      const euEliminado = this.localPlayerId
+        ? this.bwEliminadosOnline.has(this.localPlayerId) : false;
+      if (!this.bwFimPartida && estado.vencedor && estado.vencedor.time === this.bwMeuTime
+        && this.bwBots.every((b) => b.eliminado)) {
+        this.bwFimPartida = true;
+        soundEngine.playLevelUp?.();
+        this.mostrarFimBedWars(true, estado.vencedor.nome);
+      } else if (this.bwFimPartida && euEliminado && estado.vencedor
+        && estado.vencedor.time !== this.bwMeuTime) {
+        this.mostrarFimBedWars(false, estado.vencedor.nome);
+      } else if (!this.bwFimPartida && !euEliminado
+        && this.bwBots.length > 0 && this.bwBots.every((b) => b.eliminado)
+        && estado.jogadores.every((j) => j.time === this.bwMeuTime
+          || this.bwEliminadosOnline.has(j.id))) {
+        this.bwFimPartida = true;
+        soundEngine.playLevelUp?.();
+        this.mostrarFimBedWars(true);
+      }
     }
     this.pushHudSnapshot(true);
   }
@@ -6062,6 +6092,29 @@ export class BrasilWorldEngine {
     this.pushHudSnapshot(true);
   }
 
+  /** Tela de vitoria/derrota do Bed Wars (pedido do Gilberto):
+   *  imagem de trofeu, nome do vencedor/time e botoes no App. */
+  private mostrarFimBedWars(vitoria: boolean, vencedorNome?: string) {
+    const ilha = BEDWARS_ILHAS[this.bwMeuTime] ?? BEDWARS_ILHAS[0];
+    const timeNome = ilha.nome.replace(' (você)', '');
+    this.exitPointerLock();
+    this.setMenuOpen(true);
+    this.callbacks.onFimBedWars?.({
+      vitoria,
+      titulo: vitoria ? '🏆 VITÓRIA!' : '🏳️ FIM DE JOGO',
+      subtitulo: vitoria
+        ? `${vencedorNome || this.playerName} venceu a partida Bed Wars pelo time ${timeNome}! 👑`
+        : vencedorNome
+          ? `${vencedorNome} venceu a partida Bed Wars. Tua cama foi quebrada e você foi eliminado.`
+          : 'Tua cama foi quebrada e você foi eliminado da partida Bed Wars.',
+    });
+  }
+
+  /** Jogar outra partida: servidor reseta camas/eliminados da sala. */
+  public pedirNovaPartidaBedWars() {
+    this.sendWs({ type: 'servidor:nova-partida' });
+  }
+
   /** Morte dentro dos servidores: sem tela de morte/caixao do mundo normal. */
   private morteServidor(causa: string) {
     if (this.servidor === 'oneblock') {
@@ -6089,9 +6142,8 @@ export class BrasilWorldEngine {
       this.pos.set(ilha.spawn.x, ilha.spawn.y + 6, ilha.spawn.z);
       this.vel.set(0, 0, 0);
       this.fallPeakY = this.pos.y;
-      this.callbacks.onPlayerStatusMsg?.(
-        '🏳️ FIM DE JOGO! Tua cama foi quebrada e você foi eliminado. Sai pro lobby e entra de novo no Bed Wars pra revanche!',
-      );
+      this.sendWs({ type: 'servidor:eliminado' });
+      this.mostrarFimBedWars(false);
       soundEngine.playMobDeath?.('zombie', 0.8);
     }
     this.pushHudSnapshot(true);
@@ -6108,11 +6160,14 @@ export class BrasilWorldEngine {
       bot.eliminado = true;
       this.callbacks.onPlayerStatusMsg?.(`🏆 Bot ${bot.nome} ELIMINADO (${causa})! Sem cama, sem volta!`);
       soundEngine.playLevelUp?.();
-      if (this.bwBots.every((b) => b.eliminado) && !this.bwFimPartida) {
+      if (this.bwBots.every((b) => b.eliminado) && !this.bwFimPartida
+        && !Array.from(this.remotePlayers.values()).some(
+          (rp) => rp.timeBedWars !== undefined && rp.timeBedWars !== this.bwMeuTime
+            && !this.bwEliminadosOnline.has(rp.id),
+        )) {
         this.bwFimPartida = true;
-        this.callbacks.onPlayerStatusMsg?.(
-          '👑🎉 VITÓRIA NO BED WARS! Você quebrou todas as camas e eliminou todos os bots! Sai pro lobby e entra de novo pra outra partida.',
-        );
+        soundEngine.playLevelUp?.();
+        this.mostrarFimBedWars(true);
       }
     }
     this.pushHudSnapshot(true);
@@ -6254,8 +6309,12 @@ export class BrasilWorldEngine {
       // Luta: bate no jogador de perto
       bot.ataqueCd -= dt;
       if (distJogador < 1.9 && Math.abs(bot.y - this.pos.y) < 2.2 && bot.ataqueCd <= 0 && !this.bwFimPartida) {
-        bot.ataqueCd = 1.05;
-        this.applyPlayerDamage(2.5, `O Bot ${bot.nome} te derrotou no Bed Wars!`);
+        bot.ataqueCd = 0.9;
+        const bl = Math.max(0.001, Math.hypot(this.pos.x - bot.x, this.pos.z - bot.z));
+        this.receberDanoPvP(
+          4, ((this.pos.x - bot.x) / bl) * 5.2, ((this.pos.z - bot.z) / bl) * 5.2,
+          3.4, `Bot ${bot.nome}`, bot.x, bot.z,
+        );
       }
     }
   }
@@ -8689,71 +8748,177 @@ export class BrasilWorldEngine {
     return melhor;
   }
 
+  /** Dano de PvP igual Minecraft (vida 20 = 10 coracoes): mao 1,
+   *  espada madeira/ouro 4, pedra 5, ferro 6, diamante 7, especial 8.
+   *  Antes a espada de diamante dava 15 e 2 golpes matavam. */
+  private danoPvP(): { dano: number; cooldown: number; crit: boolean } {
+    const tool = getItemInfo(this.heldBlock);
+    let dano = 1;
+    let cooldown = 0.45;
+    if (tool?.kind === 'sword') {
+      dano = tool.materialTier === 'diamond' ? 7
+        : tool.materialTier === 'iron' ? 6
+        : tool.materialTier === 'stone' ? 5
+        : tool.materialTier === 'wood' || tool.materialTier === 'gold' ? 4
+        : 8; // opala/lendarias: teto 8, nunca 15-30
+      cooldown = 0.625; // 1,6 golpe/s, igual Minecraft
+    } else if (tool?.kind === 'axe') {
+      dano = Math.min(8, 3 + tool.tier);
+      cooldown = 0.9;
+    } else if (tool?.kind === 'pickaxe') {
+      dano = Math.min(6, 2 + tool.tier);
+      cooldown = 0.6;
+    } else if (tool?.kind === 'shovel') {
+      dano = Math.min(5, 1 + tool.tier);
+      cooldown = 0.55;
+    }
+    dano += Math.min(2, this.nivelEnc(this.heldBlock, 'afiacao'));
+    const crit = !this.onGround && this.vel.y < -0.35;
+    if (crit) dano = Math.round(dano * 1.5);
+    return { dano: Math.min(10, dano), cooldown, crit };
+  }
+
+  /** Raio da mira contra a caixa do corpo (0,7 x 1,8, igual
+   *  Minecraft): so acerta quem esta NA MIRA, cabeca ao pe. */
+  private raioCaixaJogador(
+    ex: number, ey: number, ez: number,
+    fx: number, fy: number, fz: number,
+    x: number, y: number, z: number, alcance: number,
+  ): number | null {
+    const min = [x - 0.35, y, z - 0.35];
+    const max = [x + 0.35, y + 1.8, z + 0.35];
+    const o = [ex, ey, ez];
+    const d = [fx, fy, fz];
+    let t0 = 0;
+    let t1 = alcance;
+    for (let i = 0; i < 3; i++) {
+      if (Math.abs(d[i]) < 1e-6) {
+        if (o[i] < min[i] || o[i] > max[i]) return null;
+      } else {
+        let ta = (min[i] - o[i]) / d[i];
+        let tb = (max[i] - o[i]) / d[i];
+        if (ta > tb) { const tmp = ta; ta = tb; tb = tmp; }
+        t0 = Math.max(t0, ta);
+        t1 = Math.min(t1, tb);
+        if (t0 > t1) return null;
+      }
+    }
+    return t0;
+  }
+
+  /** Parede/bloco entre o olho e o alvo bloqueia o golpe. */
+  private paredeBloqueiaGolpe(
+    ex: number, ey: number, ez: number,
+    fx: number, fy: number, fz: number, distAlvo: number,
+  ): boolean {
+    for (let t = 0.35; t < distAlvo - 0.05; t += 0.12) {
+      if (this.isSolidAtSemGerar(
+        Math.floor(ex + fx * t), Math.floor(ey + fy * t), Math.floor(ez + fz * t),
+      )) return true;
+    }
+    return false;
+  }
+
+  /** Receber golpe de jogador/bot: armadura e escudo reduzem,
+   *  janela de invencibilidade de 0,5s igual Minecraft. */
+  private receberDanoPvP(
+    danoBruto: number, kx: number, kz: number, ky: number,
+    deNome: string, deX?: number, deZ?: number,
+  ) {
+    if (this.creativeMode || this.morto || danoBruto <= 0) return;
+    if (this.damageCooldown > 0) return; // invencibilidade curta
+    this.damageCooldown = 0.5;
+    let dano = Math.max(1, Math.round(
+      danoBruto * (1 - Math.min(0.75, this.getTotalDefense() * 0.042)),
+    ));
+    if (deX !== undefined && deZ !== undefined
+      && this.escudoBloqueiaDeFrente(deX - this.pos.x, deZ - this.pos.z)) {
+      dano = Math.max(0, Math.floor(dano * 0.2));
+      soundEngine.playShieldBlock();
+      this.callbacks.onPlayerStatusMsg?.(`🛡️ Escudo bloqueou o golpe de ${deNome}!`);
+    }
+    this.vel.x += kx;
+    this.vel.z += kz;
+    if (ky > 0) this.vel.y = Math.max(this.vel.y, ky);
+    if (dano > 0) {
+      this.callbacks.onPlayerStatusMsg?.(`⚔️ ${deNome} te acertou! (-${dano} ❤️)`);
+      this.applyPlayerDamage(dano, this.servidor === 'bedwars'
+        ? `${deNome} te derrotou!`
+        : `${deNome} te derrotou na luta!`);
+    }
+    this.pushHudSnapshot(true);
+  }
+
   private tryAttackMob(): boolean {
     if (this.activeVehicleId || this.attackCooldown > 0) return false;
-    // Bed Wars PVP: bater nos bots (mesma mira/alcance dos mobs)
-    if (this.servidor === 'bedwars') {
-      const eyeYb = this.pos.y + 1.55;
-      // Jogador REAL da sala: dano vai pelo servidor pro aparelho dele.
-      {
-        const cpr = Math.cos(this.pitch);
-        const fxr = -Math.sin(this.yaw) * cpr;
-        const fyr = Math.sin(this.pitch);
-        const fzr = -Math.cos(this.yaw) * cpr;
-        for (const rp of this.remotePlayers.values()) {
-          const mx = rp.x - this.pos.x;
-          const my = rp.y + 0.9 - eyeYb;
-          const mz = rp.z - this.pos.z;
-          const d = Math.hypot(mx, my, mz);
-          if (d > 3.9 || d < 0.1) continue;
-          if ((mx * fxr + my * fyr + mz * fzr) / d <= 0.65) continue;
-          this.attackCooldown = 0.34;
-          this.handSwing = 1.0;
-          this.addExhaustion(0.1);
-          const tool = getItemInfo(this.heldBlock);
-          let dmg = tool?.damage ?? 2;
-          if (!this.onGround && this.vel.y < -0.35) dmg = Math.round(dmg * 1.5);
-          const kb = 2.2 / Math.max(0.6, d);
-          this.sendWs({ type: 'servidor:dano', alvoId: rp.id, dano: dmg, kx: mx * kb * 0.55, kz: mz * kb * 0.55 });
-          soundEngine.playHitMob();
-          this.gastarDurabilidade(this.heldBlock);
-          this.alvoBar = { name: `${rp.name} ⚔️`, hp: 20, maxHp: 20, ate: performance.now() + 3000 };
-          this.pushHudSnapshot(true);
-          return true;
+    // ===== PvP igual Minecraft (pedido do Gilberto 14/12) =====
+    // Mira no corpo dentro do alcance, clique acerta na hora, dano
+    // pela arma, empurrao, pisca vermelho, cooldown entre golpes,
+    // parede bloqueia. Vale Bed Wars, One Block e mundo online;
+    // bots do Bed Wars do mesmo jeito. Antes: cone largo (acertava
+    // fora da mira), atravesava parede, espada de diamante 15 de
+    // dano e 2 golpes matavam.
+    {
+      const eyeYp = this.pos.y + 1.62;
+      const cpp = Math.cos(this.pitch);
+      const fxp = -Math.sin(this.yaw) * cpp;
+      const fyp = Math.sin(this.pitch);
+      const fzp = -Math.cos(this.yaw) * cpp;
+      const alcance = this.creativeMode ? 5 : 3.6;
+      type BotBW = { x: number; y: number; z: number; hp: number; nome: string; camaViva: boolean; flashAte: number };
+      type AlvoPvP = { t: number; rp?: PlayerState; bot?: BotBW };
+      let melhor: AlvoPvP | null = null;
+      for (const rp of this.remotePlayers.values()) {
+        // Companheiro de time no Bed Wars nao apanha.
+        if (this.servidor === 'bedwars' && rp.timeBedWars !== undefined
+          && rp.timeBedWars === this.bwMeuTime) continue;
+        const t = this.raioCaixaJogador(
+          this.pos.x, eyeYp, this.pos.z, fxp, fyp, fzp, rp.x, rp.y, rp.z, alcance,
+        );
+        if (t !== null && (!melhor || t < melhor.t)) melhor = { t, rp };
+      }
+      if (this.servidor === 'bedwars') {
+        for (const bot of this.bwBots) {
+          if (!bot.vivo || bot.eliminado) continue;
+          const t = this.raioCaixaJogador(
+            this.pos.x, eyeYp, this.pos.z, fxp, fyp, fzp, bot.x, bot.y, bot.z, alcance,
+          );
+          if (t !== null && (!melhor || t < melhor.t)) melhor = { t, bot };
         }
       }
-      const cpb = Math.cos(this.pitch);
-      const fxb = -Math.sin(this.yaw) * cpb;
-      const fyb = Math.sin(this.pitch);
-      const fzb = -Math.cos(this.yaw) * cpb;
-      for (const bot of this.bwBots) {
-        if (!bot.vivo || bot.eliminado) continue;
-        const mx = bot.x - this.pos.x;
-        const my = bot.y + 0.9 - eyeYb;
-        const mz = bot.z - this.pos.z;
-        const d = Math.hypot(mx, my, mz);
-        if (d > 3.9 || d < 0.1) continue;
-        const dot = (mx * fxb + my * fyb + mz * fzb) / d;
-        if (dot <= 0.65) continue;
-        this.attackCooldown = 0.34;
+      if (melhor && !this.paredeBloqueiaGolpe(
+        this.pos.x, eyeYp, this.pos.z, fxp, fyp, fzp, melhor.t,
+      )) {
+        const { dano, cooldown, crit } = this.danoPvP();
+        this.attackCooldown = cooldown;
         this.handSwing = 1.0;
         this.addExhaustion(0.1);
-        const tool = getItemInfo(this.heldBlock);
-        let dmg = tool?.damage ?? 2;
-        if (!this.onGround && this.vel.y < -0.35) dmg = Math.round(dmg * 1.5);
-        bot.hp -= dmg;
-        bot.flashAte = performance.now() + 220;
-        // empurrao (pode derrubar da ponte!)
-        const kb = 1.6 / Math.max(0.6, d);
-        bot.x += mx * kb * 0.55;
-        bot.z += mz * kb * 0.55;
-        soundEngine.playHitMob();
+        // Empurrao na direcao da mira (horizontal), igual Minecraft.
+        const hl = Math.max(0.001, Math.hypot(fxp, fzp));
+        const kx = (fxp / hl) * 5.2;
+        const kz = (fzp / hl) * 5.2;
+        if (crit) soundEngine.playCritHit(); else soundEngine.playHitMob();
         this.gastarDurabilidade(this.heldBlock);
-        this.alvoBar = {
-          name: `Bot ${bot.nome}${bot.camaViva ? ' 🛏️' : ' 💔'}`,
-          hp: Math.max(0, bot.hp), maxHp: 20, ate: performance.now() + 4000,
-        };
-        if (bot.hp <= 0) this.matarBotBedWars(bot, 'derrotado na luta');
+        if (melhor.rp) {
+          const rp = melhor.rp;
+          this.remoteFlashAte.set(rp.id, performance.now() + 250);
+          this.sendWs({
+            type: 'servidor:dano', alvoId: rp.id, dano,
+            kx, kz, ky: 3.4, deX: this.pos.x, deZ: this.pos.z,
+          });
+          this.alvoBar = { name: `${rp.name} ⚔️`, hp: 20, maxHp: 20, ate: performance.now() + 3000 };
+        } else if (melhor.bot) {
+          const bot = melhor.bot;
+          bot.hp -= dano;
+          bot.flashAte = performance.now() + 250;
+          bot.x += (fxp / hl) * 0.45;
+          bot.z += (fzp / hl) * 0.45;
+          this.alvoBar = {
+            name: `Bot ${bot.nome}${bot.camaViva ? ' 🛏️' : ' 💔'}`,
+            hp: Math.max(0, bot.hp), maxHp: 20, ate: performance.now() + 4000,
+          };
+          if (bot.hp <= 0) this.matarBotBedWars(bot as (typeof this.bwBots)[number], 'derrotado na luta');
+        }
         this.pushHudSnapshot(true);
         return true;
       }
@@ -12751,14 +12916,13 @@ export class BrasilWorldEngine {
     }
 
     if (msg.type === 'servidor:dano') {
-      if (this.servidor === 'bedwars' && !this.bwFimPartida) {
-        this.hp -= msg.dano;
-        this.vel.x += msg.kx;
-        this.vel.z += msg.kz;
-        soundEngine.playHitMob();
-        this.callbacks.onPlayerStatusMsg?.(`⚔️ ${msg.deNome} te acertou! (-${msg.dano} ❤️)`);
-        if (this.hp <= 0) this.morteServidor(`${msg.deNome} te derrotou!`);
-        this.pushHudSnapshot(true);
+      // PvP em qualquer sala (Bed Wars, One Block, mundo online):
+      // armadura/escudo reduzem e ha invencibilidade curta.
+      if (!(this.servidor === 'bedwars' && this.bwFimPartida)) {
+        this.receberDanoPvP(
+          msg.dano || 0, msg.kx || 0, msg.kz || 0, msg.ky || 0,
+          msg.deNome || 'Jogador', msg.deX, msg.deZ,
+        );
       }
       return;
     }
@@ -17130,6 +17294,21 @@ export class BrasilWorldEngine {
         const longeRemoto = distRemoto > this.distanciaCulling;
         if (!longeRemoto || this.frameContador % 3 === 0) {
           rig.animate(elapsed, player.walking, player.swimming, false, false);
+        }
+        // Pisca vermelho ao apanhar, igual Minecraft.
+        const piscando = performance.now() < (this.remoteFlashAte.get(pid) || 0);
+        if (piscando !== this.remoteFlashAtivo.has(pid)) {
+          if (piscando) this.remoteFlashAtivo.add(pid);
+          else this.remoteFlashAtivo.delete(pid);
+          rig.group.traverse((obj) => {
+            const mesh = obj as THREE.Mesh;
+            const mat = mesh.material as THREE.MeshLambertMaterial | undefined;
+            if (!mat || !('emissive' in mat)) return;
+            if (mat.userData.emissiveOriginal === undefined) {
+              mat.userData.emissiveOriginal = mat.emissive.getHex();
+            }
+            mat.emissive.setHex(piscando ? 0x991b1b : mat.userData.emissiveOriginal);
+          });
         }
       }
     }

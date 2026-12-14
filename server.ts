@@ -55,6 +55,8 @@ const editsPorSala: Record<ModoSala, Map<string, BlockEdit>> = {
 };
 const blockEdits = editsPorSala.mundo;
 let camasBedWars = [true, true, true, true];
+let eliminadosBedWars = new Set<string>();
+let vencedorBedWars: { nome: string; time: number } | null = null;
 let quebradosOneBlock = 0;
 function jogadoresDaSala(modo: ModoSala) {
   return Array.from(players.values()).filter((pl) => (pl.modo || 'mundo') === modo);
@@ -69,6 +71,8 @@ function estadoServidor(modo: 'bedwars' | 'oneblock', meuId: string) {
     jogadores: jogadoresDaSala(modo).map((pl) => ({
       id: pl.id, name: pl.name, time: pl.timeBedWars ?? -1,
     })),
+    eliminados: Array.from(eliminadosBedWars),
+    vencedor: vencedorBedWars,
   };
 }
 function broadcastSala(modo: ModoSala, msg: ServerMessage, excludePlayerId?: string) {
@@ -231,6 +235,8 @@ wss.on('connection', (ws) => {
       if (modoSala === 'bedwars') {
         if (jogadoresDaSala('bedwars').length === 0) {
           camasBedWars = [true, true, true, true];
+          eliminadosBedWars = new Set();
+          vencedorBedWars = null;
           editsPorSala.bedwars.clear();
         }
         const ocupados = new Set(jogadoresDaSala('bedwars').map((pl) => pl.timeBedWars));
@@ -483,16 +489,49 @@ wss.on('connection', (ws) => {
       broadcastEstado('oneblock');
       return;
     }
-    if (msg.type === 'servidor:dano' && player.modo === 'bedwars') {
+    if (msg.type === 'servidor:dano') {
+      // PvP igual Minecraft em qualquer sala (mundo, Bed Wars, One
+      // Block), so entre jogadores da MESMA sala, com tetos.
       const alvo = players.get(msg.alvoId);
       const sockAlvo = sockets.get(msg.alvoId);
-      if (alvo && alvo.modo === 'bedwars' && sockAlvo) {
+      if (alvo && (alvo.modo || 'mundo') === (player.modo || 'mundo') && sockAlvo) {
+        const teto = (v: number | undefined, max: number) => Math.max(-max, Math.min(max, Number(v) || 0));
         sendTo(sockAlvo, {
           type: 'servidor:dano', deId: playerId, deNome: player.name,
-          dano: Math.max(0, Math.min(30, msg.dano || 0)),
-          kx: msg.kx || 0, kz: msg.kz || 0,
+          dano: Math.max(0, Math.min(12, msg.dano || 0)),
+          kx: teto(msg.kx, 8), kz: teto(msg.kz, 8), ky: teto(msg.ky, 6),
+          deX: teto(msg.deX, 100000), deZ: teto(msg.deZ, 100000),
         });
       }
+      return;
+    }
+    if (msg.type === 'servidor:eliminado' && player.modo === 'bedwars') {
+      eliminadosBedWars.add(playerId);
+      const vivos = jogadoresDaSala('bedwars').filter((pl) => !eliminadosBedWars.has(pl.id));
+      if (vivos.length === 1 && eliminadosBedWars.size > 0) {
+        vencedorBedWars = { nome: vivos[0].name, time: vivos[0].timeBedWars ?? -1 };
+        pushChat({
+          id: makeId('chat'), senderId: 'system', senderName: 'Bed Wars',
+          text: `👑🎉 ${vivos[0].name} VENCEU a partida Bed Wars!`,
+          timestamp: Date.now(), system: true,
+        }, 'bedwars');
+      }
+      broadcastEstado('bedwars');
+      return;
+    }
+    if (msg.type === 'servidor:nova-partida' && player.modo === 'bedwars') {
+      // Partida nova limpa pra sala toda: camas de volta, ninguem
+      // eliminado, pontes da partida anterior somem.
+      camasBedWars = [true, true, true, true];
+      eliminadosBedWars = new Set();
+      vencedorBedWars = null;
+      editsPorSala.bedwars.clear();
+      broadcastEstado('bedwars');
+      pushChat({
+        id: makeId('chat'), senderId: 'system', senderName: 'Bed Wars',
+        text: `🛏️⚔️ ${player.name} comecou uma partida nova de Bed Wars!`,
+        timestamp: Date.now(), system: true,
+      }, 'bedwars');
       return;
     }
     if (msg.type === 'chat:send') {

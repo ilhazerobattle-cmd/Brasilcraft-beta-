@@ -3571,6 +3571,9 @@ export interface EstadoServidorOnline {
   camas: boolean[];
   quebradosOneBlock: number;
   jogadores: { id: string; name: string; time: number }[];
+  /** Bed Wars online: ids eliminados e vencedor (quando resta 1). */
+  eliminados?: string[];
+  vencedor?: { nome: string; time: number } | null;
 }
 
 export interface ChatMessage {
@@ -3657,7 +3660,9 @@ export type ClientMessage =
   | { type: 'chat:send'; text: string }
   | { type: 'servidor:cama'; time: number }
   | { type: 'servidor:oneblock' }
-  | { type: 'servidor:dano'; alvoId: string; dano: number; kx: number; kz: number };
+  | { type: 'servidor:dano'; alvoId: string; dano: number; kx: number; kz: number; ky?: number; deX?: number; deZ?: number }
+  | { type: 'servidor:eliminado' }
+  | { type: 'servidor:nova-partida' };
 
 export type ServerMessage =
   | {
@@ -3685,7 +3690,7 @@ export type ServerMessage =
   | { type: 'weather:updated'; weather: WeatherKind }
   | { type: 'chat:message'; message: ChatMessage }
   | { type: 'servidor:estado'; estado: EstadoServidorOnline }
-  | { type: 'servidor:dano'; deId: string; deNome: string; dano: number; kx: number; kz: number };
+  | { type: 'servidor:dano'; deId: string; deNome: string; dano: number; kx: number; kz: number; ky?: number; deX?: number; deZ?: number };
 
 // ---------------------------------------------------------------------------
 // Encantamentos do Minecraft em forma de livro (pedido do Gilberto).

@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121233,
-  "marca": "instala-sem-fechar · 14/12",
+  "versionCode": 2026121234,
+  "marca": "pvp-minecraft · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "INSTALA SEM FECHAR: acabou o loop de oferecer a mesma versao ja instalada (a quebrar-de-vez oferecia ela mesma e ao tocar Instalar o app fechava). Agora o jogo le a versao real instalada e nunca oferece a mesma; a barrinha some depois de instalar ou cancelar; erro de instalacao aparece na tela em vez de fechar calado. Instala por cima sem apagar teu mundo."
+  "novidades": "PVP IGUAL MINECRAFT: atacar player nao mata mais em 2 golpes. Vida 20 (10 coracoes), dano pela arma (mao 1, espada madeira 4, pedra 5, ferro 6, diamante 7), cooldown entre golpes, armadura e escudo reduzem, empurrao e pisca vermelho. So acerta quem esta na mira e parede bloqueia. Vale Bed Wars, One Block e mundo online. E TELA DE VITORIA no Bed Wars: trofeu, nome do vencedor e botoes Jogar outra partida ou Sair pro lobby. Instala por cima sem apagar teu mundo."
 }
