@@ -929,6 +929,8 @@ export default function App() {
     underwater: false,
     naLava: false,
     olharAmaldicoado: false,
+    totemAtivou: false,
+    plantaGuia: null,
     agachado: false,
     shieldBlocking: false,
     nearbyChest: null,
@@ -1653,6 +1655,9 @@ export default function App() {
       },
       onPreviaTelhado: (info) => {
         setPreviaEstrutura({ info });
+      },
+      onPlantaGuiaFim: () => {
+        setPreviaEstrutura(null);
       },
       onPlayerDeath: (causa) => {
         // Caixãozinho da morte: os itens ficam onde a pessoa caiu,
@@ -2735,8 +2740,8 @@ export default function App() {
       setMenuOpen(false);
       engineRef.current?.setMenuOpen(false);
       showToast(
-        `${estrutura.emoji} Prévia de ${estrutura.nome} na sua frente! ` +
-          'Confirma para construir ou cancela para escolher outro lugar.',
+        `${estrutura.emoji} Planta de ${estrutura.nome} na sua frente! ` +
+          'Fixa a planta e constrói bloco por bloco seguindo o fantasma nítido.',
       );
     },
     [showToast],
@@ -2751,8 +2756,19 @@ export default function App() {
   const handleConfirmarPrevia = useCallback(() => {
     if (!previaEstrutura) return;
     const { estrutura, info } = previaEstrutura;
-    const materiais = estrutura?.materiais ?? info.materiais ?? [];
-    const nomePrevia = estrutura?.nome ?? info.nome;
+    // Livro de Construcao/Farms: NAO constroi sozinho nem cobra
+    // tudo de uma vez. Confirmar fixa a planta fantasma nitida e o
+    // jogador coloca bloco por bloco (cada bloco gasta o item dele
+    // ao colocar, igual Minecraft Java com schematic).
+    if (estrutura) {
+      if (!engineRef.current?.confirmarPreviaEstrutura()) {
+        showToast('A planta sumiu. Abre o livro e escolhe a estrutura de novo.');
+        setPreviaEstrutura(null);
+      }
+      return;
+    }
+    const materiais = info.materiais ?? [];
+    const nomePrevia = info.nome;
     if (!creativeRef.current) {
       const faltando = materiais.filter(
         (m) => (inventoryRef.current[m.itemId] || 0) < m.quantidade,
@@ -3754,6 +3770,17 @@ export default function App() {
         />
       )}
 
+      {/* Totem da Imortalidade salvou: brilho dourado + totem na tela */}
+      {entered && hud.totemAtivou && (
+        <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center"
+          style={{ background: 'radial-gradient(ellipse at center, rgba(250,204,21,0.10) 0%, rgba(250,204,21,0.38) 75%, rgba(22,101,52,0.45) 100%)' }}>
+          <div className="text-center drop-shadow-[0_4px_12px_rgba(0,0,0,0.9)]">
+            <div className="text-7xl">🗿</div>
+            <div className="mt-1 text-lg font-black text-yellow-200">TOTEM DA IMORTALIDADE!</div>
+          </div>
+        </div>
+      )}
+
       {/* Brief Damage Red Vignette */}
       {entered && hurtFlashVisible && (
         <div className="pointer-events-none fixed inset-0 z-10 bg-rose-600/30 transition-opacity" />
@@ -4528,11 +4555,11 @@ export default function App() {
                 </div>
               )}
               {previaEstrutura && (
-                <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-amber-300/60 bg-slate-950/70 p-1 shadow-2xl backdrop-blur-sm">
+                <div className="pointer-events-auto flex max-w-[92vw] flex-wrap items-center gap-1 rounded-xl border border-amber-300/60 bg-slate-950/70 p-1 shadow-2xl backdrop-blur-sm">
                   {!hud.telhado && (
                     <button
                       onClick={() => setPainelTelhadoAberto(false)}
-                      aria-label="Esconder painel da prévia"
+                      aria-label="Esconder painel da planta"
                       className="min-h-[40px] touch-manipulation rounded-lg bg-slate-800/90 px-2 text-[11px] font-extrabold text-slate-200 active:scale-95"
                     >
                       🙈
@@ -4542,37 +4569,71 @@ export default function App() {
                     {previaEstrutura.info.estruturaId === 'telhado-inteligente'
                       ? '🏠 Custa:'
                       : `${previaEstrutura.info.emoji} ${previaEstrutura.info.nome} ·`}
-                    {(previaEstrutura.info.materiais?.length ?? 0) > 0 && (
+                    {hud.plantaGuia && previaEstrutura.estrutura ? (
                       <>
-                        {' · '}
-                        {previaEstrutura.info.materiais!.map((m, i) => (
-                          <span
-                            key={m.itemId}
-                            className={
-                              !creativeMode && (inventory[m.itemId] || 0) < m.quantidade
-                                ? 'text-red-300'
-                                : 'text-emerald-300'
-                            }
-                          >
-                            {i > 0 ? ', ' : ''}
-                            {m.quantidade}x {getItemInfo(m.itemId)?.name || 'item'}
-                            {!creativeMode && ` (tem ${inventory[m.itemId] || 0})`}
-                          </span>
-                        ))}
+                        {` ${hud.plantaGuia.feitos}/${hud.plantaGuia.total} blocos`}
+                        {hud.plantaGuia.errados > 0 && (
+                          <span className="text-red-300">{` · ${hud.plantaGuia.errados} errado(s) em vermelho`}</span>
+                        )}
+                        {hud.plantaGuia.materiaisRestantes.length > 0 && (
+                          <>
+                            {' · falta: '}
+                            {hud.plantaGuia.materiaisRestantes.slice(0, 4).map((m, i) => (
+                              <span
+                                key={m.itemId}
+                                className={
+                                  !creativeMode && (inventory[m.itemId] || 0) < m.quantidade
+                                    ? 'text-red-300'
+                                    : 'text-emerald-300'
+                                }
+                              >
+                                {i > 0 ? ', ' : ''}
+                                {m.quantidade}x {getItemInfo(m.itemId)?.name || 'item'}
+                                {!creativeMode && ` (tem ${inventory[m.itemId] || 0})`}
+                              </span>
+                            ))}
+                            {hud.plantaGuia.materiaisRestantes.length > 4 &&
+                              ` +${hud.plantaGuia.materiaisRestantes.length - 4} tipos`}
+                          </>
+                        )}
                       </>
+                    ) : (
+                      (previaEstrutura.info.materiais?.length ?? 0) > 0 && (
+                        <>
+                          {' · '}
+                          {previaEstrutura.info.materiais!.slice(0, 4).map((m, i) => (
+                            <span
+                              key={m.itemId}
+                              className={
+                                !creativeMode && (inventory[m.itemId] || 0) < m.quantidade
+                                  ? 'text-red-300'
+                                  : 'text-emerald-300'
+                              }
+                            >
+                              {i > 0 ? ', ' : ''}
+                              {m.quantidade}x {getItemInfo(m.itemId)?.name || 'item'}
+                              {!creativeMode && ` (tem ${inventory[m.itemId] || 0})`}
+                            </span>
+                          ))}
+                        </>
+                      )
                     )}
                   </span>
-                  <button
-                    onClick={handleConfirmarPrevia}
-                    className="min-h-[40px] touch-manipulation rounded-lg bg-emerald-600/95 px-2.5 text-[11px] font-extrabold text-white active:scale-95"
-                  >
-                    ✅ Construir{(showTouchHud || isTouchDevice) ? '' : ' (Enter)'}
-                  </button>
+                  {(!previaEstrutura.estrutura || !hud.plantaGuia?.fixada) && (
+                    <button
+                      onClick={handleConfirmarPrevia}
+                      className="min-h-[40px] touch-manipulation rounded-lg bg-emerald-600/95 px-2.5 text-[11px] font-extrabold text-white active:scale-95"
+                    >
+                      {previaEstrutura.estrutura
+                        ? `📌 Fixar planta${(showTouchHud || isTouchDevice) ? '' : ' (Enter)'}`
+                        : `✅ Construir${(showTouchHud || isTouchDevice) ? '' : ' (Enter)'}`}
+                    </button>
+                  )}
                   <button
                     onClick={handleCancelarPrevia}
                     className="min-h-[40px] touch-manipulation rounded-lg bg-red-700/95 px-2.5 text-[11px] font-extrabold text-white active:scale-95"
                   >
-                    ❌{(showTouchHud || isTouchDevice) ? '' : ' (Esc)'}
+                    {hud.plantaGuia?.fixada ? '✖ Encerrar planta' : `❌${(showTouchHud || isTouchDevice) ? '' : ' (Esc)'}`}
                   </button>
                 </div>
               )}

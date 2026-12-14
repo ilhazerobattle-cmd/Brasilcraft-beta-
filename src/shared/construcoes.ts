@@ -2,7 +2,11 @@ import {
   BLOCK_IDS,
   CROP_BY_BLOCK,
   ITEM_IDS,
+  ehFunil,
   ehTelhadoNovo,
+  ehTocha,
+  infoPistao,
+  placaPressaoBase,
   girarTelhadoNovo,
   infoTelhadoNovo,
   itemTelhadoPorMaterial,
@@ -194,7 +198,7 @@ class Planta {
   }
 }
 
-function materiaisDaPlanta(blocos: BlocoPlanta[]): MaterialPlanta[] {
+export function materiaisDosBlocosPlanta(blocos: BlocoPlanta[]): MaterialPlanta[] {
   const conta = new Map<number, number>();
   const soma = (itemId: number, qtd = 1) => {
     if (itemId > 0 && qtd > 0) conta.set(itemId, (conta.get(itemId) || 0) + qtd);
@@ -232,7 +236,16 @@ function materiaisDaPlanta(blocos: BlocoPlanta[]): MaterialPlanta[] {
       if (porPosicao.get(`${b.x},${b.y - 1},${b.z}`) !== b.bloco) soma(crop.seedId);
       continue;
     }
-    soma(b.bloco);
+    // Variantes viram o item base: pistao virado, fio ligado,
+    // placa pisada, porta/portao aberto, tocha de parede, funil.
+    const infoP = infoPistao(b.bloco);
+    if (infoP) { soma(infoP.base); continue; }
+    if (b.bloco === BLOCK_IDS.FIO_BRASA_VIVA_LIGADO) { soma(BLOCK_IDS.FIO_BRASA_VIVA); continue; }
+    if (ehTocha(b.bloco)) { soma(BLOCK_IDS.TOCHA); continue; }
+    if (ehFunil(b.bloco)) { soma(BLOCK_IDS.FUNIL); continue; }
+    if (b.bloco === BLOCK_IDS.PORTA_ABERTA) { soma(BLOCK_IDS.PORTA); continue; }
+    if (b.bloco === BLOCK_IDS.PORTAO_ABERTO) { soma(BLOCK_IDS.PORTAO); continue; }
+    soma(placaPressaoBase(b.bloco));
   }
   return [...conta.entries()]
     .map(([itemId, quantidade]) => ({ itemId, quantidade }))
@@ -293,7 +306,7 @@ function finalizar(
     largura: Math.max(...xs) - Math.min(...xs) + 1,
     profundidade: Math.max(...zs) - Math.min(...zs) + 1,
     altura: Math.max(...ys) - Math.min(...ys) + 1,
-    materiais: materiaisDaPlanta(blocos),
+    materiais: materiaisDosBlocosPlanta(blocos),
     previa: previaDeCima(blocos),
   };
 }
@@ -699,6 +712,64 @@ function farmAboboraMelancia(): EstruturaPlanta {
     'Plantação cercada de abóbora e melancia com canal de água no meio.', p);
 }
 
+function farmCanaAutomatica(): EstruturaPlanta {
+  const p = new Planta();
+  const L = 13;
+  const P = 9;
+  // Farm automatica de cana com pistao (brasileira e util: cana
+  // vira acucar/papel e rebrota sozinha). Dois canais de agua,
+  // quatro fileiras de cana e pistoes atras de cada fileira na
+  // altura do segundo gomo: pisou na placa da entrada, a energia
+  // da Brasa Viva anda pelo fio verde neon, os pistoes empurram e
+  // quebram a cana de cima (o toco fica e rebrota), e a cana cai
+  // no canal para recolher. Construcao MANUAL guiada pela planta
+  // fantasma, bloco por bloco, igual ao Livro de Construcao.
+  p.cercaRetangulo(L, P, 0, 6);
+  const fileiras: { canaX: number; pistaoX: number; direcao: number }[] = [
+    { canaX: 2, pistaoX: 1, direcao: 2 },   // empurra +x, pro canal x=3
+    { canaX: 4, pistaoX: 5, direcao: 3 },   // empurra -x, pro canal x=3
+    { canaX: 8, pistaoX: 7, direcao: 2 },   // empurra +x, pro canal x=9
+    { canaX: 10, pistaoX: 11, direcao: 3 }, // empurra -x, pro canal x=9
+  ];
+  for (let z = 1; z <= 7; z++) {
+    p.set(3, 0, z, BLOCK_IDS.WATER);
+    p.set(9, 0, z, BLOCK_IDS.WATER);
+    p.set(6, 0, z, BLOCK_IDS.WOOD_PLANKS); // corredor do meio
+    for (const f of fileiras) {
+      p.set(f.canaX, 0, z, BLOCK_IDS.DIRT);
+      if (z >= 2 && z <= 6) {
+        p.set(f.canaX, 1, z, BLOCK_IDS.CANA_ACUCAR_BLOCO);
+        p.set(f.pistaoX, 0, z, BLOCK_IDS.WOOD_PLANKS);
+        p.set(f.pistaoX, 1, z, BLOCK_IDS.WOOD_PLANKS);
+        p.set(f.pistaoX, 2, z, BLOCK_IDS.PISTAO_N + f.direcao);
+        p.set(f.pistaoX, 3, z, BLOCK_IDS.FIO_BRASA_VIVA);
+      }
+    }
+  }
+  // Placa na entrada + fio subindo ate a linha de cima.
+  p.set(6, 1, 1, BLOCK_IDS.PLACA_PRESSAO_MADEIRA);
+  p.set(6, 1, 2, BLOCK_IDS.FIO_BRASA_VIVA);
+  p.set(6, 1, 3, BLOCK_IDS.WOOD_PLANKS);
+  p.set(6, 2, 3, BLOCK_IDS.FIO_BRASA_VIVA);
+  p.set(6, 1, 4, BLOCK_IDS.WOOD_PLANKS);
+  p.set(6, 2, 4, BLOCK_IDS.WOOD_PLANKS);
+  p.set(6, 3, 4, BLOCK_IDS.FIO_BRASA_VIVA);
+  for (let z = 5; z <= 7; z++) {
+    p.set(6, 2, z, BLOCK_IDS.WOOD_PLANKS);
+    p.set(6, 3, z, BLOCK_IDS.FIO_BRASA_VIVA);
+  }
+  // Viga do fundo ligando o fio dos pistoes de fora.
+  for (let x = 1; x <= 11; x++) {
+    p.set(x, 2, 7, BLOCK_IDS.WOOD_PLANKS);
+    p.set(x, 3, 7, BLOCK_IDS.FIO_BRASA_VIVA);
+  }
+  p.set(6, 1, 7, BLOCK_IDS.CHEST);
+  p.set(1, 1, 1, BLOCK_IDS.LANTERN);
+  p.set(11, 1, 1, BLOCK_IDS.LANTERN);
+  return finalizar('farm-cana-automatica', 'farms', 'Farm Automática de Cana com Pistão', '🎋',
+    'Cana dos dois lados do canal com pistões atrás: pisa na placa da entrada e os pistões quebram a cana crescida, que cai no canal. O toco fica e rebrota sozinho.', p);
+}
+
 export const ESTRUTURAS: EstruturaPlanta[] = [
   casaSimples(),
   cabana(),
@@ -714,6 +785,7 @@ export const ESTRUTURAS: EstruturaPlanta[] = [
   farmArvores(),
   farmGalinheiro(),
   farmAboboraMelancia(),
+  farmCanaAutomatica(),
 ];
 
 export function estruturasDoLivro(livro: LivroEstrutura): EstruturaPlanta[] {

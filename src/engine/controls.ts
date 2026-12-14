@@ -37,10 +37,11 @@ export interface ControlDef {
   padDefault: number[];
 }
 
-// Padrão do controle (Gamepad API): A pular, B agachar, X usar, Y câmera,
-// LB/RB trocar slot, LT colocar, RT quebrar, Select destravar, Start menu,
-// L3 correr, R3 buzina, D-pad esquerda trocar segunda mão. Cada botão aparece em UMA ação só — se dois
-// compartilharem o mesmo botão, um aperto dispara as duas ações.
+// Padrão do controle igual Minecraft Bedrock: analógico esquerdo anda,
+// direito gira a visão; A pular, B agachar, X usar/interagir, Y inventário,
+// LB/RB trocar slot, LT colocar/usar, RT quebrar/atacar, L3 correr,
+// R3 trocar segunda mão, D-pad cima câmera e D-pad baixo largar item.
+// Com telhado na mão, D-pad cima/baixo volta a ser inclinação/peça.
 export const CONTROL_DEFS: ControlDef[] = [
   { id: 'forward', label: 'Andar para frente', kb: true, pad: false, keysDefault: ['KeyW', 'ArrowUp'], padDefault: [] },
   { id: 'back', label: 'Andar para trás', kb: true, pad: false, keysDefault: ['KeyS', 'ArrowDown'], padDefault: [] },
@@ -53,13 +54,13 @@ export const CONTROL_DEFS: ControlDef[] = [
   // Inventario igual ao Minecraft: padrao E, a MESMA tecla de interagir.
   // Perto de bau/fornalha/aldeao o E interage; sem alvo perto, abre o
   // inventario. Da para trocar a tecla aqui no configurar teclado.
-  { id: 'inventory', label: 'Abrir inventário', kb: true, pad: false, keysDefault: ['KeyE'], padDefault: [] },
+  { id: 'inventory', label: 'Abrir inventário', kb: true, pad: true, keysDefault: ['KeyE'], padDefault: [3] },
   { id: 'place', label: 'Colocar bloco / Comer', kb: true, pad: true, keysDefault: ['KeyQ'], padDefault: [6] },
   { id: 'mine', label: 'Quebrar bloco', kb: false, pad: true, keysDefault: [], padDefault: [7] },
   { id: 'swap', label: 'Trocar segunda mão (aperte o analógico direito)', kb: true, pad: true, keysDefault: ['KeyF'], padDefault: [11] },
-  { id: 'drop', label: 'Largar item', kb: true, pad: false, keysDefault: ['KeyG'], padDefault: [] },
+  { id: 'drop', label: 'Largar item', kb: true, pad: true, keysDefault: ['KeyG'], padDefault: [13] },
   { id: 'horn', label: 'Buzina (barco/lancha)', kb: true, pad: true, keysDefault: ['KeyB'], padDefault: [11] },
-  { id: 'camera', label: 'Trocar câmera', kb: true, pad: true, keysDefault: ['KeyV'], padDefault: [3] },
+  { id: 'camera', label: 'Trocar câmera', kb: true, pad: true, keysDefault: ['KeyV'], padDefault: [12] },
   { id: 'unstuck', label: 'Destravar personagem', kb: true, pad: true, keysDefault: ['KeyR'], padDefault: [8] },
   { id: 'hotbarPrev', label: 'Slot anterior da barra', kb: false, pad: true, keysDefault: [], padDefault: [4] },
   { id: 'hotbarNext', label: 'Próximo slot da barra', kb: false, pad: true, keysDefault: [], padDefault: [5] },

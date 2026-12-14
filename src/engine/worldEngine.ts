@@ -116,6 +116,7 @@ import {
   ANIMAL_NAMES,
   ANIMAL_SPAWNS,
   ANIMAL_TAMANHO,
+  CARNE_ASSADA_DO_DROP,
   sortearCorLaOvelha,
   type AnimalKind,
 } from './animais.ts';
@@ -138,6 +139,7 @@ import {
   type UniformesAguaSol,
 } from './aguaSol.ts';
 import {
+  materiaisDosBlocosPlanta,
   transformarPlanta,
   type BlocoPlanta,
   type EstruturaPlanta,
@@ -163,6 +165,18 @@ export interface PreviaEstruturaInfo {
   materiais?: { itemId: number; quantidade: number }[];
   /** Telhado nao ganha fundacao de pedra embaixo do beiral. */
   semFundacao?: boolean;
+  /** Livro: planta fantasma MANUAL guiada (nao constroi sozinha). */
+  modo?: 'guia' | 'telhado';
+}
+
+export interface PlantaGuiaInfo {
+  nome: string;
+  emoji: string;
+  feitos: number;
+  total: number;
+  errados: number;
+  fixada: boolean;
+  materiaisRestantes: { itemId: number; quantidade: number }[];
 }
 
 export interface TelhadoHudInfo {
@@ -237,6 +251,10 @@ export interface HudSnapshot {
   naLava: boolean;
   /** Olhar amaldiçoado do VULTROX: tela roxa temporária. */
   olharAmaldicoado: boolean;
+  /** Totem da Imortalidade acabou de salvar: brilho dourado na tela. */
+  totemAtivou: boolean;
+  /** Planta fantasma do Livro (construcao manual guiada). */
+  plantaGuia: PlantaGuiaInfo | null;
   /** Agachar alternando ligado (botão Agachar aceso no HUD). */
   agachado: boolean;
   shieldBlocking: boolean;
@@ -320,6 +338,8 @@ export interface WorldCallbacks {
   onConsumeItem?: (itemId: number) => boolean;
   /** Montador de Telhado mostrou a previa fantasma do telhado. */
   onPreviaTelhado?: (info: PreviaEstruturaInfo) => void;
+  /** Planta guiada terminou/cancelou: App fecha o painelzinho. */
+  onPlantaGuiaFim?: () => void;
   /** Balde encheu/esvaziou: troca 1 unidade de fromId por toId na mão (main/offhand). */
   onBucketSwap?: (fromId: number, toId: number, source: 'main' | 'offhand') => boolean;
   /** Jogador ganhou XP (matou mob): App soma, sobe de nivel e salva. */
@@ -790,7 +810,20 @@ export class BrasilWorldEngine {
   // Tochas apagadas pelo VULTROX: "x,y,z" -> instante de reacender.
   private tochasApagadas = new Map<string, number>();
   private olharAmaldicoadoAte = 0;
-  private vultroxSpawnTimer = 18;
+  private vultroxSpawnTimer = 180;
+  // VULTROX nao aparece direto (pedido do Gilberto): so bem tarde da
+  // noite, raro, longe, com avisos antes. Uma chance sorteada por
+  // noite; caverna funda tem relogio proprio de permanencia.
+  private vultroxNoiteChave = -1;
+  private vultroxNoiteSorteado = false;
+  private vultroxAvisosNoite = 0;
+  private vultroxCavernaDesde = 0;
+  private vultroxUltimoSpawnEm = -600001; // descanso ja vencido ao abrir
+  // Totem da Imortalidade: efeitos depois de salvar da morte.
+  private totemRegenAte = 0;
+  private totemAbsorcaoAte = 0;
+  private totemFogoAte = 0;
+  private totemAnimAte = 0;
   private handSwing = 0;
   // Aviso de nao colocar na rocha-mae: nao repetir a cada clique segurado.
   private avisoRochaMaeEm = 0;
@@ -948,6 +981,10 @@ export class BrasilWorldEngine {
   // construcao em etapas (fatias por frame, sem congelar o celular).
   private previaGrupo: THREE.Group | null = null;
   private previaAtual: (PreviaEstruturaInfo & { blocos: BlocoPlanta[] }) | null = null;
+  private plantaGuiaFixada = false;
+  private plantaGuiaInfo: PlantaGuiaInfo | null = null;
+  private plantaGuiaTimer = 0;
+  private plantaGuiaAssinatura = '';
   // Telhado novo estilo Hytale: estado dos botoes/teclas (R gira,
   // Y inclinacao, U forca peca/estilo). Padrao 45 graus automatico.
   private telhadoInclinacao = 1;
@@ -1151,6 +1188,7 @@ export class BrasilWorldEngine {
     setCursorHidden: (on: boolean) => void;
     consumeMouseDelta: () => string;
     getMouseDiag?: () => string;
+    getGamepadState?: () => string;
   } | null {
     // Print do Gilberto (14/12 01:17): "ponte Android NAO encontrada"
     // dentro do jogo - nenhuma captura era pedida. A ponte agora e
@@ -1175,6 +1213,7 @@ export class BrasilWorldEngine {
       setCursorHidden: (on: boolean) => void;
       consumeMouseDelta: () => string;
       getMouseDiag?: () => string;
+      getGamepadState?: () => string;
     };
   }
 
@@ -2344,9 +2383,42 @@ export class BrasilWorldEngine {
     this.callbacks.onCycleHotbar?.(e.deltaY > 0 ? 1 : -1);
   };
 
+  /** Controle pelo detector NATIVO Android (SOURCE_GAMEPAD/JOYSTICK
+   *  + InputDeviceListener na MainActivity): funciona no APK mesmo
+   *  quando o WebView nao expoe o controle na Gamepad API. Devolve
+   *  um objeto no mesmo formato padrao (axes/buttons) pro poll. */
+  private lerControleNativo(): Gamepad | null {
+    try {
+      const bruto = this.ponteAndroid()?.getGamepadState?.();
+      if (!bruto) return null;
+      const [ligado, nome, eixosTxt, botoesTxt] = bruto.split(';');
+      if (ligado !== '1') return null;
+      const eixos = (eixosTxt || '').split(',').map((v) => Number(v) || 0);
+      const botoes = (botoesTxt || '').split(',').map((v) => Number(v) || 0);
+      while (eixos.length < 4) eixos.push(0);
+      while (botoes.length < 17) botoes.push(0);
+      return {
+        id: nome || 'Controle Bluetooth',
+        index: 0,
+        connected: true,
+        mapping: 'standard',
+        axes: eixos,
+        buttons: botoes.map((value) => ({
+          pressed: value > 0.35,
+          touched: value > 0.1,
+          value: Math.max(0, Math.min(1, value)),
+        })),
+        timestamp: performance.now(),
+      } as unknown as Gamepad;
+    } catch {
+      return null;
+    }
+  }
+
   private syncGamepadInfo() {
+    const nativo = this.lerControleNativo();
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const active = Array.from(pads).find((g) => g && g.connected) || null;
+    const active = nativo || Array.from(pads).find((g) => g && g.connected) || null;
     this.gamepadConnected = Boolean(active);
     this.gamepadName = active ? active.id.split('(')[0].trim().slice(0, 26) : null;
   }
@@ -3201,6 +3273,8 @@ export class BrasilWorldEngine {
   /** Bloco que a água/lava pode ocupar ao escorrer (ar e plantinha). */
   private fluidoPodeOcupar(id: number): boolean {
     return id === BLOCK_IDS.AIR || id === BLOCK_IDS.BROTO ||
+      ehTocha(id) || id === BLOCK_IDS.TRILHO ||
+      ehPlacaPressao(id) || ehFioBrasaViva(id) ||
       id === BLOCK_IDS.CANA_ACUCAR_BLOCO || id === BLOCK_IDS.ARBUSTO_SECO ||
       CROP_BY_BLOCK[id] !== undefined ||
       id === BLOCK_IDS.PLANTA_DOURADA || id === BLOCK_IDS.COGUMELO_DOURADO ||
@@ -3211,7 +3285,7 @@ export class BrasilWorldEngine {
     if (y <= WORLD_Y_MIN || y >= WORLD_HEIGHT - 1) return;
     const bid = id ?? this.getBlockAt(x, y, z);
     if (!this.ehFluido(bid)) return;
-    if (this.fluidQueue.size > 4000) return;
+    if (this.fluidQueue.size > 12000) return;
     const key = `${x},${y},${z}`;
     const at = performance.now() + (atrasoMs ?? this.atrasoFluido(bid));
     const atual = this.fluidQueue.get(key);
@@ -3651,22 +3725,26 @@ export class BrasilWorldEngine {
           const z = pz - raio + Math.floor(col / lado);
           for (let y = py - 14; y <= py + 14; y++) {
             if (y <= WORLD_Y_MIN || y >= WORLD_HEIGHT - 1) continue;
-            if (this.getBlockAtSemGerar(x, y, z) !== BLOCK_IDS.WATER) continue;
+            const fluidoAqui = this.getBlockAtSemGerar(x, y, z);
+            if (fluidoAqui !== BLOCK_IDS.WATER && fluidoAqui !== BLOCK_IDS.LAVA) continue;
             // Caverna seca absoluta: água em célula proibida acorda
             // para secar mesmo cercada de água/parede (caverna inundada
             // do vídeo nunca acordava e ficava lá para sempre).
-            if (this.ehCelulaDeCaverna(x, y, z)) {
+            if (fluidoAqui === BLOCK_IDS.WATER && this.ehCelulaDeCaverna(x, y, z)) {
               this.agendarFluido(x, y, z, BLOCK_IDS.WATER);
               continue;
             }
+            // Agua E lava suspensas acordam: quebrou bloco do lado ou
+            // embaixo (rio, lago, mar, caverna, poca de lava), o
+            // liquido escorre pra baixo primeiro e depois pros lados.
             const abaixo = this.getBlockAtSemGerar(x, y - 1, z);
             if (this.fluidoPodeOcupar(abaixo) || this.fluidCells.has(`${x},${y},${z}`)) {
-              this.agendarFluido(x, y, z, BLOCK_IDS.WATER);
+              this.agendarFluido(x, y, z, fluidoAqui);
               continue;
             }
             for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
               if (this.fluidoPodeOcupar(this.getBlockAtSemGerar(x + dx, y, z + dz))) {
-                this.agendarFluido(x, y, z, BLOCK_IDS.WATER);
+                this.agendarFluido(x, y, z, fluidoAqui);
                 break;
               }
             }
@@ -4292,12 +4370,25 @@ export class BrasilWorldEngine {
     const partes = bauKey.split(':');
     if (partes[0] !== 'overworld' || !partes[1]) return;
     const [x, y, z] = partes[1].split(',').map(Number);
-    const naMina = x >= -66 && x <= -34 && z >= 42 && z <= 62 && y >= 3 && y <= 8;
+    const minaFixa = x >= -66 && x <= -34 && z >= 42 && z <= 62 && y >= 3 && y <= 8;
+    // Minas espalhadas: carrinho com bau / bau encostado em trilho
+    // e escoramento no subsolo tambem nasce com loot da mina.
+    let naMina = minaFixa;
+    if (!naMina && y <= 10 && y >= WORLD_Y_MIN + 1) {
+      let trilhoPerto = false;
+      let madeiraPerto = false;
+      for (let dx = -3; dx <= 3; dx++) for (let dy = -2; dy <= 3; dy++) for (let dz = -3; dz <= 3; dz++) {
+        const b = this.getBlockAt(x + dx, y + dy, z + dz);
+        if (b === BLOCK_IDS.TRILHO || b === BLOCK_IDS.CARRINHO_BAU) trilhoPerto = true;
+        if (b === BLOCK_IDS.LOG_PAU_BRASIL) madeiraPerto = true;
+      }
+      naMina = trilhoPerto && madeiraPerto;
+    }
     // Baú de masmorra (cavernas profundas estilo Minecraft): baú bem
     // fundo encostado no gerador de monstros ou no musgo da sala
     // também nasce com tesouro, uma vez por baú e por mundo.
     let naMasmorra = false;
-    if (!naMina && y >= 3 && y <= 10) {
+    if (!naMina && y >= WORLD_Y_MIN + 1 && y <= 10) {
       for (let dx = -5; dx <= 5 && !naMasmorra; dx++) {
         for (let dy = -2; dy <= 3 && !naMasmorra; dy++) {
           for (let dz = -5; dz <= 5; dz++) {
@@ -4405,8 +4496,8 @@ export class BrasilWorldEngine {
       disco = ITEM_IDS.DISCO_XOTE_CAPITAL; onde = 'baú da Capital do Brasil';
     } else if (x >= -215 && x <= -75 && z >= -70 && z <= 90 && y >= 12) {
       disco = ITEM_IDS.DISCO_BAIAO_SERTAO; onde = 'baú da casinha de taipa do sertão';
-    } else if (y >= 3 && y <= 10) {
-      const naMina = x >= -66 && x <= -34 && z >= 42 && z <= 62 && y <= 8;
+    } else if (y >= WORLD_Y_MIN + 1 && y <= 10) {
+      const naMina = (x >= -66 && x <= -34 && z >= 42 && z <= 62 && y <= 8) || bloco === BLOCK_IDS.CARRINHO_BAU;
       let naMasmorra = false;
       if (!naMina) {
         for (let dx = -5; dx <= 5 && !naMasmorra; dx++) {
@@ -5764,6 +5855,20 @@ export class BrasilWorldEngine {
 
   private setBlockLocal(wx: number, wy: number, wz: number, blockId: number) {
     blockId = telhadoEquivalente(blockId);
+    // Ajuda da planta guiada: colocando na celula do fantasma, a
+    // peca nasce na variante exata da planta (telha, pistao virado
+    // pro lado certo, funil, tocha) — o jogador ainda coloca bloco
+    // por bloco, so nao precisa adivinhar o giro.
+    if (this.previaAtual?.modo === 'guia' && this.plantaGuiaFixada && blockId !== BLOCK_IDS.AIR) {
+      const alvo = this.previaAtual.blocos.find(
+        (b) => b.x === Math.floor(wx) && b.y === Math.floor(wy) && b.z === Math.floor(wz),
+      );
+      if (alvo && alvo.bloco !== BLOCK_IDS.AIR && this.blocoCertoGuia(alvo, blockId) &&
+          alvo.bloco !== BLOCK_IDS.BROTO && !CROP_BY_BLOCK[alvo.bloco] &&
+          alvo.bloco !== BLOCK_IDS.TERRA_ARADA) {
+        blockId = alvo.bloco;
+      }
+    }
     const bx = Math.floor(wx);
     const by = Math.floor(wy);
     const bz = Math.floor(wz);
@@ -6357,44 +6462,109 @@ export class BrasilWorldEngine {
     amostras.sort((a, b) => a - b);
     const origemY = Math.max(2, Math.min(WORLD_HEIGHT - estrutura.altura - 3, Math.round(amostras[2])));
     const blocos = transformarPlanta(estrutura, origemX, origemY, origemZ, rotacao);
-
-    return this.mostrarPreviaBlocos(blocos, {
+    // Fundacao entra na PLANTA (o jogador coloca tambem, bloco por
+    // bloco): fecha buraco embaixo do piso ate 4 blocos.
+    const colunas = new Set<string>();
+    const yMinimo = Math.min(...blocos.filter((b) => b.bloco !== BLOCK_IDS.AIR).map((b) => b.y));
+    const extras: BlocoPlanta[] = [];
+    for (const b of blocos) {
+      if (b.bloco === BLOCK_IDS.AIR || b.y > yMinimo + 1) continue;
+      const chave = `${b.x},${b.z}`;
+      if (colunas.has(chave)) continue;
+      colunas.add(chave);
+      for (let dy = 1; dy <= 4; dy++) {
+        const y = b.y - dy;
+        if (y <= WORLD_Y_MIN) break;
+        const atual = this.getBlockAt(b.x, y, b.z);
+        if (atual === BLOCK_IDS.AIR || atual === BLOCK_IDS.WATER) {
+          extras.push({ x: b.x, y, z: b.z, bloco: BLOCK_IDS.PEDRA_QUEBRADA });
+        } else break;
+      }
+    }
+    const todos = [...extras, ...blocos];
+    return this.mostrarPreviaBlocos(todos, {
       estruturaId: estrutura.id,
       nome: estrutura.nome,
       emoji: estrutura.emoji,
       x: Math.round(centroX),
       y: origemY,
       z: Math.round(centroZ),
+      modo: 'guia',
+      materiais: materiaisDosBlocosPlanta(todos),
     });
   };
 
-  /** Fantasma generico: caixinhas translucidas + moldura amarela.
-   *  Serve para o Livro de Construcao e para o Montador de Telhado. */
-  private mostrarPreviaBlocos = (
-    blocos: BlocoPlanta[],
-    base: Omit<PreviaEstruturaInfo, 'largura' | 'profundidade' | 'altura'>,
-  ): PreviaEstruturaInfo | null => {
-    this.cancelarPreviaEstrutura();
-    const solidos = blocos.filter((b) => b.bloco !== BLOCK_IDS.AIR);
-    if (solidos.length === 0) return null;
+  /** Fantasma NITIDO estilo schematic do Minecraft Java: cubo
+   *  quase inteiro, cor do bloco bem visivel e contorno amarelo em
+   *  cada bloco que falta. Bloco ja colocado certo some do
+   *  fantasma; bloco errado fica vermelho. */
+  private desenharFantasmaPrevia() {
+    if (this.previaGrupo) {
+      this.scene.remove(this.previaGrupo);
+      this.previaGrupo.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        mesh.geometry?.dispose?.();
+        const material = mesh.material as THREE.Material | undefined;
+        material?.dispose?.();
+      });
+      this.previaGrupo = null;
+    }
+    if (!this.previaAtual) return;
+    const solidos = this.previaAtual.blocos.filter((b) => b.bloco !== BLOCK_IDS.AIR);
+    const faltando: { b: BlocoPlanta; errado: boolean }[] = [];
+    for (const b of solidos) {
+      const atual = this.getBlockAt(b.x, b.y, b.z);
+      if (this.blocoCertoGuia(b, atual)) continue;
+      faltando.push({ b, errado: atual !== BLOCK_IDS.AIR && atual !== BLOCK_IDS.WATER });
+    }
     const grupo = new THREE.Group();
-    const geo = new THREE.BoxGeometry(0.92, 0.92, 0.92);
-    const mat = new THREE.MeshBasicMaterial({
-      transparent: true, opacity: 0.3, depthWrite: false,
-    });
-    const inst = new THREE.InstancedMesh(geo, mat, solidos.length);
-    const matriz = new THREE.Matrix4();
-    const cor = new THREE.Color();
-    solidos.forEach((b, i) => {
-      matriz.makeTranslation(b.x + 0.5, b.y + 0.5, b.z + 0.5);
-      inst.setMatrixAt(i, matriz);
-      cor.set(BLOCK_DEFS[b.bloco]?.previewColor || '#facc15');
-      inst.setColorAt(i, cor);
-    });
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    inst.frustumCulled = false;
-    grupo.add(inst);
+    if (faltando.length > 0) {
+      const geo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
+      const mat = new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0.52, depthWrite: false,
+      });
+      const inst = new THREE.InstancedMesh(geo, mat, faltando.length);
+      const matriz = new THREE.Matrix4();
+      const cor = new THREE.Color();
+      const posicoes: number[] = [];
+      const cores: number[] = [];
+      const cantos: [number, number, number][] = [
+        [0,0,0],[1,0,0],[1,0,1],[0,0,1],[0,1,0],[1,1,0],[1,1,1],[0,1,1],
+      ];
+      const arestas: [number, number][] = [
+        [0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7],
+      ];
+      faltando.forEach(({ b, errado }, i) => {
+        matriz.makeTranslation(b.x + 0.5, b.y + 0.5, b.z + 0.5);
+        inst.setMatrixAt(i, matriz);
+        cor.set(errado ? '#ef4444' : (BLOCK_DEFS[b.bloco]?.previewColor || '#facc15'));
+        inst.setColorAt(i, cor);
+        const corAresta = new THREE.Color(errado ? '#fecaca' : '#fef08a');
+        for (const [a, c] of arestas) {
+          posicoes.push(
+            b.x + cantos[a][0], b.y + cantos[a][1], b.z + cantos[a][2],
+            b.x + cantos[c][0], b.y + cantos[c][1], b.z + cantos[c][2],
+          );
+          cores.push(corAresta.r, corAresta.g, corAresta.b, corAresta.r, corAresta.g, corAresta.b);
+        }
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.frustumCulled = false;
+      inst.renderOrder = 20;
+      grupo.add(inst);
+      const geoArestas = new THREE.BufferGeometry();
+      geoArestas.setAttribute('position', new THREE.Float32BufferAttribute(posicoes, 3));
+      geoArestas.setAttribute('color', new THREE.Float32BufferAttribute(cores, 3));
+      const linhas = new THREE.LineSegments(
+        geoArestas,
+        new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false }),
+      );
+      linhas.frustumCulled = false;
+      linhas.renderOrder = 21;
+      grupo.add(linhas);
+    }
+    const blocos = this.previaAtual.blocos;
     const minX = Math.min(...blocos.map((b) => b.x));
     const maxX = Math.max(...blocos.map((b) => b.x)) + 1;
     const minY = Math.min(...blocos.map((b) => b.y));
@@ -6409,6 +6579,93 @@ export class BrasilWorldEngine {
     grupo.add(moldura);
     this.scene.add(grupo);
     this.previaGrupo = grupo;
+  }
+
+  /** O bloco colocado conta como certo na planta? Aceita variantes
+   *  do mesmo bloco (telha do mesmo material, fio ligado, placa
+   *  pisada, porta aberta, planta crescendo). */
+  private blocoCertoGuia(b: BlocoPlanta, atual: number): boolean {
+    const esperado = b.bloco;
+    if (atual === esperado) return true;
+    if (ehTelhadoNovo(esperado) && ehTelhadoNovo(atual)) {
+      return infoTelhadoNovo(esperado)!.material === infoTelhadoNovo(atual)!.material;
+    }
+    const infoEsp = infoPistao(esperado);
+    const infoAtual = infoPistao(atual);
+    if (infoEsp && infoAtual) return infoEsp.direcao === infoAtual.direcao && infoEsp.grudento === infoAtual.grudento;
+    if (ehFioBrasaViva(esperado) && ehFioBrasaViva(atual)) return true;
+    if (ehPlacaPressao(esperado) && ehPlacaPressao(atual)) {
+      return placaPressaoBase(esperado) === placaPressaoBase(atual);
+    }
+    if (ehFunil(esperado) && ehFunil(atual)) return true;
+    if (ehTocha(esperado) && ehTocha(atual)) return true;
+    if ((esperado === BLOCK_IDS.PORTA && atual === BLOCK_IDS.PORTA_ABERTA) ||
+        (esperado === BLOCK_IDS.PORTA_CIMA && atual === BLOCK_IDS.PORTA_ABERTA_CIMA) ||
+        (esperado === BLOCK_IDS.PORTAO && atual === BLOCK_IDS.PORTAO_ABERTO)) return true;
+    if (esperado === BLOCK_IDS.TERRA_ARADA &&
+        (atual === BLOCK_IDS.DIRT || atual === BLOCK_IDS.TERRA_ARADA)) return true;
+    if (esperado === BLOCK_IDS.BROTO &&
+        (atual === BLOCK_IDS.BROTO || CROP_BY_BLOCK[atual] !== undefined)) return true;
+    if (CROP_BY_BLOCK[esperado] &&
+        (atual === BLOCK_IDS.BROTO || CROP_BY_BLOCK[atual] !== undefined)) return true;
+    if (esperado === BLOCK_IDS.CANA_ACUCAR_BLOCO && atual === BLOCK_IDS.CANA_ACUCAR_BLOCO) return true;
+    return false;
+  }
+
+  /** Recalcula progresso/materiais da planta guiada e redesenha o
+   *  fantasma so quando algo mudou (leve pro Moto G9). */
+  private atualizarPlantaGuia(forcar = false) {
+    if (!this.previaAtual || this.previaAtual.modo !== 'guia') return;
+    const solidos = this.previaAtual.blocos.filter((b) => b.bloco !== BLOCK_IDS.AIR);
+    let feitos = 0;
+    let errados = 0;
+    const faltando: BlocoPlanta[] = [];
+    for (const b of solidos) {
+      const atual = this.getBlockAt(b.x, b.y, b.z);
+      if (this.blocoCertoGuia(b, atual)) feitos++;
+      else {
+        faltando.push(b);
+        if (atual !== BLOCK_IDS.AIR && atual !== BLOCK_IDS.WATER) errados++;
+      }
+    }
+    const assinatura = `${feitos}/${solidos.length}/${errados}/${this.plantaGuiaFixada ? 1 : 0}`;
+    if (!forcar && assinatura === this.plantaGuiaAssinatura) return;
+    this.plantaGuiaAssinatura = assinatura;
+    this.plantaGuiaInfo = {
+      nome: this.previaAtual.nome,
+      emoji: this.previaAtual.emoji,
+      feitos,
+      total: solidos.length,
+      errados,
+      fixada: this.plantaGuiaFixada,
+      materiaisRestantes: materiaisDosBlocosPlanta(faltando),
+    };
+    this.desenharFantasmaPrevia();
+    this.pushHudSnapshot(true);
+    if (this.plantaGuiaFixada && feitos === solidos.length && errados === 0) {
+      const nome = this.previaAtual.nome;
+      const emoji = this.previaAtual.emoji;
+      this.cancelarPreviaEstrutura();
+      this.callbacks.onPlayerStatusMsg?.(`${emoji} ${nome} pronta! Você construiu bloco por bloco seguindo a planta. 🎉`);
+      this.callbacks.onPlantaGuiaFim?.();
+    }
+  }
+
+  private mostrarPreviaBlocos = (
+    blocos: BlocoPlanta[],
+    base: Omit<PreviaEstruturaInfo, 'largura' | 'profundidade' | 'altura'>,
+  ): PreviaEstruturaInfo | null => {
+    this.cancelarPreviaEstrutura();
+    const solidos = blocos.filter((b) => b.bloco !== BLOCK_IDS.AIR);
+    if (solidos.length === 0) return null;
+    const minX = Math.min(...blocos.map((b) => b.x));
+    const maxX = Math.max(...blocos.map((b) => b.x)) + 1;
+    const minY = Math.min(...blocos.map((b) => b.y));
+    const maxY = Math.max(...blocos.map((b) => b.y)) + 1;
+    const minZ = Math.min(...blocos.map((b) => b.z));
+    const maxZ = Math.max(...blocos.map((b) => b.z)) + 1;
+    this.plantaGuiaFixada = false;
+    this.plantaGuiaAssinatura = '';
     this.previaAtual = {
       ...base,
       largura: maxX - minX,
@@ -6416,6 +6673,8 @@ export class BrasilWorldEngine {
       altura: maxY - minY,
       blocos,
     };
+    if (base.modo === 'guia') this.atualizarPlantaGuia(true);
+    else this.desenharFantasmaPrevia();
     const { blocos: _omitir, ...info } = this.previaAtual;
     return info;
   };
@@ -6433,6 +6692,9 @@ export class BrasilWorldEngine {
     }
     this.previaAtual = null;
     this.montadorAlvo = null;
+    this.plantaGuiaFixada = false;
+    this.plantaGuiaInfo = null;
+    this.plantaGuiaAssinatura = '';
   };
 
   public temPreviaEstrutura = (): boolean => this.previaAtual !== null;
@@ -6445,6 +6707,20 @@ export class BrasilWorldEngine {
    */
   public confirmarPreviaEstrutura = (aoTerminar?: () => void): boolean => {
     if (!this.previaAtual || this.construcaoFila) return false;
+    // Livro de Construcao/Farms: confirmar FIXA a planta fantasma
+    // nitida no terreno e o JOGADOR constroi bloco por bloco
+    // seguindo o fantasma (some onde colocou certo). Nada se
+    // constroi sozinho e nenhum material e cobrado de uma vez:
+    // cada bloco gasta o item dele ao colocar, igual Minecraft.
+    if (this.previaAtual.modo === 'guia') {
+      this.plantaGuiaFixada = true;
+      this.atualizarPlantaGuia(true);
+      this.callbacks.onPlayerStatusMsg?.(
+        `${this.previaAtual.emoji} Planta de ${this.previaAtual.nome} fixada! ` +
+        'Coloca bloco por bloco seguindo o fantasma nítido — ele some onde você acertar.',
+      );
+      return true;
+    }
     const { nome, emoji, blocos, semFundacao } = this.previaAtual;
     this.cancelarPreviaEstrutura();
     // Fundação: fecha buraco embaixo do piso/cerca até 4 blocos para
@@ -7710,6 +7986,9 @@ export class BrasilWorldEngine {
       if (hitMob.kind === 'vultrox') {
         this.explodirRoxo(hitMob.x, hitMob.y, hitMob.z, 26);
         soundEngine.playVultroxGrito();
+        // Totem da Imortalidade: drop garantido do VULTROX.
+        this.spawnDroppedItem(ITEM_IDS.TOTEM_IMORTALIDADE, 1,
+          hitMob.x - 0.4, hitMob.y + 0.9, hitMob.z, -0.8, 3.8, 0, true);
         // Disco colecionavel raro: o Frevo da Festa as vezes cai dele.
         const dropouFrevo = Math.random() < 0.35;
         if (dropouFrevo) {
@@ -7717,8 +7996,8 @@ export class BrasilWorldEngine {
             hitMob.x, hitMob.y + 0.8, hitMob.z, 0.8, 3.6, 0, true);
         }
         this.callbacks.onPlayerStatusMsg?.(dropouFrevo
-          ? '👾 Você derrotou o VULTROX! Ele dropou o Fragmento Sombrio e o disco raro Frevo da Festa 🎵 — guarda no baú da vitrola!'
-          : '👾 Você derrotou o VULTROX! Ele dropou o Fragmento Sombrio roxo — junta com um Frasco de Vidro pra fazer Poção de Velocidade.');
+          ? '👾 Você derrotou o VULTROX! Ele dropou o Totem da Imortalidade 🗿, o Fragmento Sombrio e o disco raro Frevo da Festa 🎵!'
+          : '👾 Você derrotou o VULTROX! Ele dropou o Totem da Imortalidade 🗿 e o Fragmento Sombrio roxo. Segura o totem numa das mãos: se você morrer, ele te salva!');
         // As sombras somem junto com o dono.
         for (const s of this.mobs.filter((m) => m.donoSombraId === hitMob.id)) {
           this.explodirRoxo(s.x, s.y, s.z, 10);
@@ -7799,13 +8078,22 @@ export class BrasilWorldEngine {
     an.morto = true;
     an.respawnTimer = 50 + Math.random() * 40;
     an.rig.group.visible = false;
+    // Morreu queimando (Aspecto Flamejante na arma ou dentro da
+    // lava/fogo): a carne ja sai assada, igual ao Minecraft.
+    const morreuQueimando = nvAspectoAnimal > 0
+      || this.getBlockAt(an.x, an.y + 0.4, an.z) === BLOCK_IDS.LAVA
+      || this.getBlockAt(an.x, an.y + 0.9, an.z) === BLOCK_IDS.LAVA;
     for (const drop of ANIMAL_DROPS[an.kind]) {
       if (Math.random() > drop.chance) continue;
       // Saque também vale no abate: mais comida/lã.
       const count = drop.min + Math.floor(Math.random() * (drop.max - drop.min + 1))
         + (Math.random() < this.nivelEnc(this.heldBlock, 'saque') * 0.3 ? 1 : 0);
+      if (count <= 0) continue;
+      const itemDrop = morreuQueimando
+        ? (CARNE_ASSADA_DO_DROP[drop.itemId] ?? drop.itemId)
+        : drop.itemId;
       this.spawnDroppedItem(
-        drop.itemId, count,
+        itemDrop, count,
         an.x + (Math.random() - 0.5) * 0.5, an.y + 0.8, an.z + (Math.random() - 0.5) * 0.5,
         (Math.random() - 0.5) * 1.6, 3.2, (Math.random() - 0.5) * 1.6, true,
       );
@@ -9425,8 +9713,39 @@ export class BrasilWorldEngine {
     }
   }
 
+  /** Totem da Imortalidade igual Minecraft: segurado na mao
+   *  principal OU na esquerda, ao morrer ele e consumido, o jogador
+   *  volta com meio coracao + regeneracao, absorcao (dano segurado
+   *  por alguns segundos) e resistencia ao fogo/lava. */
+  private ativarTotemImortalidade(): boolean {
+    const naMao = this.heldBlock === ITEM_IDS.TOTEM_IMORTALIDADE
+      || this.offhandItem === ITEM_IDS.TOTEM_IMORTALIDADE;
+    if (!naMao) return false;
+    if (this.callbacks.onConsumeItem
+      && !this.callbacks.onConsumeItem(ITEM_IDS.TOTEM_IMORTALIDADE)) return false;
+    const agora = performance.now();
+    this.hp = 1;
+    this.totemRegenAte = agora + 45000;
+    this.totemAbsorcaoAte = agora + 5000;
+    this.totemFogoAte = agora + 40000;
+    this.totemAnimAte = agora + 1800;
+    this.damageCooldown = Math.max(this.damageCooldown, 1.2);
+    this.handSwing = 1;
+    this.explodirRoxo(this.pos.x, this.pos.y + 0.8, this.pos.z, 34);
+    soundEngine.playVultroxGrito();
+    this.callbacks.onPlayerStatusMsg?.(
+      '🗿 O Totem da Imortalidade te salvou da morte! Regeneração, absorção e resistência ao fogo por alguns segundos.',
+    );
+    return true;
+  }
+
   private applyPlayerDamage(rawDmg: number, deathReason: string, soundKind: 'hurt' | 'fall' = 'hurt') {
     if (this.creativeMode || this.morto) return;
+    // Efeitos do Totem: absorcao segura o dano por 5 s e a
+    // resistencia ao fogo ignora lava/queimadura por 40 s.
+    if (performance.now() < this.totemAbsorcaoAte && rawDmg > 0) return;
+    if (performance.now() < this.totemFogoAte
+      && /lava|queim|fogo/i.test(deathReason)) return;
     // Tomar dano gasta fome (pedido do Gilberto, igual Minecraft):
     // pancada de mob/flecha e queda de lugar alto dão fome. Quanto
     // maior o dano, mais fome gasta.
@@ -9441,6 +9760,10 @@ export class BrasilWorldEngine {
     this.hurtFlashAt = performance.now();
     if (soundKind === 'fall') soundEngine.playFallDamage();
     else soundEngine.playHurt();
+    if (this.hp <= 0 && this.ativarTotemImortalidade()) {
+      this.pushHudSnapshot(true);
+      return;
+    }
     if (this.hp <= 0) {
       // Tela de morte (igual Minecraft): NÃO renasce na hora. Congela o
       // jogador onde caiu e o App mostra "Você morreu!" com a causa e os
@@ -10399,6 +10722,30 @@ export class BrasilWorldEngine {
     if (!info || info.esticado) return false;
     const dirs: [number, number][] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
     const [dx, dz] = dirs[info.direcao];
+    // Pistao na frente de cana/planta QUEBRA e derruba o item,
+    // igual ao Minecraft (e assim que a farm automatica de cana
+    // colhe: o toco fica e rebrota). Cana acima da quebrada cai
+    // junto, gomo por gomo.
+    {
+      const fx = x + dx;
+      const fz = z + dz;
+      const frente = this.getBlockAt(fx, y, fz);
+      if (frente === BLOCK_IDS.CANA_ACUCAR_BLOCO) {
+        let topo = y;
+        while (this.getBlockAt(fx, topo + 1, fz) === BLOCK_IDS.CANA_ACUCAR_BLOCO) topo++;
+        for (let cy = topo; cy >= y; cy--) {
+          this.definirBlocoEnergia(fx, cy, fz, BLOCK_IDS.AIR);
+          this.spawnDroppedItem(ITEM_IDS.CANA_ACUCAR, 1, fx + 0.5, cy + 0.5, fz + 0.5,
+            dx * 0.8, 0.6, dz * 0.8, true);
+        }
+        this.plantacoes.delete(this.chavePlantacao(fx, y, fz));
+      } else if (frente === BLOCK_IDS.BROTO || CROP_BY_BLOCK[frente]) {
+        const crop = CROP_BY_BLOCK[frente];
+        this.definirBlocoEnergia(fx, y, fz, BLOCK_IDS.AIR);
+        this.spawnDroppedItem(crop ? crop.foodId : ITEM_IDS.CANA_ACUCAR, 1,
+          fx + 0.5, y + 0.5, fz + 0.5, dx * 0.8, 0.6, dz * 0.8, true);
+      }
+    }
     // Fileira de blocos na frente: empurra ate 8, igual ao Minecraft.
     const fileira: { x: number; y: number; z: number; id: number }[] = [];
     let cx = x + dx;
@@ -11468,15 +11815,16 @@ export class BrasilWorldEngine {
       // Fome igual Minecraft: com 9+ coxinhas a vida regenera
       // gastando fome; barriga cheia com saturação regenera rápido;
       // fome zerada tira vida até meio coração (não mata de fome).
+      const regenTotem = performance.now() < this.totemRegenAte;
       const podeRegenerar = !this.morto && this.hp < this.maxHp
-        && (this.creativeMode || this.hunger >= 18);
+        && (this.creativeMode || this.hunger >= 18 || regenTotem);
       if (podeRegenerar) {
         const rapido = this.creativeMode || (this.hunger >= this.maxHunger && this.saturation > 0);
         this.regenTimer += dt;
-        if (this.regenTimer >= (rapido ? 0.5 : 4.0) && this.damageCooldown <= 0) {
+        if (this.regenTimer >= (regenTotem ? 0.8 : rapido ? 0.5 : 4.0) && this.damageCooldown <= 0) {
           this.regenTimer = 0;
           this.hp = Math.min(this.maxHp, this.hp + 1);
-          if (!this.creativeMode) this.addExhaustion(rapido ? 4.0 : 6.0);
+          if (!this.creativeMode && !regenTotem) this.addExhaustion(rapido ? 4.0 : 6.0);
         }
       } else {
         this.regenTimer = 0;
@@ -11568,6 +11916,13 @@ export class BrasilWorldEngine {
       this.updatePlantacoes(dt);
       this.atualizarEnergiaBrasaViva(dt);
       this.atualizarConstrucaoEstrutura();
+      if (this.previaAtual?.modo === 'guia') {
+        this.plantaGuiaTimer -= dt;
+        if (this.plantaGuiaTimer <= 0) {
+          this.plantaGuiaTimer = 0.35;
+          this.atualizarPlantaGuia();
+        }
+      }
       this.updateFlechas(dt);
       this.updateDroppedItems(dt, elapsed);
       this.atualizarFunis(dt);
@@ -13343,42 +13698,84 @@ export class BrasilWorldEngine {
       }
     }
 
-    // VULTROX: raro, no maximo 1 — noite na superficie ou caverna
-    // escura funda sem luz perto. Nunca dentro da vila protegida.
-    this.vultroxSpawnTimer -= dt;
-    if (this.vultroxSpawnTimer <= 0) {
-      this.vultroxSpawnTimer = 22;
-      const jaTem = this.mobs.some((m) => m.kind === 'vultrox');
+    // VULTROX NAO APARECE DIRETO (pedido do Gilberto): nada de
+    // surgir colado nem no comeco da noite. Regra nova:
+    // - superficie: sorteio de 35% UMA vez por noite; se cair, so
+    //   bem tarde (t >= 0.93 ou madrugada t < 0.16), a 28-40 blocos,
+    //   com dois avisos antes (vento/olhos roxos) e grito ao surgir;
+    // - caverna funda: so depois de 3 min seguidos la embaixo e
+    //   chance baixa por tentativa, a 24-34 blocos;
+    // - nunca nos primeiros 3 min da sessao, nunca na vila
+    //   protegida, nunca perto de luz, no maximo 1, e 10 min de
+    //   descanso depois de um aparecer.
+    {
+      const tDia = this.getTimeOfDay();
+      const noiteSuperficie = this.dimension === 'overworld' && isNight && !playerInCave;
+      if (dayLight > 0.45) {
+        this.vultroxNoiteChave = -1;
+        this.vultroxNoiteSorteado = false;
+        this.vultroxAvisosNoite = 0;
+      } else if (noiteSuperficie && this.vultroxNoiteChave !== 1) {
+        this.vultroxNoiteChave = 1;
+        this.vultroxNoiteSorteado = Math.random() < 0.35;
+        this.vultroxAvisosNoite = 0;
+      }
       const cavernaFunda = playerInCave && this.pos.y <= 16;
-      if (!jaTem && this.dimension === 'overworld' && !this.creativeMode && !this.morto &&
-          (isNight || cavernaFunda) && Math.random() < 0.5) {
-        for (let t = 0; t < 24; t++) {
-          const a = Math.random() * Math.PI * 2;
-          const dist = 16 + Math.random() * 10;
-          const sx = this.pos.x + Math.cos(a) * dist;
-          const sz = this.pos.z + Math.sin(a) * dist;
-          if (!playerInCave && dentroDaVilaProtegida(sx, sz)) continue;
-          const bx = Math.floor(sx); const bz = Math.floor(sz);
-          let surfY = -1;
-          const yTopo = Math.min(WORLD_HEIGHT - 5, Math.floor(this.pos.y + 2));
-          const yFundo = Math.max(2, Math.floor(this.pos.y - 7));
-          for (let y = yTopo; y >= yFundo; y--) {
-            if (this.isSolidAt(bx, y, bz) && !this.isSolidAt(bx, y + 1, bz) &&
-                !this.isSolidAt(bx, y + 2, bz) && !this.isSolidAt(bx, y + 3, bz) &&
-                !this.isSolidAt(bx, y + 4, bz)) { surfY = y + 1; break; }
+      this.vultroxCavernaDesde = cavernaFunda
+        ? (this.vultroxCavernaDesde || performance.now())
+        : 0;
+      const bemTarde = tDia >= 0.93 || tDia < 0.16;
+      if (noiteSuperficie && this.vultroxNoiteSorteado && !this.morto && !this.creativeMode) {
+        if (this.vultroxAvisosNoite === 0 && (tDia >= 0.88 || tDia < 0.16)) {
+          this.vultroxAvisosNoite = 1;
+          this.callbacks.onPlayerStatusMsg?.('🌑 O vento parou de repente... algo sombrio se aproxima na escuridão.');
+        } else if (this.vultroxAvisosNoite === 1 && bemTarde) {
+          this.vultroxAvisosNoite = 2;
+          soundEngine.playVultroxTeleporte();
+          this.callbacks.onPlayerStatusMsg?.('👾 Olhos roxos brilham longe, entre as árvores...');
+        }
+      }
+      this.vultroxSpawnTimer -= dt;
+      if (this.vultroxSpawnTimer <= 0) {
+        this.vultroxSpawnTimer = 22;
+        const jaTem = this.mobs.some((m) => m.kind === 'vultrox');
+        const descansoOk = performance.now() - this.vultroxUltimoSpawnEm > 10 * 60 * 1000;
+        const podeSuperficie = noiteSuperficie && this.vultroxNoiteSorteado
+          && bemTarde && this.vultroxAvisosNoite >= 2;
+        const podeCaverna = cavernaFunda
+          && performance.now() - this.vultroxCavernaDesde > 3 * 60 * 1000
+          && Math.random() < 0.08;
+        if (!jaTem && descansoOk && this.dimension === 'overworld'
+            && !this.creativeMode && !this.morto && (podeSuperficie || podeCaverna)) {
+          for (let t = 0; t < 24; t++) {
+            const a = Math.random() * Math.PI * 2;
+            const dist = podeCaverna ? 24 + Math.random() * 10 : 28 + Math.random() * 12;
+            const sx = this.pos.x + Math.cos(a) * dist;
+            const sz = this.pos.z + Math.sin(a) * dist;
+            if (!playerInCave && dentroDaVilaProtegida(sx, sz)) continue;
+            const bx = Math.floor(sx); const bz = Math.floor(sz);
+            let surfY = -1;
+            const yTopo = Math.min(WORLD_HEIGHT - 5, Math.floor(this.pos.y + 2));
+            const yFundo = Math.max(2, Math.floor(this.pos.y - 7));
+            for (let y = yTopo; y >= yFundo; y--) {
+              if (this.isSolidAt(bx, y, bz) && !this.isSolidAt(bx, y + 1, bz) &&
+                  !this.isSolidAt(bx, y + 2, bz) && !this.isSolidAt(bx, y + 3, bz) &&
+                  !this.isSolidAt(bx, y + 4, bz)) { surfY = y + 1; break; }
+            }
+            if (surfY < 2) continue;
+            const pe = this.getBlockAt(bx, surfY, bz);
+            if (pe === BLOCK_IDS.WATER || pe === BLOCK_IDS.LAVA) continue;
+            const insideCave = surfY < getTerrainHeight(bx, bz) - 3;
+            if (!isNight && !insideCave) continue;
+            if (this.temLuzPerto(bx, surfY, bz, BrasilWorldEngine.RAIO_LUZ_SEGURA_SPAWN)) continue;
+            if (!insideCave && surfY <= WATER_LEVEL) continue;
+            const v = this.criarVultrox('vultrox', sx, surfY + 0.42, sz);
+            this.vultroxUltimoSpawnEm = performance.now();
+            this.explodirRoxo(v.x, v.y, v.z, 20);
+            soundEngine.playVultroxGrito();
+            this.callbacks.onPlayerStatusMsg?.('👾 Um grito sombrio ecoa na escuridão... o VULTROX, Guardião da Escuridão, apareceu longe de você!');
+            break;
           }
-          if (surfY < 2) continue;
-          const pe = this.getBlockAt(bx, surfY, bz);
-          if (pe === BLOCK_IDS.WATER || pe === BLOCK_IDS.LAVA) continue;
-          const insideCave = surfY < getTerrainHeight(bx, bz) - 3;
-          if (!isNight && !insideCave) continue;
-          if (this.temLuzPerto(bx, surfY, bz, BrasilWorldEngine.RAIO_LUZ_SEGURA_SPAWN)) continue;
-          if (!insideCave && surfY <= WATER_LEVEL) continue;
-          const v = this.criarVultrox('vultrox', sx, surfY + 0.42, sz);
-          this.explodirRoxo(v.x, v.y, v.z, 20);
-          soundEngine.playVultroxGrito();
-          this.callbacks.onPlayerStatusMsg?.('👾 Um grito sombrio ecoa na escuridão... o VULTROX, Guardião da Escuridão, apareceu!');
-          break;
         }
       }
     }
@@ -14015,12 +14412,21 @@ export class BrasilWorldEngine {
   }
 
   private pollGamepad(dt: number) {
+    // Detector nativo Android primeiro (APK); Gamepad API de reserva
+    // (navegador/emulador). Um so manda: sem giro/aperto em dobro.
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const gp = Array.from(pads).find((g) => g && g.connected) || null;
+    const gp = this.lerControleNativo()
+      || Array.from(pads).find((g) => g && g.connected) || null;
     if (!gp) {
       if (this.gamepadConnected) {
         this.gamepadConnected = false;
         this.gamepadName = null;
+        this.avisouControle = false;
+        this.callbacks.onPlayerStatusMsg?.('🎮 Controle desconectado — toque, mouse e teclado continuam valendo.');
+        if (this.inputSource === 'controle') {
+          this.setInputSource(this.fonteAntesControle ??
+            (this.mouseDetectado ? 'mouse' : 'toque'));
+        }
         this.pushHudSnapshot(true);
       }
       this.gpMoveX = 0;
@@ -14068,16 +14474,10 @@ export class BrasilWorldEngine {
 
     if (!this.menuOpen && !this.chatFocused) {
       // Left Stick + D-pad
-      let lx = dz(gp.axes[0] || 0);
-      let ly = dz(gp.axes[1] || 0);
-      if (this.gpRaw[14]) lx -= 1;
-      if (this.gpRaw[15]) lx += 1;
-      // Com telhado na mao, D-pad cima/baixo troca inclinacao/peca
-      // em vez de andar.
-      if (!this.telhadoAtivo()) {
-        if (this.gpRaw[12]) ly -= 1;
-        if (this.gpRaw[13]) ly += 1;
-      }
+      // Igual Minecraft: quem anda e o analogico esquerdo. D-pad e
+      // camera (cima), largar item (baixo) e setinha nos menus.
+      const lx = dz(gp.axes[0] || 0);
+      const ly = dz(gp.axes[1] || 0);
       this.gpMoveX = THREE.MathUtils.clamp(lx, -1, 1);
       this.gpMoveY = THREE.MathUtils.clamp(ly, -1, 1);
 
@@ -14124,7 +14524,11 @@ export class BrasilWorldEngine {
         soundEngine.unlockAudio();
       }
       if (this.padJust('interact')) this.toggleVehicleInteraction();
-      if (this.padJust('camera')) this.toggleCameraMode();
+      if (this.padJust('inventory')) this.callbacks.onToggleInventory?.();
+      // D-pad cima = camera (Minecraft); com telhado na mao, o mesmo
+      // botao troca a inclinacao (tratado logo abaixo).
+      if (!this.telhadoAtivo() && this.padJust('camera')) this.toggleCameraMode();
+      if (!this.telhadoAtivo() && !this.activeVehicleId && this.padJust('drop')) this.dropHeldItem();
       if (this.padJust('hotbarPrev')) this.callbacks.onCycleHotbar?.(-1);
       if (this.padJust('hotbarNext')) this.callbacks.onCycleHotbar?.(1);
       if (this.telhadoAtivo() && this.padJust('roofRotate')) this.ciclarTelhado('girar');
@@ -15386,6 +15790,8 @@ export class BrasilWorldEngine {
       underwater: !this.activeVehicleId && this.isHeadUnderwater(),
       naLava: !this.activeVehicleId && this.isPlayerInLava(),
       olharAmaldicoado: performance.now() < this.olharAmaldicoadoAte,
+      totemAtivou: performance.now() < this.totemAnimAte,
+      plantaGuia: this.plantaGuiaInfo,
       agachado: this.agacharAlternado,
       shieldBlocking: this.shieldBlocking,
       nearbyChest,

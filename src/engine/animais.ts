@@ -217,36 +217,46 @@ export interface AnimalDrop {
  * da cor dela (o motor junta a lã separada, porque a cor é sorteada).
  */
 export const ANIMAL_DROPS: Record<AnimalKind, AnimalDrop[]> = {
+  // Quantidades no espírito do Minecraft: carne 1-3, couro/pena 0-2
+  // (min 0 = às vezes não cai), lã da ovelha separada pela cor.
   vaca: [
     { itemId: ITEM_IDS.BIFE_CRU, min: 1, max: 3, chance: 1 },
-    { itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 0.8 },
-    { itemId: ITEM_IDS.LEITE, min: 1, max: 1, chance: 0.35 },
+    { itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 },
   ],
   porco: [{ itemId: ITEM_IDS.PORCO_CRU, min: 1, max: 3, chance: 1 }],
   galinha: [
     { itemId: ITEM_IDS.FRANGO_CRU, min: 1, max: 1, chance: 1 },
-    { itemId: ITEM_IDS.PENA, min: 1, max: 2, chance: 0.9 },
-    { itemId: ITEM_IDS.OVO, min: 1, max: 1, chance: 0.4 },
+    { itemId: ITEM_IDS.PENA, min: 0, max: 2, chance: 1 },
   ],
   ovelha: [{ itemId: ITEM_IDS.CARNEIRO_CRU, min: 1, max: 2, chance: 1 }],
   cabra: [
     { itemId: ITEM_IDS.CARNEIRO_CRU, min: 1, max: 2, chance: 1 },
-    { itemId: ITEM_IDS.LEITE, min: 1, max: 1, chance: 0.4 },
+    { itemId: ITEM_IDS.LEITE, min: 1, max: 1, chance: 0.25 },
   ],
   pato: [
     { itemId: ITEM_IDS.FRANGO_CRU, min: 1, max: 1, chance: 1 },
-    { itemId: ITEM_IDS.PENA, min: 1, max: 2, chance: 0.9 },
-    { itemId: ITEM_IDS.OVO, min: 1, max: 1, chance: 0.4 },
+    { itemId: ITEM_IDS.PENA, min: 0, max: 2, chance: 1 },
   ],
-  cavalo: [{ itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 1 }],
-  burro: [{ itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 1 }],
-  cachorro: [{ itemId: ITEM_IDS.BONE, min: 1, max: 1, chance: 0.7 }],
-  gato: [{ itemId: ITEM_IDS.STRING, min: 1, max: 2, chance: 0.8 }],
-  macaco: [{ itemId: ITEM_IDS.COCO_VERDE, min: 1, max: 2, chance: 0.8 }],
+  cavalo: [{ itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 }],
+  burro: [{ itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 }],
+  cachorro: [{ itemId: ITEM_IDS.BONE, min: 0, max: 1, chance: 1 }],
+  gato: [{ itemId: ITEM_IDS.STRING, min: 0, max: 2, chance: 1 }],
+  macaco: [{ itemId: ITEM_IDS.COCO_VERDE, min: 0, max: 2, chance: 1 }],
   onca: [
     { itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 2, chance: 1 },
-    { itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 0.8 },
+    { itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 },
   ],
+};
+
+/** Carne crua -> assada quando o animal morre queimando (fogo/lava/
+ *  Aspecto Flamejante), igual ao Minecraft. */
+export const CARNE_ASSADA_DO_DROP: Record<number, number> = {
+  [ITEM_IDS.BIFE_CRU]: ITEM_IDS.BIFE_ASSADO,
+  [ITEM_IDS.PORCO_CRU]: ITEM_IDS.PORCO_ASSADO,
+  [ITEM_IDS.FRANGO_CRU]: ITEM_IDS.FRANGO_ASSADO,
+  [ITEM_IDS.CARNEIRO_CRU]: ITEM_IDS.CARNEIRO_ASSADO,
+  [ITEM_IDS.RAW_MEAT]: ITEM_IDS.COOKED_MEAT,
+  [ITEM_IDS.RAW_FISH]: ITEM_IDS.COOKED_FISH,
 };
 
 /**

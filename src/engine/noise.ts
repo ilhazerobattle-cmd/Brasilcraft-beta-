@@ -1264,10 +1264,14 @@ function solidoNaturalGerado(wx: number, y: number, wz: number): boolean {
     // na faixa média/funda, ligado aos túneis espaguete.
     const queijo = y >= -18 && y <= 14 && y <= h - 9 &&
       fbm3D(wx * 0.02 + 41.7, y * 0.045 - 8.3, wz * 0.02 - 23.9) > 0.685 && c1 < 0.24;
+    // Tunel "macarrao" (noodle) igual Minecraft: bem fininho e
+    // torto, ligando espaguete/queijo; so na metade funda.
+    const macarrao = y <= 10 && y >= WORLD_Y_MIN + 2 &&
+      Math.abs(fbm3D(wx * 0.11 + 133.7, y * 0.13 - 41.2, wz * 0.11 + 87.9) - 0.5) < 0.026 && c2 < 0.2;
     const shaft = y >= 9 && y <= 18 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.991;
     const shaftFundo = y >= -20 && y <= 5 && !protectedZone &&
       hash2D(wx * 3 + 41, wz * 3 + 23) > 0.994;
-    if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || queijo || shaft || shaftFundo || (carveSurface && c1 < 0.032 && c2 < 0.06)) {
+    if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || queijo || macarrao || shaft || shaftFundo || (carveSurface && c1 < 0.032 && c2 < 0.06)) {
       return false;
     }
   }
@@ -1299,65 +1303,61 @@ export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId)
   // Faixas de 5 em 5 descendo: 2 raso, 1 meio, 0 fundo e negativas
   // na parte funda nova (Y -22..1) — minerio bom mora bem fundo.
   const faixaBruta = Math.floor((y - 2) / VEIO_CELULA_Y);
-  const faixa = Math.max(0, faixaBruta);
   // Grade deslocada por faixa: veio do fundo não fica empilhado
   // colado no veio da faixa de cima, na mesma coluna.
-  const deslocX = faixa * 4;
-  const deslocZ = faixa * 5;
+  const deslocX = faixaBruta * 4;
+  const deslocZ = faixaBruta * 5;
   const celX = Math.floor((wx + deslocX) / VEIO_CELULA_XZ);
   const celZ = Math.floor((wz + deslocZ) / VEIO_CELULA_XZ);
-  // Presença do veio nesta célula (nem toda célula tem veio).
-  const presenca = faixa === 0 ? 0.98 : faixa === 1 ? 0.95 : 0.92;
-  if (hash3D(celX * 3 + 101, faixa * 7 + 13, celZ * 3 + 57) > presenca) return BLOCK_IDS.STONE;
+  // Presença do veio nesta célula (nem toda célula tem veio):
+  // raso tem menos veio, fundo tem mais, igual ao Minecraft.
+  const presenca = faixaBruta >= 2 ? 0.74 : faixaBruta === 1 ? 0.84 : 0.92;
+  if (hash3D(celX * 3 + 101, faixaBruta * 7 + 13, celZ * 3 + 57) > presenca) return BLOCK_IDS.STONE;
   // Centro do veio, sempre a 2..5 dentro da célula (longe da borda).
-  const centroX = celX * VEIO_CELULA_XZ - deslocX + 2 + Math.floor(hash3D(celX * 5 + 7, faixa * 11 + 3, celZ * 5 + 29) * 4);
-  const centroZ = celZ * VEIO_CELULA_XZ - deslocZ + 2 + Math.floor(hash3D(celX * 5 + 43, faixa * 11 + 19, celZ * 5 + 71) * 4);
-  const centroY = 2 + faixaBruta * VEIO_CELULA_Y + 1 + Math.floor(hash3D(celX * 7 + 83, faixa * 13 + 31, celZ * 7 + 97) * 3);
+  const centroX = celX * VEIO_CELULA_XZ - deslocX + 2 + Math.floor(hash3D(celX * 5 + 7, faixaBruta * 11 + 3, celZ * 5 + 29) * 4);
+  const centroZ = celZ * VEIO_CELULA_XZ - deslocZ + 2 + Math.floor(hash3D(celX * 5 + 43, faixaBruta * 11 + 19, celZ * 5 + 71) * 4);
+  const centroY = 2 + faixaBruta * VEIO_CELULA_Y + 1 + Math.floor(hash3D(celX * 7 + 83, faixaBruta * 13 + 31, celZ * 7 + 97) * 3);
   const dx = wx - centroX;
   const dy = y - centroY;
   const dz = wz - centroZ;
   if (Math.abs(dx) > 2 || Math.abs(dy) > 2 || Math.abs(dz) > 2) return BLOCK_IDS.STONE;
-  // Tipo do veio pela profundidade (pesos por faixa).
-  const sorteio = hash3D(celX * 11 + 131, faixa * 17 + 37, celZ * 11 + 149);
-  let tipo: BlockId;
-  let raio: number;
-  if (faixa === 2) {
-    // Raso (y 12..16): carvão e ferro, um pouco de água-marinha.
-    if (sorteio < 0.55) { tipo = BLOCK_IDS.COAL_ORE; raio = 1.56; }
-    else if (sorteio < 0.93) { tipo = BLOCK_IDS.IRON_ORE; raio = 1.48; }
-    else { tipo = BLOCK_IDS.AGUA_MARINHA_ORE; raio = 1.22; }
-  } else if (faixa === 1) {
-    // Meio (y 7..11): ferro/carvão, ouro e esmeralda começam, gemas médias.
-    if (sorteio < 0.30) { tipo = BLOCK_IDS.COAL_ORE; raio = 1.56; }
-    else if (sorteio < 0.64) { tipo = BLOCK_IDS.IRON_ORE; raio = 1.48; }
-    else if (sorteio < 0.76) { tipo = BLOCK_IDS.GOLD_ORE; raio = 1.34; }
-    else if (sorteio < 0.81) { tipo = BLOCK_IDS.EMERALD_ORE; raio = 1.3; }
-    else if (sorteio < 0.87) { tipo = BLOCK_IDS.TURMALINA_ORE; raio = 1.22; }
-    else if (sorteio < 0.93) { tipo = BLOCK_IDS.AGUA_MARINHA_ORE; raio = 1.22; }
-    else if (sorteio < 0.97) { tipo = BLOCK_IDS.QUARTZO_ROSA_ORE; raio = 1.22; }
-    else { tipo = BLOCK_IDS.AMETISTA_ORE; raio = 1.22; }
-  } else {
-    // Fundo (y 2..6): os raros moram aqui — diamante, topázio, opala,
-    // citrino, quartzo rosa, ametista — com ouro/esmeralda e pouco ferro.
-    if (sorteio < 0.12) { tipo = BLOCK_IDS.COAL_ORE; raio = 1.56; }
-    else if (sorteio < 0.32) { tipo = BLOCK_IDS.IRON_ORE; raio = 1.48; }
-    else if (sorteio < 0.46) { tipo = BLOCK_IDS.GOLD_ORE; raio = 1.34; }
-    else if (sorteio < 0.52) { tipo = BLOCK_IDS.EMERALD_ORE; raio = 1.3; }
-    else if (sorteio < 0.62) { tipo = BLOCK_IDS.DIAMOND_ORE; raio = 1.26; }
-    else if (sorteio < 0.70) { tipo = BLOCK_IDS.TOPAZ_ORE; raio = 1.22; }
-    else if (sorteio < 0.75) { tipo = BLOCK_IDS.OPALA_ORE; raio = 1.22; }
-    else if (sorteio < 0.81) { tipo = BLOCK_IDS.CITRINO_ORE; raio = 1.22; }
-    else if (sorteio < 0.88) { tipo = BLOCK_IDS.QUARTZO_ROSA_ORE; raio = 1.22; }
-    else if (sorteio < 0.94) { tipo = BLOCK_IDS.AMETISTA_ORE; raio = 1.22; }
-    // Brasa Viva: o minerio de energia do Brasilcraft, bem fundo e
-    // espalhado igual aos outros veios (nada de aglomerado).
-    else if (sorteio < 0.975) { tipo = BLOCK_IDS.BRASA_VIVA_ORE; raio = 1.3; }
-    else { tipo = BLOCK_IDS.TURMALINA_ORE; raio = 1.22; }
+  // Profundidade de cada minério igual ao Minecraft (pesquisa
+  // 14/12), adaptada ao mundo do Brasilcraft (superfície ~Y18,
+  // rocha-mãe Y-24): distribuição TRIANGULAR — cada minério tem um
+  // pico de profundidade e some longe dele. Carvão raso, ferro no
+  // meio-raso, ouro fundo, ametista/quartzo (o "lápis" daqui) no
+  // meio, diamante e Brasa Viva (a "redstone" daqui) bem no fundo.
+  const triangulo = (pico: number, alcance: number) =>
+    Math.max(0, 1 - Math.abs(centroY - pico) / alcance);
+  const candidatos: { tipo: BlockId; raio: number; peso: number }[] = [
+    { tipo: BLOCK_IDS.COAL_ORE, raio: 1.7, peso: 1.0 * triangulo(14, 18) },
+    { tipo: BLOCK_IDS.IRON_ORE, raio: 1.55, peso: 0.75 * triangulo(8, 20) },
+    { tipo: BLOCK_IDS.AGUA_MARINHA_ORE, raio: 1.18, peso: 0.12 * triangulo(10, 14) },
+    { tipo: BLOCK_IDS.TURMALINA_ORE, raio: 1.18, peso: 0.14 * triangulo(4, 16) },
+    { tipo: BLOCK_IDS.QUARTZO_ROSA_ORE, raio: 1.18, peso: 0.16 * triangulo(0, 16) },
+    { tipo: BLOCK_IDS.AMETISTA_ORE, raio: 1.18, peso: 0.16 * triangulo(0, 18) },
+    { tipo: BLOCK_IDS.EMERALD_ORE, raio: 1.22, peso: 0.07 * triangulo(6, 16) },
+    { tipo: BLOCK_IDS.GOLD_ORE, raio: 1.35, peso: 0.28 * triangulo(-6, 18) },
+    { tipo: BLOCK_IDS.CITRINO_ORE, raio: 1.18, peso: 0.12 * triangulo(-10, 16) },
+    { tipo: BLOCK_IDS.TOPAZ_ORE, raio: 1.18, peso: 0.14 * triangulo(-12, 16) },
+    { tipo: BLOCK_IDS.OPALA_ORE, raio: 1.18, peso: 0.11 * triangulo(-14, 14) },
+    { tipo: BLOCK_IDS.DIAMOND_ORE, raio: 1.25, peso: 0.16 * triangulo(-20, 18) },
+    { tipo: BLOCK_IDS.BRASA_VIVA_ORE, raio: 1.3, peso: 0.12 * triangulo(-20, 16) },
+  ];
+  const totalPeso = candidatos.reduce((a, c) => a + c.peso, 0);
+  if (totalPeso <= 0) return BLOCK_IDS.STONE;
+  let sorteio = hash3D(celX * 11 + 131, faixaBruta * 17 + 37, celZ * 11 + 149) * totalPeso;
+  let escolhido = candidatos[candidatos.length - 1];
+  for (const c of candidatos) {
+    sorteio -= c.peso;
+    if (sorteio <= 0) { escolhido = c; break; }
   }
+  let tipo = escolhido.tipo;
+  let raio = escolhido.raio;
   // Esmeralda só na Amazônia e na Serra; fora daí o veio vira ferro.
   if (tipo === BLOCK_IDS.EMERALD_ORE && biome !== 'amazonia' && biome !== 'serra') {
     tipo = BLOCK_IDS.IRON_ORE;
-    raio = 1.48;
+    raio = 1.55;
   }
   // Forma do veio: bolinha pequena e irregular, centro sempre presente.
   const dist2 = dx * dx + dy * dy * 1.6 + dz * dz;
@@ -1705,13 +1705,17 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             // para baixo tem que explorar a caverna descendo. O poco
             // continua aberto para voltar subindo (com blocos/escada
             // o jogador sempre tem saida).
-            const shaft = y >= 9 && y <= 18 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.991;
+            // Tunel "macarrao" (noodle) igual Minecraft: bem fininho e
+    // torto, ligando espaguete/queijo; so na metade funda.
+    const macarrao = y <= 10 && y >= WORLD_Y_MIN + 2 &&
+      Math.abs(fbm3D(wx * 0.11 + 133.7, y * 0.13 - 41.2, wz * 0.11 + 87.9) - 0.5) < 0.026 && c2 < 0.2;
+    const shaft = y >= 9 && y <= 18 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.991;
             // Poço fundo raro ligando a caverna de cima com a parte
             // funda nova (a descida em espiral é o caminho principal,
             // andando; este poço é o atalho de quem explora).
             const shaftFundo = y >= -20 && y <= 5 && !protectedZone &&
               hash2D(wx * 3 + 41, wz * 3 + 23) > 0.994;
-            if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || queijo || shaft || shaftFundo || (carveSurface && c1 < 0.032 && c2 < 0.06)) {
+            if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || queijo || macarrao || shaft || shaftFundo || (carveSurface && c1 < 0.032 && c2 < 0.06)) {
               block = BLOCK_IDS.AIR;
             }
           }
@@ -2013,6 +2017,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
   // com madeira de escoramento, tochas, trilho de tábuas e minérios
   // (os que já existem + os 3 novos do Brasil) nas paredes.
   stampMinaAbandonada(blocks, cx, cz);
+  stampMinasEspalhadas(blocks, cx, cz);
 
   yield; // fatia anti-congelamento
   // 1b3. Ravinas abertas + masmorra com gerador + detalhes de
@@ -2985,6 +2990,138 @@ function stampMinaAbandonada(blocks: Uint16Array, cx: number, cz: number) {
           }
         }
       }
+    }
+  }
+}
+
+/** Minas abandonadas ESPALHADAS igual Minecraft (pesquisa 14/12):
+ *  alem da mina fixa com nome, o subsolo inteiro tem redes de
+ *  tuneis 3x3 com madeira de escoramento, trilhos quebrados,
+ *  carrinhos com bau de loot, teias e um gerador de monstros
+ *  escondido nas teias no fim de um ramal. Uma rede a cada celula
+ *  de 72x72 (nem toda celula tem), em profundidades variadas
+ *  (chao Y 6, -2, -10 ou -18), fora de vila/capital/cemiterio/
+ *  mina fixa/spawn/vulcao/praia/pantanal. Deterministico por
+ *  celula: a mesma mina aparece igual em qualquer chunk, sem
+ *  costura; construcao salva do jogador fica por cima. */
+function stampMinasEspalhadas(blocks: Uint16Array, cx: number, cz: number) {
+  const startX = cx * CHUNK_SIZE;
+  const startZ = cz * CHUNK_SIZE;
+  const CEL = 72;
+  const getLocal = (wx: number, wy: number, wz: number): number => {
+    const lx = wx - startX;
+    const lz = wz - startZ;
+    if (lx < 0 || lx >= CHUNK_SIZE || lz < 0 || lz >= CHUNK_SIZE || wy < WORLD_Y_MIN || wy >= WORLD_HEIGHT) return -1;
+    return blocks[((wy - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
+  };
+  for (let celX = Math.floor((startX - 64) / CEL); celX <= Math.floor((startX + CHUNK_SIZE + 64) / CEL); celX++) {
+    for (let celZ = Math.floor((startZ - 64) / CEL); celZ <= Math.floor((startZ + CHUNK_SIZE + 64) / CEL); celZ++) {
+      if (hash2D(celX * 7 + 401, celZ * 7 + 173) > 0.55) continue;
+      const mx = celX * CEL + 18 + Math.floor(hash2D(celX * 11 + 3, celZ * 11 + 71) * 36);
+      const mz = celZ * CEL + 18 + Math.floor(hash2D(celX * 13 + 43, celZ * 13 + 19) * 36);
+      if (areaCavernaIntocavel(mx, mz)) continue;
+      if (Math.hypot(mx, mz) < 56) continue;
+      if (Math.hypot(mx + 70, mz + 70) < 28) continue;
+      const biome = getBiomeAt(mx, mz);
+      if (biome === 'praia' || biome === 'pantanal' || biome === 'vulcao' || biome === 'vila') continue;
+      const chaoY = [6, -2, -10, -18][Math.floor(hash2D(celX * 17 + 7, celZ * 17 + 53) * 4) % 4];
+      const eixoX = hash2D(celX * 19 + 31, celZ * 19 + 7) > 0.5;
+      const compMain = 34 + Math.floor(hash2D(celX * 23 + 13, celZ * 23 + 41) * 14); // 34..47
+      // Segmentos: galeria principal + 2-3 ramais perpendiculares.
+      type Seg = { x0: number; z0: number; dx: number; dz: number; comp: number; ramal: boolean };
+      const segs: Seg[] = [{
+        x0: eixoX ? mx - Math.floor(compMain / 2) : mx,
+        z0: eixoX ? mz : mz - Math.floor(compMain / 2),
+        dx: eixoX ? 1 : 0, dz: eixoX ? 0 : 1, comp: compMain, ramal: false,
+      }];
+      const nRamais = 2 + (hash2D(celX * 29 + 5, celZ * 29 + 61) > 0.5 ? 1 : 0);
+      for (let r = 0; r < nRamais; r++) {
+        const aoLongo = Math.floor(compMain * (0.25 + 0.25 * r + hash2D(celX * 31 + r, celZ * 31 + r * 7) * 0.12));
+        const lado = hash2D(celX * 37 + r * 3, celZ * 37 + r * 11) > 0.5 ? 1 : -1;
+        const comp = 16 + Math.floor(hash2D(celX * 41 + r, celZ * 41 + r * 13) * 14);
+        segs.push({
+          x0: eixoX ? mx - Math.floor(compMain / 2) + aoLongo : mx,
+          z0: eixoX ? mz : mz - Math.floor(compMain / 2) + aoLongo,
+          dx: eixoX ? 0 : lado, dz: eixoX ? lado : 0, comp, ramal: true,
+        });
+      }
+      const por = (wx: number, wy: number, wz: number, id: number) => {
+        if (areaCavernaIntocavel(wx, wz)) return;
+        if (wy <= WORLD_Y_MIN) return; // nada em cima/na rocha-mae
+        setLocal(blocks, cx, cz, wx, wy, wz, id as never);
+      };
+      segs.forEach((seg, si) => {
+        for (let passo = 0; passo < seg.comp; passo++) {
+          const px = seg.x0 + seg.dx * passo;
+          const pz = seg.z0 + seg.dz * passo;
+          const perpX = seg.dz;
+          const perpZ = seg.dx;
+          for (let lado = -1; lado <= 1; lado++) {
+            const wx = px + perpX * lado;
+            const wz = pz + perpZ * lado;
+            // Chao de tabuas (ponte sobre caverna) + tunel 3 de altura.
+            por(wx, chaoY, wz, BLOCK_IDS.WOOD_PLANKS);
+            for (let y = chaoY + 1; y <= chaoY + 3; y++) por(wx, y, wz, BLOCK_IDS.AIR);
+            // Pilar de apoio descendo quando o tunel cruza caverna.
+            if (lado !== 0 && passo % 5 === 0) {
+              for (let y = chaoY - 1; y >= Math.max(WORLD_Y_MIN + 1, chaoY - 6); y--) {
+                const atual = getLocal(wx, y, wz);
+                if (atual !== BLOCK_IDS.AIR && atual !== BLOCK_IDS.WATER && atual !== -1) break;
+                por(wx, y, wz, BLOCK_IDS.LOG_PAU_BRASIL);
+              }
+            }
+            // Minerio exposto na parede do tunel (veios de sempre).
+            for (const [ox, oz] of [[perpX, perpZ], [-perpX, -perpZ]] as const) {
+              if (lado !== (ox === perpX && oz === perpZ ? 1 : -1)) continue;
+              const paredeX = wx + ox;
+              const paredeZ = wz + oz;
+              for (let y = chaoY + 1; y <= chaoY + 3; y++) {
+                const atual = getLocal(paredeX, y, paredeZ);
+                if (atual === BLOCK_IDS.STONE || atual === BLOCK_IDS.PEDRA_PROFUNDA || atual === BLOCK_IDS.DIRT) {
+                  const veio = veioMinerioEm(paredeX, y, paredeZ, getBiomeAt(paredeX, paredeZ));
+                  if (veio !== BLOCK_IDS.STONE) por(paredeX, y, paredeZ, veio);
+                }
+              }
+            }
+          }
+          // Escoramento de 5 em 5: postes + viga + lampiao.
+          if (passo % 5 === 2) {
+            for (const lado of [-1, 1]) {
+              const wx = px + perpX * lado;
+              const wz = pz + perpZ * lado;
+              por(wx, chaoY + 1, wz, BLOCK_IDS.LOG_PAU_BRASIL);
+              por(wx, chaoY + 2, wz, BLOCK_IDS.LOG_PAU_BRASIL);
+              por(wx, chaoY + 3, wz, BLOCK_IDS.WOOD_PLANKS);
+            }
+            por(px, chaoY + 3, pz, BLOCK_IDS.WOOD_PLANKS);
+            if (passo % 10 === 2) por(px, chaoY + 2, pz, BLOCK_IDS.LANTERN);
+          }
+          // Trilho quebrado no meio (com falhas, igual Minecraft).
+          if (hash3D(px * 3 + si, chaoY, pz * 3) > 0.28) {
+            por(px, chaoY + 1, pz, BLOCK_IDS.TRILHO);
+          }
+          // Teia de vez em quando no canto alto.
+          if (hash3D(px * 7 + 1, chaoY + 3, pz * 7 + 5) > 0.93) {
+            por(px + perpX, chaoY + 3, pz + perpZ, BLOCK_IDS.TEIA);
+          }
+          // Carrinho com bau em pontos deterministicos da galeria.
+          if (!seg.ramal && (passo === Math.floor(seg.comp * 0.3) || passo === Math.floor(seg.comp * 0.72))) {
+            por(px, chaoY + 1, pz, BLOCK_IDS.CARRINHO_BAU);
+          }
+          if (seg.ramal && passo === seg.comp - 2) {
+            por(px, chaoY + 1, pz, BLOCK_IDS.CHEST);
+          }
+        }
+        // Fim do ultimo ramal: gerador escondido nas teias.
+        if (seg.ramal && si === segs.length - 1) {
+          const ex = seg.x0 + seg.dx * (seg.comp - 1);
+          const ez = seg.z0 + seg.dz * (seg.comp - 1);
+          por(ex, chaoY + 1, ez, BLOCK_IDS.GERADOR_MONSTROS);
+          por(ex + seg.dz, chaoY + 2, ez + seg.dx, BLOCK_IDS.TEIA);
+          por(ex - seg.dz, chaoY + 2, ez - seg.dx, BLOCK_IDS.TEIA);
+          por(ex, chaoY + 3, ez, BLOCK_IDS.TEIA);
+        }
+      });
     }
   }
 }

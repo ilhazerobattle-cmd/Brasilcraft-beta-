@@ -31,6 +31,26 @@ interface ControlsPanelProps {
 
 type Capture = { action: ControlAction; kind: 'key' | 'pad' } | null;
 
+/** Botoes do controle pelo detector nativo Android (APK), quando o
+ *  WebView nao expoe o controle na Gamepad API. */
+function botoesControleNativo(): boolean[] | null {
+  try {
+    const w = window as unknown as Record<string, { getGamepadState?: () => string } | undefined>;
+    const bruto = (w.BrasilcraftAndroid || w.BrasilCraftAndroid)?.getGamepadState?.();
+    if (!bruto) return null;
+    const [ligado, , , botoesTxt] = bruto.split(';');
+    if (ligado !== '1') return null;
+    return (botoesTxt || '').split(',').map((v) => Number(v) > 0.35);
+  } catch { return null; }
+}
+function botoesControleAtual(): boolean[] {
+  const nativo = botoesControleNativo();
+  if (nativo) return nativo;
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const gp = Array.from(pads).find((g) => g && g.connected) || null;
+  return gp ? gp.buttons.map((b) => Boolean(b.pressed)) : [];
+}
+
 const MOVE_ACTIONS: ControlAction[] = ['forward', 'back', 'left', 'right'];
 
 export function ControlsPanel({
@@ -81,15 +101,12 @@ export function ControlsPanel({
   useEffect(() => {
     if (!capture || capture.kind !== 'pad') return;
     let raf = 0;
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const first = Array.from(pads).find((g) => g && g.connected) || null;
-    padAtStart.current = first ? first.buttons.map((b) => Boolean(b.pressed)) : [];
+    padAtStart.current = botoesControleAtual();
     const loop = () => {
-      const list = navigator.getGamepads ? navigator.getGamepads() : [];
-      const gp = Array.from(list).find((g) => g && g.connected) || null;
-      if (gp) {
-        for (let i = 0; i < gp.buttons.length; i++) {
-          if (gp.buttons[i]?.pressed && !padAtStart.current[i]) {
+      const botoes = botoesControleAtual();
+      if (botoes.length > 0) {
+        for (let i = 0; i < botoes.length; i++) {
+          if (botoes[i] && !padAtStart.current[i]) {
             setPadBinding(capture.action, i);
             setCapture(null);
             return;

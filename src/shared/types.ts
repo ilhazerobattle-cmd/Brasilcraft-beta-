@@ -684,6 +684,9 @@ export const ITEM_IDS = {
   DISCO_FREVO_FESTA: 343,
   DISCO_SAMBA_RIO: 344,
   DISCO_BOSSA_PRAIA: 345,
+  // Drop do VULTROX: segura na mão principal ou esquerda; ao morrer
+  // ele é consumido e salva o jogador, igual ao Minecraft.
+  TOTEM_IMORTALIDADE: 346,
 } as const;
 
 export const ITENS_TELHADO = [
@@ -2058,6 +2061,7 @@ const ITENS_NOVOS: [number, string, ItemKind, number, string, string, number?][]
   [ITEM_IDS.MACA, 'Maçã', 'food', 0, '#dc2626', '#65a30d', 4],
   [ITEM_IDS.CRISTAL_BRASA_VIVA, 'Pó de Brasa Viva', 'material', 0, '#39ff14', '#eaffb0'],
   [ITEM_IDS.ESSENCIA_VULTROX, 'Fragmento Sombrio', 'material', 0, '#a855f7', '#3b0764'],
+  [ITEM_IDS.TOTEM_IMORTALIDADE, 'Totem da Imortalidade', 'material', 0, '#facc15', '#166534'],
 ];
 for (const [id, name, kind, tier, previewColor, accentColor, hungerRestore] of ITENS_NOVOS) {
   ITEM_DEFS[id] = {

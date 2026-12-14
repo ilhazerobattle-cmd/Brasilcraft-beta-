@@ -727,10 +727,11 @@ export function GameModal({
           </div>
           <div className="mt-1 text-xs text-slate-300">
             Escolhe uma estrutura, confere os materiais e toca em
-            <b> Ver prévia no terreno</b>. O fantasma aparece na sua frente:
-            anda até um lugar bom, olha para onde a porta deve ficar e
-            confirma para construir gastando os materiais
-            {creativeMode ? ' (no Criativo é grátis)' : ''}.
+            <b> Ver planta no terreno</b>. A planta fantasma nítida aparece
+            na sua frente igual ao Minecraft Java: fixa a planta e
+            <b> constrói bloco por bloco seguindo o fantasma</b> — ele some
+            onde você colocar certo e mostra o que ainda falta. Nada se
+            constrói sozinho{creativeMode ? ' (no Criativo os blocos são grátis)' : ''}.
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -802,12 +803,12 @@ export function GameModal({
               onClick={() => onPreviaEstrutura?.(escolhida)}
               className="mt-3 w-full rounded-lg bg-emerald-600 px-3 py-2.5 text-sm font-bold text-white hover:bg-emerald-500"
             >
-              👀 Ver prévia no terreno
+              👀 Ver planta no terreno
             </button>
             {!creativeMode && faltando.length > 0 && (
               <div className="mt-2 text-center text-[11px] text-red-300">
-                Ainda falta material — dá para ver a prévia, mas só constrói
-                quando tiver tudo (ou no Criativo).
+                Ainda falta material — dá para fixar a planta e ir
+                construindo conforme juntar os blocos (ou no Criativo).
               </div>
             )}
           </div>

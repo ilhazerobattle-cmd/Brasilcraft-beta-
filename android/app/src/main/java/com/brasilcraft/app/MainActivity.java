@@ -25,6 +25,7 @@ import java.net.URL;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.MotionEvent;
+import android.view.KeyEvent;
 import android.view.InputDevice;
 import android.hardware.input.InputManager;
 import android.graphics.Bitmap;
@@ -104,6 +105,15 @@ public class MainActivity extends Activity {
     // ficava. Agora conectado ja conta: entrou no mundo, captura.
     private volatile boolean mouseConectado = false;
     private volatile boolean tecladoConectado = false;
+    // Controle Bluetooth/USB igual Minecraft: detector nativo por
+    // SOURCE_GAMEPAD/SOURCE_JOYSTICK + listener. O WebView nem sempre
+    // expoe o controle na Gamepad API; aqui os eixos/botoes ficam
+    // guardados e o jogo le o estado padrao pela ponte.
+    private volatile boolean controleConectado = false;
+    private volatile String controleNome = "";
+    private volatile int controleId = -1;
+    private final float[] controleEixos = new float[4];
+    private final float[] controleBotoes = new float[17];
     private volatile String diagAparelhos = "nenhum";
     private InputManager inputManager = null;
     private final InputManager.InputDeviceListener ouvinteAparelhos =
@@ -119,6 +129,9 @@ public class MainActivity extends Activity {
     private void atualizarAparelhos() {
         boolean mouse = false;
         boolean teclado = false;
+        boolean controle = false;
+        String nomeControle = "";
+        int idControle = -1;
         StringBuilder nomes = new StringBuilder();
         try {
             for (int id : InputDevice.getDeviceIds()) {
@@ -129,9 +142,17 @@ public class MainActivity extends Activity {
                     || (fontes & InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE;
                 boolean ehTecladoDev = (fontes & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD
                     && dev.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC;
+                boolean ehControleDev =
+                    (fontes & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                    || (fontes & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
                 if (ehMouseDev) mouse = true;
                 if (ehTecladoDev) teclado = true;
-                if ((ehMouseDev || ehTecladoDev) && nomes.length() < 60) {
+                if (ehControleDev && !controle) {
+                    controle = true;
+                    idControle = id;
+                    nomeControle = dev.getName() == null ? "Controle Bluetooth" : dev.getName();
+                }
+                if ((ehMouseDev || ehTecladoDev || ehControleDev) && nomes.length() < 60) {
                     if (nomes.length() > 0) nomes.append("+");
                     nomes.append(dev.getName() == null ? "?" :
                         dev.getName().replace(':', ' ').replace(',', ' ').replace('#', ' '));
@@ -142,6 +163,13 @@ public class MainActivity extends Activity {
         }
         mouseConectado = mouse;
         tecladoConectado = teclado;
+        controleConectado = controle;
+        controleId = idControle;
+        controleNome = nomeControle;
+        if (!controle) {
+            java.util.Arrays.fill(controleEixos, 0f);
+            java.util.Arrays.fill(controleBotoes, 0f);
+        }
         diagAparelhos = nomes.length() == 0 ? "nenhum" : nomes.toString();
         // Ligou o mouse com o jogo ja no mundo: captura na hora,
         // sem esperar o JS perceber pelo proximo evento.
@@ -161,6 +189,27 @@ public class MainActivity extends Activity {
         /** Prova viva da ponte: o JS chama e recebe "SIM". */
         @JavascriptInterface
         public String pingPonte() { return "SIM"; }
+
+        /** Estado do controle no formato padrao do Gamepad API:
+         *  "1;Nome;lx,ly,rx,ry;b0,...,b16" ou "0;;0,0,0,0;0,...". */
+        @JavascriptInterface
+        public String getGamepadState() {
+            StringBuilder sb = new StringBuilder();
+            sb.append(controleConectado ? "1" : "0").append(';');
+            sb.append(controleNome == null ? "" : controleNome
+                .replace(';', ' ').replace(',', ' ').replace('#', ' ').replace(':', ' '));
+            sb.append(';');
+            for (int i = 0; i < controleEixos.length; i++) {
+                if (i > 0) sb.append(',');
+                sb.append(String.format(java.util.Locale.US, "%.3f", controleEixos[i]));
+            }
+            sb.append(';');
+            for (int i = 0; i < controleBotoes.length; i++) {
+                if (i > 0) sb.append(',');
+                sb.append(String.format(java.util.Locale.US, "%.3f", controleBotoes[i]));
+            }
+            return sb.toString();
+        }
 
         @JavascriptInterface
         public boolean setMouseCapture(boolean on) {
@@ -629,8 +678,84 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean ehControle(MotionEvent e) {
+        int src = e.getSource();
+        return (src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+            || (src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+            || (controleConectado && e.getDeviceId() == controleId);
+    }
+
+    private float eixoControle(MotionEvent e, int eixo) {
+        try { return e.getAxisValue(eixo); } catch (Exception ex) { return 0f; }
+    }
+
+    private boolean registrarControleMovimento(MotionEvent e) {
+        if (!ehControle(e)) return false;
+        controleConectado = true;
+        if (controleId < 0) controleId = e.getDeviceId();
+        controleEixos[0] = eixoControle(e, MotionEvent.AXIS_X);
+        controleEixos[1] = eixoControle(e, MotionEvent.AXIS_Y);
+        controleEixos[2] = eixoControle(e, MotionEvent.AXIS_Z);
+        controleEixos[3] = eixoControle(e, MotionEvent.AXIS_RZ);
+        float lt = Math.max(eixoControle(e, MotionEvent.AXIS_LTRIGGER),
+            eixoControle(e, MotionEvent.AXIS_BRAKE));
+        float rt = Math.max(eixoControle(e, MotionEvent.AXIS_RTRIGGER),
+            eixoControle(e, MotionEvent.AXIS_GAS));
+        if (lt > 0 || controleBotoes[6] > 0) controleBotoes[6] = Math.max(0f, Math.min(1f, lt));
+        if (rt > 0 || controleBotoes[7] > 0) controleBotoes[7] = Math.max(0f, Math.min(1f, rt));
+        float hatX = eixoControle(e, MotionEvent.AXIS_HAT_X);
+        float hatY = eixoControle(e, MotionEvent.AXIS_HAT_Y);
+        controleBotoes[12] = hatY < -0.5f ? 1f : 0f;
+        controleBotoes[13] = hatY > 0.5f ? 1f : 0f;
+        controleBotoes[14] = hatX < -0.5f ? 1f : 0f;
+        controleBotoes[15] = hatX > 0.5f ? 1f : 0f;
+        return true;
+    }
+
+    private int botaoControle(int keyCode) {
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_BUTTON_A: return 0;
+            case KeyEvent.KEYCODE_BUTTON_B: return 1;
+            case KeyEvent.KEYCODE_BUTTON_X: return 2;
+            case KeyEvent.KEYCODE_BUTTON_Y: return 3;
+            case KeyEvent.KEYCODE_BUTTON_L1: return 4;
+            case KeyEvent.KEYCODE_BUTTON_R1: return 5;
+            case KeyEvent.KEYCODE_BUTTON_L2: return 6;
+            case KeyEvent.KEYCODE_BUTTON_R2: return 7;
+            case KeyEvent.KEYCODE_BUTTON_SELECT: return 8;
+            case KeyEvent.KEYCODE_BUTTON_START: return 9;
+            case KeyEvent.KEYCODE_BUTTON_THUMBL: return 10;
+            case KeyEvent.KEYCODE_BUTTON_THUMBR: return 11;
+            case KeyEvent.KEYCODE_DPAD_UP: return 12;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return 13;
+            case KeyEvent.KEYCODE_DPAD_LEFT: return 14;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return 15;
+            case KeyEvent.KEYCODE_BUTTON_MODE: return 16;
+            default: return -1;
+        }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int botao = botaoControle(e.getKeyCode());
+        int src = e.getSource();
+        boolean fonteControle =
+            (src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+            || (src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+            || (controleConectado && e.getDeviceId() == controleId);
+        if (botao >= 0 && fonteControle) {
+            controleConectado = true;
+            if (controleId < 0) controleId = e.getDeviceId();
+            if (e.getAction() == KeyEvent.ACTION_DOWN) controleBotoes[botao] = 1f;
+            else if (e.getAction() == KeyEvent.ACTION_UP) controleBotoes[botao] = 0f;
+            return true; // nativo manda; WebView nao duplica o aperto
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (registrarControleMovimento(e)) return true;
         if (ehMouse(e) && !mouseCapturado) {
             registrarMouseLivre(e);
             // Dentro do mundo (desejo de captura) o nativo e a fonte do
