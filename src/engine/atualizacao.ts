@@ -17,8 +17,8 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121226;
-export const VERSAO_ATUAL_MARCA = 'link-servidor · 14/12';
+export const VERSAO_ATUAL_CODIGO = 2026121227;
+export const VERSAO_ATUAL_MARCA = 'capa-icone · 14/12';
 
 const URL_VERSAO =
   'https://raw.githubusercontent.com/ilhazerobattle-cmd/Brasilcraft-beta-/main/atualizacao.json';

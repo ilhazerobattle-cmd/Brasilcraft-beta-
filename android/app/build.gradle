@@ -2,9 +2,21 @@ plugins {
     id 'com.android.application'
 }
 
+// Icones da capa gerados no build (capa-icone.b64 -> mipmap-*):
+// o push pro GitHub so aceita texto, entao a capa vai em base64
+// (igual o debug.keystore.b64) e a tarefa gerarIconesCapa monta
+// os PNGs em todas as densidades antes de compilar os recursos.
+def iconesCapaDir = layout.buildDirectory.dir("generated/res/capaIcone").get().asFile
+
 android {
     namespace "com.brasilcraft.app"
     compileSdk 34
+
+    sourceSets {
+        main {
+            res.srcDirs += iconesCapaDir
+        }
+    }
 
     defaultConfig {
         applicationId "com.brasilcraft.app"
@@ -21,7 +33,7 @@ android {
         // o Groovy chama toInteger() no retorno nulo do versionCode ->
         // "Value is null" na configuracao e o passo Build Debug APK do
         // Actions falha em segundos (runs 66-80, nenhum APK gerado).
-        versionCode((System.getenv("BRASILCRAFT_VERSION_CODE") ?: "2026121226").toInteger())
+        versionCode((System.getenv("BRASILCRAFT_VERSION_CODE") ?: "2026121227").toInteger())
         versionName "amigo-ponto"
     }
 
@@ -61,4 +73,45 @@ android {
 }
 
 dependencies {
+}
+
+tasks.register("gerarIconesCapa") {
+    inputs.file("capa-icone.b64")
+    outputs.dir(iconesCapaDir)
+    doLast {
+        def bytes = file("capa-icone.b64").text.replaceAll(/\s/, "").decodeBase64()
+        def capa = javax.imageio.ImageIO.read(new ByteArrayInputStream(bytes))
+        if (capa == null) {
+            throw new GradleException("capa-icone.b64 nao e uma imagem valida")
+        }
+        def densidades = [mdpi: 1.0, hdpi: 1.5, xhdpi: 2.0, xxhdpi: 3.0, xxxhdpi: 4.0]
+        densidades.each { nome, escala ->
+            def dir = new File(iconesCapaDir, "mipmap-${nome}")
+            dir.mkdirs()
+            int legado = Math.round(48 * escala)
+            int frente = Math.round(108 * escala)
+            int dentro = Math.round(frente * 72 / 108)
+            def escalar = { int tam ->
+                def img = new java.awt.image.BufferedImage(tam, tam, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+                def g = img.createGraphics()
+                g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+                g.drawImage(capa, 0, 0, tam, tam, null)
+                g.dispose()
+                return img
+            }
+            javax.imageio.ImageIO.write(escalar(legado), "png", new File(dir, "ic_launcher.png"))
+            javax.imageio.ImageIO.write(escalar(legado), "png", new File(dir, "ic_launcher_round.png"))
+            def fg = new java.awt.image.BufferedImage(frente, frente, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+            def g2 = fg.createGraphics()
+            g2.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+            int margem = Math.round((frente - dentro) / 2)
+            g2.drawImage(capa, margem, margem, dentro, dentro, null)
+            g2.dispose()
+            javax.imageio.ImageIO.write(fg, "png", new File(dir, "ic_launcher_foreground.png"))
+        }
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn("gerarIconesCapa")
 }

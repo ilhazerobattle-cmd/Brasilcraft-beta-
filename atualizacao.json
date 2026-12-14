@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121226,
-  "marca": "link-servidor · 14/12",
+  "versionCode": 2026121227,
+  "marca": "capa-icone · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "LINK DO SERVIDOR NOS DOIS APKS (PC E MOBILE): os dois aplicativos agora vem com o link oficial https://brasilcraft-beta.onrender.com embutido e conectam online direto (mundo aberto, Bed Wars e One Block). APK PC nasce no modo mobilador (teclado e mouse, emulador MSI 5) e APK mobile nasce no toque manual. Instala por cima pra nao perder o mundo!"
+  "novidades": "CAPA DO JOGO DE ICONE: agora o aplicativo BrasilCraft aparece com a capa oficial (personagem de oculos escuros, bandeira do Brasil e logo BRASIL CRAFT) na tela do celular e no emulador, nos dois APKs PC e mobile. O link do servidor https://brasilcraft-beta.onrender.com continua embutido. Instala por cima pra nao perder o mundo!"
 }
