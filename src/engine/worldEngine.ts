@@ -1348,6 +1348,22 @@ export class BrasilWorldEngine {
       !this.morto && !this.telaAbertaControle;
   }
 
+  /** QUEBRAR DE VEZ (14/12, video do Gilberto clicando 642x no
+   *  bloco do One Block sem quebrar): agir no mundo (quebrar,
+   *  colocar, atacar) NAO depende da captura do cursor nem do
+   *  modo Manual de toque. O APK mobile nasce em Manual, o
+   *  deveCapturarMouse era falso e handleMouseButtonDown voltava
+   *  antes de ligar o miningHeld - clique do mouse com fio era
+   *  registrado no nativo (botoes 642) e descartado no JS.
+   *  Captura continua sendo so cursor/visao; quebrar e separado. */
+  private podeAgirNoMundo(): boolean {
+    return this.enteredWorld && !this.menuOpen && !this.chatFocused &&
+      !this.morto && !this.telaAbertaControle;
+  }
+  private ultimoMouseDownAcaoEm = 0;
+  private ultimoMouseDownBotao = -1;
+  private mineracaoGracaAte = 0;
+
   /** O que esta segurando a captura agora (caixinha fotografavel):
    *  print dele mostrava desejo NAO sem dizer o porque. */
   private bloqueioCapturaTxt(): string {
@@ -2335,10 +2351,17 @@ export class BrasilWorldEngine {
     this.mouseDetectado = true;
     this.setInputSource('mouse');
     this.ultimoMouseClient = { x: e.clientX, y: e.clientY };
-    if (!this.deveCapturarMouse() || this.mousePreso) return;
     const alvo = e.target as HTMLElement | null;
-    if (alvo && alvo !== this.renderer.domElement &&
-        alvo.closest('button, input, select, textarea, a, [role="button"]')) return;
+    const emBotao = Boolean(alvo && alvo !== this.renderer.domElement &&
+      alvo.closest('button, input, select, textarea, a, [role="button"]'));
+    // QUEBRAR DE VEZ: clique em area livre do mundo vale na JANELA,
+    // nao so no canvas - camada do HUD por cima engolia o mousedown
+    // e o bloco nunca quebrava. Em cima de botao continua botao.
+    if (!emBotao && this.podeAgirNoMundo() && (e.button === 0 || e.button === 2)) {
+      this.handleMouseButtonDown(e.button, e.clientX, e.clientY, false);
+      return;
+    }
+    if (!this.deveCapturarMouse() || this.mousePreso || emBotao) return;
     this.requestPointerLock();
   };
 
@@ -2853,13 +2876,20 @@ export class BrasilWorldEngine {
 
   private handleMouseButtonDown(button: number, clientX: number, clientY: number, nativo: boolean) {
     soundEngine.unlockAudio();
+    // Mesmo clique chegando por dois caminhos (janela + canvas, ou
+    // nativo + web) conta uma vez so.
+    const agoraDown = performance.now();
+    if (button === this.ultimoMouseDownBotao && agoraDown - this.ultimoMouseDownAcaoEm < 90) return;
+    this.ultimoMouseDownBotao = button;
+    this.ultimoMouseDownAcaoEm = agoraDown;
+    this.mouseDetectado = true;
     this.setInputSource('mouse');
-    // Morto/com tela aberta clique nao quebra, nao coloca e nao
-    // recaptura o cursor por tras da tela de morte/baú.
-    if (!this.deveCapturarMouse()) return;
-    // Um clique (esquerdo ou direito) prende o mouse no jogo. No APK a
-    // captura e nativa; o clique que capturou tambem vale como acao.
-    if (!nativo && !this.mousePreso) this.requestPointerLock();
+    // Morto/com tela aberta clique nao quebra nem coloca. Mas modo
+    // Manual de toque e captura falhando NAO bloqueiam mais a acao.
+    if (!this.podeAgirNoMundo()) return;
+    // Um clique prende o mouse no jogo (so quando a captura vale;
+    // no Manual o clique quebra/coloca sem capturar nada).
+    if (!nativo && !this.mousePreso && this.deveCapturarMouse()) this.requestPointerLock();
     if (!this.mousePreso) {
       this.isDraggingLook = true;
       this.dragMoved = false;
@@ -2952,6 +2982,9 @@ export class BrasilWorldEngine {
     void nativo;
     if (e.button === 0) {
       this.miningHeld = false;
+      // Soltou por um instante (clique-clique no aparelho dele):
+      // o progresso da rachadura aguenta 450 ms no mesmo bloco.
+      this.mineracaoGracaAte = performance.now() + 450;
     } else if (e.button === 2) {
       this.rightMouseDown = false;
       this.soltarArco();
@@ -3140,8 +3173,7 @@ export class BrasilWorldEngine {
     }
     this.miningHeld = held;
     if (!held && !this.toqueQuebrando) {
-      this.mineProgress = 0;
-      this.crackMesh.visible = false;
+      this.mineracaoGracaAte = performance.now() + 450;
     }
   }
 
@@ -9782,6 +9814,13 @@ export class BrasilWorldEngine {
       }
     }
     if (!isMining || !this.targetBlock) {
+      const chaveGraca = this.targetBlock
+        ? `${this.targetBlock.x},${this.targetBlock.y},${this.targetBlock.z}` : '';
+      if (!isMining && this.mineProgress > 0 && chaveGraca &&
+          chaveGraca === this.miningTargetKey &&
+          performance.now() < this.mineracaoGracaAte) {
+        return; // rachadura espera o proximo aperto no mesmo bloco
+      }
       this.mineProgress = 0;
       this.miningTargetKey = '';
       this.crackMesh.visible = false;
@@ -17239,7 +17278,7 @@ export class BrasilWorldEngine {
         : Math.abs(this.touchMove.y) >= Math.abs(this.touchMove.x)
           ? (this.touchMove.y < 0 ? 'frente' : 'tras')
           : (this.touchMove.x < 0 ? 'esquerda' : 'direita')
-      } · Quebrar ${this.miningHeld || this.toqueQuebrando ? 'SEGURADO' : 'solto'} · fonte ${this.inputSource} · captura ${this.nativeMouseCaptured ? 'SIM' : this.capturaPausadaToque ? 'pausada-toque' : 'nao'}`,
+      } · Quebrar ${this.miningHeld || this.toqueQuebrando ? 'SEGURADO' : 'solto'} · alvo ${this.targetBlock ? `${this.targetBlock.x},${this.targetBlock.y},${this.targetBlock.z}` : 'nenhum'} · rachadura ${Math.round(this.mineProgress * 100)}% · fonte ${this.inputSource} · captura ${this.nativeMouseCaptured ? 'SIM' : this.capturaPausadaToque ? 'pausada-toque' : 'nao'}`,
       miningProgress: this.mineProgress,
       hp: this.hp,
       maxHp: this.maxHp,

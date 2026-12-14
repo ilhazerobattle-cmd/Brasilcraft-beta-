@@ -18,7 +18,7 @@
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
 export const VERSAO_ATUAL_CODIGO = 2026121231;
-export const VERSAO_ATUAL_MARCA = 'pacote-arrumado · 14/12';
+export const VERSAO_ATUAL_MARCA = 'quebrar-de-vez · 14/12';
 
 // O jogo confere a versao nova SOZINHO, primeiro no servidor do
 // Gilberto e depois no repositorio. Vale a maior versao que

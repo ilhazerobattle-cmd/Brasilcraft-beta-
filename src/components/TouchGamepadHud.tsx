@@ -122,6 +122,11 @@ export function TouchGamepadHud({
     onTouchStart: (e: React.TouchEvent) => { e.preventDefault(); e.stopPropagation(); fn(true); },
     onTouchEnd: (e: React.TouchEvent) => { e.preventDefault(); fn(false); },
     onTouchCancel: () => fn(false),
+    // Reserva: se o touch for convertido/cancelado no aparelho, o
+    // pointer do dedo ainda segura o Quebrar (duplicado e inofensivo).
+    onPointerDown: (e: React.PointerEvent) => { if (e.pointerType !== 'mouse') fn(true); },
+    onPointerUp: (e: React.PointerEvent) => { if (e.pointerType !== 'mouse') fn(false); },
+    onPointerCancel: () => fn(false),
     onMouseDown: (e: React.MouseEvent) => { e.preventDefault(); fn(true); },
     onMouseUp: () => fn(false),
     onMouseLeave: () => fn(false),
