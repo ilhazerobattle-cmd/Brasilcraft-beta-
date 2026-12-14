@@ -92,6 +92,9 @@ public class MainActivity extends Activity {
         public boolean setMouseCapture(boolean on) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
             desejoCaptura = on;
+            // Soltou (menu/bau/morte/lobby): cursor volta na hora,
+            // sem depender da segunda chamada setCursorHidden do JS.
+            if (!on) cursorEscondido = false;
             runOnUiThread(() -> {
                 if (webView == null) return;
                 if (on) {
@@ -342,10 +345,11 @@ public class MainActivity extends Activity {
             diagTentativasCaptura++;
             try {
                 View decor = getWindow().getDecorView();
-                decor.setFocusable(true);
-                decor.setFocusableInTouchMode(true);
-                boolean foco = decor.requestFocus();
-                diagUltimaView = "decor" + (foco ? "" : "-semfoco");
+                // NAO pede foco para a decor: foco nela matava o
+                // teclado dentro do WebView (WASD/chat mortos depois
+                // da tentativa). Captura de ponteiro pede foco da
+                // JANELA, nao da view - a decor captura sem roubar.
+                diagUltimaView = "decor";
                 decor.requestPointerCapture();
             } catch (Exception e) {
                 diagUltimoErro = e.getClass().getSimpleName();
@@ -369,7 +373,14 @@ public class MainActivity extends Activity {
         int acao = e.getActionMasked();
         float x = e.getX();
         float y = e.getY();
-        if (acao == MotionEvent.ACTION_HOVER_MOVE || acao == MotionEvent.ACTION_MOVE) {
+        if (acao == MotionEvent.ACTION_HOVER_ENTER || acao == MotionEvent.ACTION_HOVER_EXIT) {
+            // Entrar/sair do hover e quando o WebView troca o icone
+            // do cursor conforme o CSS: reaplica o invisivel no ato
+            // (sem isso a setinha voltava ate o proximo movimento).
+            if (desejoCaptura) aplicarCursorNativo();
+            ultimoMouseX = x;
+            ultimoMouseY = y;
+        } else if (acao == MotionEvent.ACTION_HOVER_MOVE || acao == MotionEvent.ACTION_MOVE) {
             diagHoverMouse++;
             if (ultimoMouseX >= 0) {
                 // Soma TODOS os pontos do historico do evento, segmento
@@ -484,7 +495,11 @@ public class MainActivity extends Activity {
         // WebView, na decorView e na content view, e reaplicado a
         // cada evento de mouse porque o WebView sobrescreve o icone
         // conforme o CSS a cada hover. Menu/lobby: cursor volta.
-        boolean esconder = mouseCapturado || cursorEscondido || desejoCaptura;
+        // Esconde pelo DESEJO atual, nao por captura velha: soltou
+        // para menu/bau/morte, o cursor volta mesmo se a captura
+        // ainda nao confirmou a saida; jogando, some mesmo se a
+        // captura nunca pegar neste aparelho.
+        boolean esconder = cursorEscondido || desejoCaptura;
         PointerIcon icone = null;
         if (esconder) {
             if (iconeCursorInvisivel == null) {
@@ -662,6 +677,8 @@ public class MainActivity extends Activity {
         super.onPause();
         liberarCapturaMouse();
         mouseCapturado = false;
+        ultimoMouseX = -1;
+        ultimoMouseY = -1;
         // NÃO zera cursorEscondido/desejoCaptura: voltar da permissão
         // ou de outro app tem que continuar sem cursor dentro do jogo.
         aplicarCursorNativo();

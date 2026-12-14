@@ -3,16 +3,23 @@ import { LogOut, Play, Plus, QrCode, Settings, Shirt, Store, User, Users } from 
 import { SkinPreview } from './SkinPreview.tsx';
 import type { ArmorLoadout, SkinConfig } from '../shared/types.ts';
 
-// Lobby novo igual a imagem do Gilberto: logo BRASILCRAFT grande com
-// ilha flutuante e bandeira do Brasil, plaquinha "Jogue com amigos!",
-// ceu azul com nuvens quadradas e sol, casinha de madeira a esquerda,
-// torre de pedra com bandeira + portal roxo + cachoeira a direita,
-// caminho de pedra no meio, botoes cinza grandes no centro
-// (JOGAR verde, CONFIGURACAO, SAIR), moedas no topo direito com +,
+// Lobby bonito (pedido do Gilberto: "arruma esse lobby tá feio" +
+// "não consigo clicar em recarga nem adicionar nem loja e skin").
+// Cena desenhada caprichada em 1600x720 (paisagem do Moto G9 sem
+// cortar): ceu com sol e nuvens quadradas, ilha flutuante com
+// bandeira ao lado do logo (nunca atras do texto), casinha de
+// madeira com janelas acesas a esquerda, torre de pedra com portal
+// roxo brilhando e cachoeira a direita, caminho de pedra, cercas e
+// flores. Logo BRASILCRAFT grande e legivel, plaquinha de madeira,
+// botoes grandes (JOGAR verde, CONFIGURACAO, SAIR), moedas no topo,
 // SKIN embaixo na esquerda com o PERSONAGEM EM PE EM CIMA da opcao
-// skin (pedido explicito dele) e Online com pontinho verde embaixo
-// na direita. Os acessos antigos continuam: nick, Loja, Recarga Pix
-// e ADICIONAR em botoes menores nas laterais.
+// e Online embaixo na direita. Sem caixa de versao no lobby.
+//
+// CLIQUE (bug provado com elementFromPoint): a coluna central era
+// uma camada transparente de largura total POR CIMA dos botoes das
+// laterais e roubava o toque de Nick/Loja/Recarga/Adicionar. Agora
+// toda camada decorativa e pointer-events-none e SO os botoes
+// recebem toque - nada invisivel por cima de botao nenhum.
 
 interface LobbyNovoProps {
   playerName: string;
@@ -33,154 +40,197 @@ interface LobbyNovoProps {
   onAdicionar: () => void;
 }
 
-const botaoGrande =
-  'relative flex h-[11vh] min-h-[42px] max-h-[58px] w-full items-center justify-center gap-3 border-[3px] border-black bg-[#7a7a7a] px-4 text-[clamp(17px,4.6vh,26px)] font-black uppercase tracking-wide text-white [text-shadow:2px_2px_0_#3a3a3a] shadow-[inset_3px_3px_0_#b5b5b5,inset_-4px_-4px_0_#4a4a4a] transition-colors hover:bg-[#8f8f8f] active:translate-y-px';
+const botaoBase =
+  'pointer-events-auto relative flex h-[12vh] min-h-[44px] max-h-[58px] w-full items-center justify-center gap-3 rounded-md border-[3px] border-black/80 px-4 text-[clamp(17px,4.8vh,27px)] font-black uppercase tracking-wide text-white transition hover:brightness-110 active:translate-y-[2px]';
+const botaoJogar = `${botaoBase} bg-gradient-to-b from-[#4ade80] via-[#22c55e] to-[#15803d] [text-shadow:2px_2px_0_#14532d] shadow-[inset_3px_3px_0_rgba(255,255,255,0.45),inset_-4px_-5px_0_rgba(0,0,0,0.35),0_6px_18px_rgba(21,128,61,0.45)]`;
+const botaoPedra = `${botaoBase} bg-gradient-to-b from-[#9aa3ad] via-[#6b7280] to-[#4b5563] [text-shadow:2px_2px_0_#1f2937] shadow-[inset_3px_3px_0_rgba(255,255,255,0.35),inset_-4px_-5px_0_rgba(0,0,0,0.4),0_5px_14px_rgba(0,0,0,0.35)]`;
 const botaoPequeno =
-  'flex h-9 items-center gap-1.5 border-2 border-black bg-[#2b2b2b]/85 px-2.5 text-[13px] font-black uppercase text-white [text-shadow:1px_1px_0_#000] shadow-[inset_2px_2px_0_#4a4a4a] transition-colors hover:bg-[#3d3d3d] active:translate-y-px';
+  'pointer-events-auto flex h-10 items-center gap-1.5 rounded-md border-2 border-black/70 bg-slate-950/75 px-3 text-[13px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px] transition hover:bg-slate-900/85 active:translate-y-[2px]';
 
-/** Cena de fundo desenhada no estilo da imagem (ceu, casinha, torre,
- * portal roxo, cachoeira, caminho de pedra e ilha flutuante). */
+/** Cena de fundo: ceu, ilha, casinha, torre com portal e caminho. */
 function CenaLobby() {
   return (
     <svg
       className="pointer-events-none absolute inset-0 h-full w-full"
-      viewBox="0 0 1280 720"
+      viewBox="0 0 1600 720"
       preserveAspectRatio="xMidYMid slice"
       aria-hidden="true"
     >
       <defs>
         <linearGradient id="ceuLobby" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#0b6fe0" />
-          <stop offset="55%" stopColor="#2f9bf0" />
-          <stop offset="100%" stopColor="#9fdcff" />
+          <stop offset="0%" stopColor="#0369c9" />
+          <stop offset="45%" stopColor="#1d9bf0" />
+          <stop offset="78%" stopColor="#7dd3fc" />
+          <stop offset="100%" stopColor="#cffafe" />
         </linearGradient>
-        <radialGradient id="portalLobby" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#f0abfc" />
-          <stop offset="45%" stopColor="#d946ef" />
-          <stop offset="100%" stopColor="#7e22ce" />
+        <linearGradient id="gramaLobby" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#5ecb57" />
+          <stop offset="100%" stopColor="#2f8f3e" />
+        </linearGradient>
+        <linearGradient id="madeiraLobby" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#b07a42" />
+          <stop offset="100%" stopColor="#8a5a2b" />
+        </linearGradient>
+        <radialGradient id="portalLobby" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stopColor="#fae8ff" />
+          <stop offset="35%" stopColor="#e879f9" />
+          <stop offset="72%" stopColor="#a855f7" />
+          <stop offset="100%" stopColor="#6b21a8" />
+        </radialGradient>
+        <radialGradient id="brilhoSol" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#fef9c3" stopOpacity="0.95" />
+          <stop offset="100%" stopColor="#fef9c3" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <rect width="1280" height="720" fill="url(#ceuLobby)" />
-      {/* Sol quadrado com brilho */}
-      <circle cx="185" cy="128" r="86" fill="#fde047" opacity="0.35" />
-      <circle cx="185" cy="128" r="58" fill="#fef08a" opacity="0.55" />
-      <rect x="150" y="93" width="70" height="70" fill="#fff7cc" />
-      {/* Nuvens quadradas */}
+
+      <rect width="1600" height="720" fill="url(#ceuLobby)" />
+      <circle cx="300" cy="118" r="150" fill="url(#brilhoSol)" />
+      <rect x="262" y="80" width="76" height="76" fill="#fff7cc" />
+      <rect x="262" y="80" width="76" height="14" fill="#ffffff" />
+
+      {/* Nuvens quadradas em duas camadas */}
       {[
-        [70, 60], [300, 42], [880, 52], [1080, 120], [1010, 210], [210, 205], [430, 130], [760, 150],
-      ].map(([x, y], i) => (
-        <g key={i} fill="#ffffff" opacity="0.95">
-          <rect x={x} y={y} width="118" height="34" />
-          <rect x={x + 22} y={y - 18} width="70" height="24" />
-          <rect x={x + 14} y={y + 30} width="84" height="14" opacity="0.8" />
+        [90, 70, 1], [470, 46, 0.8], [1120, 58, 1], [1400, 128, 0.85],
+        [250, 196, 0.65], [1250, 216, 0.6], [640, 120, 0.55],
+      ].map(([x, y, esc], i) => (
+        <g key={i} transform={`translate(${x} ${y}) scale(${esc})`} fill="#ffffff">
+          <rect x="0" y="18" width="150" height="36" opacity="0.95" />
+          <rect x="28" y="0" width="88" height="26" opacity="0.95" />
+          <rect x="18" y="50" width="108" height="14" opacity="0.75" />
         </g>
       ))}
-      {/* Morros e arvores ao fundo */}
-      <rect x="0" y="470" width="1280" height="90" fill="#3f9e4d" />
-      {[
-        [40, 430], [330, 445], [470, 455], [790, 450], [1240, 435],
-      ].map(([x, y], i) => (
-        <g key={i}>
-          <rect x={x + 18} y={y + 34} width="16" height="46" fill="#6b4423" />
-          <rect x={x} y={y} width="52" height="44" fill="#2e8b3a" />
-          <rect x={x + 8} y={y - 16} width="36" height="24" fill="#37a047" />
-        </g>
-      ))}
-      {/* Ilha flutuante com bandeira atras do logo */}
-      <g transform="translate(0 52)">
-        <rect x="636" y="18" width="7" height="86" fill="#5b3a22" />
-        <rect x="643" y="20" width="104" height="66" fill="#16a34a" />
-        <polygon points="695,28 735,53 695,78 655,53" fill="#facc15" />
-        <circle cx="695" cy="53" r="15" fill="#1d4ed8" />
-        <rect x="468" y="104" width="344" height="30" fill="#37a047" />
-        <rect x="468" y="104" width="344" height="10" fill="#4cc35e" />
-        <polygon points="488,134 792,134 716,214 640,244 562,214" fill="#7a5230" />
-        <polygon points="540,134 740,134 690,196 640,216 590,196" fill="#8a6540" />
-        <rect x="500" y="82" width="52" height="28" fill="#2e8b3a" />
-        <rect x="726" y="78" width="58" height="32" fill="#2e8b3a" />
+
+      {/* Morros ao fundo */}
+      <polygon points="0,520 260,420 520,520" fill="#3d9b4f" opacity="0.75" />
+      <polygon points="1040,520 1330,408 1600,520" fill="#359146" opacity="0.75" />
+      <rect x="0" y="500" width="1600" height="70" fill="#43a854" />
+
+      {/* Ilha flutuante com bandeira, ao lado do logo (sem cobrir texto) */}
+      <g>
+        <rect x="1136" y="66" width="8" height="104" fill="#5b3a22" />
+        <rect x="1144" y="68" width="118" height="76" fill="#16a34a" />
+        <polygon points="1203,78 1250,106 1203,134 1156,106" fill="#facc15" />
+        <circle cx="1203" cy="106" r="17" fill="#1d4ed8" />
+        <path d="M1188 100 Q1203 92 1218 100" stroke="#ffffff" strokeWidth="4" fill="none" />
+        <rect x="1018" y="170" width="360" height="34" fill="#37a047" />
+        <rect x="1018" y="170" width="360" height="12" fill="#5ecb57" />
+        <polygon points="1044,204 1352,204 1262,300 1198,332 1132,300" fill="#7a5230" />
+        <polygon points="1106,204 1290,204 1240,278 1198,298 1154,278" fill="#8a6540" />
+        <rect x="1052" y="138" width="58" height="36" fill="#2e8b3a" />
+        <rect x="1066" y="120" width="32" height="24" fill="#37a047" />
+        <rect x="1296" y="132" width="62" height="42" fill="#2e8b3a" />
+        <rect x="1312" y="112" width="34" height="26" fill="#37a047" />
+        {/* Cachoeirinha da ilha */}
+        <rect x="1188" y="204" width="20" height="150" fill="#38bdf8" opacity="0.85" />
+        <rect x="1194" y="204" width="6" height="150" fill="#e0f2fe" opacity="0.9" />
       </g>
+      {/* Ilhinha menor a esquerda */}
+      <g>
+        <rect x="150" y="252" width="190" height="24" fill="#37a047" />
+        <rect x="150" y="252" width="190" height="9" fill="#5ecb57" />
+        <polygon points="168,276 322,276 272,338 244,354 216,338" fill="#7a5230" />
+        <rect x="216" y="206" width="16" height="48" fill="#6b4423" />
+        <rect x="188" y="164" width="72" height="52" fill="#2e8b3a" />
+        <rect x="202" y="142" width="44" height="30" fill="#37a047" />
+      </g>
+
       {/* Casinha de madeira a esquerda */}
       <g>
-        <rect x="96" y="430" width="270" height="150" fill="#9a6a3b" />
-        {[452, 482, 512, 542].map((y) => (
-          <rect key={y} x="96" y={y} width="270" height="6" fill="#7c5327" />
+        <rect x="120" y="452" width="300" height="150" fill="url(#madeiraLobby)" />
+        {[478, 510, 542, 574].map((y) => (
+          <rect key={y} x="120" y={y} width="300" height="6" fill="#7c5327" />
         ))}
-        <polygon points="72,436 390,436 330,352 132,352" fill="#6b4423" />
-        <polygon points="72,436 390,436 366,404 96,404" fill="#7c5327" />
-        <rect x="96" y="548" width="270" height="42" fill="#8a8f98" />
-        <rect x="212" y="492" width="44" height="98" fill="#5b3a22" />
-        <rect x="220" y="502" width="28" height="36" fill="#fbbf24" />
-        {[126, 292].map((x) => (
+        {[120, 404].map((x) => (
+          <rect key={x} x={x} y="452" width="16" height="150" fill="#6b4423" />
+        ))}
+        <polygon points="92,458 448,458 378,368 162,368" fill="#5b3a22" />
+        <polygon points="92,458 448,458 420,424 120,424" fill="#7c5327" />
+        <rect x="352" y="330" width="34" height="62" fill="#8a8f98" />
+        <rect x="346" y="320" width="46" height="14" fill="#6f747d" />
+        <circle cx="372" cy="296" r="15" fill="#ffffff" opacity="0.8" />
+        <circle cx="390" cy="268" r="20" fill="#ffffff" opacity="0.65" />
+        <rect x="120" y="574" width="300" height="34" fill="#8a8f98" />
+        {[150, 220, 290, 360].map((x) => (
+          <rect key={x} x={x} y="574" width="6" height="34" fill="#6f747d" />
+        ))}
+        <rect x="246" y="508" width="50" height="100" fill="#5b3a22" />
+        <rect x="254" y="518" width="34" height="40" fill="#fbbf24" />
+        <circle cx="288" cy="562" r="4" fill="#facc15" />
+        {[156, 336].map((x) => (
           <g key={x}>
-            <rect x={x} y="462" width="42" height="42" fill="#f59e0b" />
-            <rect x={x + 18} y="462" width="6" height="42" fill="#7c5327" />
-            <rect x={x} y="480" width="42" height="6" fill="#7c5327" />
+            <rect x={x} y="478" width="48" height="48" fill="#fbbf24" />
+            <rect x={x} y="478" width="48" height="10" fill="#fde68a" />
+            <rect x={x + 21} y="478" width="6" height="48" fill="#7c5327" />
+            <rect x={x} y="499" width="48" height="6" fill="#7c5327" />
+            <rect x={x - 4} y="526" width="56" height="8" fill="#6b4423" />
           </g>
         ))}
-        <rect x="150" y="372" width="34" height="34" fill="#f59e0b" />
-        <rect x="282" y="372" width="34" height="34" fill="#f59e0b" />
+        <rect x="196" y="392" width="36" height="36" fill="#fbbf24" />
+        <rect x="310" y="392" width="36" height="36" fill="#fbbf24" />
       </g>
+
       {/* Torre de pedra + portal roxo + cachoeira a direita */}
       <g>
-        <rect x="1052" y="150" width="118" height="300" fill="#8a8f98" />
-        {[150, 196, 242, 288, 334, 380].map((y) => (
-          <rect key={y} x="1052" y={y} width="118" height="7" fill="#6f747d" />
+        <rect x="1330" y="196" width="132" height="330" fill="#9399a3" />
+        {[196, 248, 300, 352, 404, 456].map((y) => (
+          <rect key={y} x="1330" y={y} width="132" height="7" fill="#767d88" />
         ))}
-        {[1052, 1088, 1124].map((x) => (
-          <rect key={x} x={x} y="118" width="30" height="40" fill="#7c828c" />
+        {[1330, 1372, 1414].map((x) => (
+          <rect key={x} x={x} y="158" width="34" height="44" fill="#7c828c" />
         ))}
-        <rect x="1084" y="196" width="54" height="86" fill="#16a34a" />
-        <polygon points="1111,208 1132,239 1111,270 1090,239" fill="#facc15" />
-        <circle cx="1111" cy="239" r="10" fill="#1d4ed8" />
-        <rect x="892" y="392" width="210" height="198" fill="#8a8f98" />
-        {[392, 438, 484, 530].map((y) => (
-          <rect key={y} x="892" y={y} width="210" height="7" fill="#6f747d" />
+        <rect x="1364" y="248" width="64" height="98" fill="#16a34a" />
+        <polygon points="1396,262 1422,297 1396,332 1370,297" fill="#facc15" />
+        <circle cx="1396" cy="297" r="12" fill="#1d4ed8" />
+        <rect x="1150" y="424" width="236" height="184" fill="#9399a3" />
+        {[424, 472, 520, 568].map((y) => (
+          <rect key={y} x="1150" y={y} width="236" height="7" fill="#767d88" />
         ))}
-        <path d="M936 590 L936 452 Q997 408 1058 452 L1058 590 Z" fill="url(#portalLobby)" />
-        <ellipse cx="997" cy="508" rx="34" ry="52" fill="none" stroke="#f5d0fe" strokeWidth="7" opacity="0.8" />
-        <ellipse cx="997" cy="508" rx="17" ry="30" fill="none" stroke="#fae8ff" strokeWidth="6" opacity="0.9" />
-        <rect x="872" y="452" width="20" height="34" fill="#f59e0b" />
-        <rect x="1102" y="452" width="20" height="34" fill="#f59e0b" />
-        <rect x="1162" y="300" width="76" height="290" fill="#38bdf8" />
-        {[1176, 1196, 1216].map((x) => (
-          <rect key={x} x={x} y="300" width="9" height="290" fill="#bae6fd" opacity="0.85" />
+        <ellipse cx="1268" cy="522" rx="92" ry="96" fill="#c026d3" opacity="0.35" />
+        <path d="M1198 608 L1198 478 Q1268 428 1338 478 L1338 608 Z" fill="url(#portalLobby)" />
+        <ellipse cx="1268" cy="530" rx="40" ry="58" fill="none" stroke="#f5d0fe" strokeWidth="8" opacity="0.85" />
+        <ellipse cx="1268" cy="530" rx="19" ry="34" fill="none" stroke="#ffffff" strokeWidth="6" opacity="0.9" />
+        <rect x="1124" y="472" width="22" height="38" fill="#f59e0b" />
+        <rect x="1390" y="472" width="22" height="38" fill="#f59e0b" />
+        <rect x="1466" y="330" width="84" height="278" fill="#38bdf8" />
+        {[1482, 1506, 1530].map((x) => (
+          <rect key={x} x={x} y="330" width="10" height="278" fill="#bae6fd" opacity="0.9" />
         ))}
-        <ellipse cx="1200" cy="596" rx="62" ry="16" fill="#7dd3fc" />
+        <ellipse cx="1508" cy="614" rx="70" ry="17" fill="#7dd3fc" />
+        <ellipse cx="1508" cy="610" rx="42" ry="10" fill="#e0f2fe" />
       </g>
-      {/* Chao de grama e caminho de pedra no meio */}
-      <rect x="0" y="586" width="1280" height="134" fill="#45a84e" />
-      <rect x="0" y="586" width="1280" height="16" fill="#57c261" />
-      <polygon points="520,720 760,720 692,586 588,586" fill="#9aa0a8" />
-      {[612, 648, 688].map((y, i) => (
-        <rect key={y} x={560 - i * 22} y={y} width={160 + i * 44} height="7" fill="#7c828c" />
+
+      {/* Chao, caminho de pedra, cercas, flores e arvores */}
+      <rect x="0" y="602" width="1600" height="118" fill="url(#gramaLobby)" />
+      <rect x="0" y="602" width="1600" height="14" fill="#6fd668" />
+      <polygon points="660,720 940,720 862,602 738,602" fill="#a7adb6" />
+      {[626, 656, 690].map((y, i) => (
+        <rect key={y} x={716 - i * 26} y={y} width={168 + i * 52} height="7" fill="#7c828c" />
       ))}
-      <polygon points="636,720 644,720 642,586 638,586" fill="#7c828c" />
-      {/* Cercas e flores */}
-      {[70, 150, 230, 1010, 1090, 1170].map((x) => (
+      <polygon points="796,720 804,720 802,602 798,602" fill="#7c828c" />
+      {[90, 190, 290, 1240, 1340, 1440].map((x) => (
         <g key={x} fill="#8a5a2b">
-          <rect x={x} y="600" width="12" height="56" />
-          <rect x={x - 34} y="612" width="80" height="10" />
-          <rect x={x - 34} y="634" width="80" height="10" />
+          <rect x={x} y="616" width="13" height="58" />
+          <rect x={x - 38} y="628" width="88" height="10" />
+          <rect x={x - 38} y="650" width="88" height="10" />
         </g>
       ))}
       {[
-        [120, 676, '#ef4444'], [300, 692, '#facc15'], [430, 668, '#ffffff'],
-        [860, 684, '#ef4444'], [1060, 670, '#f472b6'], [1180, 696, '#ffffff'],
+        [150, 688, '#ef4444'], [360, 700, '#facc15'], [540, 682, '#ffffff'],
+        [1080, 692, '#ef4444'], [1300, 682, '#f472b6'], [1500, 700, '#ffffff'],
       ].map(([x, y, cor], i) => (
         <g key={i}>
-          <rect x={Number(x)} y={Number(y)} width="12" height="12" fill={String(cor)} />
-          <rect x={Number(x) + 4} y={Number(y) + 12} width="4" height="14" fill="#2e8b3a" />
+          <rect x={Number(x)} y={Number(y)} width="13" height="13" fill={String(cor)} />
+          <rect x={Number(x) + 4} y={Number(y) + 13} width="5" height="15" fill="#2e8b3a" />
         </g>
       ))}
-      {/* Arvores grandes nas bordas */}
       {[
-        [-30, 250], [1218, 238],
+        [-24, 300], [1518, 286],
       ].map(([x, y], i) => (
         <g key={i}>
-          <rect x={x + 38} y={y + 130} width="26" height="210" fill="#6b4423" />
-          <rect x={x} y={y} width="104" height="104" fill="#2e8b3a" />
-          <rect x={x + 16} y={y - 34} width="72" height="48" fill="#37a047" />
-          <rect x={x + 10} y={y + 92} width="84" height="42" fill="#359544" />
+          <rect x={x + 42} y={y + 140} width="28" height="190" fill="#6b4423" />
+          <rect x={x} y={y} width="112" height="112" fill="#2e8b3a" />
+          <rect x={x + 18} y={y - 36} width="78" height="52" fill="#37a047" />
+          <rect x={x + 10} y={y + 98} width="92" height="46" fill="#359544" />
         </g>
       ))}
     </svg>
@@ -205,121 +255,125 @@ export function LobbyNovo(props: LobbyNovoProps) {
   return (
     <div className="fixed inset-0 z-30 select-none overflow-hidden font-display text-white">
       <CenaLobby />
+      {/* Vinheta suave nas bordas (decorativa, nao rouba toque) */}
+      <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_90px_rgba(2,32,71,0.45)]" />
 
-      {/* Topo esquerdo: jogador + acessos menores (nick, loja) */}
-      <div className="absolute left-3 top-3 flex flex-col items-start gap-2">
+      {/* Topo esquerdo: jogador + Nick/Loja (so botoes recebem toque) */}
+      <div className="pointer-events-none absolute left-3 top-3 z-20 flex flex-col items-start gap-2">
         <button
           onClick={props.onNick}
-          className="flex items-center gap-2 border-2 border-black bg-[#2b2b2b]/85 px-2.5 py-1.5 text-sm font-bold shadow-[inset_2px_2px_0_#4a4a4a]"
+          className="pointer-events-auto flex items-center gap-2 rounded-md border-2 border-black/70 bg-slate-950/75 px-2.5 py-1.5 text-sm font-bold shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px] active:translate-y-[2px]"
           aria-label="Seu nick"
         >
-          <span className="flex h-7 w-7 items-center justify-center bg-[#3aa0ff] text-xs font-black">
+          <span className="flex h-7 w-7 items-center justify-center rounded bg-gradient-to-b from-sky-400 to-blue-600 text-xs font-black">
             {(props.playerName || 'B').charAt(0).toUpperCase()}
           </span>
           <span className="max-w-[130px] truncate">{props.playerName}</span>
           {props.dono && (
-            <span className="bg-amber-400 px-1 text-[10px] font-black text-black">DONO</span>
+            <span className="rounded bg-amber-400 px-1 text-[10px] font-black text-black">DONO</span>
           )}
         </button>
         <div className="flex gap-2">
           <button onClick={props.onNick} className={botaoPequeno}>
-            <User className="h-4 w-4" /> Nick
+            <User className="h-4 w-4 text-sky-300" /> Nick
           </button>
           <button onClick={props.onLoja} className={botaoPequeno}>
-            <Store className="h-4 w-4" /> Loja
+            <Store className="h-4 w-4 text-amber-300" /> Loja
           </button>
         </div>
       </div>
 
-      {/* Topo direito: moedas de ouro + recarga, ADICIONAR embaixo */}
-      <div className="absolute right-3 top-3 flex flex-col items-end gap-2">
-        <div className="flex items-center overflow-hidden border-2 border-black bg-[#12233f]/90 shadow-[inset_2px_2px_0_rgba(255,255,255,0.25)]">
-          <span className="flex h-9 w-9 items-center justify-center">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#b45309] bg-[#fbbf24] text-[13px] font-black text-[#92400e]">
+      {/* Topo direito: moedas + Recarga Pix/ADICIONAR */}
+      <div className="pointer-events-none absolute right-3 top-3 z-20 flex flex-col items-end gap-2">
+        <div className="pointer-events-none flex items-center overflow-hidden rounded-md border-2 border-black/70 bg-slate-950/80 shadow-[inset_2px_2px_0_rgba(255,255,255,0.2),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px]">
+          <span className="flex h-10 w-10 items-center justify-center">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#b45309] bg-gradient-to-b from-[#fde68a] to-[#f59e0b] text-[14px] font-black text-[#92400e] shadow">
               $
             </span>
           </span>
-          <span className="min-w-[44px] pr-2 text-right text-lg font-black">
+          <span className="min-w-[46px] pr-2 text-right text-lg font-black">
             {props.moedas}
           </span>
           <button
             onClick={props.onRecarga}
             aria-label="Recarga Pix"
-            className="flex h-9 w-10 items-center justify-center bg-[#22c55e] text-white shadow-[inset_2px_2px_0_#86efac,inset_-2px_-2px_0_#15803d] active:translate-y-px"
+            className="pointer-events-auto flex h-10 w-11 items-center justify-center bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.45),inset_-2px_-3px_0_rgba(0,0,0,0.3)] active:translate-y-[2px]"
           >
             <Plus className="h-6 w-6" strokeWidth={3.5} />
           </button>
         </div>
         <div className="flex gap-2">
           <button onClick={props.onRecarga} className={botaoPequeno}>
-            <QrCode className="h-4 w-4" /> Recarga Pix
+            <QrCode className="h-4 w-4 text-emerald-300" /> Recarga Pix
           </button>
           <button onClick={props.onAdicionar} className={botaoPequeno}>
-            <Users className="h-4 w-4" /> Adicionar
+            <Users className="h-4 w-4 text-violet-300" /> Adicionar
           </button>
         </div>
       </div>
 
-      {/* Centro: logo, plaquinha e botoes grandes */}
-      <div className="absolute inset-x-0 top-[7vh] flex flex-col items-center px-4">
-        <h1 className="text-center text-[clamp(38px,11vh,84px)] font-black uppercase leading-none tracking-wide [text-shadow:5px_5px_0_#1f2937,0_0_26px_rgba(0,0,0,0.35)]">
+      {/* Centro: logo, plaquinha e botoes grandes. A camada e
+          pointer-events-none (era ela que roubava o toque dos botoes
+          das laterais); so os botoes recebem toque. */}
+      <div className="pointer-events-none absolute inset-x-0 top-[3.5vh] z-10 flex flex-col items-center px-4">
+        <h1 className="text-center text-[clamp(40px,12vh,88px)] font-black uppercase leading-none tracking-wide [text-shadow:4px_4px_0_#14532d,8px_8px_0_rgba(0,0,0,0.35),0_0_30px_rgba(255,255,255,0.35)]">
           <span className="text-white">Brasil</span>
-          <span className="text-[#65d61f]">Craft</span>
+          <span className="text-[#7ee82e]">Craft</span>
         </h1>
-        <div className="mt-1 flex items-center gap-2 border-[3px] border-[#5b3a22] bg-[#a06a35] px-4 py-1 shadow-[inset_2px_2px_0_#c98f4e,inset_-3px_-3px_0_#7c5327]">
+        <div className="mt-1.5 flex items-center gap-2 rounded-md border-[3px] border-[#5b3a22] bg-gradient-to-b from-[#b57e42] to-[#8a5a2b] px-4 py-1 shadow-[inset_2px_2px_0_#d9a05b,inset_-3px_-3px_0_#6b4423,0_4px_10px_rgba(0,0,0,0.35)]">
           <span className="text-[clamp(14px,3.4vh,22px)] text-[#fde047] [text-shadow:1px_1px_0_#92400e]">★</span>
-          <span className="text-[clamp(15px,3.8vh,24px)] font-black text-white [text-shadow:2px_2px_0_#5b3a22]">
+          <span className="text-[clamp(15px,3.9vh,25px)] font-black text-white [text-shadow:2px_2px_0_#5b3a22]">
             Jogue com amigos!
           </span>
           <span className="text-[clamp(14px,3.4vh,22px)] text-[#fde047] [text-shadow:1px_1px_0_#92400e]">★</span>
         </div>
 
-        <div className="mt-[3.5vh] flex w-[min(52vw,430px)] min-w-[250px] flex-col gap-[1.6vh]">
-          <button onClick={props.onJogar} className={botaoGrande}>
-            <Play className="h-[4.6vh] max-h-8 min-h-6 w-auto fill-[#22c55e] text-[#16a34a]" />
+        <div className="mt-[3vh] flex w-[min(46vw,400px)] min-w-[248px] flex-col gap-[1.7vh]">
+          <button onClick={props.onJogar} className={botaoJogar}>
+            <Play className="h-[5vh] max-h-9 min-h-6 w-auto fill-white text-white drop-shadow" />
             Jogar
           </button>
-          <button onClick={props.onConfiguracao} className={botaoGrande}>
-            <Settings className="h-[4.2vh] max-h-7 min-h-6 w-auto text-[#d1d5db]" />
+          <button onClick={props.onConfiguracao} className={botaoPedra}>
+            <Settings className="h-[4.4vh] max-h-8 min-h-6 w-auto text-[#e5e7eb]" />
             Configuração
             {props.atualizacaoDisponivel && (
               <span
-                className="absolute right-2 top-2 h-3 w-3 rounded-full border-2 border-black bg-emerald-400"
+                className="absolute right-2 top-2 h-3.5 w-3.5 rounded-full border-2 border-black bg-emerald-400 shadow"
                 aria-label="Atualização disponível"
               />
             )}
           </button>
-          <button onClick={props.onSair} className={botaoGrande}>
-            <LogOut className="h-[4.2vh] max-h-7 min-h-6 w-auto text-[#d1d5db]" />
+          <button onClick={props.onSair} className={botaoPedra}>
+            <LogOut className="h-[4.4vh] max-h-8 min-h-6 w-auto text-[#fecaca]" />
             Sair
           </button>
         </div>
         <button
           onClick={props.onJogarAgora}
-          className="mt-[1.6vh] border-2 border-black bg-[#2b2b2b]/85 px-3 py-1 text-[13px] font-black uppercase text-white [text-shadow:1px_1px_0_#000] shadow-[inset_2px_2px_0_#4a4a4a] active:translate-y-px"
+          className="pointer-events-auto mt-[1.7vh] rounded-md border-2 border-black/70 bg-slate-950/75 px-3.5 py-1.5 text-[13px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px] transition hover:bg-slate-900/85 active:translate-y-[2px]"
         >
           ▶ Jogar agora · {props.mundoPadrao}
         </button>
       </div>
 
       {/* Embaixo na esquerda: PERSONAGEM EM PE EM CIMA da opcao SKIN */}
-      <div className="absolute bottom-3 left-3 flex w-[168px] flex-col items-center">
-        <div className="pointer-events-none relative z-10 -mb-3 origin-bottom scale-[0.88] [@media(max-height:430px)]:scale-[0.7]">
+      <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex w-[158px] flex-col items-center">
+        <div className="pointer-events-none relative z-10 -mb-4 origin-bottom scale-[0.82] [@media(max-height:430px)]:scale-[0.64]">
           <SkinPreview skin={props.skin} name={props.playerName} armor={props.armor} compact bare />
         </div>
-        <div className="h-3 w-[132px] border-2 border-black bg-[#8a8f98] shadow-[inset_2px_2px_0_#c3c8cf,inset_-2px_-2px_0_#5f646d]" />
+        <div className="pointer-events-none h-3 w-[128px] rounded-sm border-2 border-black/70 bg-gradient-to-b from-[#c3c8cf] to-[#7c828c] shadow-[0_4px_8px_rgba(0,0,0,0.35)]" />
         <button
           onClick={props.onSkin}
-          className="flex h-11 w-full items-center justify-center gap-2 border-[3px] border-black bg-[#7a7a7a] text-lg font-black uppercase tracking-wide text-white [text-shadow:2px_2px_0_#3a3a3a] shadow-[inset_3px_3px_0_#b5b5b5,inset_-4px_-4px_0_#4a4a4a] transition-colors hover:bg-[#8f8f8f] active:translate-y-px"
+          className="pointer-events-auto mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-md border-[3px] border-black/80 bg-gradient-to-b from-[#9aa3ad] via-[#6b7280] to-[#4b5563] text-lg font-black uppercase tracking-wide text-white [text-shadow:2px_2px_0_#1f2937] shadow-[inset_3px_3px_0_rgba(255,255,255,0.35),inset_-4px_-5px_0_rgba(0,0,0,0.4),0_5px_14px_rgba(0,0,0,0.35)] transition hover:brightness-110 active:translate-y-[2px]"
         >
-          <Shirt className="h-6 w-6 text-[#e5e7eb]" /> Skin
+          <Shirt className="h-6 w-6 text-[#fde68a]" /> Skin
         </button>
       </div>
 
       {/* Embaixo na direita: online de verdade (verde) ou offline */}
-      <div className="absolute bottom-3 right-3 flex items-center gap-2 border-2 border-black bg-[#12233f]/90 px-3 py-1.5 text-[15px] font-black shadow-[inset_2px_2px_0_rgba(255,255,255,0.2)]">
+      <div className="pointer-events-none absolute bottom-3 right-3 z-20 flex items-center gap-2 rounded-md border-2 border-black/70 bg-slate-950/80 px-3 py-1.5 text-[15px] font-black shadow-[inset_2px_2px_0_rgba(255,255,255,0.2),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px]">
         <span
-          className={`h-3.5 w-3.5 rounded-full border border-black ${onlineRede ? 'bg-[#22c55e]' : 'bg-[#9ca3af]'}`}
+          className={`h-3.5 w-3.5 rounded-full border border-black ${onlineRede ? 'bg-[#22c55e] shadow-[0_0_8px_#22c55e]' : 'bg-[#9ca3af]'}`}
         />
         {onlineRede ? 'Online' : 'Offline'}
       </div>

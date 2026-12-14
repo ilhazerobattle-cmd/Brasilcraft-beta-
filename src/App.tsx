@@ -1859,7 +1859,9 @@ export default function App() {
     const algumaTelaAberta = Boolean(
       menuOpen || chatOpen || activeChest || activeBau || livroPagina !== null ||
       trocaAberta || fusaoAberta || dormindo || causaMorte || caixaoAbertoId ||
-      mapaAberto || painelDonoAberto || creditsOpen || victoryOpen,
+      mapaAberto || painelDonoAberto || creditsOpen || victoryOpen ||
+      mesaAberta || mesaEncantamentoAberta || lojaAberta || recargaAberta ||
+      nickAberto || amizadeAberta || hudEditMode,
     );
     engineRef.current?.setTelaAbertaControle(algumaTelaAberta);
     if (algumaTelaAberta) {
@@ -1868,7 +1870,7 @@ export default function App() {
     }
     // Voltou ao jogo: cursor some e a visao gira de novo na hora.
     engineRef.current?.refixarMouseAoVoltar();
-  }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina, trocaAberta, fusaoAberta, dormindo, causaMorte, caixaoAbertoId, mapaAberto, painelDonoAberto, creditsOpen, victoryOpen]);
+  }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina, trocaAberta, fusaoAberta, dormindo, causaMorte, caixaoAbertoId, mapaAberto, painelDonoAberto, creditsOpen, victoryOpen, mesaAberta, mesaEncantamentoAberta, lojaAberta, recargaAberta, nickAberto, amizadeAberta, hudEditMode]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -4307,6 +4309,18 @@ export default function App() {
                 onBlur={() => {
                   setChatOpen(false);
                   if (engineRef.current) engineRef.current.setChatFocused(false);
+                }}
+                onKeyDown={(e) => {
+                  // Esc fecha o chat de verdade (App + motor juntos):
+                  // antes so o motor soltava o foco, o chat continuava
+                  // aberto por cima e o mouse nunca recapturava.
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setChatOpen(false);
+                    if (engineRef.current) engineRef.current.setChatFocused(false);
+                    (e.target as HTMLInputElement).blur();
+                  }
                 }}
                 placeholder="Chat ou comando: /tpa <usuário> · /ajuda"
                 className="flex-1 rounded-lg border border-emerald-500/60 bg-slate-950/95 px-2.5 py-1.5 text-xs text-white outline-none"

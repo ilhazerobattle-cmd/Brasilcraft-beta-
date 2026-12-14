@@ -1045,8 +1045,19 @@ export class BrasilWorldEngine {
   private inputSource: 'toque' | 'mouse' | 'teclado' | 'controle' =
     typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 'toque' : 'mouse';
   private lastTouchAt = 0;
+  // Pointer lock (PC/emulador): falha NUNCA e permanente. O Chrome
+  // rejeita pedido sem gesto recente e pedido rapido demais depois
+  // do Esc (cooldown ~1,25 s); antes qualquer rejeicao marcava
+  // "indisponivel" para sempre e o jogo ficava no mouse livre
+  // batendo na borda da tela - era o cursor bugado que voltava.
+  // Agora falha agenda nova tentativa (retry no frame) e o mouse
+  // livre so cobre o intervalo. A geracao invalida timer/promise
+  // de pedido velho (abrir menu no meio nao envenena o estado).
   private pointerLockIndisponivel = false;
   private pointerLockPedidoEm = 0;
+  private pointerLockGeracao = 0;
+  private pointerLockRetryEm = 0;
+  private pointerLockFalhas = 0;
   // Mouse Bluetooth no Android/WebView: movementX vem zerado e o pointer
   // lock pode nunca prender (sem erro). Guardamos o último clientX/Y para
   // calcular o delta na mão e um timer que libera o "mouse livre" se o
@@ -1146,18 +1157,34 @@ export class BrasilWorldEngine {
     if (on) this.fixarMouseAutomatico();
   }
 
+  /** Estado unico do cursor: so captura/esconde jogando no mundo,
+   *  sem menu/chat/tela aberta e vivo. Todo caminho (pedido, clique,
+   *  timer, promise, vigia) consulta AQUI - flag solta dessincronizada
+   *  era o que recapturava na tela de morte/bau ou soltava no mundo. */
+  private deveCapturarMouse(): boolean {
+    return this.enteredWorld && !this.menuOpen && !this.chatFocused &&
+      !this.morto && !this.telaAbertaControle;
+  }
+
+  /** Mouse/teclado de verdade por perto (sinal real, nunca fingido):
+   *  celular sem mouse nao ganha cursor fantasma nem captura. */
+  private temMouseOuTeclado(): boolean {
+    return this.mouseDetectado || this.inputSource === 'mouse' || this.inputSource === 'teclado';
+  }
+
   /** Fixa o mouse na visao sozinho: captura nativa no APK, pointer
    *  lock no PC/emulador, mouse livre onde nao houver trava. Chamado
    *  ao entrar no mundo, ao fechar menu/chat/bau e no primeiro
    *  movimento/tecla — nunca pede clique para comecar a virar. */
   public fixarMouseAutomatico(force = false) {
-    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto || this.telaAbertaControle) return;
-    if (!force && !this.mouseDetectado && this.inputSource !== 'mouse' && this.inputSource !== 'teclado') return;
-    // Forçado (respawn/volta de tela): quem apertou Jogar de novo com
-    // mouse/teclado por perto não pode ficar com o cursor aparecendo
-    // só porque o último toque foi na tela. No APK a ponte existe e
-    // o desejo de captura fica ligado; toque continua funcionando.
-    if (force && this.ponteAndroid()) this.mouseDetectado = true;
+    if (!this.deveCapturarMouse()) return;
+    // Sem sinal real de mouse/teclado nao fixa nem forcado: no
+    // celular sem mouse nada muda (antes o forcado fingia mouse
+    // detectado no APK e ligava captura/cursor escondido a toa).
+    // Mouse que aparece depois e detectado no primeiro movimento/
+    // tecla/hover nativo e fixa nesse instante.
+    if (!this.temMouseOuTeclado()) return;
+    void force;
     this.mouseFixoDesejado = true;
     // Visao ja gira no mouse livre (delta nativo/web) enquanto a
     // captura nao pega, e o cursor some NA HORA, forcando reaplicar
@@ -1182,7 +1209,7 @@ export class BrasilWorldEngine {
     for (const atraso of [150, 500, 1100]) {
       window.setTimeout(() => {
         if (this.disposed) return;
-        if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto || this.telaAbertaControle) return;
+        if (!this.deveCapturarMouse()) return;
         this.fixarMouseAutomatico(true);
         this.atualizarCursorMouse(true);
       }, atraso);
@@ -1241,31 +1268,29 @@ export class BrasilWorldEngine {
    *  (a captura pode falhar se a janela nao tinha foco na hora). O
    *  mouse livre vira a visao enquanto isso, sem aviso preso. */
   private tentarFixarMouseNoFrame() {
-    // Vigia: jogando, sem tela aberta e com sinal de mouse recente,
-    // o desejo de fixar NUNCA pode ficar desligado (fechar tela por
+    // Vigia: jogando, sem tela aberta e com mouse/teclado real, o
+    // desejo de fixar NUNCA pode ficar desligado (fechar tela por
     // qualquer caminho religa sozinho no proximo frame).
-    if (!this.mouseFixoDesejado && this.enteredWorld && !this.menuOpen &&
-        !this.chatFocused && !this.morto && !this.telaAbertaControle && this.mouseDetectado) {
+    if (!this.mouseFixoDesejado && this.deveCapturarMouse() && this.temMouseOuTeclado()) {
       this.fixarMouseAutomatico();
     }
     // Reaplica o cursor invisível de tempos em tempos jogando: o
     // WebView/Android devolve o ícone ao voltar de permissão, mapa
     // ou tela de morte, e sem reaplicar a setinha ficava na tela.
-    if (this.enteredWorld && !this.menuOpen && !this.chatFocused && !this.morto && !this.telaAbertaControle &&
-        this.mouseCaptured && performance.now() - this.ultimoReaplicarCursorEm > 600) {
+    if (this.deveCapturarMouse() && this.temMouseOuTeclado() &&
+        (this.mouseCaptured || this.mouseFixoDesejado) &&
+        performance.now() - this.ultimoReaplicarCursorEm > 600) {
       this.ultimoReaplicarCursorEm = performance.now();
       this.atualizarCursorMouse(true);
     }
-    if (!this.mouseFixoDesejado || this.mousePreso) return;
-    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto || this.telaAbertaControle) return;
-    if (this.inputSource === 'toque' || this.inputSource === 'controle') return;
+    if (!this.mouseFixoDesejado || this.mousePreso || !this.deveCapturarMouse()) return;
+    if (!this.temMouseOuTeclado()) return;
     const ponte = this.ponteAndroid();
     if (!ponte) {
-      if (this.pointerLockIndisponivel && !this.mouseFreeActive) {
-        this.mouseFreeActive = true;
-        this.atualizarCursorMouse();
-        this.pushHudSnapshot(true);
-      }
+      // Web/emulador: retry do pointer lock quando o cooldown passa
+      // (antes nao havia retry nenhum e uma rejeicao prendia o jogo
+      // no mouse livre para sempre).
+      if (performance.now() >= this.pointerLockRetryEm) this.requestPointerLock();
       return;
     }
     const agora = performance.now();
@@ -1277,7 +1302,7 @@ export class BrasilWorldEngine {
         this.nativeMousePedidoEm = agora;
         if (!this.mouseFreeActive) {
           this.mouseFreeActive = true; // visao ja vira enquanto captura
-          this.atualizarCursorMouse();
+          this.atualizarCursorMouse(true);
           this.pushHudSnapshot(true);
         }
       }
@@ -1286,9 +1311,12 @@ export class BrasilWorldEngine {
 
   /** Cursor some so jogando com mouse preso/livre; menu/chat/lobby mostram. */
   private atualizarCursorMouse(force = false) {
-    const esconder = Boolean(
-      this.enteredWorld && !this.menuOpen && !this.chatFocused && !this.morto && !this.telaAbertaControle && this.mouseCaptured,
-    );
+    // No mundo com mouse/teclado o cursor NUNCA aparece: esconde
+    // pelo desejo de captura, mesmo no intervalo em que o lock caiu
+    // e o mouse livre ainda nao religou (era a setinha piscando/
+    // ficando na tela depois de menu, morte e dimensao).
+    const esconder = Boolean(this.deveCapturarMouse() && this.temMouseOuTeclado() &&
+      (this.mouseCaptured || this.mouseFixoDesejado));
     if (!force && esconder === this.cursorEscondidoAplicado) return;
     this.cursorEscondidoAplicado = esconder;
     document.documentElement.classList.toggle('bc-mouse-sem-cursor', esconder);
@@ -1329,8 +1357,12 @@ export class BrasilWorldEngine {
         this.mouseFreeActive = false;
         this.isDraggingLook = false;
         this.setInputSource('mouse');
+      } else if (this.mouseFixoDesejado && this.deveCapturarMouse()) {
+        // Captura nativa caiu no meio do jogo: mouse livre assume no
+        // mesmo frame e o cursor continua escondido, sem piscar.
+        this.mouseFreeActive = true;
       }
-      this.atualizarCursorMouse();
+      this.atualizarCursorMouse(true);
       this.pushHudSnapshot(true);
     }
     // Pediu captura e o Android ainda nao capturou: o mouse livre vira
@@ -1981,7 +2013,7 @@ export class BrasilWorldEngine {
     this.mouseDetectado = true;
     this.setInputSource('mouse');
     this.ultimoMouseClient = { x: e.clientX, y: e.clientY };
-    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.mousePreso) return;
+    if (!this.deveCapturarMouse() || this.mousePreso) return;
     const alvo = e.target as HTMLElement | null;
     if (alvo && alvo !== this.renderer.domElement &&
         alvo.closest('button, input, select, textarea, a, [role="button"]')) return;
@@ -2126,8 +2158,7 @@ export class BrasilWorldEngine {
       // era isso que fazia o cursor voltar a aparecer no jogo depois
       // de apertar Jogar de novo e tocar na tela. Só solta quando o
       // mouse nunca foi detectado ou há tela aberta.
-      const manterMouse = this.mouseDetectado && this.enteredWorld &&
-        !this.menuOpen && !this.chatFocused && !this.morto;
+      const manterMouse = this.mouseDetectado && this.deveCapturarMouse();
       if (!manterMouse) {
         this.mouseFixoDesejado = false;
         this.mouseFreeActive = false;
@@ -2152,31 +2183,20 @@ export class BrasilWorldEngine {
     // Com ponte Android, quem gira é o delta NATIVO (hover interceptado
     // + captura) — girar também pelo evento web duplicava/jitterava.
     if (this.ponteAndroid()) {
-      if (!this.mouseFixoDesejado && this.enteredWorld && !this.menuOpen) this.fixarMouseAutomatico();
+      if (!this.mouseFixoDesejado && this.deveCapturarMouse()) this.fixarMouseAutomatico();
       return;
     }
     const { dx, dy } = this.deltaMouse(e);
-    if (!this.enteredWorld || this.menuOpen || this.chatFocused || this.morto || this.pointerLocked) return;
-    // Primeiro movimento ja fixa sozinho (captura nativa no APK /
-    // pointer lock no PC), sem precisar clicar — igual ao Minecraft.
+    if (!this.deveCapturarMouse() || this.pointerLocked) return;
+    // Primeiro movimento ja fixa sozinho (pointer lock no PC/
+    // emulador), sem precisar clicar — igual ao Minecraft. Enquanto
+    // o lock nao pega (cooldown do Esc, sem gesto), o mouse livre
+    // gira a visao e o vigia tenta o lock de novo sozinho.
     if (!this.mouseFixoDesejado) this.fixarMouseAutomatico();
-    // Celular/tablet (pointer coarse) com mouse Bluetooth: o pointer lock
-    // do Android/WebView não prende de verdade — mouse livre direto,
-    // mover vira a visão sem clicar nem segurar nada, igual Minecraft.
-    if (!this.pointerLockIndisponivel && !this.ponteAndroid() &&
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(pointer: coarse)').matches) {
-      this.pointerLockIndisponivel = true;
-    }
-    if (!this.pointerLockIndisponivel && !this.ponteAndroid()) return;
     if (!dx && !dy) return;
-    // Ja esta virando a visao: aviso some e cursor some (CSS global +
-    // icone nulo no Android), mesmo sem pointer lock no aparelho.
-    // Vira tambem segurando o esquerdo/direito (quebrar/colocar
-    // virando a visao) e mesmo sobre o HUD.
     if (!this.mouseFreeActive) {
       this.mouseFreeActive = true;
-      this.atualizarCursorMouse();
+      this.atualizarCursorMouse(true);
       this.pushHudSnapshot(true);
     }
     const sens = this.sensMouse();
@@ -2217,11 +2237,31 @@ export class BrasilWorldEngine {
     this.renderer.setSize(w, h);
   };
 
+  /** Falha de pointer lock: mouse livre cobre o intervalo e o vigia
+   *  tenta de novo depois do cooldown - nunca "indisponivel" eterno. */
+  private falhouPointerLock(geracao: number) {
+    if (geracao !== this.pointerLockGeracao) return; // pedido velho
+    if (!this.deveCapturarMouse() || !this.mouseFixoDesejado || this.pointerLocked) return;
+    this.pointerLockFalhas++;
+    this.pointerLockIndisponivel = true;
+    // 1,4 s cobre o cooldown pos-Esc do Chrome; falhas seguidas
+    // espacam ate 4 s (aparelho sem lock nao fica pedindo sem parar,
+    // mas um clique/tecla novo sempre pode tentar na hora).
+    this.pointerLockRetryEm = performance.now() +
+      Math.min(4000, 1400 + (this.pointerLockFalhas - 1) * 700);
+    if (!this.mouseFreeActive) {
+      this.mouseFreeActive = true;
+      this.atualizarCursorMouse(true);
+      this.pushHudSnapshot(true);
+    }
+  }
+
   public requestPointerLock() {
-    // Igual ao Minecraft: um clique prende o mouse e mover vira a visão
-    // sozinho, sem segurar clique. Não bloqueia mais porque a tela já
-    // foi tocada um dia — quem manda é o último aparelho usado.
-    if (!this.enteredWorld || this.mousePreso || this.menuOpen || this.chatFocused) return;
+    // Igual ao Minecraft: entrar/fechar tela prende o mouse e mover
+    // vira a visao sozinho, sem segurar clique. So jogando de verdade:
+    // morto ou com baú/menu/chat aberto NUNCA recaptura (cursor some
+    // na tela de morte/baú e o botao fica inclicavel - bug antigo).
+    if (!this.deveCapturarMouse() || this.mousePreso) return;
     // APK: captura nativa do Android (cursor some de verdade). Se a
     // ponte nao existir (web/emulador), segue o pointer lock normal.
     const ponte = this.ponteAndroid();
@@ -2235,71 +2275,76 @@ export class BrasilWorldEngine {
           // Visao ja vira no mouse livre enquanto a captura nao pega.
           if (!this.mouseFreeActive) {
             this.mouseFreeActive = true;
-            this.atualizarCursorMouse();
+            this.atualizarCursorMouse(true);
             this.pushHudSnapshot(true);
           }
           return;
         }
       } catch { /* cai para o caminho web abaixo */ }
     }
-    if (this.pointerLockIndisponivel) {
+    const agora = performance.now();
+    if (this.pointerLockIndisponivel && agora < this.pointerLockRetryEm) {
+      // Cooldown: mouse livre gira enquanto isso; retry e automatico.
       if (!this.mouseFreeActive) {
         this.mouseFreeActive = true;
-        this.atualizarCursorMouse();
+        this.atualizarCursorMouse(true);
         this.pushHudSnapshot(true);
       }
+      return;
+    }
+    this.pointerLockIndisponivel = false;
+    if (agora - this.pointerLockPedidoEm < 350) {
+      // Pedido recente demais: agenda em vez de descartar (descartar
+      // deixava o fechamento do menu sem captura nenhuma).
+      this.pointerLockRetryEm = Math.max(this.pointerLockRetryEm, this.pointerLockPedidoEm + 360);
       return;
     }
     const el = this.renderer.domElement as HTMLCanvasElement & {
       requestPointerLock: (opts?: { unadjustedMovement?: boolean }) => Promise<void> | void;
     };
     if (typeof el.requestPointerLock !== 'function') {
-      this.pointerLockIndisponivel = true;
-      this.mouseFreeActive = true;
-      this.atualizarCursorMouse();
-      this.pushHudSnapshot(true);
+      this.falhouPointerLock(this.pointerLockGeracao);
       return;
     }
-    const agora = performance.now();
-    if (agora - this.pointerLockPedidoEm < 350) return;
     this.pointerLockPedidoEm = agora;
-    // Se em 700 ms não prendeu (Android/WebView costuma falhar em
-    // silêncio, sem erro nem promise rejeitada), libera o mouse livre:
-    // mover o mouse passa a virar a visão sem segurar clique.
+    const geracao = ++this.pointerLockGeracao;
+    // Se em 900 ms nao prendeu (WebView/emulador falha em silencio),
+    // mouse livre + retry agendado. Timer de pedido velho (menu abriu
+    // no meio, geracao trocou) nao faz nada.
     if (this.pointerLockTimer) window.clearTimeout(this.pointerLockTimer);
     this.pointerLockTimer = window.setTimeout(() => {
-      if (!this.pointerLocked) {
-        this.pointerLockIndisponivel = true;
-        this.mouseFreeActive = true;
-        this.atualizarCursorMouse();
-        this.pushHudSnapshot(true);
-      }
-    }, 700);
+      this.pointerLockTimer = null;
+      if (!this.pointerLocked) this.falhouPointerLock(geracao);
+    }, 900);
     try {
       const r = el.requestPointerLock();
       if (r && typeof (r as Promise<void>).catch === 'function') {
-        (r as Promise<void>).catch(() => {
-          // Sem pointer lock neste aparelho (ex.: WebView do celular):
-          // cai para o mouse livre — mover o mouse vira a visão sem segurar.
-          this.pointerLockIndisponivel = true;
-          this.mouseFreeActive = true;
-          this.atualizarCursorMouse();
-          this.pushHudSnapshot(true);
-        });
+        (r as Promise<void>).catch(() => this.falhouPointerLock(geracao));
       }
     } catch {
-      this.pointerLockIndisponivel = true;
-      this.mouseFreeActive = true;
-      this.atualizarCursorMouse();
-      this.pushHudSnapshot(true);
+      this.falhouPointerLock(geracao);
     }
   }
 
   public exitPointerLock() {
+    // Invalida pedido/timer pendente: abrir menu/baú/morrer no meio
+    // de um pedido nao pode disparar mouse livre dentro da tela nem
+    // marcar o lock como indisponivel depois.
+    this.pointerLockGeracao++;
+    if (this.pointerLockTimer) {
+      window.clearTimeout(this.pointerLockTimer);
+      this.pointerLockTimer = null;
+    }
+    const estavaPreso = this.pointerLocked;
     this.mouseFixoDesejado = false;
     this.saidaMouseProgramaticaAte = performance.now() + 600;
+    // Cooldown pos-saida do Chrome: refixar imediato seria rejeitado
+    // e (antes) envenenava o estado; agora o retry espera o cooldown
+    // e o mouse livre gira a visao no intervalo.
+    if (estavaPreso) this.pointerLockRetryEm = performance.now() + 1300;
     this.nativeMouseWanted = false;
     this.mouseFreeActive = false;
+    this.isDraggingLook = false;
     // Avisa o nativo SEMPRE (mesmo sem captura ter pegado): senao o
     // desejo de captura fica ligado no menu e ele tenta capturar com
     // o menu aberto, cursor brigando com os botoes.
@@ -2308,7 +2353,7 @@ export class BrasilWorldEngine {
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock();
     }
-    this.atualizarCursorMouse();
+    this.atualizarCursorMouse(true);
     this.pushHudSnapshot(true);
   }
 
@@ -2317,14 +2362,29 @@ export class BrasilWorldEngine {
     this.pointerLocked = document.pointerLockElement === this.renderer.domElement;
     if (this.pointerLocked) {
       this.pointerLockIndisponivel = false;
+      this.pointerLockFalhas = 0;
+      this.pointerLockRetryEm = 0;
+      this.mouseFreeActive = false;
       this.isDraggingLook = false;
       this.setInputSource('mouse');
+      if (this.pointerLockTimer) {
+        window.clearTimeout(this.pointerLockTimer);
+        this.pointerLockTimer = null;
+      }
+      // Prendeu com tela aberta (pedido velho vazou): solta na hora,
+      // cursor volta para clicar nos botoes.
+      if (!this.deveCapturarMouse()) {
+        this.exitPointerLock();
+        return;
+      }
     }
-    this.atualizarCursorMouse();
-    if (!this.pointerLocked && estava && this.enteredWorld && !this.menuOpen && !this.chatFocused && !this.morto &&
+    this.atualizarCursorMouse(true);
+    if (!this.pointerLocked && estava && this.deveCapturarMouse() &&
         performance.now() > this.saidaMouseProgramaticaAte) {
       // Esc soltou o mouse no navegador: abre o menu igual ao
-      // Minecraft. Fechar o menu (Jogar) refixa o mouse sozinho.
+      // Minecraft. Fechar o menu (Jogar) refixa o mouse sozinho
+      // (retry pos-cooldown, sem envenenar o estado).
+      this.pointerLockRetryEm = performance.now() + 1300;
       this.mouseFixoDesejado = false;
       this.callbacks.onToggleMenu();
     }
@@ -2332,17 +2392,16 @@ export class BrasilWorldEngine {
   };
 
   private onPointerLockError = () => {
-    this.pointerLockIndisponivel = true;
-    this.mouseFreeActive = true;
-    this.atualizarCursorMouse();
-    this.pushHudSnapshot(true);
+    // Erro de pedido velho/com tela aberta nao mexe em nada; jogando,
+    // agenda retry e cobre com mouse livre (nunca eterno).
+    this.falhouPointerLock(this.pointerLockGeracao);
   };
 
   private onMouseMove = (e: MouseEvent) => {
     if (performance.now() - this.lastTouchAt < 700) return;
     this.mouseDetectado = true;
     this.setInputSource('mouse');
-    if (this.menuOpen || this.chatFocused) return;
+    if (!this.deveCapturarMouse()) return;
     if (this.ponteAndroid()) return; // delta vem do nativo, sem duplicar
     const sens = this.sensMouse();
     if (this.pointerLocked) {
@@ -2383,7 +2442,9 @@ export class BrasilWorldEngine {
   private handleMouseButtonDown(button: number, clientX: number, clientY: number, nativo: boolean) {
     soundEngine.unlockAudio();
     this.setInputSource('mouse');
-    if (!this.enteredWorld || this.menuOpen || this.chatFocused) return;
+    // Morto/com tela aberta clique nao quebra, nao coloca e nao
+    // recaptura o cursor por tras da tela de morte/baú.
+    if (!this.deveCapturarMouse()) return;
     // Um clique (esquerdo ou direito) prende o mouse no jogo. No APK a
     // captura e nativa; o clique que capturou tambem vale como acao.
     if (!nativo && !this.mousePreso) this.requestPointerLock();
@@ -2530,7 +2591,12 @@ export class BrasilWorldEngine {
       this.callbacks.onToggleMenu();
       return;
     }
-    if (this.enteredWorld && !this.menuOpen && !this.morto && !this.mousePreso) {
+    if (this.deveCapturarMouse() && !this.mousePreso) {
+      // Tecla e gesto: pode tentar o lock na hora mesmo em cooldown
+      // de falha (so o cooldown pos-Esc e respeitado pelo retry).
+      if (this.pointerLockIndisponivel && performance.now() > this.saidaMouseProgramaticaAte) {
+        this.pointerLockRetryEm = Math.min(this.pointerLockRetryEm, performance.now());
+      }
       this.fixarMouseAutomatico();
     }
     if (this.codeIs(codigo, 'menu')) {
@@ -5102,6 +5168,9 @@ export class BrasilWorldEngine {
     // Caixões são por dimensão: refiltra ao chegar.
     this.mostrarCaixoes(this.caixoesLista);
     this.callbacks.onPlayerStatusMsg?.(`Você entrou: ${DIM_NAMES[target]}`);
+    // Troca de dimensao nao solta o mouse: cursor continua escondido
+    // e a visao girando do outro lado, sem clicar.
+    if (this.deveCapturarMouse()) this.refixarMouseAoVoltar();
     this.pushHudSnapshot(true);
   }
 
@@ -15206,6 +15275,7 @@ export class BrasilWorldEngine {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('gamepadconnected', this.onGamepadChange);
     window.removeEventListener('gamepaddisconnected', this.onGamepadChange);
+    if (this.pointerLockTimer) window.clearTimeout(this.pointerLockTimer);
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
     document.removeEventListener('pointerlockerror', this.onPointerLockError);
     window.removeEventListener('pointermove', this.onPointerMoveDetect);
