@@ -147,6 +147,10 @@ interface GameModalProps {
   onlineNames: string[];
   gamepadConnected: boolean;
   gamepadName: string | null;
+  mouseDetectado?: boolean;
+  tecladoDetectado?: boolean;
+  mousePresoReal?: boolean;
+  inputSource?: 'toque' | 'mouse' | 'teclado' | 'controle';
   cameraLabel: string;
   touchHudOn: boolean;
   onToggleCamera: () => void;
@@ -239,6 +243,10 @@ export function GameModal({
   onlineNames,
   gamepadConnected,
   gamepadName,
+  mouseDetectado,
+  tecladoDetectado,
+  mousePresoReal,
+  inputSource,
   cameraLabel,
   touchHudOn,
   onToggleCamera,
@@ -2418,6 +2426,10 @@ export function GameModal({
             <ControlsPanel
               gamepadConnected={gamepadConnected}
               gamepadName={gamepadName}
+              mouseDetectado={mouseDetectado}
+              tecladoDetectado={tecladoDetectado}
+              mousePresoReal={mousePresoReal}
+              inputSource={inputSource}
               cameraLabel={cameraLabel}
               touchHudOn={touchHudOn}
               onToggleCamera={onToggleCamera}

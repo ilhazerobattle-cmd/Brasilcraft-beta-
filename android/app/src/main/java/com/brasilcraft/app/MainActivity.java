@@ -122,6 +122,8 @@ public class MainActivity extends Activity {
     private volatile int controleId = -1;
     private final float[] controleEixos = new float[4];
     private final float[] controleBotoes = new float[17];
+    private volatile boolean ltDigital = false;
+    private volatile boolean rtDigital = false;
     private volatile String diagAparelhos = "nenhum";
     private InputManager inputManager = null;
     private final InputManager.InputDeviceListener ouvinteAparelhos =
@@ -138,6 +140,7 @@ public class MainActivity extends Activity {
         boolean mouse = false;
         boolean teclado = false;
         boolean controle = false;
+        boolean controleEhGamepad = false;
         String nomeControle = "";
         int idControle = -1;
         StringBuilder nomes = new StringBuilder();
@@ -148,15 +151,20 @@ public class MainActivity extends Activity {
                 int fontes = dev.getSources();
                 boolean ehMouseDev = (fontes & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE
                     || (fontes & InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE;
-                boolean ehTecladoDev = (fontes & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD
+                boolean temGamepad = (fontes & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD;
+                boolean temJoystick = (fontes & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                    && (dev.getMotionRange(MotionEvent.AXIS_X) != null || dev.getMotionRange(MotionEvent.AXIS_Y) != null);
+                boolean ehControleDev = temGamepad || temJoystick;
+                // Controles Bluetooth costumam anunciar SOURCE_KEYBOARD junto;
+                // nunca marcar controle como teclado fisico.
+                boolean ehTecladoDev = !ehControleDev
+                    && (fontes & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD
                     && dev.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC;
-                boolean ehControleDev =
-                    (fontes & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
-                    || (fontes & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
                 if (ehMouseDev) mouse = true;
                 if (ehTecladoDev) teclado = true;
-                if (ehControleDev && !controle) {
+                if (ehControleDev && (!controle || (temGamepad && !controleEhGamepad))) {
                     controle = true;
+                    controleEhGamepad = temGamepad;
                     idControle = id;
                     nomeControle = dev.getName() == null ? "Controle Bluetooth" : dev.getName();
                 }
@@ -175,6 +183,8 @@ public class MainActivity extends Activity {
         controleId = idControle;
         controleNome = nomeControle;
         if (!controle) {
+            ltDigital = false;
+            rtDigital = false;
             java.util.Arrays.fill(controleEixos, 0f);
             java.util.Arrays.fill(controleBotoes, 0f);
         }
@@ -753,17 +763,27 @@ public class MainActivity extends Activity {
     private boolean registrarControleMovimento(MotionEvent e) {
         if (!ehControle(e)) return false;
         controleConectado = true;
-        if (controleId < 0) controleId = e.getDeviceId();
+        controleId = e.getDeviceId();
+        InputDevice dev = e.getDevice();
+        if (dev != null && dev.getName() != null && (controleNome == null || controleNome.isEmpty())) {
+            controleNome = dev.getName();
+        }
         controleEixos[0] = eixoControle(e, MotionEvent.AXIS_X);
         controleEixos[1] = eixoControle(e, MotionEvent.AXIS_Y);
-        controleEixos[2] = eixoControle(e, MotionEvent.AXIS_Z);
-        controleEixos[3] = eixoControle(e, MotionEvent.AXIS_RZ);
+        boolean usaRxRy = dev != null && dev.getMotionRange(MotionEvent.AXIS_Z) == null
+            && dev.getMotionRange(MotionEvent.AXIS_RX) != null;
+        controleEixos[2] = eixoControle(e, usaRxRy ? MotionEvent.AXIS_RX : MotionEvent.AXIS_Z);
+        controleEixos[3] = eixoControle(e, usaRxRy ? MotionEvent.AXIS_RY : MotionEvent.AXIS_RZ);
         float lt = Math.max(eixoControle(e, MotionEvent.AXIS_LTRIGGER),
             eixoControle(e, MotionEvent.AXIS_BRAKE));
         float rt = Math.max(eixoControle(e, MotionEvent.AXIS_RTRIGGER),
             eixoControle(e, MotionEvent.AXIS_GAS));
-        if (lt > 0 || controleBotoes[6] > 0) controleBotoes[6] = Math.max(0f, Math.min(1f, lt));
-        if (rt > 0 || controleBotoes[7] > 0) controleBotoes[7] = Math.max(0f, Math.min(1f, rt));
+        if (!ltDigital || lt > 0.1f) {
+            controleBotoes[6] = Math.max(0f, Math.min(1f, lt));
+        }
+        if (!rtDigital || rt > 0.1f) {
+            controleBotoes[7] = Math.max(0f, Math.min(1f, rt));
+        }
         float hatX = eixoControle(e, MotionEvent.AXIS_HAT_X);
         float hatY = eixoControle(e, MotionEvent.AXIS_HAT_Y);
         controleBotoes[12] = hatY < -0.5f ? 1f : 0f;
@@ -798,17 +818,34 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
-        int botao = botaoControle(e.getKeyCode());
+        int keyCode = e.getKeyCode();
+        int botao = botaoControle(keyCode);
         int src = e.getSource();
+        InputDevice dev = e.getDevice();
+        boolean tecladoAlfabetico = dev != null
+            && (src & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD
+            && dev.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+            && (src & InputDevice.SOURCE_GAMEPAD) == 0
+            && (src & InputDevice.SOURCE_JOYSTICK) == 0;
+        boolean ehBotaoGamepad = KeyEvent.isGamepadButton(keyCode);
         boolean fonteControle =
             (src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
             || (src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-            || (controleConectado && e.getDeviceId() == controleId);
+            || ((src & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD && !tecladoAlfabetico)
+            || (controleConectado && e.getDeviceId() == controleId && !tecladoAlfabetico)
+            || ehBotaoGamepad;
         if (botao >= 0 && fonteControle) {
             controleConectado = true;
-            if (controleId < 0) controleId = e.getDeviceId();
-            if (e.getAction() == KeyEvent.ACTION_DOWN) controleBotoes[botao] = 1f;
-            else if (e.getAction() == KeyEvent.ACTION_UP) controleBotoes[botao] = 0f;
+            controleId = e.getDeviceId();
+            if (dev != null && dev.getName() != null && (controleNome == null || controleNome.isEmpty())) {
+                controleNome = dev.getName();
+            }
+            boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+            if (down || e.getAction() == KeyEvent.ACTION_UP) {
+                controleBotoes[botao] = down ? 1f : 0f;
+                if (botao == 6) ltDigital = down;
+                if (botao == 7) rtDigital = down;
+            }
             return true; // nativo manda; WebView nao duplica o aperto
         }
         capturaPausadaToque = false;

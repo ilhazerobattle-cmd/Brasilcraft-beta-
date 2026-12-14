@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Gamepad2, Hand, Maximize2, Move, RotateCcw, Smartphone } from 'lucide-react';
+import { Camera, Gamepad2, Hand, Keyboard, Maximize2, Mouse, Move, RotateCcw, Smartphone } from 'lucide-react';
 import {
   CONTROL_DEFS,
   type ControlAction,
@@ -16,6 +16,10 @@ import { HUD_SIZE_LABELS, type HudSize } from '../engine/touchHudLayout.ts';
 interface ControlsPanelProps {
   gamepadConnected: boolean;
   gamepadName: string | null;
+  mouseDetectado?: boolean;
+  tecladoDetectado?: boolean;
+  mousePresoReal?: boolean;
+  inputSource?: 'toque' | 'mouse' | 'teclado' | 'controle';
   cameraLabel: string;
   touchHudOn: boolean;
   onToggleCamera: () => void;
@@ -46,9 +50,16 @@ function botoesControleNativo(): boolean[] | null {
 function botoesControleAtual(): boolean[] {
   const nativo = botoesControleNativo();
   if (nativo) return nativo;
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  const gp = Array.from(pads).find((g) => g && g.connected) || null;
-  return gp ? gp.buttons.map((b) => Boolean(b.pressed)) : [];
+  const rawPads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const pads = Array.from(rawPads).filter(
+    (g): g is Gamepad => Boolean(g && g.connected && (g.buttons.length >= 4 || g.axes.length >= 2)),
+  );
+  const ativo =
+    pads.find((g) => g.buttons.some((b) => b.pressed)) ||
+    pads.find((g) => g.mapping === 'standard') ||
+    pads[0] ||
+    null;
+  return ativo ? ativo.buttons.map((b) => Boolean(b.pressed)) : [];
 }
 
 const MOVE_ACTIONS: ControlAction[] = ['forward', 'back', 'left', 'right'];
@@ -56,6 +67,10 @@ const MOVE_ACTIONS: ControlAction[] = ['forward', 'back', 'left', 'right'];
 export function ControlsPanel({
   gamepadConnected,
   gamepadName,
+  mouseDetectado = false,
+  tecladoDetectado = false,
+  mousePresoReal = false,
+  inputSource = 'toque',
   cameraLabel,
   touchHudOn,
   onToggleCamera,
@@ -232,18 +247,50 @@ export function ControlsPanel({
         )}
       </div>
 
-      {/* Status do controle */}
-      <div
-        className={`flex items-center gap-2 rounded-xl border p-3 text-xs ${
-          gamepadConnected ? 'border-sky-400/40 bg-sky-950/40 text-sky-200' : 'border-white/10 bg-slate-950/70 text-slate-400'
-        }`}
-      >
-        <Gamepad2 className="h-4 w-4 shrink-0" />
-        <span>
-          {gamepadConnected
-            ? `Controle conectado: ${gamepadName || 'Bluetooth'}`
-            : 'Nenhum controle detectado. Ligue o controle Bluetooth e aperte qualquer botão nele.'}
-        </span>
+      {/* Status do detector (controle Bluetooth, teclado e mouse) */}
+      <div className="space-y-2">
+        <div
+          className={`flex items-center gap-2 rounded-xl border p-3 text-xs ${
+            gamepadConnected ? 'border-sky-400/40 bg-sky-950/40 text-sky-200' : 'border-white/10 bg-slate-950/70 text-slate-400'
+          }`}
+        >
+          <Gamepad2 className="h-4 w-4 shrink-0" />
+          <span>
+            {gamepadConnected
+              ? `Controle conectado: ${gamepadName || 'Bluetooth'}`
+              : 'Nenhum controle detectado. Ligue o controle Bluetooth e aperte qualquer botão nele.'}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div
+            className={`flex items-center gap-2 rounded-xl border p-2.5 text-xs ${
+              tecladoDetectado || inputSource === 'teclado'
+                ? 'border-emerald-400/40 bg-emerald-950/35 text-emerald-200'
+                : 'border-white/10 bg-slate-950/70 text-slate-400'
+            }`}
+          >
+            <Keyboard className="h-4 w-4 shrink-0" />
+            <span>
+              {tecladoDetectado || inputSource === 'teclado'
+                ? 'Teclado físico detectado'
+                : 'Teclado físico não detectado (aperte uma tecla)'}
+            </span>
+          </div>
+          <div
+            className={`flex items-center gap-2 rounded-xl border p-2.5 text-xs ${
+              mouseDetectado || inputSource === 'mouse'
+                ? 'border-emerald-400/40 bg-emerald-950/35 text-emerald-200'
+                : 'border-white/10 bg-slate-950/70 text-slate-400'
+            }`}
+          >
+            <Mouse className="h-4 w-4 shrink-0" />
+            <span>
+              {mouseDetectado || inputSource === 'mouse'
+                ? `Mouse detectado${mousePresoReal ? ' (capturado)' : ' (livre)'}`
+                : 'Mouse não detectado (mexa ou clique)'}
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Tabela de troca */}

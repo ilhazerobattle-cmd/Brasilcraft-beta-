@@ -839,8 +839,9 @@ export default function App() {
     try {
       const salvo = localStorage.getItem('brasilcraft_controles_modo');
       if (salvo === 'on' || salvo === 'off') return salvo;
-      // APK PC nasce mobilador (sem toque); APK mobile nasce toque manual.
-      return SABOR_APK === 'pc' ? 'off' : SABOR_APK === 'mobile' ? 'on' : 'auto';
+      // APK PC nasce mobilador (sem toque); celular/auto nasce no detector automático
+      // (toque na tela, e troca sozinho ao ligar controle Bluetooth, teclado ou mouse).
+      return SABOR_APK === 'pc' ? 'off' : 'auto';
     } catch { return 'auto'; }
   });
   const [isTouchDevice, setIsTouchDevice] = useState(false);
@@ -977,6 +978,7 @@ export default function App() {
     mouseCaptured: false,
     mousePresoReal: false,
     mouseDetectado: false,
+    tecladoDetectado: false,
     weather: 'sol',
     climaTemp: 28,
     collectedTrophies: [],
@@ -2256,6 +2258,7 @@ export default function App() {
         engineRef.current.setArmor(armorRef.current);
         engineRef.current.setEncantamentos(encantamentosRef.current);
         engineRef.current.mostrarCaixoes(caixoesRef.current);
+        engineRef.current.setModoManualToque(touchHudMode === 'on');
         engineRef.current.setMenuOpen(false);
         engineRef.current.setEnteredWorld(true);
         if (posSalva) engineRef.current.restaurarDoSave(posSalva);
@@ -6609,6 +6612,10 @@ export default function App() {
         onlineNames={hud.players.map((p) => p.name)}
         gamepadConnected={hud.gamepadConnected}
         gamepadName={hud.gamepadName}
+        mouseDetectado={hud.mouseDetectado}
+        tecladoDetectado={hud.tecladoDetectado}
+        mousePresoReal={hud.mousePresoReal}
+        inputSource={hud.inputSource}
         cameraLabel={`Câmera: ${CAMERA_NAMES[hud.cameraMode]}`}
         touchHudOn={showTouchHud}
         onToggleCamera={() => engineRef.current?.toggleCameraMode()}

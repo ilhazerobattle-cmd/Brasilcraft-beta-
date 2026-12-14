@@ -132,7 +132,7 @@ import {
 } from './animaisAquaticos.ts';
 import { createWorldMaterials, type WorldMaterials } from './textures.ts';
 import { ProximityVoiceManager } from './voiceChat.ts';
-import { getBindings, type ControlAction } from './controls.ts';
+import { CONTROL_DEFS, getBindings, type ControlAction } from './controls.ts';
 import { blocosDaCasa, CHAO_DA_VILA_Y, listarCasasDaVila, posicaoCama } from './dono.ts';
 import { buildServerWsUrl } from './serverUrl.ts';
 import { CeuBonito } from './ceu.ts';
@@ -240,6 +240,7 @@ export interface HudSnapshot {
   /** Captura REAL pegou (pointer lock ou nativa), sem o mouse livre. */
   mousePresoReal: boolean;
   mouseDetectado: boolean;
+  tecladoDetectado: boolean;
   weather: WeatherKind;
   /** Clima do bioma agora: temperatura em graus (dia/noite) e rotulo. */
   climaTemp: number;
@@ -1239,6 +1240,9 @@ export class BrasilWorldEngine {
   // mundo ele ja fixa sozinho (sem precisar clicar) e so solta no
   // Esc/menu/chat/lobby. Voltar ao jogo refixa sozinho.
   private mouseDetectado = false;
+  private tecladoDetectado = false;
+  private mouseNativoConectado = false;
+  private tecladoNativoConectado = false;
   private mouseFixoDesejado = false;
   private ultimaTentativaFixarMouse = 0;
   private saidaMouseProgramaticaAte = 0;
@@ -1246,6 +1250,7 @@ export class BrasilWorldEngine {
   private ultimoReaplicarCursorEm = 0;
   private cicloMobCaverna = 0;
   private ultimoSinalMouseEm = 0;
+  private ultimoSinalTecladoEm = 0;
   private mouseDiagTxt = 'aguardando sinal do mouse…';
   // Sensibilidade do mouse (multiplicador do jogador, salvo): o
   // Gilberto reclamou "visao girando pouco" - a base antiga
@@ -1385,7 +1390,7 @@ export class BrasilWorldEngine {
   /** Mouse/teclado de verdade por perto (sinal real, nunca fingido):
    *  celular sem mouse nao ganha cursor fantasma nem captura. */
   private temMouseOuTeclado(): boolean {
-    return this.mouseDetectado || this.inputSource === 'mouse' || this.inputSource === 'teclado';
+    return this.mouseDetectado || this.tecladoDetectado || this.inputSource === 'mouse' || this.inputSource === 'teclado';
   }
 
   /** A fonte ATIVA agora e mouse/teclado (ultimo aparelho usado)?
@@ -1559,9 +1564,12 @@ export class BrasilWorldEngine {
     const ponte = this.ponteAndroid();
     if (!ponte) {
       // Web/emulador: retry do pointer lock quando o cooldown passa
-      // (antes nao havia retry nenhum e uma rejeicao prendia o jogo
-      // no mouse livre para sempre).
-      if (performance.now() >= this.pointerLockRetryEm) this.requestPointerLock();
+      // (mas se falhou 2x seguidas sem gesto do usuário, espera clique/tecla
+      // para não spammar pointerlockerror e travar o cooldown).
+      if ((!this.pointerLockIndisponivel || this.pointerLockFalhas < 2) &&
+          performance.now() >= this.pointerLockRetryEm) {
+        this.requestPointerLock(false);
+      }
       return;
     }
     const agora = performance.now();
@@ -1606,29 +1614,52 @@ export class BrasilWorldEngine {
     if (diagTxt) {
       const [fonte, ev, hov, bot, tent, udx, udy, sdk, foco, capturasOk, ultimaView, ultimoErro, desejo, iconeEscondido, capturasPerdidas, mouseConectado, tecladoConectado, aparelhos] = diagTxt.split(':');
       const totalEv = Number(ev) || 0;
-      if (totalEv > this.mouseDiagEventos || capturadoTxt === '1' || mouseConectado === '1' || tecladoConectado === '1') {
-        this.ultimoSinalMouseEm = performance.now();
+      const mouseNatAgora = mouseConectado === '1';
+      const tecladoNatAgora = tecladoConectado === '1';
+      const mudouConexaoNat =
+        mouseNatAgora !== this.mouseNativoConectado ||
+        tecladoNatAgora !== this.tecladoNativoConectado;
+      this.mouseNativoConectado = mouseNatAgora;
+      this.tecladoNativoConectado = tecladoNatAgora;
+
+      if (totalEv > this.mouseDiagEventos || capturadoTxt === '1' || mouseNatAgora || tecladoNatAgora || mudouConexaoNat) {
+        if (totalEv > this.mouseDiagEventos || capturadoTxt === '1' || mouseNatAgora) {
+          this.ultimoSinalMouseEm = performance.now();
+        }
+        if (tecladoNatAgora) {
+          this.ultimoSinalTecladoEm = performance.now();
+        }
         this.mouseDiagEventos = Math.max(this.mouseDiagEventos, totalEv);
         this.mouseDiagTxt =
           `ponte Android SIM · fonte ${fonte || '?'} · captura ${capturadoTxt === '1' ? 'SIM' : 'não'} · ` +
           `eventos ${ev} (hover ${hov}, botões ${bot}) · tentativas ${tent} · pegou ${capturasOk ?? '?'}x · ` +
-          `aparelhos ${aparelhos || '?'} (mouse ${mouseConectado === '1' ? 'SIM' : 'não'}, teclado ${tecladoConectado === '1' ? 'SIM' : 'não'}) · último Δ ${udx},${udy} · giro ${this.ultimoGiroGraus.toFixed(1)}° · sensibilidade ${Math.round(this.mouseSensMult * 100)}% · Android ${sdk ?? '?'} · foco ${foco ?? '?'} · view ${ultimaView ?? '?'} · desejo captura ${desejo === '1' ? 'SIM' : 'não'} · ícone escondido ${iconeEscondido === '1' ? 'SIM' : 'não'} · perdeu ${capturasPerdidas ?? '?'}x · erro ${ultimoErro || 'nenhum'} · fonteJS ${this.inputSource} · bloqueio ${this.bloqueioCapturaTxt()}`;
-        if (!this.mouseDetectado) {
-          this.mouseDetectado = true;
-          this.setInputSource('mouse');
-          this.fixarMouseAutomatico();
+          `aparelhos ${aparelhos || '?'} (mouse ${mouseNatAgora ? 'SIM' : 'não'}, teclado ${tecladoNatAgora ? 'SIM' : 'não'}) · último Δ ${udx},${udy} · giro ${this.ultimoGiroGraus.toFixed(1)}° · sensibilidade ${Math.round(this.mouseSensMult * 100)}% · Android ${sdk ?? '?'} · foco ${foco ?? '?'} · view ${ultimaView ?? '?'} · desejo captura ${desejo === '1' ? 'SIM' : 'não'} · ícone escondido ${iconeEscondido === '1' ? 'SIM' : 'não'} · perdeu ${capturasPerdidas ?? '?'}x · erro ${ultimoErro || 'nenhum'} · fonteJS ${this.inputSource} · bloqueio ${this.bloqueioCapturaTxt()}`;
+        if (mouseNatAgora || totalEv > 0 || capturadoTxt === '1') {
+          if (!this.mouseDetectado) {
+            this.mouseDetectado = true;
+            if (this.inputSource === 'toque' && this.toquesAtivos === 0) {
+              this.setInputSource('mouse');
+            }
+            this.fixarMouseAutomatico();
+          }
         }
-        // Detector de mobilador (pesquisa 14/12): o Android enumera
-        // mouse/teclado CONECTADOS (USB/Bluetooth) mesmo sem evento
-        // nenhum ter chegado ao JS. Conectado = detectado: entrou
-        // no mundo, captura sozinho igual ao Minecraft, sem
-        // depender do hover virar evento web.
-        if ((mouseConectado === '1' || tecladoConectado === '1') && !this.mouseDetectado) {
-          this.mouseDetectado = true;
+        if (tecladoNatAgora && !this.tecladoDetectado) {
+          this.tecladoDetectado = true;
           if (this.inputSource === 'toque' && this.toquesAtivos === 0) {
-            this.setInputSource('mouse');
+            this.setInputSource('teclado');
           }
           this.fixarMouseAutomatico();
+        }
+        if (!mouseNatAgora && !tecladoNatAgora && mudouConexaoNat) {
+          // Periféricos desconectados no Android: solta estado antigo se não houver evento recente.
+          const agora = performance.now();
+          if (agora - this.ultimoSinalMouseEm > 1500) this.mouseDetectado = false;
+          if (agora - this.ultimoSinalTecladoEm > 1500) this.tecladoDetectado = false;
+          if (!this.mouseDetectado && !this.tecladoDetectado &&
+              (this.inputSource === 'mouse' || this.inputSource === 'teclado')) {
+            this.exitPointerLock(true);
+            this.setInputSource(this.gamepadConnected ? 'controle' : 'toque');
+          }
         }
       }
     }
@@ -1714,6 +1745,7 @@ export class BrasilWorldEngine {
   private gpBoost = false;
   private gpShieldHeld = false;
   private prevGpButtons: boolean[] = [];
+  private prevGpAxes: number[] = [];
   private gpRaw: boolean[] = [];
   private touchAct: Partial<Record<ControlAction, boolean>> = {};
 
@@ -2275,6 +2307,7 @@ export class BrasilWorldEngine {
     this.renderer.domElement.addEventListener('touchcancel', this.onCanvasTouchEnd);
     this.renderer.domElement.addEventListener('contextmenu', this.onContextMenu);
     this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
+    this.syncGamepadInfo();
   }
 
   /** Tecla normalizada: teclado Bluetooth no Android/WebView muitas vezes
@@ -2368,7 +2401,7 @@ export class BrasilWorldEngine {
       return;
     }
     if (!this.deveCapturarMouse() || this.mousePreso || emBotao) return;
-    this.requestPointerLock();
+    this.requestPointerLock(true);
   };
 
   /** Janela recuperou o foco (permissão do Android, mapa, troca de
@@ -2498,7 +2531,7 @@ export class BrasilWorldEngine {
       this.callbacks.onPlayerStatusMsg?.('🎮 Controle desconectado — toque, mouse e teclado continuam valendo.');
       if (this.inputSource === 'controle') {
         this.setInputSource(this.fonteAntesControle ??
-          (this.mouseDetectado ? 'mouse' : 'toque'));
+          (this.mouseDetectado ? 'mouse' : this.tecladoDetectado ? 'teclado' : 'toque'));
       }
     }
     this.pushHudSnapshot(true);
@@ -2574,13 +2607,14 @@ export class BrasilWorldEngine {
       if (!this.mouseFixoDesejado && this.deveCapturarMouse()) this.fixarMouseAutomatico();
       return;
     }
-    const { dx, dy } = this.deltaMouse(e);
     if (!this.deveCapturarMouse() || this.pointerLocked) return;
+    const { dx, dy } = this.deltaMouse(e);
     // Primeiro movimento ja fixa sozinho (pointer lock no PC/
     // emulador), sem precisar clicar — igual ao Minecraft. Enquanto
     // o lock nao pega (cooldown do Esc, sem gesto), o mouse livre
     // gira a visao e o vigia tenta o lock de novo sozinho.
     if (!this.mouseFixoDesejado) this.fixarMouseAutomatico();
+    if (!this.mouseFreeActive && this.isDraggingLook) return;
     if (!dx && !dy) return;
     if (!this.mouseFreeActive) {
       this.mouseFreeActive = true;
@@ -2634,10 +2668,30 @@ export class BrasilWorldEngine {
     }
   }
 
-  private syncGamepadInfo() {
+  private selecionarGamepad(): Gamepad | null {
     const nativo = this.lerControleNativo();
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const active = nativo || Array.from(pads).find((g) => g && g.connected) || null;
+    if (nativo) return nativo;
+    const rawPads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const conectados = Array.from(rawPads).filter(
+      (g): g is Gamepad => Boolean(g && g.connected && (g.buttons.length >= 4 || g.axes.length >= 2)),
+    );
+    if (conectados.length === 0) return null;
+    if (conectados.length === 1) return conectados[0];
+    // Com mais de um dispositivo listado (sensores/teclados virtuais),
+    // prefere quem está sendo apertado/mexido, depois mapping standard,
+    // depois quem tem mais botões.
+    const ativo = conectados.find(
+      (g) => g.buttons.some((b) => b.pressed) ||
+        Math.hypot(g.axes[0] || 0, g.axes[1] || 0) > 0.25,
+    );
+    if (ativo) return ativo;
+    return conectados.find((g) => g.mapping === 'standard')
+      || conectados.find((g) => g.buttons.length >= 8)
+      || conectados[0];
+  }
+
+  private syncGamepadInfo() {
+    const active = this.selecionarGamepad();
     this.gamepadConnected = Boolean(active);
     this.gamepadName = active ? active.id.split('(')[0].trim().slice(0, 26) : null;
   }
@@ -2678,7 +2732,7 @@ export class BrasilWorldEngine {
     }
   }
 
-  public requestPointerLock() {
+  public requestPointerLock(fromUserGesture = false) {
     // Igual ao Minecraft: entrar/fechar tela prende o mouse e mover
     // vira a visao sozinho, sem segurar clique. So jogando de verdade:
     // morto ou com baú/menu/chat aberto NUNCA recaptura (cursor some
@@ -2688,7 +2742,7 @@ export class BrasilWorldEngine {
     // ponte nao existir (web/emulador), segue o pointer lock normal.
     const ponte = this.ponteAndroid();
     if (ponte) {
-      if (performance.now() - this.ultimaTentativaFixarMouse < 700 && this.nativeMouseWanted) return;
+      if (!fromUserGesture && performance.now() - this.ultimaTentativaFixarMouse < 700 && this.nativeMouseWanted) return;
       try {
         if (ponte.setMouseCapture(true)) {
           this.nativeMouseWanted = true;
@@ -2705,8 +2759,8 @@ export class BrasilWorldEngine {
       } catch { /* cai para o caminho web abaixo */ }
     }
     const agora = performance.now();
-    if (this.pointerLockIndisponivel && agora < this.pointerLockRetryEm) {
-      // Cooldown: mouse livre gira enquanto isso; retry e automatico.
+    if (!fromUserGesture && this.pointerLockIndisponivel && agora < this.pointerLockRetryEm) {
+      // Cooldown automático: mouse livre gira enquanto isso; clique real sempre pode tentar.
       if (!this.mouseFreeActive) {
         this.mouseFreeActive = true;
         this.atualizarCursorMouse(true);
@@ -2715,7 +2769,7 @@ export class BrasilWorldEngine {
       return;
     }
     this.pointerLockIndisponivel = false;
-    if (agora - this.pointerLockPedidoEm < 350) {
+    if (!fromUserGesture && agora - this.pointerLockPedidoEm < 350) {
       // Pedido recente demais: agenda em vez de descartar (descartar
       // deixava o fechamento do menu sem captura nenhuma).
       this.pointerLockRetryEm = Math.max(this.pointerLockRetryEm, this.pointerLockPedidoEm + 360);
@@ -2895,7 +2949,7 @@ export class BrasilWorldEngine {
     if (!this.podeAgirNoMundo()) return;
     // Um clique prende o mouse no jogo (so quando a captura vale;
     // no Manual o clique quebra/coloca sem capturar nada).
-    if (!nativo && !this.mousePreso && this.deveCapturarMouse()) this.requestPointerLock();
+    if (!nativo && !this.mousePreso && this.deveCapturarMouse()) this.requestPointerLock(true);
     if (!this.mousePreso) {
       this.isDraggingLook = true;
       this.dragMoved = false;
@@ -3040,6 +3094,14 @@ export class BrasilWorldEngine {
       if (codigo === 'Escape' && this.chatFocused) this.setChatFocused(false);
       return;
     }
+    // Ignora botões de hardware/sistema do celular (volume, mídia, voltar)
+    // para nunca esconder o HUD de toque nem falsificar teclado físico.
+    const ehTeclaDeJogo =
+      /^(Key[A-Z]|Digit[0-9]|Numpad|Arrow|Space|Shift|Control|Alt|Tab|Enter|Escape|Backspace|Bracket|Slash|Backslash|Comma|Period|Semicolon|Quote|Minus|Equal|Backquote|F\d+)/.test(codigo) ||
+      CONTROL_DEFS.some((d) => getBindings().keys[d.id].includes(codigo));
+    if (!ehTeclaDeJogo) return;
+    this.tecladoDetectado = true;
+    this.ultimoSinalTecladoEm = performance.now();
     if (!this.chatFocused) this.setInputSource('teclado');
     if (this.chatFocused) {
       if (codigo === 'Escape') this.setChatFocused(false);
@@ -3060,7 +3122,7 @@ export class BrasilWorldEngine {
       if (this.pointerLockIndisponivel && performance.now() > this.saidaMouseProgramaticaAte) {
         this.pointerLockRetryEm = Math.min(this.pointerLockRetryEm, performance.now());
       }
-      this.fixarMouseAutomatico();
+      this.requestPointerLock(true);
     }
     if (this.codeIs(codigo, 'menu')) {
       e.preventDefault();
@@ -16021,18 +16083,18 @@ export class BrasilWorldEngine {
   private pollGamepad(dt: number) {
     // Detector nativo Android primeiro (APK); Gamepad API de reserva
     // (navegador/emulador). Um so manda: sem giro/aperto em dobro.
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const gp = this.lerControleNativo()
-      || Array.from(pads).find((g) => g && g.connected) || null;
+    const gp = this.selecionarGamepad();
     if (!gp) {
       if (this.gamepadConnected) {
         this.gamepadConnected = false;
         this.gamepadName = null;
         this.avisouControle = false;
+        this.prevGpAxes = [];
+        this.prevGpButtons = [];
         this.callbacks.onPlayerStatusMsg?.('🎮 Controle desconectado — toque, mouse e teclado continuam valendo.');
         if (this.inputSource === 'controle') {
           this.setInputSource(this.fonteAntesControle ??
-            (this.mouseDetectado ? 'mouse' : 'toque'));
+            (this.mouseDetectado ? 'mouse' : this.tecladoDetectado ? 'teclado' : 'toque'));
         }
         this.pushHudSnapshot(true);
       }
@@ -16049,6 +16111,7 @@ export class BrasilWorldEngine {
     if (!this.gamepadConnected) {
       this.gamepadConnected = true;
       this.gamepadName = gp.id.split('(')[0].trim().slice(0, 26);
+      this.prevGpAxes = gp.axes.map((a) => a || 0);
       this.setInputSource('controle');
       if (!this.avisouControle) {
         this.avisouControle = true;
@@ -16058,10 +16121,20 @@ export class BrasilWorldEngine {
       }
       this.pushHudSnapshot(true);
     }
-    // Mexeu no controle de verdade (botão ou analógico): ele vira a
-    // fonte ativa na hora e o HUD de toque some.
+    // Mexeu no controle de verdade (botão, analógico ou mudança real
+    // de eixo — ignora gatilhos parados em -1.0 para não roubar do
+    // toque/mouse/teclado).
+    const foraDoPadraoAtivo = gp.mapping !== 'standard' && gp.axes.length >= 6;
+    const rxAtivo = (foraDoPadraoAtivo ? gp.axes[3] : gp.axes[2]) || 0;
+    const ryAtivo = (foraDoPadraoAtivo ? gp.axes[4] : gp.axes[3]) || 0;
+    const eixoMexeu = this.prevGpAxes.length === gp.axes.length &&
+      gp.axes.some((a, i) => Math.abs((a || 0) - (this.prevGpAxes[i] || 0)) > 0.18);
     const gpAtivo =
-      gp.buttons.some((b) => b.pressed) || gp.axes.some((a) => Math.abs(a || 0) > 0.25);
+      gp.buttons.some((b) => b.pressed) ||
+      Math.hypot(gp.axes[0] || 0, gp.axes[1] || 0) > 0.28 ||
+      Math.hypot(rxAtivo, ryAtivo) > 0.28 ||
+      eixoMexeu;
+    this.prevGpAxes = gp.axes.map((a) => a || 0);
     if (gpAtivo) this.setInputSource('controle');
 
     const dz = (v: number) => {
@@ -17434,6 +17507,7 @@ export class BrasilWorldEngine {
       mouseCaptured: this.mouseCaptured,
       mousePresoReal: this.mousePreso,
       mouseDetectado: this.mouseDetectado,
+      tecladoDetectado: this.tecladoDetectado,
       weather: this.weather,
       climaTemp,
       collectedTrophies: Array.from(this.collectedTrophies),
