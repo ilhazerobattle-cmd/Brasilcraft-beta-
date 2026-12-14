@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121227,
-  "marca": "capa-icone · 14/12",
+  "versionCode": 2026121228,
+  "marca": "hud-limpo · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "CAPA DO JOGO DE ICONE: agora o aplicativo BrasilCraft aparece com a capa oficial (personagem de oculos escuros, bandeira do Brasil e logo BRASIL CRAFT) na tela do celular e no emulador, nos dois APKs PC e mobile. O link do servidor https://brasilcraft-beta.onrender.com continua embutido. Instala por cima pra nao perder o mundo!"
+  "novidades": "HUD LIMPO + TELA CHEIA PAISAGEM: HUD do jogo sem sobreposicao no celular (placar One Block/Bed Wars pequeno e legivel, diagnosticos fora do caminho, chat sem cobrir o analogico, botoes do topo em uma fileira so, minimapa sem invadir os botoes de toque, coracoes/fome/hotbar organizados) no mundo normal, One Block e Bed Wars. Jogo em TELA CHEIA travado em PAISAGEM (deitado): barras do sistema somem, notch nao corta e se abrir em pe ele pede pra virar. Vale pros dois APKs PC e mobile, capa de icone e link do servidor mantidos. Instala por cima pra nao perder o mundo!"
 }

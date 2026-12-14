@@ -31,6 +31,8 @@ import android.hardware.input.InputManager;
 import android.graphics.Bitmap;
 import android.view.PointerIcon;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -1122,6 +1124,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        hideSystemUI();
         sinalizarPonteNativa();
         atualizarAparelhos();
         if (desejoCaptura) {
@@ -1164,7 +1167,30 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Tela cheia + paisagem (pedido do Gilberto 14/12): barras do
+    // sistema somem, jogo usa a tela inteira inclusive atras do
+    // notch (shortEdges) e a orientacao fica travada deitada
+    // (sensorLandscape no manifest + onCreate). Reaplicado no
+    // onResume/onWindowFocusChanged: voltar de permissao/outro app
+    // nao traz a barra de volta.
     private void hideSystemUI() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                getWindow().setAttributes(lp);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                getWindow().setDecorFitsSystemWindows(false);
+                WindowInsetsController c = getWindow().getInsetsController();
+                if (c != null) {
+                    c.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                    c.setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                }
+            }
+        } catch (Exception ignored) { }
         View decorView = getWindow().getDecorView();
         decorView.setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY

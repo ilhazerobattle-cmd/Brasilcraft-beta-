@@ -80,3 +80,13 @@ html.bc-mouse-sem-cursor, html.bc-mouse-sem-cursor * {
 @media (min-width: 1600px) and (min-height: 800px) {
   html { font-size: 20px; }
 }
+
+/* HUD limpo + tela cheia paisagem (14/12): respeita notch/barras do
+   sistema sem empurrar botao pra baixo da camera frontal. */
+.bc-safe-x {
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
+}
+.bc-safe-left { padding-left: max(0.5rem, env(safe-area-inset-left)); }
+.bc-safe-top { padding-top: max(0.5rem, env(safe-area-inset-top)); }
+.bc-safe-bottom { padding-bottom: max(0.375rem, env(safe-area-inset-bottom)); }
