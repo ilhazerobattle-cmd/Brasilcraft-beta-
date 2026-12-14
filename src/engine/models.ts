@@ -3703,104 +3703,369 @@ export function createShipwreckModel(): ShipwreckRig {
 
 
 
-// GUARDIAO CAIPIRA (imagem do Gilberto): golem grande de pedra/madeira
-// com musgo, chapeu de palha com faixa vermelha, olhos amarelos
-// brilhantes, lenco vermelho, escudo grande de madeira com simbolo
-// dourado de trigo e braco de tronco com aneis dourados. Chunky,
-// nada fininho, sem nome flutuante.
+// GUARDIAO CAIPIRA 3D (foto do Gilberto, qualidade/animacao no nivel
+// do VULTROX, aparencia da foto): golem grande chunky de pedra e
+// madeira escura com musgo verde espalhado, chapeu de palha largo com
+// faixa vermelha, olhos amarelos brilhantes, lenco vermelho, escudo
+// GRANDE de madeira com trigo dourado brilhando, braco de tronco com
+// aneis dourados e punho brilhante, cinto de corda e pernas grossas
+// com musgo. Texturas pintadas em canvas (pedra rachada, tabua,
+// palha trancada, musgo), membros articulados, particulas douradas
+// de polen e animacao completa: patrulhar, andar, respirar parado,
+// olhar em volta e atacar com punho + escudo. Sem nome flutuante.
 export interface GuardiaoCaipiraRig {
   group: THREE.Group;
   animate: (elapsed: number, walking: boolean, hitFlash: boolean, attack: number) => void;
 }
 
+const cacheTexturaGuardiao = new Map<string, THREE.CanvasTexture>();
+function texturaGuardiao(chave: string, pintar: (c: CanvasRenderingContext2D, s: number) => void): THREE.CanvasTexture {
+  const pronta = cacheTexturaGuardiao.get(chave);
+  if (pronta) return pronta;
+  const s = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = s; canvas.height = s;
+  const c = canvas.getContext('2d')!;
+  pintar(c, s);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cacheTexturaGuardiao.set(chave, tex);
+  return tex;
+}
+// Aleatorio estavel (mesma textura em toda abertura do jogo).
+function rngGuardiao(semente: number) {
+  let n = semente;
+  return () => { n = (n * 16807) % 2147483647; return (n - 1) / 2147483646; };
+}
+
 export function createGuardiaoCaipiraModel(): GuardiaoCaipiraRig {
   const group = new THREE.Group();
-  const pedra = new THREE.MeshStandardMaterial({ color: '#6b6259', roughness: 0.95 });
-  const pedraEscura = new THREE.MeshStandardMaterial({ color: '#4a423a', roughness: 0.95 });
-  const madeira = new THREE.MeshStandardMaterial({ color: '#7c4a21', roughness: 0.9 });
-  const madeiraEscura = new THREE.MeshStandardMaterial({ color: '#5b3418', roughness: 0.9 });
-  const musgo = new THREE.MeshStandardMaterial({ color: '#4d7c0f', roughness: 1 });
-  const musgoClaro = new THREE.MeshStandardMaterial({ color: '#65a30d', roughness: 1 });
-  const palha = new THREE.MeshStandardMaterial({ color: '#d9b36a', roughness: 0.9 });
-  const vermelho = new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.85 });
-  const dourado = new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#b45309', emissiveIntensity: 0.85, roughness: 0.35 });
+
+  const texPedra = texturaGuardiao('gc-pedra', (c, s) => {
+    const r = rngGuardiao(12345);
+    c.fillStyle = '#6f6357'; c.fillRect(0, 0, s, s);
+    for (let i = 0; i < 260; i++) {
+      const tons = ['#7d7060', '#5d5347', '#86765f', '#65594a', '#756552'];
+      c.fillStyle = tons[Math.floor(r() * tons.length)];
+      c.fillRect(Math.floor(r() * 16) * 4, Math.floor(r() * 16) * 4, 4, 4);
+    }
+    // Rachaduras
+    c.strokeStyle = '#3f372d'; c.lineWidth = 2;
+    for (let i = 0; i < 5; i++) {
+      let x = r() * s, y = r() * s * 0.4;
+      c.beginPath(); c.moveTo(x, y);
+      for (let p = 0; p < 5; p++) { x += (r() - 0.5) * 14; y += 6 + r() * 8; c.lineTo(x, y); }
+      c.stroke();
+    }
+    // Musgo grudado na pedra
+    for (let i = 0; i < 90; i++) {
+      c.fillStyle = ['#4d7c0f', '#65a30d', '#3f6212', '#84cc16'][Math.floor(r() * 4)];
+      c.fillRect(Math.floor(r() * 16) * 4, Math.floor(r() * 16) * 4, 4, 4);
+    }
+  });
+  const texMadeira = texturaGuardiao('gc-madeira', (c, s) => {
+    const r = rngGuardiao(777);
+    c.fillStyle = '#7c4a21'; c.fillRect(0, 0, s, s);
+    for (let tabua = 0; tabua < 4; tabua++) {
+      const x = tabua * 16;
+      c.fillStyle = ['#86551f', '#71431c', '#7f4e20', '#6b3d18'][tabua];
+      c.fillRect(x, 0, 16, s);
+      c.fillStyle = '#4a2c10'; c.fillRect(x, 0, 2, s);
+      for (let i = 0; i < 26; i++) {
+        c.fillStyle = r() > 0.5 ? '#5b3418' : '#96682e';
+        c.fillRect(x + 3 + Math.floor(r() * 11), Math.floor(r() * 16) * 4, 2, 4 + Math.floor(r() * 8));
+      }
+      // No da madeira
+      c.fillStyle = '#4a2c10';
+      c.beginPath(); c.arc(x + 8, 12 + tabua * 13, 3, 0, Math.PI * 2); c.fill();
+    }
+    for (let i = 0; i < 40; i++) {
+      c.fillStyle = ['#4d7c0f', '#65a30d'][Math.floor(r() * 2)];
+      c.fillRect(Math.floor(r() * 16) * 4, Math.floor(r() * 16) * 4, 4, 4);
+    }
+  });
+  const texPalha = texturaGuardiao('gc-palha', (c, s) => {
+    const r = rngGuardiao(4242);
+    c.fillStyle = '#d9b36a'; c.fillRect(0, 0, s, s);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      c.fillStyle = (x + y) % 2 ? '#c9a254' : '#e6c47c';
+      c.fillRect(x * 8, y * 8, 8, 8);
+      c.fillStyle = '#a9833f';
+      if ((x + y) % 2) c.fillRect(x * 8, y * 8 + 6, 8, 2); else c.fillRect(x * 8 + 6, y * 8, 2, 8);
+    }
+    for (let i = 0; i < 60; i++) {
+      c.fillStyle = r() > 0.5 ? '#b8934a' : '#f0d48e';
+      c.fillRect(Math.floor(r() * 32) * 2, Math.floor(r() * 32) * 2, 2, 2);
+    }
+  });
+  const texMusgo = texturaGuardiao('gc-musgo', (c, s) => {
+    const r = rngGuardiao(99);
+    c.fillStyle = '#4d7c0f'; c.fillRect(0, 0, s, s);
+    for (let i = 0; i < 420; i++) {
+      c.fillStyle = ['#65a30d', '#3f6212', '#84cc16', '#55850e', '#2f4d0a'][Math.floor(r() * 5)];
+      c.fillRect(Math.floor(r() * 16) * 4, Math.floor(r() * 16) * 4, 4, 4);
+    }
+  });
+  const texLenco = texturaGuardiao('gc-lenco', (c, s) => {
+    const r = rngGuardiao(31337);
+    c.fillStyle = '#b91c1c'; c.fillRect(0, 0, s, s);
+    for (let i = 0; i < 200; i++) {
+      c.fillStyle = ['#991b1b', '#dc2626', '#a51d1d'][Math.floor(r() * 3)];
+      c.fillRect(Math.floor(r() * 16) * 4, Math.floor(r() * 16) * 4, 4, 4);
+    }
+    c.fillStyle = '#7f1d1d';
+    for (let y = 0; y < 4; y++) c.fillRect(0, y * 16 + 14, s, 2);
+  });
+
+  const pedra = new THREE.MeshStandardMaterial({ map: texPedra, roughness: 0.95 });
+  const pedraEscura = new THREE.MeshStandardMaterial({ map: texPedra, color: '#9a8d7d', roughness: 0.95 });
+  const madeira = new THREE.MeshStandardMaterial({ map: texMadeira, roughness: 0.9 });
+  const madeiraEscura = new THREE.MeshStandardMaterial({ map: texMadeira, color: '#b08a68', roughness: 0.9 });
+  const musgo = new THREE.MeshStandardMaterial({ map: texMusgo, roughness: 1 });
+  const palha = new THREE.MeshStandardMaterial({ map: texPalha, roughness: 0.9 });
+  const vermelho = new THREE.MeshStandardMaterial({ map: texLenco, roughness: 0.85 });
+  const corda = new THREE.MeshStandardMaterial({ color: '#c2a15c', roughness: 1 });
+  const dourado = new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#d97706', emissiveIntensity: 1.15, roughness: 0.3, metalness: 0.35 });
   const olho = new THREE.MeshBasicMaterial({ color: '#fde047' });
-  const flashMats = [pedra, pedraEscura, madeira, madeiraEscura];
-  const caixa = (pai: THREE.Object3D, sx: number, sy: number, sz: number, mat: THREE.Material, x: number, y: number, z: number, rz = 0, rx = 0) => {
+  const olhoCentro = new THREE.MeshBasicMaterial({ color: '#fff7cc' });
+  const flashMats = [pedra, pedraEscura, madeira, madeiraEscura, musgo];
+
+  const caixa = (pai: THREE.Object3D, sx: number, sy: number, sz: number, mat: THREE.Material,
+    x: number, y: number, z: number, rz = 0, rx = 0, ry = 0) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
-    m.position.set(x, y, z); m.rotation.z = rz; m.rotation.x = rx;
+    m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
     m.castShadow = true;
     pai.add(m); return m;
   };
+  // Manchinhas de musgo grudadas (volume, nao so textura)
+  const manchasMusgo = (pai: THREE.Object3D, lista: [number, number, number, number][]) => {
+    for (const [x, y, z, t] of lista) caixa(pai, t, t * 0.7, 0.07, musgo, x, y, z);
+  };
 
-  // Pernas grossas de pedra com musgo
-  const pernaE = new THREE.Group(); pernaE.position.set(-0.34, 1.05, 0); group.add(pernaE);
-  const pernaD = new THREE.Group(); pernaD.position.set(0.34, 1.05, 0); group.add(pernaD);
-  for (const perna of [pernaE, pernaD]) {
-    caixa(perna, 0.52, 1.05, 0.56, pedra, 0, -0.52, 0);
-    caixa(perna, 0.56, 0.3, 0.6, pedraEscura, 0, -0.95, 0.03);
-    caixa(perna, 0.54, 0.34, 0.58, musgo, 0, -0.28, 0);
-    caixa(perna, 0.2, 0.5, 0.58, musgoClaro, 0.18, -0.62, 0);
-  }
-  // Tronco largo pedra/madeira com musgo e cinto de corda dourada
   const corpo = new THREE.Group(); group.add(corpo);
-  caixa(corpo, 1.15, 1.05, 0.72, pedra, 0, 1.58, 0);
-  caixa(corpo, 1.19, 0.4, 0.76, madeira, 0, 1.32, 0);
-  caixa(corpo, 0.5, 0.7, 0.76, musgo, -0.34, 1.72, 0);
-  caixa(corpo, 0.34, 0.5, 0.76, musgoClaro, 0.42, 1.5, 0);
-  caixa(corpo, 1.2, 0.16, 0.78, palha, 0, 1.08, 0);
-  caixa(corpo, 0.22, 0.3, 0.1, dourado, 0, 1.02, 0.4);
-  // Lenco vermelho no pescoco com ponta no peito
-  caixa(corpo, 0.78, 0.3, 0.62, vermelho, 0, 2.16, 0);
-  caixa(corpo, 0.44, 0.55, 0.12, vermelho, 0.08, 1.88, 0.4, 0.18);
-  caixa(corpo, 0.3, 0.4, 0.12, vermelho, -0.2, 1.94, 0.4, -0.25);
-  // Cabeca escura, olhos amarelos brilhantes, chapeu de palha
-  const cabeca = new THREE.Group(); cabeca.position.set(0, 2.32, 0); group.add(cabeca);
-  caixa(cabeca, 0.62, 0.58, 0.58, pedraEscura, 0, 0.26, 0);
-  caixa(cabeca, 0.16, 0.13, 0.05, olho, -0.16, 0.3, 0.3);
-  caixa(cabeca, 0.16, 0.13, 0.05, olho, 0.16, 0.3, 0.3);
-  caixa(cabeca, 0.64, 0.16, 0.6, musgo, 0, 0.52, 0);
-  caixa(cabeca, 1.35, 0.1, 1.35, palha, 0, 0.62, 0);
-  caixa(cabeca, 0.72, 0.34, 0.72, palha, 0, 0.82, 0);
-  caixa(cabeca, 0.76, 0.15, 0.76, vermelho, 0, 0.68, 0);
-  // Braco esquerdo com ESCUDO grande de madeira + trigo dourado
-  const bracoE = new THREE.Group(); bracoE.position.set(-0.72, 2.0, 0); group.add(bracoE);
-  caixa(bracoE, 0.44, 0.95, 0.48, pedra, 0, -0.45, 0);
-  caixa(bracoE, 0.46, 0.3, 0.5, musgo, 0, -0.2, 0);
-  const escudo = new THREE.Group(); escudo.position.set(-0.42, -0.55, 0.18); escudo.rotation.y = 0.35; bracoE.add(escudo);
-  caixa(escudo, 0.95, 1.55, 0.16, madeira, 0, 0, 0);
-  caixa(escudo, 0.99, 0.22, 0.18, madeiraEscura, 0, 0.72, 0);
-  caixa(escudo, 0.99, 0.22, 0.18, madeiraEscura, 0, -0.72, 0);
-  caixa(escudo, 0.5, 0.5, 0.18, musgo, -0.22, 0.5, 0);
-  caixa(escudo, 0.4, 0.45, 0.18, musgoClaro, 0.26, -0.52, 0);
-  // Simbolo de trigo dourado no escudo
-  caixa(escudo, 0.11, 0.85, 0.06, dourado, 0, -0.05, 0.12);
-  for (const [dx, dy, rz] of [[-0.17, 0.28, 0.7], [0.17, 0.28, -0.7], [-0.17, 0.02, 0.7], [0.17, 0.02, -0.7], [-0.15, -0.24, 0.7], [0.15, -0.24, -0.7]] as const) {
-    caixa(escudo, 0.11, 0.34, 0.06, dourado, dx, dy, 0.12, rz);
-  }
-  caixa(escudo, 0.14, 0.24, 0.06, dourado, 0, 0.48, 0.12);
-  // Braco direito de tronco com aneis dourados e punho brilhante
-  const bracoD = new THREE.Group(); bracoD.position.set(0.72, 2.0, 0); group.add(bracoD);
-  caixa(bracoD, 0.48, 1.15, 0.52, madeiraEscura, 0, -0.55, 0);
-  caixa(bracoD, 0.5, 0.34, 0.54, musgo, 0, -0.25, 0);
-  caixa(bracoD, 0.56, 0.14, 0.6, dourado, 0, -0.72, 0);
-  caixa(bracoD, 0.56, 0.14, 0.6, dourado, 0, -1.02, 0);
-  caixa(bracoD, 0.58, 0.5, 0.62, madeira, 0, -1.32, 0);
-  caixa(bracoD, 0.3, 0.18, 0.1, dourado, 0, -1.38, 0.3);
 
+  // ---------- Pernas grossas articuladas (coxa, joelho, canela, pe) ----------
+  const pernas: { quadril: THREE.Group; joelho: THREE.Group }[] = [];
+  for (const sx of [-1, 1]) {
+    const quadril = new THREE.Group(); quadril.position.set(sx * 0.36, 1.12, 0); corpo.add(quadril);
+    caixa(quadril, 0.56, 0.62, 0.6, pedra, 0, -0.3, 0);
+    caixa(quadril, 0.6, 0.2, 0.64, musgo, 0, -0.08, 0);
+    manchasMusgo(quadril, [[sx * 0.16, -0.42, 0.31, 0.3], [-sx * 0.18, -0.2, 0.31, 0.22]]);
+    const joelho = new THREE.Group(); joelho.position.set(0, -0.6, 0); quadril.add(joelho);
+    caixa(joelho, 0.5, 0.52, 0.54, pedraEscura, 0, -0.24, 0);
+    caixa(joelho, 0.54, 0.18, 0.58, musgo, 0, -0.4, 0);
+    // Pe grande de pedra com dedos
+    caixa(joelho, 0.58, 0.2, 0.78, pedra, 0, -0.52, 0.1);
+    for (const dx of [-0.19, 0, 0.19]) caixa(joelho, 0.16, 0.15, 0.2, pedraEscura, dx, -0.54, 0.52);
+    pernas.push({ quadril, joelho });
+  }
+
+  // ---------- Tronco largo em camadas ----------
+  const tronco = new THREE.Group(); corpo.add(tronco);
+  caixa(tronco, 1.24, 0.42, 0.78, madeiraEscura, 0, 1.24, 0);          // cintura madeira
+  caixa(tronco, 1.32, 0.55, 0.84, pedra, 0, 1.66, 0);                   // barriga pedra
+  caixa(tronco, 1.4, 0.5, 0.88, pedra, 0, 2.08, 0);                     // peito largo
+  caixa(tronco, 0.62, 0.8, 0.06, musgo, -0.38, 1.92, 0.45);             // musgo no peito
+  manchasMusgo(tronco, [[0.44, 1.6, 0.44, 0.34], [0.18, 2.24, 0.45, 0.26], [-0.55, 1.44, 0.4, 0.24]]);
+  caixa(tronco, 0.5, 0.34, 0.08, madeira, 0.34, 2.02, 0.45);            // placa de madeira
+  // Ombreiras de pedra com musgo
+  for (const sx of [-1, 1]) {
+    caixa(tronco, 0.52, 0.34, 0.66, pedraEscura, sx * 0.82, 2.3, 0);
+    caixa(tronco, 0.56, 0.16, 0.7, musgo, sx * 0.82, 2.5, 0);
+  }
+  // Cinto de corda com no e pontas penduradas
+  caixa(tronco, 1.34, 0.17, 0.88, corda, 0, 1.08, 0);
+  caixa(tronco, 0.26, 0.26, 0.14, corda, 0.1, 1.06, 0.46);
+  const pontaCordaE = new THREE.Group(); pontaCordaE.position.set(0.02, 1.0, 0.48); tronco.add(pontaCordaE);
+  caixa(pontaCordaE, 0.11, 0.42, 0.08, corda, 0, -0.2, 0);
+  const pontaCordaD = new THREE.Group(); pontaCordaD.position.set(0.2, 1.0, 0.48); tronco.add(pontaCordaD);
+  caixa(pontaCordaD, 0.11, 0.34, 0.08, corda, 0, -0.16, 0);
+  caixa(tronco, 0.24, 0.3, 0.1, dourado, -0.28, 1.05, 0.46);            // fivela dourada
+
+  // ---------- Lenco vermelho com pontas balancando ----------
+  caixa(tronco, 0.86, 0.3, 0.7, vermelho, 0, 2.42, 0);
+  caixa(tronco, 0.7, 0.18, 0.6, vermelho, 0, 2.58, 0.02);
+  const lencoFrente = new THREE.Group(); lencoFrente.position.set(0.14, 2.34, 0.42); tronco.add(lencoFrente);
+  caixa(lencoFrente, 0.42, 0.62, 0.1, vermelho, 0, -0.3, 0, 0.14);
+  caixa(lencoFrente, 0.3, 0.3, 0.1, vermelho, 0.05, -0.68, 0, 0.5);
+  const lencoLado = new THREE.Group(); lencoLado.position.set(-0.3, 2.34, 0.4); tronco.add(lencoLado);
+  caixa(lencoLado, 0.34, 0.48, 0.1, vermelho, 0, -0.22, 0, -0.3);
+  const lencoCostas = new THREE.Group(); lencoCostas.position.set(0, 2.36, -0.4); tronco.add(lencoCostas);
+  caixa(lencoCostas, 0.5, 0.7, 0.1, vermelho, 0, -0.34, 0, 0.08);
+
+  // ---------- Cabeca escura, olhos acesos, chapeu de palha ----------
+  const cabeca = new THREE.Group(); cabeca.position.set(0, 2.62, 0); corpo.add(cabeca);
+  caixa(cabeca, 0.66, 0.6, 0.62, pedraEscura, 0, 0.26, 0);
+  caixa(cabeca, 0.56, 0.22, 0.54, pedra, 0, -0.08, 0.03);               // queixo/mandibula
+  caixa(cabeca, 0.7, 0.16, 0.66, pedra, 0, 0.52, 0);                    // sobrancelha de pedra
+  manchasMusgo(cabeca, [[-0.24, 0.12, 0.32, 0.22], [0.26, 0.42, 0.32, 0.18]]);
+  for (const sx of [-1, 1]) {
+    caixa(cabeca, 0.17, 0.13, 0.05, olho, sx * 0.17, 0.3, 0.32);
+    caixa(cabeca, 0.08, 0.06, 0.055, olhoCentro, sx * 0.17, 0.3, 0.325);
+  }
+  // Chapeu: aba larga em segmentos caindo nas pontas + copa + faixa
+  const chapeu = new THREE.Group(); chapeu.position.set(0, 0.62, 0); cabeca.add(chapeu);
+  caixa(chapeu, 0.95, 0.09, 0.95, palha, 0, 0, 0);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const seg = caixa(chapeu, 0.62, 0.07, 0.5, palha, Math.cos(a) * 0.68, -0.05, Math.sin(a) * 0.68);
+    seg.rotation.y = -a;
+    seg.rotation.z = Math.cos(a) * 0.22;
+    seg.rotation.x = -Math.sin(a) * 0.22;
+  }
+  caixa(chapeu, 0.74, 0.3, 0.74, palha, 0, 0.18, 0);
+  caixa(chapeu, 0.62, 0.22, 0.62, palha, 0, 0.42, 0);
+  caixa(chapeu, 0.78, 0.16, 0.78, vermelho, 0, 0.1, 0);                 // faixa vermelha
+  caixa(chapeu, 0.2, 0.2, 0.08, vermelho, 0.42, 0.08, 0.2, 0.4);        // no da faixa
+
+  // ---------- Braco esquerdo + ESCUDO GRANDE ----------
+  const bracoE = new THREE.Group(); bracoE.position.set(-0.86, 2.24, 0); corpo.add(bracoE);
+  caixa(bracoE, 0.46, 0.62, 0.5, pedra, 0, -0.3, 0);
+  manchasMusgo(bracoE, [[-0.1, -0.22, 0.26, 0.26]]);
+  const cotoveloE = new THREE.Group(); cotoveloE.position.set(0, -0.62, 0); bracoE.add(cotoveloE);
+  caixa(cotoveloE, 0.42, 0.55, 0.46, madeiraEscura, 0, -0.26, 0.04);
+  caixa(cotoveloE, 0.4, 0.34, 0.42, pedra, 0, -0.62, 0.08);             // mao segurando
+  const escudo = new THREE.Group();
+  escudo.position.set(-0.34, -0.42, 0.3); escudo.rotation.y = 0.3;
+  cotoveloE.add(escudo);
+  // Tabuas verticais afunilando pra baixo (forma da foto)
+  const alturas = [1.62, 1.86, 1.98, 1.86, 1.62];
+  for (let i = 0; i < 5; i++) {
+    const x = -0.48 + i * 0.24;
+    caixa(escudo, 0.25, alturas[i], 0.15, i % 2 ? madeiraEscura : madeira, x, (alturas[i] - 1.98) / 2, 0);
+  }
+  caixa(escudo, 1.28, 0.24, 0.2, madeiraEscura, 0, 0.95, 0);            // borda cima
+  caixa(escudo, 1.28, 0.2, 0.2, madeiraEscura, 0, -0.82, 0);            // borda baixo
+  caixa(escudo, 0.18, 1.9, 0.2, madeiraEscura, -0.62, 0.05, 0);
+  caixa(escudo, 0.18, 1.9, 0.2, madeiraEscura, 0.62, 0.05, 0);
+  caixa(escudo, 0.55, 0.55, 0.06, musgo, -0.36, 0.62, 0.1);
+  caixa(escudo, 0.45, 0.5, 0.06, musgo, 0.4, -0.55, 0.1);
+  manchasMusgo(escudo, [[0.3, 0.78, 0.11, 0.24], [-0.44, -0.4, 0.11, 0.26]]);
+  // Trigo dourado grande brilhando no meio do escudo
+  caixa(escudo, 0.13, 1.15, 0.07, dourado, 0, -0.08, 0.13);
+  for (const [dx, dy, rz] of [[-0.2, 0.36, 0.72], [0.2, 0.36, -0.72], [-0.2, 0.06, 0.72], [0.2, 0.06, -0.72], [-0.18, -0.24, 0.72], [0.18, -0.24, -0.72]] as const) {
+    caixa(escudo, 0.13, 0.42, 0.07, dourado, dx, dy, 0.13, rz);
+  }
+  caixa(escudo, 0.17, 0.32, 0.07, dourado, 0, 0.62, 0.13);
+  caixa(escudo, 0.3, 0.12, 0.07, dourado, 0, -0.62, 0.13);
+  const brilhoTrigo = new THREE.Mesh(
+    new THREE.CircleGeometry(0.62, 20),
+    new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.16, depthWrite: false }),
+  );
+  brilhoTrigo.position.set(0, 0.05, 0.17); escudo.add(brilhoTrigo);
+
+  // ---------- Braco direito de tronco, aneis dourados, punho ----------
+  const bracoD = new THREE.Group(); bracoD.position.set(0.86, 2.24, 0); corpo.add(bracoD);
+  caixa(bracoD, 0.5, 0.66, 0.54, madeiraEscura, 0, -0.32, 0);
+  caixa(bracoD, 0.54, 0.24, 0.58, musgo, 0, -0.14, 0);
+  const cotoveloD = new THREE.Group(); cotoveloD.position.set(0, -0.66, 0); bracoD.add(cotoveloD);
+  caixa(cotoveloD, 0.54, 0.72, 0.58, madeira, 0, -0.34, 0);
+  manchasMusgo(cotoveloD, [[0.14, -0.2, 0.3, 0.28], [-0.16, -0.5, 0.3, 0.22]]);
+  caixa(cotoveloD, 0.62, 0.15, 0.66, dourado, 0, -0.58, 0);             // anel dourado 1
+  caixa(cotoveloD, 0.62, 0.15, 0.66, dourado, 0, -0.82, 0);             // anel dourado 2
+  const punho = new THREE.Group(); punho.position.set(0, -0.95, 0); cotoveloD.add(punho);
+  caixa(punho, 0.64, 0.56, 0.68, madeiraEscura, 0, -0.24, 0);
+  for (const dx of [-0.22, -0.075, 0.075, 0.22]) {
+    caixa(punho, 0.14, 0.3, 0.2, madeira, dx, -0.5, 0.18, 0, 0.5);      // dedos curvados
+    caixa(punho, 0.13, 0.12, 0.08, dourado, dx, -0.34, 0.36);           // junta brilhante
+  }
+  caixa(punho, 0.18, 0.34, 0.2, madeira, -0.36, -0.34, 0.16, 0.5, 0.4); // polegar
+  caixa(punho, 0.34, 0.2, 0.1, dourado, 0, -0.2, 0.36);                 // brilho do punho
+
+  // Polen dourado e folhinhas flutuando em volta (vida, igual VULTROX)
+  const particulas: { mesh: THREE.Mesh; fase: number; raio: number; altura: number }[] = [];
+  const polenMat = new THREE.MeshBasicMaterial({ color: '#fde68a' });
+  const folhaMat = new THREE.MeshBasicMaterial({ color: '#84cc16' });
+  for (let i = 0; i < 16; i++) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), i % 3 === 0 ? folhaMat : polenMat);
+    group.add(p);
+    particulas.push({ mesh: p, fase: i * 0.79, raio: 0.85 + (i % 4) * 0.26, altura: 0.4 + (i % 6) * 0.48 });
+  }
+  // Brilho quente no chao em volta dos pes
+  const brilhoChao = new THREE.Mesh(
+    new THREE.CircleGeometry(1.15, 24),
+    new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.14, depthWrite: false }),
+  );
+  brilhoChao.rotation.x = -Math.PI / 2; brilhoChao.position.y = 0.03;
+  group.add(brilhoChao);
+
+  let faseAndar = 0;
+  let ultimoElapsed = 0;
   return {
     group,
     animate: (elapsed, walking, hitFlash, attack) => {
-      const balanco = walking ? Math.sin(elapsed * 5.2) * 0.42 : Math.sin(elapsed * 1.6) * 0.05;
-      pernaE.rotation.x = balanco;
-      pernaD.rotation.x = -balanco;
-      bracoE.rotation.x = -balanco * 0.55;
-      // Ataque: braco de tronco levanta e desce forte
+      const dt = Math.min(0.1, Math.max(0, elapsed - ultimoElapsed));
+      ultimoElapsed = elapsed;
+      if (walking) faseAndar += dt * 6.4;
+      const f = faseAndar;
+      // Ataque: attack vai de 1 (comecou) ate 0; p = progresso 0..1
+      const p = attack > 0 ? 1 - attack : 0;
+      const golpe = attack > 0 ? Math.sin(p * Math.PI) : 0;
+      const preparo = attack > 0 ? Math.sin(Math.min(1, p * 1.6) * Math.PI * 0.5) * (1 - p) : 0;
+
+      // Pernas: balanco + joelho dobrando quando a perna vem pra frente
+      const balanco = walking ? Math.sin(f) * 0.5 : Math.sin(elapsed * 1.5) * 0.03;
+      pernas[0].quadril.rotation.x = balanco;
+      pernas[1].quadril.rotation.x = -balanco;
+      pernas[0].joelho.rotation.x = walking ? Math.max(0, -Math.cos(f)) * 0.65 : 0.04;
+      pernas[1].joelho.rotation.x = walking ? Math.max(0, Math.cos(f)) * 0.65 : 0.04;
+
+      // Corpo: sobe/desce andando, balanca de lado, respira parado,
+      // gira o tronco no golpe
+      corpo.position.y = walking ? Math.abs(Math.sin(f)) * 0.09 : Math.sin(elapsed * 1.7) * 0.025;
+      corpo.rotation.z = walking ? Math.sin(f) * 0.055 : Math.sin(elapsed * 1.3) * 0.015;
+      corpo.rotation.y = golpe * 0.38 - preparo * 0.2;
+      corpo.rotation.x = walking ? 0.06 : 0;
+      tronco.scale.set(1, 1 + Math.sin(elapsed * 1.7) * 0.012, 1);
+
+      // Cabeca patrulhando (olha pros lados), abaixa no golpe;
+      // chapeu balanca de leve
+      cabeca.rotation.y = attack > 0 ? 0 : Math.sin(elapsed * 0.55) * 0.34;
+      cabeca.rotation.x = golpe * 0.28 + (walking ? 0.05 : Math.sin(elapsed * 1.1) * 0.04);
+      chapeu.rotation.z = Math.sin(elapsed * (walking ? 6.4 : 1.7)) * (walking ? 0.05 : 0.02);
+      chapeu.rotation.x = walking ? Math.cos(f) * 0.04 : 0;
+
+      // Lenco e pontas de corda balancando com o movimento
+      const vento = walking ? 0.34 : 0.12;
+      lencoFrente.rotation.x = Math.sin(elapsed * (walking ? 6.4 : 2.2)) * vento - golpe * 0.4;
+      lencoLado.rotation.x = Math.cos(elapsed * (walking ? 6.4 : 2.2)) * vento;
+      lencoCostas.rotation.x = -Math.sin(elapsed * (walking ? 6.4 : 2.2)) * vento - (walking ? 0.18 : 0);
+      pontaCordaE.rotation.x = Math.sin(elapsed * (walking ? 6.4 : 2.6)) * vento;
+      pontaCordaD.rotation.x = Math.cos(elapsed * (walking ? 6.4 : 2.6)) * vento;
+
+      // Braco do escudo: firme andando, empurra pra frente no golpe
+      bracoE.rotation.x = (walking ? -Math.sin(f) * 0.3 : Math.sin(elapsed * 1.5) * 0.05) - golpe * 0.85;
+      bracoE.rotation.z = 0.14 + golpe * 0.1;
+      cotoveloE.rotation.x = -0.35 - golpe * 0.5;
+      escudo.rotation.x = golpe * 0.22;
+
+      // Braco do punho: balanca andando; no ataque levanta bem alto
+      // (preparo) e desce com tudo (golpe), cotovelo esticando
       bracoD.rotation.x = attack > 0
-        ? -2.1 * Math.sin(Math.min(1, attack) * Math.PI)
-        : balanco * 0.55;
-      corpo.position.y = walking ? Math.abs(Math.sin(elapsed * 5.2)) * 0.06 : Math.sin(elapsed * 1.6) * 0.02;
-      cabeca.rotation.y = Math.sin(elapsed * 0.7) * 0.12;
+        ? preparo * 1.1 - golpe * 2.35
+        : (walking ? Math.sin(f) * 0.42 : Math.sin(elapsed * 1.5) * 0.06);
+      bracoD.rotation.z = -0.16 - golpe * 0.12;
+      cotoveloD.rotation.x = attack > 0 ? -preparo * 0.9 + golpe * 0.25 : -0.18 + (walking ? Math.max(0, Math.sin(f)) * 0.3 : 0);
+      punho.rotation.x = golpe * 0.4;
+
+      // Olhos e trigo pulsando o brilho
+      const pulso = 1.05 + Math.sin(elapsed * 3.4) * 0.3 + golpe * 0.9;
+      dourado.emissiveIntensity = pulso;
+      (brilhoTrigo.material as THREE.MeshBasicMaterial).opacity = 0.13 + Math.sin(elapsed * 3.4) * 0.05 + golpe * 0.22;
+      (brilhoChao.material as THREE.MeshBasicMaterial).opacity = 0.12 + Math.sin(elapsed * 2.6) * 0.04 + golpe * 0.1;
+
+      // Polen/folhas orbitando e subindo devagar
+      for (const pt of particulas) {
+        const a = elapsed * 0.7 + pt.fase;
+        pt.mesh.position.set(
+          Math.cos(a) * pt.raio,
+          pt.altura + Math.sin(elapsed * 1.6 + pt.fase * 2) * 0.18,
+          Math.sin(a) * pt.raio,
+        );
+        pt.mesh.rotation.set(elapsed + pt.fase, elapsed * 1.2 + pt.fase, 0);
+      }
+
       for (const m of flashMats) {
         m.emissive.set(hitFlash ? '#7f1d1d' : '#000000');
         m.emissiveIntensity = hitFlash ? 0.9 : 0;
