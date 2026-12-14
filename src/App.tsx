@@ -900,6 +900,7 @@ export default function App() {
     timePhase: 'Manhã',
     pointerLocked: false,
     mouseCaptured: false,
+    mousePresoReal: false,
     weather: 'sol',
     climaTemp: 28,
     collectedTrophies: [],
@@ -4412,6 +4413,15 @@ export default function App() {
         (hud.inputSource === 'mouse' || hud.inputSource === 'teclado') && (
           <div className="pointer-events-none fixed left-1/2 top-[62%] z-20 -translate-x-1/2 rounded-lg border border-white/15 bg-slate-950/80 px-3 py-1.5 text-center text-[11px] font-semibold text-slate-100">
             🖱️ Mexeu o mouse, a visão vira sozinha — esquerdo quebra · direito coloca · WASD anda · Esc abre o menu
+          </div>
+        )}
+      {/* Diagnóstico fotografável: mouse em uso mas captura real não
+          pegou - caixinha discreta pra ele mandar print e a próxima
+          rodada não ser no escuro. Some quando a captura pega. */}
+      {entered && !menuOpen && !chatOpen && !hud.mousePresoReal &&
+        (hud.inputSource === 'mouse' || hud.inputSource === 'teclado') && (
+          <div className="pointer-events-none fixed bottom-36 left-2 z-20 max-w-[52vw] rounded-lg border border-amber-400/50 bg-slate-950/85 px-2 py-1 text-[10px] leading-snug text-amber-100">
+            🖱️ {hud.mouseDiag}
           </div>
         )}
       {entered && hud.inputSource === 'controle' && hud.gamepadConnected && (

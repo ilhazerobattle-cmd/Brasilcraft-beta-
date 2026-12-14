@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
     // reaplicamos a CADA evento de mouse dentro do mundo.
     private PointerIcon iconeCursorInvisivel = null;
     private long ultimaTentativaCapturaMs = 0;
+    private int alvoCaptura = 0;
     private volatile String diagUltimoErro = "nenhum";
     // Tela de manutencao/atualizando: progresso real do download
     // para a barra dentro do jogo (sem zip/site para o jogador).
@@ -120,7 +121,9 @@ public class MainActivity extends Activity {
                 + ":" + diagUltimoDx + ":" + diagUltimoDy
                 + ":" + (mouseCapturado ? "1" : "0")
                 + ":" + Build.VERSION.SDK_INT + ":" + focoTxt()
-                + ":" + diagCapturasOk + ":" + diagUltimaView + ":" + diagUltimoErro;
+                + ":" + diagCapturasOk + ":" + diagUltimaView + ":" + diagUltimoErro
+                + ":" + (desejoCaptura ? "1" : "0") + ":" + (cursorEscondido ? "1" : "0")
+                + ":" + diagCapturasPerdidas;
         }
 
 
@@ -180,7 +183,9 @@ public class MainActivity extends Activity {
                     + ":" + diagBotoesMouse + ":" + diagTentativasCaptura
                     + ":" + diagUltimoDx + ":" + diagUltimoDy
                     + ":" + Build.VERSION.SDK_INT + ":" + focoTxt()
-                    + ":" + diagCapturasOk + ":" + diagUltimaView + ":" + diagUltimoErro;
+                    + ":" + diagCapturasOk + ":" + diagUltimaView + ":" + diagUltimoErro
+                    + ":" + (desejoCaptura ? "1" : "0") + ":" + (cursorEscondido ? "1" : "0")
+                    + ":" + diagCapturasPerdidas;
                 // Resto fracionario fica para o proximo frame: movimento
                 // devagarinho nao some no arredondamento.
                 mouseDxAcumulado -= inteiroDx;
@@ -423,9 +428,23 @@ public class MainActivity extends Activity {
             return;
         }
         diagTentativasCaptura++;
+        // ALVO ALTERNA a cada tentativa espacada (1,5 s): video do
+        // Gilberto na mouse-fio-fixo provou que pedir SO na decorView
+        // nunca pega no Moto G9 dele (setinha visivel, captura nao).
+        // A captura do Android vai para a view com FOCO da janela -
+        // que e o WebView, nao a decor. Tentativa par: WebView (com
+        // foco garantido); impar: decor. Espacadas, uma nao cancela
+        // a outra (o erro antigo era alternar em 350 ms).
         try {
-            diagUltimaView = "decor";
-            getWindow().getDecorView().requestPointerCapture();
+            if (alvoCaptura % 2 == 0) {
+                diagUltimaView = "webview";
+                if (!webView.isFocused()) webView.requestFocus();
+                webView.requestPointerCapture();
+            } else {
+                diagUltimaView = "decor";
+                getWindow().getDecorView().requestPointerCapture();
+            }
+            alvoCaptura++;
         } catch (Exception e) {
             diagUltimoErro = e.getClass().getSimpleName();
         }
@@ -634,6 +653,24 @@ public class MainActivity extends Activity {
             } else {
                 super.setPointerIcon(icone);
             }
+        }
+
+        /** A TRAVA QUE FALTAVA (video 00:18, "mesma coisa"): quem
+         *  decide o icone do ponteiro no Android nao e setPointerIcon
+         *  - e onResolvePointerIcon, que o Chromium do WebView
+         *  sobrescreve para devolver a setinha conforme o CSS,
+         *  ignorando tudo que pusemos via setPointerIcon. Por isso
+         *  quatro rodadas de "esconder cursor" nao esconderam nada
+         *  no Moto G9. Sobrescrevendo AQUI, jogando o sistema recebe
+         *  o icone transparente direto da fonte; em menu/lobby o
+         *  Chromium resolve normal e o cursor aparece pra clicar. */
+        @Override
+        public PointerIcon onResolvePointerIcon(MotionEvent evento, int indice) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    && deveEsconderCursorSistema()) {
+                return iconeInvisivel();
+            }
+            return super.onResolvePointerIcon(evento, indice);
         }
     }
 

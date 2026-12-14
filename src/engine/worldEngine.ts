@@ -202,6 +202,8 @@ export interface HudSnapshot {
   pointerLocked: boolean;
   /** Mouse preso/capturado ou livre ja virando a visao (aviso some). */
   mouseCaptured: boolean;
+  /** Captura REAL pegou (pointer lock ou nativa), sem o mouse livre. */
+  mousePresoReal: boolean;
   weather: WeatherKind;
   /** Clima do bioma agora: temperatura em graus (dia/noite) e rotulo. */
   climaTemp: number;
@@ -1373,7 +1375,7 @@ export class BrasilWorldEngine {
     const [eventosTxt = '', diagTxt = ''] = restoTxt.split('#');
     // Diagnóstico do detector: qualquer evento nativo = mouse existe.
     if (diagTxt) {
-      const [fonte, ev, hov, bot, tent, udx, udy, sdk, foco, capturasOk, ultimaView, ultimoErro] = diagTxt.split(':');
+      const [fonte, ev, hov, bot, tent, udx, udy, sdk, foco, capturasOk, ultimaView, ultimoErro, desejo, iconeEscondido, capturasPerdidas] = diagTxt.split(':');
       const totalEv = Number(ev) || 0;
       if (totalEv > this.mouseDiagEventos || capturadoTxt === '1') {
         this.ultimoSinalMouseEm = performance.now();
@@ -1381,7 +1383,7 @@ export class BrasilWorldEngine {
         this.mouseDiagTxt =
           `ponte Android SIM · fonte ${fonte || '?'} · captura ${capturadoTxt === '1' ? 'SIM' : 'não'} · ` +
           `eventos ${ev} (hover ${hov}, botões ${bot}) · tentativas ${tent} · pegou ${capturasOk ?? '?'}x · ` +
-          `último Δ ${udx},${udy} · giro ${this.ultimoGiroGraus.toFixed(1)}° · sensibilidade ${Math.round(this.mouseSensMult * 100)}% · Android ${sdk ?? '?'} · foco ${foco ?? '?'} · view ${ultimaView ?? '?'} · erro ${ultimoErro || 'nenhum'}`;
+          `último Δ ${udx},${udy} · giro ${this.ultimoGiroGraus.toFixed(1)}° · sensibilidade ${Math.round(this.mouseSensMult * 100)}% · Android ${sdk ?? '?'} · foco ${foco ?? '?'} · view ${ultimaView ?? '?'} · desejo captura ${desejo === '1' ? 'SIM' : 'não'} · ícone escondido ${iconeEscondido === '1' ? 'SIM' : 'não'} · perdeu ${capturasPerdidas ?? '?'}x · erro ${ultimoErro || 'nenhum'}`;
         if (!this.mouseDetectado) {
           this.mouseDetectado = true;
           this.setInputSource('mouse');
@@ -15328,6 +15330,7 @@ export class BrasilWorldEngine {
       timePhase: this.getTimePhaseLabel(t),
       pointerLocked: this.pointerLocked,
       mouseCaptured: this.mouseCaptured,
+      mousePresoReal: this.mousePreso,
       weather: this.weather,
       climaTemp,
       collectedTrophies: Array.from(this.collectedTrophies),

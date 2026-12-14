@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121210,
-  "marca": "mouse-fio-fixo · 13/12",
+  "versionCode": 2026121211,
+  "marca": "mouse-fio-2 · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "MOUSE COM FIO FIXO IGUAL AO MINECRAFT, DE VERDADE! A setinha nao aparece mais no mundo: o jogo agora trava o icone do cursor na origem (o Android tentava devolver a setinha a cada movimento e ganhava a corrida) e captura o ponteiro num alvo so, sem alternar de tela nem roubar o foco do teclado. Mexer o mouse com fio gira a visao com a mira fixa no centro, sem segurar botao e sem bater na borda. Menu, bau e chat mostram o cursor pra clicar; fechou, some e gira de novo. O aviso do mouse aparece uma vez so e some. Instala por cima pra nao perder o mundo!"
+  "novidades": "MOUSE COM FIO: A SETINHA SOME DE VERDADE AGORA! Achei o furo: quem manda no icone do cursor no Android nao era onde eu estava travando - o navegador do jogo devolvia a setinha por outro caminho e ganhava sempre. Agora a trava e na fonte: no mundo o cursor nao aparece, mexer o mouse com fio gira a visao com a mira fixa no centro igual Minecraft, e a captura tenta na tela certa. Se ainda der problema, aparece uma caixinha amarela de diagnostico no canto - manda print dela que eu vejo exatamente o que teu aparelho responde. Menu, bau e chat mostram o cursor pra clicar. Instala por cima pra nao perder o mundo!"
 }
