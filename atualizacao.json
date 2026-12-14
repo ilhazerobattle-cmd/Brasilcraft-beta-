@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121230,
-  "marca": "atualiza-sozinho · 14/12",
+  "versionCode": 2026121231,
+  "marca": "pacote-arrumado · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "ATUALIZACAO SOZINHA: agora o jogo confere a versao nova sozinho no servidor, BAIXA SOZINHO em segundo plano com barrinha de progresso enquanto voce joga, e quando termina abre a instalacao por cima - sem entrar em site, sem baixar zip, sem GitHub. So o toque final que o Android exige pra instalar, e teu mundo fica salvo. Se ja estiver atualizado, nada aparece."
+  "novidades": "PACOTE ARRUMADO: corrigido o erro \"Ocorreu um problema ao analisar o pacote\" ao instalar o APK no celular - o arquivo de recursos do APK estava comprimido e o Android recusava instalar. Agora instala por cima normalmente, com a atualizacao automatica, capa de icone e link do servidor, sem apagar teu mundo."
 }
