@@ -38,6 +38,8 @@ interface LobbyNovoProps {
   onLoja: () => void;
   onRecarga: () => void;
   onAdicionar: () => void;
+  onBedWars: () => void;
+  onOneBlock: () => void;
 }
 
 const botaoBase =
@@ -354,6 +356,21 @@ export function LobbyNovo(props: LobbyNovoProps) {
         >
           ▶ Jogar agora · {props.mundoPadrao}
         </button>
+        {/* Servidores (pedido do Gilberto): Bed Wars PVP e One Block */}
+        <div className="pointer-events-none mt-[1.4vh] flex gap-2">
+          <button
+            onClick={props.onBedWars}
+            className="pointer-events-auto rounded-md border-2 border-black/70 bg-gradient-to-b from-[#ef4444] to-[#991b1b] px-3.5 py-2 text-[14px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.3),0_3px_8px_rgba(0,0,0,0.35)] active:translate-y-[2px]"
+          >
+            🛏️⚔️ Bed Wars PVP
+          </button>
+          <button
+            onClick={props.onOneBlock}
+            className="pointer-events-auto rounded-md border-2 border-black/70 bg-gradient-to-b from-[#a16207] to-[#713f12] px-3.5 py-2 text-[14px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.3),0_3px_8px_rgba(0,0,0,0.35)] active:translate-y-[2px]"
+          >
+            🧱 One Block
+          </button>
+        </div>
       </div>
 
       {/* Embaixo na esquerda: PERSONAGEM EM PE EM CIMA da opcao SKIN */}

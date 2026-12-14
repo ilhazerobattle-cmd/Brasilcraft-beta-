@@ -167,6 +167,7 @@ import {
   type ArmorLoadout,
   type ArmorSlotType,
   BIOME_TROPHIES,
+  BLOCK_IDS,
   type ChatMessage,
   type FurnaceState,
   type GameMode,
@@ -946,6 +947,7 @@ export default function App() {
     questLabel: 'Brasil Quest: entre na Dimensão Sombria',
     bossBar: null,
     telhado: null,
+    servidor: null,
     placeName: null,
   });
   useEffect(() => {
@@ -2248,6 +2250,50 @@ export default function App() {
   }, []);
 
   const enterDefaultWorld = useCallback(() => enterWorld(savedWorlds[0]), [enterWorld, savedWorlds]);
+
+  // Servidores (pedido do Gilberto): Bed Wars PVP e One Block entram
+  // como mundos separados (save/inventario proprios), sem tocar no
+  // mundo normal dele.
+  const [lojaBedWarsAberta, setLojaBedWarsAberta] = useState(false);
+  const enterServidor = useCallback((modo: 'bedwars' | 'oneblock') => {
+    enterWorld({
+      mode: 'offline',
+      seed: modo === 'bedwars' ? 'BEDWARS' : 'ONEBLOCK',
+      id: modo === 'bedwars' ? 'servidor-bedwars' : 'servidor-oneblock',
+      name: modo === 'bedwars' ? 'Servidor Bed Wars PVP' : 'Servidor One Block',
+      gameMode: 'survival',
+    });
+    if (modo === 'bedwars') {
+      // Kit da partida (inventario do servidor, nao do mundo normal)
+      const kit: Record<number, number> = {
+        [ITEM_IDS.WOOD_SWORD]: 1,
+        [ITEM_IDS.LA_BRANCA]: 48,
+        [BLOCK_IDS.WOOD_PLANKS]: 16,
+        [ITEM_IDS.WATER_BUCKET]: 1,
+        [BLOCK_IDS.BED]: 1,
+        [ITEM_IDS.MACA]: 4,
+        [ITEM_IDS.IRON_PICKAXE]: 1,
+      };
+      inventoryRef.current = kit;
+      setInventory(kit);
+      const barra = [ITEM_IDS.WOOD_SWORD, ITEM_IDS.LA_BRANCA, BLOCK_IDS.WOOD_PLANKS,
+        ITEM_IDS.WATER_BUCKET, BLOCK_IDS.BED, ITEM_IDS.MACA, ITEM_IDS.IRON_PICKAXE, 0, 0];
+      hotbarRef.current = barra;
+      setHotbar(barra);
+      setActiveSlot(0);
+      activeSlotRef.current = 0;
+      engineRef.current?.setHeldBlock(ITEM_IDS.WOOD_SWORD);
+    } else if (Object.keys(inventoryRef.current).length === 0) {
+      const kit: Record<number, number> = { [ITEM_IDS.STONE_PICKAXE]: 1, [ITEM_IDS.MACA]: 3 };
+      inventoryRef.current = kit;
+      setInventory(kit);
+      const barra = [ITEM_IDS.STONE_PICKAXE, ITEM_IDS.MACA, 0, 0, 0, 0, 0, 0, 0];
+      hotbarRef.current = barra;
+      setHotbar(barra);
+      engineRef.current?.setHeldBlock(ITEM_IDS.STONE_PICKAXE);
+    }
+    engineRef.current?.entrarServidor(modo);
+  }, [enterWorld]);
 
   // SAIR do lobby novo: fecha o app de verdade (Capacitor no celular);
   // no navegador tenta fechar a aba e avisa se nao der.
@@ -4095,6 +4141,81 @@ export default function App() {
         </div>
       )}
 
+      {/* Placar dos servidores Bed Wars / One Block */}
+      {entered && hud.servidor && (
+        <div className="pointer-events-none fixed left-1/2 top-11 z-20 -translate-x-1/2 rounded-md border-2 border-black/70 bg-slate-950/85 px-2 py-1 shadow-lg sm:top-28">
+          <div className="text-[11px] font-black tracking-wide text-white [text-shadow:1px_1px_0_#000]">
+            {hud.servidor.titulo}
+          </div>
+          {hud.servidor.linhas.map((linha) => (
+            <div key={linha} className="text-[11px] font-bold text-slate-200">{linha}</div>
+          ))}
+          {hud.servidor.modo === 'bedwars' && (
+            <button
+              onClick={() => setLojaBedWarsAberta(true)}
+              className="pointer-events-auto mt-1.5 w-full rounded-md border-2 border-black/70 bg-gradient-to-b from-[#f59e0b] to-[#b45309] px-2 py-1.5 text-[12px] font-black uppercase text-white active:translate-y-[1px]"
+            >
+              🛒 Loja Bed Wars
+            </button>
+          )}
+        </div>
+      )}
+      {entered && lojaBedWarsAberta && hud.servidor?.modo === 'bedwars' && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-slate-900/95 p-4 shadow-2xl">
+            <div className="mb-1 flex items-center justify-between">
+              <h2 className="text-base font-extrabold text-white">🛒 Loja Bed Wars</h2>
+              <button onClick={() => setLojaBedWarsAberta(false)} aria-label="Fechar loja"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950 text-slate-200">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-3 text-xs font-bold text-slate-300">
+              Você tem: ⛓️ {inventory[ITEM_IDS.IRON_INGOT] || 0} ferro · 🥇 {inventory[ITEM_IDS.GOLD_INGOT] || 0} ouro · 💎 {inventory[ITEM_IDS.DIAMOND] || 0} diamante
+            </p>
+            <div className="flex flex-col gap-2">
+              {[
+                { nome: '🧶 Lã x16 (ponte)', precoId: ITEM_IDS.IRON_INGOT, preco: 4, itemId: ITEM_IDS.LA_BRANCA, qtd: 16 },
+                { nome: '🪵 Tábuas x16', precoId: ITEM_IDS.IRON_INGOT, preco: 6, itemId: BLOCK_IDS.WOOD_PLANKS, qtd: 16 },
+                { nome: '⚔️ Espada de Ferro', precoId: ITEM_IDS.GOLD_INGOT, preco: 7, itemId: ITEM_IDS.IRON_SWORD, qtd: 1 },
+                { nome: '🛡️ Peitoral de Ferro', precoId: ITEM_IDS.GOLD_INGOT, preco: 12, itemId: ITEM_IDS.IRON_CHESTPLATE, qtd: 1 },
+                { nome: '🏹 Arco + 8 Flechas', precoId: ITEM_IDS.GOLD_INGOT, preco: 12, itemId: ITEM_IDS.ARCO, qtd: 1, extraId: ITEM_IDS.FLECHA, extraQtd: 8 },
+                { nome: '🪣 Balde de Água (MLG)', precoId: ITEM_IDS.IRON_INGOT, preco: 8, itemId: ITEM_IDS.WATER_BUCKET, qtd: 1 },
+                { nome: '🛏️ Cama (MLG)', precoId: ITEM_IDS.IRON_INGOT, preco: 6, itemId: BLOCK_IDS.BED, qtd: 1 },
+                { nome: '🍎 Maçã Dourada', precoId: ITEM_IDS.GOLD_INGOT, preco: 3, itemId: ITEM_IDS.MACA_DOURADA, qtd: 1 },
+                { nome: '💎 Espada de Diamante', precoId: ITEM_IDS.DIAMOND, preco: 4, itemId: ITEM_IDS.DIAMOND_SWORD, qtd: 1 },
+              ].map((oferta) => {
+                const tem = (inventory[oferta.precoId] || 0) >= oferta.preco;
+                const moeda = oferta.precoId === ITEM_IDS.IRON_INGOT ? 'ferro'
+                  : oferta.precoId === ITEM_IDS.GOLD_INGOT ? 'ouro' : 'diamante';
+                return (
+                  <button
+                    key={oferta.nome}
+                    disabled={!tem}
+                    onClick={() => {
+                      setInventory((prev) => {
+                        const novo = { ...prev };
+                        novo[oferta.precoId] = (novo[oferta.precoId] || 0) - oferta.preco;
+                        novo[oferta.itemId] = (novo[oferta.itemId] || 0) + oferta.qtd;
+                        if (oferta.extraId) novo[oferta.extraId] = (novo[oferta.extraId] || 0) + (oferta.extraQtd || 0);
+                        inventoryRef.current = novo;
+                        return novo;
+                      });
+                      ensureInHotbar(oferta.itemId);
+                      showToast(`Comprou ${oferta.nome}!`);
+                    }}
+                    className={`flex items-center justify-between rounded-md border-2 border-black/70 px-3 py-2 text-left text-[13px] font-black text-white ${tem ? 'bg-slate-800 active:translate-y-[1px]' : 'bg-slate-800/50 opacity-50'}`}
+                  >
+                    <span>{oferta.nome}</span>
+                    <span>{oferta.preco} {moeda}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Barra de vida do boss (Guardião Dourado / Boitatá / Rei Boitatá) */}
       {entered && hud.bossBar && (
         <div className="pointer-events-none fixed inset-x-0 top-16 z-20 flex justify-center px-4 sm:top-20">
@@ -5191,6 +5312,8 @@ export default function App() {
           onLoja={() => setLojaAberta(true)}
           onRecarga={() => setRecargaAberta(true)}
           onAdicionar={() => setAmizadeAberta(true)}
+          onBedWars={() => enterServidor('bedwars')}
+          onOneBlock={() => enterServidor('oneblock')}
         />
       )}
 

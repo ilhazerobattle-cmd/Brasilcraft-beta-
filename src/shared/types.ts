@@ -1786,7 +1786,7 @@ const LA_DEFS: [number, string, string, string][] = [
 ];
 for (const [id, name, previewColor, accentColor] of LA_DEFS) {
   ITEM_DEFS[id] = {
-    id, name, kind: 'material', tier: 0, miningSpeed: 1, placeable: false,
+    id, name, kind: 'block', tier: 0, miningSpeed: 1, placeable: true,
     previewColor, accentColor,
   };
 }
@@ -2402,6 +2402,13 @@ export function quantoCabe(inventory: Record<number, number>, itemId: number): n
 }
 
 export const BLOCK_DEFS: Record<number, BlockDef> = {
+  // Lã colocável (ponte do Bed Wars, igual Minecraft)
+  [ITEM_IDS.LA_BRANCA]: { id: ITEM_IDS.LA_BRANCA as BlockId, name: 'Lã Branca', category: 'construcao', transparent: false, solid: true, previewColor: '#f8fafc', accentColor: '#cbd5e1' },
+  [ITEM_IDS.LA_PRETA]: { id: ITEM_IDS.LA_PRETA as BlockId, name: 'Lã Preta', category: 'construcao', transparent: false, solid: true, previewColor: '#27272a', accentColor: '#52525b' },
+  [ITEM_IDS.LA_MARROM]: { id: ITEM_IDS.LA_MARROM as BlockId, name: 'Lã Marrom', category: 'construcao', transparent: false, solid: true, previewColor: '#8a5a2b', accentColor: '#5c381b' },
+  [ITEM_IDS.LA_CINZA]: { id: ITEM_IDS.LA_CINZA as BlockId, name: 'Lã Cinza', category: 'construcao', transparent: false, solid: true, previewColor: '#9ca3af', accentColor: '#6b7280' },
+  [ITEM_IDS.LA_ROSA]: { id: ITEM_IDS.LA_ROSA as BlockId, name: 'Lã Rosa', category: 'construcao', transparent: false, solid: true, previewColor: '#f9a8d4', accentColor: '#ec4899' },
+  [ITEM_IDS.LA_DOURADA]: { id: ITEM_IDS.LA_DOURADA as BlockId, name: 'Lã Dourada Rara', category: 'construcao', transparent: false, solid: true, previewColor: '#facc15', accentColor: '#b45309' },
   [BLOCK_IDS.AIR]: {
     id: 0,
     name: 'Ar',

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK_IDS, ehCabecaPistao, ehFunil, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhado, ehTelhadoNovo, infoPistao, infoTelhadoNovo, placaPressaoBase, telhadoBase } from '../shared/types.ts';
+import { BLOCK_IDS, ITEM_IDS, ehCabecaPistao, ehFunil, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhado, ehTelhadoNovo, infoPistao, infoTelhadoNovo, placaPressaoBase, telhadoBase } from '../shared/types.ts';
 
 // 16x16 grid of 16x16 pixel tiles = 256x256 texture atlas
 const TILE_PX = 16;
@@ -208,6 +208,9 @@ export const TILE_INDEX = {
   // Funil de ferro: lateral com rebite e boca escura por cima.
   FUNIL_LADO: 169,
   FUNIL_TOPO: 170,
+  // La colocavel (ponte do Bed Wars): uma textura por cor.
+  LA_BRANCA: 171, LA_PRETA: 172, LA_MARROM: 173,
+  LA_CINZA: 174, LA_ROSA: 175, LA_DOURADA: 176,
 } as const;
 
 export const TELHADO_TILES = {
@@ -226,6 +229,12 @@ export const TELHADO_TILES = {
 } as const;
 
 export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 'side'): number {
+  if (blockId === ITEM_IDS.LA_BRANCA) return TILE_INDEX.LA_BRANCA;
+  if (blockId === ITEM_IDS.LA_PRETA) return TILE_INDEX.LA_PRETA;
+  if (blockId === ITEM_IDS.LA_MARROM) return TILE_INDEX.LA_MARROM;
+  if (blockId === ITEM_IDS.LA_CINZA) return TILE_INDEX.LA_CINZA;
+  if (blockId === ITEM_IDS.LA_ROSA) return TILE_INDEX.LA_ROSA;
+  if (blockId === ITEM_IDS.LA_DOURADA) return TILE_INDEX.LA_DOURADA;
   if (ehPlacaPressao(blockId)) {
     return placaPressaoBase(blockId) === BLOCK_IDS.PLACA_PRESSAO_PEDRA
       ? TILE_INDEX.PLACA_PEDRA : TILE_INDEX.PLACA_MADEIRA;
@@ -2456,6 +2465,22 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     if (borda === 2) return '#5b6470';
     return noiseByte(x, y, 421) > 0.5 ? '#111827' : '#1f2937';
   });
+
+  // La: cachinhos macios (ruido em blocos 2x2) na cor de cada la.
+  const coresLa: [number, string, string][] = [
+    [TILE_INDEX.LA_BRANCA, '#f8fafc', '#cbd5e1'],
+    [TILE_INDEX.LA_PRETA, '#27272a', '#52525b'],
+    [TILE_INDEX.LA_MARROM, '#8a5a2b', '#5c381b'],
+    [TILE_INDEX.LA_CINZA, '#9ca3af', '#6b7280'],
+    [TILE_INDEX.LA_ROSA, '#f9a8d4', '#ec4899'],
+    [TILE_INDEX.LA_DOURADA, '#facc15', '#b45309'],
+  ];
+  for (const [tile, clara, escura] of coresLa) {
+    drawTile(ctx, tile, (x, y) => {
+      const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 430 + tile);
+      return r > 0.55 ? clara : escura;
+    });
+  }
 
   const atlasTexture = new THREE.CanvasTexture(canvas);
   atlasTexture.colorSpace = THREE.SRGBColorSpace;

@@ -51,6 +51,12 @@ export interface BiomeInfo {
   climaRotulo: string;
   chanceChuva: number;
   quedaNoite: number;
+  /** Reforma dos biomas (14/12): cor do ceu de dia, neblina e
+   *  particula ambiente do clima real de cada bioma. Cores naturais,
+   *  sem saturacao exagerada (qualidade tipo Minecraft). */
+  corCeu: string;
+  neblina: number;
+  particula: 'folhas' | 'poeira' | 'neve' | 'vagalumes' | 'cinzas' | 'nenhuma';
 }
 
 export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
@@ -60,6 +66,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Praça, campinho e pista de pouso',
     accent: '#22c55e',
     temperatura: 28, climaRotulo: 'Morno', chanceChuva: 1, quedaNoite: 6,
+    corCeu: '#9fd0f2', neblina: 0.0031, particula: 'nenhuma',
   },
   praia: {
     id: 'praia',
@@ -67,6 +74,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Areia dourada, mar azul e coqueirais',
     accent: '#06b6d4',
     temperatura: 30, climaRotulo: 'Quente', chanceChuva: 0.8, quedaNoite: 4,
+    corCeu: '#a8dcf5', neblina: 0.0028, particula: 'nenhuma',
   },
   amazonia: {
     id: 'amazonia',
@@ -74,6 +82,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Ipês floridos, pau-brasil e rios',
     accent: '#eab308',
     temperatura: 31, climaRotulo: 'Quente e úmido', chanceChuva: 2.2, quedaNoite: 4,
+    corCeu: '#bfe3d8', neblina: 0.0052, particula: 'folhas',
   },
   sertao: {
     id: 'sertao',
@@ -81,6 +90,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Caatinga, mandacaru e terra rachada',
     accent: '#ea580c',
     temperatura: 36, climaRotulo: 'Quente e seco', chanceChuva: 0.12, quedaNoite: 10,
+    corCeu: '#f2e3c2', neblina: 0.0044, particula: 'poeira',
   },
   serra: {
     id: 'serra',
@@ -88,6 +98,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Montanhas altas, picos nevados e araucárias',
     accent: '#10b981',
     temperatura: 16, climaRotulo: 'Frio', chanceChuva: 0.9, quedaNoite: 7,
+    corCeu: '#c7dcf2', neblina: 0.0048, particula: 'neve',
   },
   pantanal: {
     id: 'pantanal',
@@ -95,6 +106,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Planície alagada e rios de águas calmas',
     accent: '#0d9488',
     temperatura: 30, climaRotulo: 'Quente e úmido', chanceChuva: 1.5, quedaNoite: 5,
+    corCeu: '#c4e6da', neblina: 0.0058, particula: 'vagalumes',
   },
   pampa: {
     id: 'pampa',
@@ -102,6 +114,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Campos do Sul e coxilhas',
     accent: '#65a30d',
     temperatura: 20, climaRotulo: 'Fresco', chanceChuva: 0.9, quedaNoite: 6,
+    corCeu: '#b9dcf0', neblina: 0.0032, particula: 'nenhuma',
   },
   cerrado: {
     id: 'cerrado',
@@ -109,6 +122,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Savana com chapadas e buritis',
     accent: '#ca8a04',
     temperatura: 29, climaRotulo: 'Quente e seco', chanceChuva: 0.45, quedaNoite: 8,
+    corCeu: '#eeddba', neblina: 0.0039, particula: 'poeira',
   },
   'mata-atlantica': {
     id: 'mata-atlantica',
@@ -116,6 +130,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Floresta costeira de morros verdes',
     accent: '#15803d',
     temperatura: 24, climaRotulo: 'Morno e úmido', chanceChuva: 1.6, quedaNoite: 5,
+    corCeu: '#b8e0d2', neblina: 0.005, particula: 'folhas',
   },
   caatinga: {
     id: 'caatinga',
@@ -123,6 +138,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Sertão nordestino de terra seca',
     accent: '#b45309',
     temperatura: 35, climaRotulo: 'Quente e seco', chanceChuva: 0.15, quedaNoite: 10,
+    corCeu: '#f0dfbc', neblina: 0.0044, particula: 'poeira',
   },
   deserto: {
     id: 'deserto',
@@ -130,6 +146,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Dunas, cactos e um oásis escondido',
     accent: '#eab308',
     temperatura: 42, climaRotulo: 'Calorão seco', chanceChuva: 0.02, quedaNoite: 15,
+    corCeu: '#f5e3b8', neblina: 0.0048, particula: 'poeira',
   },
   vulcao: {
     id: 'vulcao',
@@ -137,6 +154,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Bioma vulcânico com lava, cinzas e cratera',
     accent: '#ea580c',
     temperatura: 40, climaRotulo: 'Calor de vulcão', chanceChuva: 0.05, quedaNoite: 6,
+    corCeu: '#d8c9bd', neblina: 0.0055, particula: 'cinzas',
   },
 };
 
@@ -1660,6 +1678,30 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
                 : r > 0.55 ? BLOCK_IDS.TERRA_VERMELHA
                 : BLOCK_IDS.TERRA_RACHADA;
             }
+          } else if (biome === 'cerrado') {
+            // Cerrado real: terra vermelha entre o capim, manchas secas
+            const mancha = fbm2D(wx * 0.05 + 31.1, wz * 0.05 - 17.7, 2);
+            block = mancha > 0.66 ? BLOCK_IDS.TERRA_VERMELHA
+              : mancha < 0.34 ? BLOCK_IDS.DIRT : BLOCK_IDS.GRASS;
+          } else if (biome === 'pantanal') {
+            // Pantanal: lama e terra molhada na beira da agua
+            block = h <= WATER_LEVEL + 2
+              ? (hash2D(wx * 3, wz * 3) > 0.4 ? BLOCK_IDS.DIRT : BLOCK_IDS.GRASS)
+              : BLOCK_IDS.GRASS;
+          } else if (biome === 'amazonia' || biome === 'mata-atlantica') {
+            // Chao da mata: serapilheira (terra) em manchas sob as copas
+            const mancha = fbm2D(wx * 0.06 - 9.3, wz * 0.06 + 23.9, 2);
+            block = mancha > 0.7 ? BLOCK_IDS.DIRT : BLOCK_IDS.GRASS;
+          } else if (biome === 'pampa') {
+            // Pampa: campo limpo com manchinhas de terra nas coxilhas
+            block = hash2D(wx * 5, wz * 5) > 0.96 ? BLOCK_IDS.DIRT : BLOCK_IDS.GRASS;
+          } else if (biome === 'serra') {
+            // Serra: pedra exposta e neve descendo um pouco mais
+            block = h >= 38 ? BLOCK_IDS.SNOW_PEAK
+              : steepCliff || hash2D(wx * 3, wz * 3) > 0.9 ? BLOCK_IDS.STONE
+              : BLOCK_IDS.GRASS;
+          } else if (biome === 'vulcao') {
+            block = hash2D(wx * 3 + 1, wz * 3 + 2) > 0.45 ? BLOCK_IDS.BASALT : BLOCK_IDS.STONE;
           } else {
             block = BLOCK_IDS.GRASS;
           }
@@ -2404,6 +2446,46 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         for (let i = 1; i <= alturaCana; i++) {
           setLocal(blocks, cx, cz, wx, h + i, wz, BLOCK_IDS.CANA_ACUCAR_BLOCO, false);
         }
+      }
+    }
+  }
+
+  // 3e. Reforma dos biomas (14/12): vegetacao/chao de cada bioma
+  // real, esparso e deterministico (custo zero de FPS: nasce na
+  // geracao, sem entidade nova). Arbusto de folha, pedra solta,
+  // arbusto seco e cacto conforme o clima de cada lugar.
+  for (let wx = startX - 1; wx < startX + CHUNK_SIZE + 1; wx++) {
+    yield; // fatia anti-congelamento
+    for (let wz = startZ - 1; wz < startZ + CHUNK_SIZE + 1; wz++) {
+      if (wx >= -21 && wx <= 55 && wz >= -37 && wz <= 21) continue;
+      if (wx >= -60 && wx <= 60 && wz >= -230 && wz <= -110) continue;
+      if (wz >= 4 && wz <= 11 && wx >= -122 && wx <= 74) continue;
+      if (wx >= -125 && wx <= -100 && wz >= 4 && wz <= 26) continue;
+      const biome = getBiomeAt(wx, wz);
+      const h = getTerrainHeight(wx, wz);
+      if (h <= WATER_LEVEL || h >= 40) continue;
+      const r = hash2D(wx * 23 + 9, wz * 27 - 4);
+      const por = (bloco: number) => setLocal(blocks, cx, cz, wx, h + 1, wz, bloco, false);
+      if (biome === 'amazonia' || biome === 'mata-atlantica') {
+        if (r < 0.05) por(BLOCK_IDS.LEAVES_GREEN); // arbusto da mata
+        else if (r < 0.058) por(BLOCK_IDS.COGUMELO_SOMBRIO);
+      } else if (biome === 'pantanal') {
+        if (r < 0.035) por(BLOCK_IDS.LEAVES_GREEN);
+        else if (r < 0.05 && h <= WATER_LEVEL + 2) por(BLOCK_IDS.ARBUSTO_SECO);
+      } else if (biome === 'cerrado') {
+        if (r < 0.03) por(BLOCK_IDS.ARBUSTO_SECO); // capim seco do cerrado
+        else if (r < 0.042) por(BLOCK_IDS.PEDRA_QUEBRADA);
+        else if (r < 0.05) por(BLOCK_IDS.LEAVES_IPE_YELLOW);
+      } else if (biome === 'pampa') {
+        if (r < 0.012) por(BLOCK_IDS.ARBUSTO_SECO);
+        else if (r < 0.016) por(BLOCK_IDS.PEDRA_QUEBRADA);
+      } else if (biome === 'serra') {
+        if (r < 0.03) por(BLOCK_IDS.PEDRA_QUEBRADA); // pedra solta da serra
+        else if (r < 0.04 && h < 34) por(BLOCK_IDS.LEAVES_GREEN);
+      } else if (biome === 'praia') {
+        if (r < 0.015 && h > WATER_LEVEL + 1) por(BLOCK_IDS.ARBUSTO_SECO); // restinga
+      } else if (biome === 'vulcao') {
+        if (r < 0.035) por(BLOCK_IDS.BASALT); // pedra vulcanica solta
       }
     }
   }
@@ -3159,13 +3241,38 @@ export function getPlaceAt(x: number, z: number): string | null {
 
 
 // ---------- Dimensões (Tesouro e Sombria) ----------
-export type DimensionId = 'overworld' | 'tesouro' | 'sombria';
+export type DimensionId = 'overworld' | 'tesouro' | 'sombria' | 'bedwars' | 'oneblock';
 
 export const DIM_NAMES: Record<DimensionId, string> = {
   overworld: 'Mundo Aberto',
   tesouro: 'Dimensão do Tesouro',
   sombria: 'Dimensão Sombria',
+  bedwars: 'Servidor Bed Wars PVP',
+  oneblock: 'Servidor One Block',
 };
+
+// --- Servidores (pedido do Gilberto 14/12): Bed Wars PVP e One Block ---
+// Ilhas do Bed Wars: jogador (verde) a oeste, 3 bots (vermelho, azul,
+// amarelo) e ilha do meio com diamante/esmeralda. Chao das ilhas y=30.
+export const BEDWARS_Y = 30;
+export interface BedwarsIlha {
+  time: string; nome: string; cor: string;
+  cx: number; cz: number;
+  cama: { x: number; y: number; z: number }[];
+  spawn: { x: number; y: number; z: number };
+  gerador: { x: number; y: number; z: number };
+}
+export const BEDWARS_ILHAS: BedwarsIlha[] = [
+  { time: 'verde', nome: 'Verde (você)', cor: '#22c55e', cx: -28, cz: 0,
+    cama: [{x:-31,y:31,z:0},{x:-32,y:31,z:0}], spawn: {x:-27.5,y:31.1,z:0.5}, gerador: {x:-28,y:31,z:3} },
+  { time: 'vermelho', nome: 'Vermelho', cor: '#ef4444', cx: 28, cz: 0,
+    cama: [{x:31,y:31,z:0},{x:32,y:31,z:0}], spawn: {x:28.5,y:31.1,z:0.5}, gerador: {x:28,y:31,z:3} },
+  { time: 'azul', nome: 'Azul', cor: '#3b82f6', cx: 0, cz: -28,
+    cama: [{x:0,y:31,z:-31},{x:0,y:31,z:-32}], spawn: {x:0.5,y:31.1,z:-27.5}, gerador: {x:3,y:31,z:-28} },
+  { time: 'amarelo', nome: 'Amarelo', cor: '#eab308', cx: 0, cz: 28,
+    cama: [{x:0,y:31,z:31},{x:0,y:31,z:32}], spawn: {x:0.5,y:31.1,z:28.5}, gerador: {x:3,y:31,z:28} },
+];
+export const ONEBLOCK_BLOCO = { x: 0, y: 30, z: 0 };
 
 export const DIM_SPAWN: Record<DimensionId, { x: number; z: number }> = {
   // Spawn do overworld longe da vila: (-70,-70) fica na Amazônia, fora da
@@ -3173,6 +3280,8 @@ export const DIM_SPAWN: Record<DimensionId, { x: number; z: number }> = {
   overworld: { x: -70, z: -70 },
   tesouro: { x: -1.5, z: 0.5 },
   sombria: { x: -15.5, z: 0.5 },
+  bedwars: { x: -27.5, z: 0.5 },
+  oneblock: { x: 0.5, z: 0.5 },
 };
 
 export const PORTAL_TARGETS: Record<number, DimensionId> = {
@@ -3204,7 +3313,69 @@ function* generateDimensionChunkSteps(cx: number, cz: number, dim: DimensionId):
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = startZ + lz;
 
-      if (dim === 'tesouro') {
+      if (dim === 'oneblock') {
+        // UM bloco flutuante so: o resto e vazio (a ilha cresce com
+        // os blocos que o jogador pega quebrando ele).
+        if (wx === ONEBLOCK_BLOCO.x && wz === ONEBLOCK_BLOCO.z) {
+          put(lx, ONEBLOCK_BLOCO.y, lz, BLOCK_IDS.GRASS);
+        }
+      } else if (dim === 'bedwars') {
+        // Ilhas flutuantes dos times + ilha do meio (diamante/esmeralda)
+        const ilhas = [...BEDWARS_ILHAS.map((i) => ({ cx: i.cx, cz: i.cz, r: 6.2, meio: false })),
+          { cx: 0, cz: 0, r: 7.2, meio: true }];
+        for (const ilha of ilhas) {
+          const d = Math.hypot(wx - ilha.cx, wz - ilha.cz);
+          if (d > ilha.r) continue;
+          // topo + barriga afunilando pra baixo (ilha flutuante)
+          put(lx, BEDWARS_Y, lz, ilha.meio ? BLOCK_IDS.PEDRA_CLARA : BLOCK_IDS.GRASS);
+          put(lx, BEDWARS_Y - 1, lz, BLOCK_IDS.DIRT);
+          const fundura = Math.max(0, Math.round((ilha.r - d) * 0.9));
+          for (let k = 2; k <= 2 + fundura; k++) {
+            put(lx, BEDWARS_Y - k, lz, k > 4 ? BLOCK_IDS.PEDRA_PROFUNDA : BLOCK_IDS.STONE);
+          }
+          if (ilha.meio) {
+            // pilares de minerio no meio: diamante e esmeralda
+            if ((wx === -3 || wx === 3) && wz === 0) {
+              put(lx, BEDWARS_Y + 1, lz, BLOCK_IDS.DIAMOND_ORE);
+              put(lx, BEDWARS_Y + 2, lz, BLOCK_IDS.DIAMOND_ORE);
+            }
+            if (wx === 0 && (wz === -3 || wz === 3)) {
+              put(lx, BEDWARS_Y + 1, lz, BLOCK_IDS.EMERALD_ORE);
+              put(lx, BEDWARS_Y + 2, lz, BLOCK_IDS.EMERALD_ORE);
+            }
+            if (wx === 0 && wz === 0) put(lx, BEDWARS_Y + 1, lz, BLOCK_IDS.LANTERN);
+          }
+        }
+        // cama, protecao de tabua, bau, gerador e lampiao de cada time
+        for (const ilha of BEDWARS_ILHAS) {
+          const [pe, cab] = ilha.cama;
+          if (wx === pe.x && wz === pe.z) put(lx, pe.y, lz, BLOCK_IDS.BED);
+          if (wx === cab.x && wz === cab.z) put(lx, cab.y, lz, BLOCK_IDS.BED_CABECEIRA);
+          // muretinha de tabua em volta da cama (protege a cama)
+          const dxC = Math.sign(cab.x - pe.x), dzC = Math.sign(cab.z - pe.z);
+          const laterais: [number, number][] = dzC === 0
+            ? [[pe.x, pe.z - 1], [pe.x, pe.z + 1], [cab.x, cab.z - 1], [cab.x, cab.z + 1], [cab.x + dxC, cab.z]]
+            : [[pe.x - 1, pe.z], [pe.x + 1, pe.z], [cab.x - 1, cab.z], [cab.x + 1, cab.z], [cab.x, cab.z + dzC]];
+          for (const [mx, mz] of laterais) {
+            if (wx === mx && wz === mz) {
+              put(lx, BEDWARS_Y + 1, lz, BLOCK_IDS.WOOD_PLANKS);
+              put(lx, BEDWARS_Y + 2, lz, BLOCK_IDS.WOOD_PLANKS);
+            }
+          }
+          if (wx === ilha.gerador.x && wz === ilha.gerador.z) {
+            put(lx, BEDWARS_Y + 1, lz, BLOCK_IDS.GOLD_EMERALD);
+          }
+          const bx = ilha.cx + (ilha.cx === 0 ? -3 : 0);
+          const bz = ilha.cz + (ilha.cz === 0 ? -3 : 0);
+          if (wx === bx && wz === bz) put(lx, BEDWARS_Y + 1, lz, BLOCK_IDS.CHEST);
+          const lx2 = ilha.cx + (ilha.cx === 0 ? 4 : 0);
+          const lz2 = ilha.cz + (ilha.cz === 0 ? 4 : 0);
+          if (wx === lx2 && wz === lz2) {
+            put(lx, BEDWARS_Y + 1, lz, BLOCK_IDS.LOG_PAU_BRASIL);
+            put(lx, BEDWARS_Y + 2, lz, BLOCK_IDS.LANTERN);
+          }
+        }
+      } else if (dim === 'tesouro') {
         // Ilhas flutuantes com minérios; o vazio entre elas é perigoso
         const spawnDist = Math.hypot(wx + 1.5, wz - 0.5);
         // Arena do Guardião Dourado: ilha dourada grande colada na ilha
