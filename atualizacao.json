@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121209,
-  "marca": "mobilador-mouse-fixo · 13/12",
+  "versionCode": 2026121210,
+  "marca": "mouse-fio-fixo · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "MOBILADOR: MOUSE FIXO IGUAL AO MINECRAFT! Mira fixa no centro, mouse capturado e invisivel, mover o mouse gira a visao em todas as direcoes sem segurar botao e sem bater na borda. Arrumado o detector que falhava: mouse Bluetooth/USB que o Android nao classificava como mouse agora e reconhecido (hover, eixo relativo e botao contam), e se o delta nativo nao vier o movimento web gira a visao de reserva - nenhum caminho deixa o mobilador sem virar a visao. E a atualizacao dentro do jogo tambem foi arrumada: nao da mais erro em 0% quando a versao nova ainda esta sendo preparada, tenta de novo sozinha mostrando barra, porcentagem e MB, confere a versao baixada antes de instalar por cima e erro mostra o motivo com botao Tentar de novo. Instala por cima pra nao perder o mundo!"
+  "novidades": "MOUSE COM FIO FIXO IGUAL AO MINECRAFT, DE VERDADE! A setinha nao aparece mais no mundo: o jogo agora trava o icone do cursor na origem (o Android tentava devolver a setinha a cada movimento e ganhava a corrida) e captura o ponteiro num alvo so, sem alternar de tela nem roubar o foco do teclado. Mexer o mouse com fio gira a visao com a mira fixa no centro, sem segurar botao e sem bater na borda. Menu, bau e chat mostram o cursor pra clicar; fechou, some e gira de novo. O aviso do mouse aparece uma vez so e some. Instala por cima pra nao perder o mundo!"
 }

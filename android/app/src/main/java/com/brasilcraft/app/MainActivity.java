@@ -404,47 +404,31 @@ public class MainActivity extends Activity {
     private void tentarCapturarMouse() {
         if (webView == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         if (mouseCapturado || !desejoCaptura) return;
-        // Freio: antes CADA hover chamava aqui e postava outra
-        // tentativa na decorView 350 ms depois - centenas de pedidos
-        // e trocas de foco por segundo, engasgando o giro. No maximo
-        // uma tentativa a cada 700 ms.
+        // Captura nativa num alvo SO: a decorView (raiz da janela).
+        // Antes alternava WebView -> decor 350 ms depois, com
+        // requestFocus no meio: o segundo pedido cancelava o
+        // primeiro e a captura nunca pegava no Moto G9, sobrando o
+        // mouse livre com setinha. Pointer capture pede foco da
+        // JANELA, nao da view - nada de roubar foco do WebView
+        // (WASD/chat continuam vivos).
         long agora = android.os.SystemClock.uptimeMillis();
-        if (agora - ultimaTentativaCapturaMs < 700) {
-            // Mesmo com freio, o cursor invisível reaplica na hora:
-            // voltar de permissão/mapa/morte devolvia a setinha e o
-            // freio fazia ela ficar aparecendo no jogo.
+        if (agora - ultimaTentativaCapturaMs < 1500) {
             aplicarCursorNativo();
             return;
         }
         ultimaTentativaCapturaMs = agora;
+        aplicarCursorNativo();
+        if (!hasWindowFocus()) {
+            diagUltimaView = "decor-sem-foco-janela";
+            return;
+        }
         diagTentativasCaptura++;
         try {
-            webView.setFocusable(true);
-            webView.setFocusableInTouchMode(true);
-            boolean foco = webView.requestFocus();
-            diagUltimaView = "webview" + (foco ? "" : "-semfoco");
-            webView.requestPointerCapture();
+            diagUltimaView = "decor";
+            getWindow().getDecorView().requestPointerCapture();
         } catch (Exception e) {
             diagUltimoErro = e.getClass().getSimpleName();
         }
-        aplicarCursorNativo();
-        webView.postDelayed(() -> {
-            if (!desejoCaptura || mouseCapturado) return;
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-            diagTentativasCaptura++;
-            try {
-                View decor = getWindow().getDecorView();
-                // NAO pede foco para a decor: foco nela matava o
-                // teclado dentro do WebView (WASD/chat mortos depois
-                // da tentativa). Captura de ponteiro pede foco da
-                // JANELA, nao da view - a decor captura sem roubar.
-                diagUltimaView = "decor";
-                decor.requestPointerCapture();
-            } catch (Exception e) {
-                diagUltimoErro = e.getClass().getSimpleName();
-            }
-            aplicarCursorNativo();
-        }, 350);
     }
 
     private boolean ehMouse(MotionEvent e) {
@@ -577,7 +561,13 @@ public class MainActivity extends Activity {
             // menus o evento segue normal para clicar nos botoes.
             if (desejoCaptura) return true;
         }
-        return super.dispatchGenericMotionEvent(e);
+        boolean tratado = super.dispatchGenericMotionEvent(e);
+        // Depois do WebView processar o hover (e tentar por a
+        // setinha dele), reaplica o invisivel no fim da fila.
+        if (desejoCaptura && webView != null) {
+            webView.post(() -> aplicarCursorNativo());
+        }
+        return tratado;
     }
 
     @Override
@@ -609,6 +599,44 @@ public class MainActivity extends Activity {
         return super.dispatchTouchEvent(e);
     }
 
+    /** Icone transparente reutilizavel (24x24: bitmap 1x1 era
+     *  ignorado/escalado em alguns aparelhos). */
+    private PointerIcon iconeInvisivel() {
+        if (iconeCursorInvisivel == null) {
+            try {
+                Bitmap transparente = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888);
+                iconeCursorInvisivel = PointerIcon.create(transparente, 0, 0);
+            } catch (Exception ignored) {
+                iconeCursorInvisivel = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL);
+            }
+        }
+        return iconeCursorInvisivel;
+    }
+
+    private boolean deveEsconderCursorSistema() {
+        return cursorEscondido || desejoCaptura;
+    }
+
+    /** WebView que NAO deixa a setinha voltar: o Chromium chama
+     *  setPointerIcon a cada hover conforme o CSS, DEPOIS do nosso
+     *  dispatch - reaplicar o invisivel antes era uma corrida perdida
+     *  (video do Gilberto: setinha andando na hotbar). Aqui a trava e
+     *  na origem: jogando, qualquer icone que tentem por vira o
+     *  transparente; em menu/lobby o cursor normal passa. */
+    private class WebViewBrasilcraft extends WebView {
+        WebViewBrasilcraft(Context contexto) { super(contexto); }
+
+        @Override
+        public void setPointerIcon(PointerIcon icone) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    && deveEsconderCursorSistema()) {
+                super.setPointerIcon(iconeInvisivel());
+            } else {
+                super.setPointerIcon(icone);
+            }
+        }
+    }
+
     private void aplicarCursorNativo() {
         if (webView == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return;
         // Dentro do mundo (desejo de captura) o cursor some MESMO se a
@@ -621,19 +649,8 @@ public class MainActivity extends Activity {
         // para menu/bau/morte, o cursor volta mesmo se a captura
         // ainda nao confirmou a saida; jogando, some mesmo se a
         // captura nunca pegar neste aparelho.
-        boolean esconder = cursorEscondido || desejoCaptura;
-        PointerIcon icone = null;
-        if (esconder) {
-            if (iconeCursorInvisivel == null) {
-                try {
-                    Bitmap transparente = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
-                    iconeCursorInvisivel = PointerIcon.create(transparente, 0, 0);
-                } catch (Exception ignored) {
-                    iconeCursorInvisivel = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL);
-                }
-            }
-            icone = iconeCursorInvisivel;
-        }
+        boolean esconder = deveEsconderCursorSistema();
+        PointerIcon icone = esconder ? iconeInvisivel() : null;
         try { webView.setPointerIcon(icone); } catch (Exception ignored) {}
         try { getWindow().getDecorView().setPointerIcon(icone); } catch (Exception ignored) {}
         try {
@@ -682,7 +699,7 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemUI();
 
-        webView = new WebView(this);
+        webView = new WebViewBrasilcraft(this);
         setContentView(webView);
 
         WebSettings settings = webView.getSettings();

@@ -369,6 +369,10 @@ export default function App() {
   const chatInputRef = useRef<HTMLInputElement | null>(null);
 
   const [entered, setEntered] = useState(false);
+  // Dica do mouse aparece UMA vez por sessao (5 s) e some: ficava
+  // presa na tela enquanto a captura nao pegava e atrapalhava.
+  const [dicaMouseVista, setDicaMouseVista] = useState(false);
+  const dicaMouseTimerRef = useRef<number | null>(null);
   // Atualização automática: confere sozinho ao abrir e de tempos em
   // tempos, no lobby e na partida, sem sair do jogo. Sem internet,
   // simplesmente não avisa e não trava nada.
@@ -939,6 +943,12 @@ export default function App() {
     telhado: null,
     placeName: null,
   });
+  useEffect(() => {
+    if (!entered || dicaMouseVista) return;
+    if (hud.inputSource !== 'mouse' && hud.inputSource !== 'teclado') return;
+    if (dicaMouseTimerRef.current != null) return;
+    dicaMouseTimerRef.current = window.setTimeout(() => setDicaMouseVista(true), 5000);
+  }, [entered, dicaMouseVista, hud.inputSource]);
 
   // Nome do lugar no canto: quando o jogador entra num lugar com nome
   // (vila, pântano, vulcão, mina, cemitério...), o nome aparece no canto
@@ -4398,7 +4408,7 @@ export default function App() {
       )}
 
       {/* Mouse/teclado detectado e mouse ainda solto: dica igual Minecraft */}
-      {entered && !menuOpen && !chatOpen && !hud.mouseCaptured &&
+      {entered && !menuOpen && !chatOpen && !hud.mouseCaptured && !dicaMouseVista &&
         (hud.inputSource === 'mouse' || hud.inputSource === 'teclado') && (
           <div className="pointer-events-none fixed left-1/2 top-[62%] z-20 -translate-x-1/2 rounded-lg border border-white/15 bg-slate-950/80 px-3 py-1.5 text-center text-[11px] font-semibold text-slate-100">
             🖱️ Mexeu o mouse, a visão vira sozinha — esquerdo quebra · direito coloca · WASD anda · Esc abre o menu
