@@ -3,7 +3,6 @@ package com.brasilcraft.app;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -20,6 +19,9 @@ import android.app.PendingIntent;
 import android.content.pm.PackageInstaller;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.PackageInfo;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.MotionEvent;
@@ -85,7 +87,10 @@ public class MainActivity extends Activity {
     // Tela de manutencao/atualizando: progresso real do download
     // para a barra dentro do jogo (sem zip/site para o jogador).
     private volatile String atualizacaoEstado = "parado";
-    private volatile long atualizacaoId = -1;
+    private volatile long atualizacaoBaixado = 0;
+    private volatile long atualizacaoTotal = 0;
+    private volatile String atualizacaoMotivo = "";
+    private volatile int atualizacaoGeracao = 0;
 
     public class MouseBridge {
         @JavascriptInterface
@@ -119,81 +124,40 @@ public class MainActivity extends Activity {
         }
 
 
-        /** Atualizacao automatica: baixa o APK novo pelo DownloadManager
-         *  e, quando terminar, abre o instalador do Android para
-         *  instalar POR CIMA (o mundo salvo fica). O Android ainda pede
-         *  um toque de confirmacao - isso nenhum app pula. */
+        /** Atualizacao automatica: baixa o APK novo e abre a instalacao
+         *  por cima (o mundo salvo fica). Download NATIVO proprio, sem
+         *  DownloadManager: o caminho antigo nao lia status/motivo,
+         *  tratava download FALHADO como pronto e tentava descompactar
+         *  arquivo vazio -> "erro ao baixar 0%" na tela do Gilberto.
+         *  Causa real da falha: o atualizacao.json anuncia a versao no
+         *  push, mas o APK do Actions so existe minutos depois; tocar
+         *  Atualizar nessa janela dava 404 (ou baixava o APK da versao
+         *  anterior). Agora: 404/versao antiga = estado "preparando"
+         *  com nova tentativa automatica, alternando a URL principal
+         *  (release direta) e a reserva (nightly.link), conferindo o
+         *  versionCode do APK baixado antes de instalar. */
         @JavascriptInterface
         public boolean baixarEInstalarApk(String url) {
-            if (url == null || !url.startsWith("https://")) return false;
-            try {
-                // O link atual e um ZIP do artefato do Actions (com o
-                // app-debug.apk dentro): baixa o zip, extrai e instala
-                // dentro do jogo, sem abrir site nenhum. Link .apk
-                // direto continua funcionando pelo caminho antigo.
-                final boolean ehZip = url.toLowerCase().contains(".zip");
-                final File destino = new File(getExternalFilesDir(null),
-                    ehZip ? "brasilcraft-atualizacao.zip" : "brasilcraft-atualizacao.apk");
-                if (destino.exists()) destino.delete();
-                DownloadManager.Request pedido = new DownloadManager.Request(Uri.parse(url));
-                pedido.setTitle("BrasilCraft - atualizacao");
-                pedido.setDescription("Baixando a versao nova do jogo");
-                pedido.setNotificationVisibility(
-                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                pedido.setDestinationUri(Uri.fromFile(destino));
-                pedido.setMimeType(ehZip ? "application/zip" : "application/vnd.android.package-archive");
-                final DownloadManager dm =
-                    (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-                final long idDownload = dm.enqueue(pedido);
-                atualizacaoId = idDownload;
-                atualizacaoEstado = "baixando";
-                BroadcastReceiver receptor = new BroadcastReceiver() {
-                    @Override
-                    public void onReceive(Context contexto, Intent intent) {
-                        long id = intent.getLongExtra(
-                            DownloadManager.EXTRA_DOWNLOAD_ID, -1);
-                        if (id != idDownload) return;
-                        try { unregisterReceiver(this); } catch (Exception ignored) {}
-                        atualizacaoEstado = "instalando";
-                        if (ehZip) extrairEInstalar(destino);
-                        else abrirInstalador(dm, idDownload);
-                    }
-                };
-                if (Build.VERSION.SDK_INT >= 33) {
-                    registerReceiver(receptor,
-                        new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-                        Context.RECEIVER_EXPORTED);
-                } else {
-                    registerReceiver(receptor,
-                        new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
-                }
-                return true;
-            } catch (Exception e) {
-                diagUltimoErro = e.getClass().getSimpleName();
-                return false;
-            }
+            return baixarEInstalarApk2(url, "", 0);
         }
 
-        /** "estado,baixado,total" para a tela Manutencao - atualizando. */
+        @JavascriptInterface
+        public boolean baixarEInstalarApk2(String url, String reserva, int versionCodeEsperado) {
+            if (url == null || !url.startsWith("https://")) return false;
+            final int geracao = ++atualizacaoGeracao;
+            atualizacaoEstado = "baixando";
+            atualizacaoBaixado = 0;
+            atualizacaoTotal = 0;
+            atualizacaoMotivo = "";
+            new Thread(() -> baixarAtualizacao(url, reserva, versionCodeEsperado, geracao)).start();
+            return true;
+        }
+
+        /** "estado,baixado,total,motivo" para a tela de atualizacao. */
         @JavascriptInterface
         public String getProgressoAtualizacao() {
-            long baixado = 0;
-            long total = 0;
-            try {
-                if (atualizacaoId >= 0) {
-                    DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-                    android.database.Cursor c = dm.query(
-                        new DownloadManager.Query().setFilterById(atualizacaoId));
-                    if (c != null && c.moveToFirst()) {
-                        baixado = c.getLong(c.getColumnIndexOrThrow(
-                            DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
-                        total = c.getLong(c.getColumnIndexOrThrow(
-                            DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
-                    }
-                    if (c != null) c.close();
-                }
-            } catch (Exception ignored) {}
-            return atualizacaoEstado + "," + baixado + "," + total;
+            return atualizacaoEstado + "," + atualizacaoBaixado + ","
+                + atualizacaoTotal + "," + atualizacaoMotivo;
         }
 
         @JavascriptInterface
@@ -230,69 +194,194 @@ public class MainActivity extends Activity {
     /** Pede a captura com foco garantido; chamado ao entrar no mundo,
      *  a cada hover/botao do mouse e quando a janela volta o foco -
      *  requestPointerCapture sem foco falha em silencio. */
-    /** Extrai o app-debug.apk do zip baixado e instala por cima pelo
-     *  PackageInstaller do proprio Android (sem abrir site, sem 404).
-     *  O Android pede um toque de confirmacao - isso nenhum app pula. */
-    private void extrairEInstalar(File zipBaixado) {
-        new Thread(() -> {
+    private void baixarAtualizacao(String url, String reserva, int esperado, int geracao) {
+        File dir = getExternalFilesDir(null);
+        if (dir == null) dir = getFilesDir();
+        // Cache: APK desta versao ja baixado e conferido nao baixa de novo.
+        File cacheApk = new File(dir, "brasilcraft-atualizacao-" + esperado + ".apk");
+        if (esperado > 0 && cacheApk.exists() && versaoDoApk(cacheApk) >= esperado) {
+            atualizacaoBaixado = cacheApk.length();
+            atualizacaoTotal = cacheApk.length();
+            instalarApk(cacheApk, geracao);
+            return;
+        }
+        String ultimoMotivo = "sem-internet";
+        for (int tentativa = 0; tentativa < 30; tentativa++) {
+            if (geracao != atualizacaoGeracao) return;
+            String alvo = (tentativa % 2 == 1 && reserva != null && reserva.startsWith("https://"))
+                ? reserva : url;
+            boolean ehZip = alvo.toLowerCase().contains(".zip");
+            File destino = new File(dir, ehZip
+                ? "brasilcraft-atualizacao.zip" : "brasilcraft-atualizacao-baixando.apk");
             try {
-                File apk = new File(getExternalFilesDir(null), "brasilcraft-atualizacao.apk");
-                if (apk.exists()) apk.delete();
-                boolean achou = false;
-                try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipBaixado))) {
-                    ZipEntry entrada;
-                    byte[] buffer = new byte[65536];
-                    while ((entrada = zis.getNextEntry()) != null) {
-                        if (!entrada.getName().toLowerCase().endsWith(".apk")) continue;
-                        try (FileOutputStream fos = new FileOutputStream(apk)) {
-                            int lidos;
-                            while ((lidos = zis.read(buffer)) > 0) fos.write(buffer, 0, lidos);
-                        }
-                        achou = true;
-                        break;
-                    }
+                atualizacaoEstado = tentativa == 0 ? "baixando" : "preparando";
+                atualizacaoBaixado = 0;
+                baixarArquivo(alvo, destino, geracao);
+                if (geracao != atualizacaoGeracao) return;
+                File apk = ehZip ? extrairApkDoZip(destino, dir) : destino;
+                if (apk == null || apk.length() == 0) throw new Exception("arquivo-invalido");
+                long versao = versaoDoApk(apk);
+                if (versao <= 0) throw new Exception("arquivo-invalido");
+                if (esperado > 0 && versao < esperado) {
+                    // Artefato ainda e o da versao anterior: o build novo
+                    // nao terminou. Espera e tenta de novo sozinho.
+                    ultimoMotivo = "preparando";
+                    atualizacaoEstado = "preparando";
+                    atualizacaoMotivo = "preparando";
+                    dormir(12000, geracao);
+                    continue;
                 }
-                if (!achou || apk.length() == 0) { diagUltimoErro = "zip-sem-apk"; atualizacaoEstado = "erro"; return; }
-                PackageInstaller instalador = getPackageManager().getPackageInstaller();
-                PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
-                    PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                int sessaoId = instalador.createSession(params);
-                try (PackageInstaller.Session sessao = instalador.openSession(sessaoId)) {
-                    try (OutputStream saida = sessao.openWrite("brasilcraft.apk", 0, apk.length());
-                         InputStream entrada = new FileInputStream(apk)) {
-                        byte[] buffer = new byte[65536];
-                        int lidos;
-                        while ((lidos = entrada.read(buffer)) > 0) saida.write(buffer, 0, lidos);
-                        sessao.fsync(saida);
-                    }
-                    Intent confirmacao = new Intent("com.brasilcraft.app.INSTALAR_ATUALIZACAO");
-                    confirmacao.setPackage(getPackageName());
-                    int flags = PendingIntent.FLAG_UPDATE_CURRENT
-                        | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-                    PendingIntent pendente = PendingIntent.getBroadcast(
-                        MainActivity.this, sessaoId, confirmacao, flags);
-                    sessao.commit(pendente.getIntentSender());
+                if (esperado > 0 && !apk.equals(cacheApk)) {
+                    if (cacheApk.exists()) cacheApk.delete();
+                    if (!apk.renameTo(cacheApk)) cacheApk = apk;
                 }
+                instalarApk(cacheApk.exists() ? cacheApk : apk, geracao);
+                return;
             } catch (Exception e) {
-                diagUltimoErro = e.getClass().getSimpleName();
-                atualizacaoEstado = "erro";
+                if (geracao != atualizacaoGeracao) return;
+                String msg = e.getMessage() == null ? "" : e.getMessage();
+                if (msg.startsWith("http-404") || msg.startsWith("http-410")) {
+                    ultimoMotivo = "preparando";
+                    atualizacaoEstado = "preparando";
+                    atualizacaoMotivo = "preparando";
+                    dormir(12000, geracao);
+                } else if (msg.startsWith("http-")) {
+                    ultimoMotivo = msg;
+                    atualizacaoEstado = "preparando";
+                    atualizacaoMotivo = msg;
+                    dormir(6000, geracao);
+                } else if (msg.equals("arquivo-invalido")) {
+                    ultimoMotivo = msg;
+                    atualizacaoEstado = "preparando";
+                    atualizacaoMotivo = msg;
+                    dormir(6000, geracao);
+                } else {
+                    ultimoMotivo = "sem-internet";
+                    atualizacaoEstado = "preparando";
+                    atualizacaoMotivo = "sem-internet";
+                    dormir(5000, geracao);
+                }
             }
-        }).start();
+        }
+        if (geracao == atualizacaoGeracao) {
+            atualizacaoEstado = "erro";
+            atualizacaoMotivo = ultimoMotivo;
+            diagUltimoErro = ultimoMotivo;
+        }
     }
 
-    /** Abre o instalador do Android com o APK baixado (instala por cima).
-     *  Usa a Uri do proprio DownloadManager - sem depender de biblioteca. */
-    private void abrirInstalador(DownloadManager dm, long idDownload) {
+    private void dormir(long ms, int geracao) {
+        long fim = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < fim && geracao == atualizacaoGeracao) {
+            try { Thread.sleep(250); } catch (InterruptedException ignored) { return; }
+        }
+    }
+
+    private void baixarArquivo(String url, File destino, int geracao) throws Exception {
+        String atual = url;
+        for (int redirec = 0; redirec < 6; redirec++) {
+            HttpURLConnection con = (HttpURLConnection) new URL(atual).openConnection();
+            con.setInstanceFollowRedirects(false);
+            con.setConnectTimeout(10000);
+            con.setReadTimeout(20000);
+            con.setRequestProperty("User-Agent", "BrasilCraft-Atualizacao");
+            int codigo = con.getResponseCode();
+            if (codigo >= 300 && codigo < 400) {
+                String loc = con.getHeaderField("Location");
+                con.disconnect();
+                if (loc == null) throw new Exception("http-" + codigo);
+                atual = new URL(new URL(atual), loc).toString();
+                continue;
+            }
+            if (codigo != 200) {
+                con.disconnect();
+                throw new Exception("http-" + codigo);
+            }
+            atualizacaoTotal = con.getContentLengthLong();
+            atualizacaoEstado = "baixando";
+            atualizacaoMotivo = "";
+            try (InputStream entrada = con.getInputStream();
+                 FileOutputStream saida = new FileOutputStream(destino)) {
+                byte[] buffer = new byte[65536];
+                long baixado = 0;
+                int lidos;
+                while ((lidos = entrada.read(buffer)) > 0) {
+                    if (geracao != atualizacaoGeracao) throw new Exception("cancelado");
+                    saida.write(buffer, 0, lidos);
+                    baixado += lidos;
+                    atualizacaoBaixado = baixado;
+                }
+            } finally {
+                con.disconnect();
+            }
+            if (atualizacaoTotal > 0 && atualizacaoBaixado < atualizacaoTotal) {
+                throw new Exception("sem-internet");
+            }
+            return;
+        }
+        throw new Exception("http-310");
+    }
+
+    private long versaoDoApk(File apk) {
         try {
-            Uri uri = dm.getUriForDownloadedFile(idDownload);
-            if (uri == null) return;
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(uri, "application/vnd.android.package-archive");
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                | Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
+            PackageInfo info = getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+            if (info == null) return -1;
+            return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
         } catch (Exception e) {
-            diagUltimoErro = e.getClass().getSimpleName();
+            return -1;
+        }
+    }
+
+    private File extrairApkDoZip(File zipBaixado, File dir) throws Exception {
+        File apk = new File(dir, "brasilcraft-atualizacao-extraido.apk");
+        if (apk.exists()) apk.delete();
+        try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipBaixado))) {
+            ZipEntry entrada;
+            byte[] buffer = new byte[65536];
+            while ((entrada = zis.getNextEntry()) != null) {
+                if (!entrada.getName().toLowerCase().endsWith(".apk")) continue;
+                try (FileOutputStream fos = new FileOutputStream(apk)) {
+                    int lidos;
+                    while ((lidos = zis.read(buffer)) > 0) fos.write(buffer, 0, lidos);
+                }
+                return apk;
+            }
+        }
+        return null;
+    }
+
+    /** Instala por cima pelo PackageInstaller (mundo salvo fica). O
+     *  Android pede um toque de confirmacao - nenhum app pula. */
+    private void instalarApk(File apk, int geracao) {
+        try {
+            atualizacaoEstado = "instalando";
+            atualizacaoMotivo = "";
+            PackageInstaller instalador = getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            int sessaoId = instalador.createSession(params);
+            try (PackageInstaller.Session sessao = instalador.openSession(sessaoId)) {
+                try (OutputStream saida = sessao.openWrite("brasilcraft.apk", 0, apk.length());
+                     InputStream entrada = new FileInputStream(apk)) {
+                    byte[] buffer = new byte[65536];
+                    int lidos;
+                    while ((lidos = entrada.read(buffer)) > 0) saida.write(buffer, 0, lidos);
+                    sessao.fsync(saida);
+                }
+                Intent confirmacao = new Intent("com.brasilcraft.app.INSTALAR_ATUALIZACAO");
+                confirmacao.setPackage(getPackageName());
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT
+                    | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                PendingIntent pendente = PendingIntent.getBroadcast(
+                    MainActivity.this, sessaoId, confirmacao, flags);
+                sessao.commit(pendente.getIntentSender());
+            }
+        } catch (Exception e) {
+            if (geracao == atualizacaoGeracao) {
+                atualizacaoEstado = "erro";
+                atualizacaoMotivo = "instalacao";
+                diagUltimoErro = e.getClass().getSimpleName();
+            }
         }
     }
 

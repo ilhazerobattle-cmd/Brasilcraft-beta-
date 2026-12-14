@@ -375,7 +375,7 @@ export default function App() {
   const [estadoAtualizacao, setEstadoAtualizacao] = useState<EstadoAtualizacao>({ tipo: 'verificando' });
   const [baixandoAtualizacao, setBaixandoAtualizacao] = useState(false);
   // Tela de manutenção/atualizando com progresso real do download.
-  const [progressoAtualizacao, setProgressoAtualizacao] = useState<{ estado: string; pct: number } | null>(null);
+  const [progressoAtualizacao, setProgressoAtualizacao] = useState<{ estado: string; pct: number; baixado: number; total: number; motivo: string } | null>(null);
   const conferindoRef = useRef(false);
   const conferirAtualizacao = useCallback(async () => {
     // Sem guarda, conferência manual + intervalo de 5 min podiam
@@ -393,45 +393,63 @@ export default function App() {
   }, []);
   useEffect(() => {
     void conferirAtualizacao();
-    const id = window.setInterval(() => void conferirAtualizacao(), 5 * 60 * 1000);
-    return () => window.clearInterval(id);
+    // Confere de novo logo (a versao pode ficar pronta minutos depois
+    // do anuncio) e ao voltar pro jogo, sem esperar 5 minutos.
+    const id = window.setInterval(() => void conferirAtualizacao(), 60 * 1000);
+    const aoVoltar = () => { if (!document.hidden) void conferirAtualizacao(); };
+    document.addEventListener('visibilitychange', aoVoltar);
+    window.addEventListener('focus', aoVoltar);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', aoVoltar);
+      window.removeEventListener('focus', aoVoltar);
+    };
   }, [conferirAtualizacao]);
   const atualizarAgora = () => {
     if (estadoAtualizacao.tipo !== 'nova') return;
     salvarRef.current(); // salva tudo antes de atualizar: nada se perde
     setBaixandoAtualizacao(true);
-    setProgressoAtualizacao({ estado: 'baixando', pct: 0 });
-    if (!baixarEInstalarAtualizacao(estadoAtualizacao.info.apkUrl)) {
-      setProgressoAtualizacao({ estado: 'erro', pct: 0 });
+    setProgressoAtualizacao({ estado: 'baixando', pct: 0, baixado: 0, total: 0, motivo: '' });
+    if (!baixarEInstalarAtualizacao(estadoAtualizacao.info.apkUrl, estadoAtualizacao.info.versionCode)) {
+      setProgressoAtualizacao({ estado: 'erro', pct: 0, baixado: 0, total: 0, motivo: 'sem-internet' });
     }
   };
-  // Progresso da tela de manutenção: lê a ponte nativa 2x por segundo.
-  // Sem progresso por 90 s (ponte travada/sem ponte), vira erro com
-  // saída — a tela nunca prende o jogador pra sempre.
+  // Progresso da tela de atualização: lê a ponte nativa a cada 400 ms.
+  // Estado "preparando" = APK novo ainda não ficou pronto no GitHub
+  // (ou sem internet): a ponte tenta de novo sozinha, a tela explica
+  // em vez de dar erro em 0% como antes.
   useEffect(() => {
     if (!baixandoAtualizacao) return;
-    let ultimoPct = -1;
     let ultimoMovimento = Date.now();
+    let ultimoBaixado = -1;
+    let semPonteDesde = 0;
     const id = window.setInterval(() => {
       const ponte = (window as unknown as { BrasilcraftAndroid?: Record<string, unknown> }).BrasilcraftAndroid;
       try {
         const bruto = ponte?.getProgressoAtualizacao != null
           ? String((ponte.getProgressoAtualizacao as () => string)())
           : '';
-        const [estado, baixado, total] = bruto.split(',');
+        if (!bruto) {
+          // Navegador sem ponte: o download abriu em outra aba; não
+          // prende o jogador numa barra parada.
+          if (!semPonteDesde) semPonteDesde = Date.now();
+          else if (Date.now() - semPonteDesde > 6000) {
+            setProgressoAtualizacao({ estado: 'erro', pct: 0, baixado: 0, total: 0, motivo: 'navegador' });
+          }
+          return;
+        }
+        const [estado, baixado, total, motivo] = bruto.split(',');
         const b = Number(baixado) || 0;
         const t = Number(total) || 0;
         const pct = t > 0 ? Math.min(100, Math.round((b / t) * 100)) : 0;
-        if (pct !== ultimoPct || estado === 'instalando' || estado === 'erro') {
-          ultimoPct = pct;
-          ultimoMovimento = Date.now();
-        } else if (Date.now() - ultimoMovimento > 90_000) {
-          setProgressoAtualizacao({ estado: 'erro', pct });
+        if (b !== ultimoBaixado) { ultimoBaixado = b; ultimoMovimento = Date.now(); }
+        else if (estado === 'baixando' && Date.now() - ultimoMovimento > 60_000) {
+          setProgressoAtualizacao({ estado: 'erro', pct, baixado: b, total: t, motivo: 'sem-internet' });
           return;
         }
-        setProgressoAtualizacao({ estado: estado || 'baixando', pct });
-      } catch { /* sem ponte (navegador): o timeout acima libera */ }
-    }, 500);
+        setProgressoAtualizacao({ estado: estado || 'baixando', pct, baixado: b, total: t, motivo: motivo || '' });
+      } catch { /* ponte ocupada: próximo ciclo lê de novo */ }
+    }, 400);
     return () => window.clearInterval(id);
   }, [baixandoAtualizacao]);
   const [lobbyView, setLobbyView] = useState<'home' | 'worlds' | 'skin' | 'settings'>('home');
@@ -3631,8 +3649,18 @@ export default function App() {
               {progressoAtualizacao?.estado === 'instalando'
                 ? 'Baixou! Abrindo a instalação por cima…'
                 : progressoAtualizacao?.estado === 'erro'
-                  ? 'Deu um erro ao baixar. Fecha e tenta de novo.'
-                  : 'Atualizando o jogo…'}
+                  ? progressoAtualizacao.motivo === 'sem-internet'
+                    ? 'Sem internet pra baixar. Confere a conexão e tenta de novo.'
+                    : progressoAtualizacao.motivo === 'instalacao'
+                      ? 'Baixou, mas o Android não abriu a instalação. Tenta de novo.'
+                      : progressoAtualizacao.motivo === 'navegador'
+                        ? 'O download abriu fora do jogo (navegador).'
+                        : 'Não conseguiu baixar agora. Tenta de novo daqui a pouco.'
+                  : progressoAtualizacao?.estado === 'preparando'
+                    ? progressoAtualizacao.motivo === 'sem-internet'
+                      ? 'Sem internet agora — tentando de novo sozinho…'
+                      : 'A versão nova ainda está sendo preparada — tentando de novo sozinho, não precisa sair daqui.'
+                    : 'Baixando a versão nova…'}
             </div>
             <div className="mt-4 h-4 overflow-hidden rounded-full border border-white/20 bg-slate-950">
               <div
@@ -3641,19 +3669,31 @@ export default function App() {
               />
             </div>
             <div className="mt-2 text-[12px] font-bold text-slate-300">
-              {progressoAtualizacao?.estado === 'instalando' ? '100%' : `${progressoAtualizacao?.pct ?? 0}%`}
+              {progressoAtualizacao?.estado === 'instalando'
+                ? '100%'
+                : `${progressoAtualizacao?.pct ?? 0}%${(progressoAtualizacao?.total ?? 0) > 0 ? ` · ${((progressoAtualizacao?.baixado ?? 0) / 1048576).toFixed(1).replace('.', ',')} de ${((progressoAtualizacao?.total ?? 0) / 1048576).toFixed(1).replace('.', ',')} MB` : ''}`}
             </div>
             <p className="mt-3 text-[11px] leading-snug text-slate-400">
               Não precisa descompactar nada nem sair do jogo. Quando terminar de
               baixar, o Android pede um toque para instalar por cima — teu mundo
               e teus itens ficam salvos.
             </p>
-            <button
-              onClick={() => { setBaixandoAtualizacao(false); setProgressoAtualizacao(null); }}
-              className="mt-3 rounded-lg border border-white/20 bg-slate-800 px-4 py-2 text-sm font-bold text-white"
-            >
-              {progressoAtualizacao?.estado === 'erro' ? 'Fechar' : 'Fechar e continuar jogando'}
-            </button>
+            <div className="mt-3 flex justify-center gap-2">
+              {progressoAtualizacao?.estado === 'erro' && (
+                <button
+                  onClick={atualizarAgora}
+                  className="rounded-lg border border-emerald-300 bg-emerald-600 px-4 py-2 text-sm font-extrabold text-white"
+                >
+                  🔄 Tentar de novo
+                </button>
+              )}
+              <button
+                onClick={() => { setBaixandoAtualizacao(false); setProgressoAtualizacao(null); }}
+                className="rounded-lg border border-white/20 bg-slate-800 px-4 py-2 text-sm font-bold text-white"
+              >
+                {progressoAtualizacao?.estado === 'erro' ? 'Fechar' : 'Fechar e continuar jogando'}
+              </button>
+            </div>
           </div>
         </div>
       )}

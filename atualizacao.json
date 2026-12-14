@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121207,
-  "marca": "detector-teclado-mouse · 13/12",
+  "versionCode": 2026121208,
+  "marca": "atualizacao-rapida · 13/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "DETECTOR DE TECLADO E MOUSE IGUAL AO MINECRAFT! O jogo reconhece sozinho o ultimo aparelho usado de verdade: mexeu o mouse ou apertou tecla, o HUD de toque some, a mira fica no centro, o mouse captura e some no mundo, mover gira a visao, esquerdo quebra, direito coloca e o WASD anda. Tocou na tela (em qualquer lugar, ate nos botoes), o HUD de toque volta na hora, a captura solta sem prender e o cursor continua sem aparecer no mundo. Clique emulado pelo toque nao vira mouse, teclado virtual do celular nao vira teclado fisico, mouse Bluetooth ligando/desligando e reconhecido sozinho e controle desconectando volta pra fonte anterior sem sumir o HUD. Trocar no meio do jogo nao buga o cursor: no mundo ele nunca aparece, no menu aparece pra clicar e fechar o menu recaptura sozinho. Instala por cima pra nao perder o mundo!"
+  "novidades": "ATUALIZACAO DENTRO DO JOGO ARRUMADA E RAPIDA! Antes, tocar Atualizar logo que a versao nova aparecia dava erro em 0%: o jogo anunciava a versao antes do APK ficar pronto no GitHub. Agora ele espera a versao ficar pronta tentando de novo sozinho, baixa mostrando barra, porcentagem e tamanho, confere se o arquivo baixado e mesmo a versao nova antes de instalar, nao baixa de novo o que ja baixou e, se der erro, mostra o motivo com botao Tentar de novo. O aviso de versao nova tambem confere mais rapido ao abrir o jogo. Instala por cima pra nao perder o mundo!"
 }

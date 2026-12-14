@@ -17,13 +17,20 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121207;
-export const VERSAO_ATUAL_MARCA = 'detector-teclado-mouse · 13/12';
+export const VERSAO_ATUAL_CODIGO = 2026121208;
+export const VERSAO_ATUAL_MARCA = 'atualizacao-rapida · 13/12';
 
 const URL_VERSAO =
   'https://raw.githubusercontent.com/ilhazerobattle-cmd/Brasilcraft-beta-/main/atualizacao.json';
+// Artefato do Actions pelo nightly.link (zip com o APK dentro; a
+// ponte extrai). Ele so fica pronto minutos DEPOIS do push que
+// anuncia a versao no atualizacao.json - por isso a ponte nativa
+// tenta de novo sozinha (estado "preparando") em vez de dar erro 0%,
+// e confere o versionCode baixado pra nao instalar a versao anterior.
 export const URL_APK_PADRAO =
   'https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip';
+export const URL_APK_RESERVA =
+  'https://github.com/ilhazerobattle-cmd/Brasilcraft-beta-/releases/download/atualizacao/app-debug.apk';
 
 export interface InfoAtualizacao {
   versionCode: number;
@@ -46,50 +53,62 @@ export async function verificarAtualizacao(): Promise<EstadoAtualizacao> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { tipo: 'sem-internet' };
   }
-  try {
-    // Cache-buster: o raw do GitHub guarda cache de alguns minutos.
-    // Timeout curto: rede pendurada nunca segura o lobby.
-    const controle = new AbortController();
-    const relogio = window.setTimeout(() => controle.abort(), 4000);
-    const resp = await fetch(`${URL_VERSAO}?t=${Date.now()}`, {
-      cache: 'no-store',
-      signal: controle.signal,
-    });
-    if (!resp.ok) { window.clearTimeout(relogio); return { tipo: 'sem-internet' }; }
-    // O timeout vale também pro corpo: resp.json() pendurado não
-    // pode travar a conferência pra sempre.
-    const dados = (await resp.json()) as Partial<InfoAtualizacao>;
-    window.clearTimeout(relogio);
-    const codigo = Number(dados.versionCode);
-    if (!Number.isFinite(codigo)) return { tipo: 'sem-internet' };
-    if (codigo > VERSAO_ATUAL_CODIGO) {
-      return {
-        tipo: 'nova',
-        info: {
-          versionCode: codigo,
-          marca: typeof dados.marca === 'string' ? dados.marca : 'nova versão',
-          apkUrl:
-            typeof dados.apkUrl === 'string' && dados.apkUrl.startsWith('https://')
-              ? dados.apkUrl
-              : URL_APK_PADRAO,
-          novidades: typeof dados.novidades === 'string' ? dados.novidades : undefined,
-        },
-      };
+  // Ate 3 tentativas com timeout folgado: o limite antigo de 4 s
+  // estourava com a thread ocupada carregando o jogo (Moto G9) e a
+  // versao nova nunca aparecia / aparecia muito depois.
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    try {
+      const controle = new AbortController();
+      const relogio = window.setTimeout(() => controle.abort(), 10000);
+      const resp = await fetch(`${URL_VERSAO}?t=${Date.now()}`, {
+        cache: 'no-store',
+        signal: controle.signal,
+      });
+      if (!resp.ok) { window.clearTimeout(relogio); throw new Error('http'); }
+      const dados = (await resp.json()) as Partial<InfoAtualizacao>;
+      window.clearTimeout(relogio);
+      const codigo = Number(dados.versionCode);
+      if (!Number.isFinite(codigo)) return { tipo: 'sem-internet' };
+      if (codigo > VERSAO_ATUAL_CODIGO) {
+        return {
+          tipo: 'nova',
+          info: {
+            versionCode: codigo,
+            marca: typeof dados.marca === 'string' ? dados.marca : 'nova versão',
+            apkUrl:
+              typeof dados.apkUrl === 'string' && dados.apkUrl.startsWith('https://')
+                ? dados.apkUrl
+                : URL_APK_PADRAO,
+            novidades: typeof dados.novidades === 'string' ? dados.novidades : undefined,
+          },
+        };
+      }
+      return { tipo: 'atualizado' };
+    } catch {
+      if (tentativa < 2) await new Promise((r) => window.setTimeout(r, 1200));
     }
-    return { tipo: 'atualizado' };
-  } catch {
-    return { tipo: 'sem-internet' };
   }
+  return { tipo: 'sem-internet' };
 }
 
 /** Baixa o APK novo e abre a instalação por cima. No APK usa a ponte
  *  nativa (DownloadManager + instalador do Android); no navegador só
  *  abre o link de download. Retorna true se conseguiu começar. */
-export function baixarEInstalarAtualizacao(apkUrl: string): boolean {
+export function baixarEInstalarAtualizacao(apkUrl: string, versionCodeEsperado = 0): boolean {
   const ponte = (window as unknown as { BrasilcraftAndroid?: unknown })
     .BrasilcraftAndroid as Record<string, unknown> | undefined;
   // Método de objeto Java injetado nem sempre tem typeof 'function'
   // (lição do print do diagnóstico do mouse): basta existir.
+  if (ponte && ponte.baixarEInstalarApk2 != null) {
+    try {
+      const reserva = apkUrl === URL_APK_RESERVA ? URL_APK_PADRAO : URL_APK_RESERVA;
+      const ok = (ponte.baixarEInstalarApk2 as (u: string, r: string, v: number) => boolean)(
+        apkUrl, reserva, versionCodeEsperado);
+      if (ok) return true;
+    } catch {
+      // tenta o método antigo abaixo
+    }
+  }
   if (ponte && ponte.baixarEInstalarApk != null) {
     try {
       const ok = (ponte.baixarEInstalarApk as (url: string) => boolean)(apkUrl);
