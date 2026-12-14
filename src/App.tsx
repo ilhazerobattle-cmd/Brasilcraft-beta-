@@ -2017,7 +2017,7 @@ export default function App() {
   }, [showToast]);
 
   const enterWorld = useCallback(
-    (world: { mode: 'offline' | 'online'; seed: string; id: string; name: string; gameMode?: GameMode }) => {
+    (world: { mode: 'offline' | 'online'; seed: string; id: string; name: string; gameMode?: GameMode; servidor?: 'bedwars' | 'oneblock' }) => {
       soundEngine.unlockAudio();
       pararMusicaLobby();
       if (landscapeLock) {
@@ -2193,6 +2193,7 @@ export default function App() {
           worldId: world.id,
           gameMode: targetMode,
           serverUrl,
+          servidor: world.servidor,
         });
         engineRef.current.setTimeConfig(timePreset);
         engineRef.current.setAutoWeather(autoWeather);
@@ -2291,12 +2292,16 @@ export default function App() {
   // mundo normal dele.
   const [lojaBedWarsAberta, setLojaBedWarsAberta] = useState(false);
   const enterServidor = useCallback((modo: 'bedwars' | 'oneblock') => {
+    // ONLINE de verdade no servidor dele: sala Bed Wars / One Block
+    // com jogadores reais (bot completa vaga). Se o servidor cair,
+    // o jogo segue local com bots e reconecta sozinho.
     enterWorld({
-      mode: 'offline',
+      mode: 'online',
       seed: modo === 'bedwars' ? 'BEDWARS' : 'ONEBLOCK',
       id: modo === 'bedwars' ? 'servidor-bedwars' : 'servidor-oneblock',
-      name: modo === 'bedwars' ? 'Servidor Bed Wars PVP' : 'Servidor One Block',
+      name: modo === 'bedwars' ? 'Bed Wars Online' : 'One Block Online',
       gameMode: 'survival',
+      servidor: modo,
     });
     if (modo === 'bedwars') {
       // Kit da partida (inventario do servidor, nao do mundo normal)

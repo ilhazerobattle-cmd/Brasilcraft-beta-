@@ -3561,6 +3561,16 @@ export interface PlayerState {
   armor?: ArmorLoadout;
   voiceActive?: boolean;
   speaking?: boolean;
+  modo?: 'mundo' | 'bedwars' | 'oneblock';
+  timeBedWars?: number;
+}
+
+export interface EstadoServidorOnline {
+  modo: 'bedwars' | 'oneblock';
+  meuTime: number;
+  camas: boolean[];
+  quebradosOneBlock: number;
+  jogadores: { id: string; name: string; time: number }[];
 }
 
 export interface ChatMessage {
@@ -3609,7 +3619,7 @@ export interface DroppedItemState {
 }
 
 export type ClientMessage =
-  | { type: 'join'; name: string; skin: SkinConfig }
+  | { type: 'join'; name: string; skin: SkinConfig; modo?: 'mundo' | 'bedwars' | 'oneblock' }
   | {
       type: 'player:move';
       x: number;
@@ -3644,7 +3654,10 @@ export type ClientMessage =
       speed: number;
     }
   | { type: 'weather:set'; weather: WeatherKind }
-  | { type: 'chat:send'; text: string };
+  | { type: 'chat:send'; text: string }
+  | { type: 'servidor:cama'; time: number }
+  | { type: 'servidor:oneblock' }
+  | { type: 'servidor:dano'; alvoId: string; dano: number; kx: number; kz: number };
 
 export type ServerMessage =
   | {
@@ -3657,6 +3670,7 @@ export type ServerMessage =
       chat: ChatMessage[];
       serverTimeOffset: number;
       weather: WeatherKind;
+      servidor?: EstadoServidorOnline;
     }
   | { type: 'player:joined'; player: PlayerState }
   | { type: 'player:left'; playerId: string }
@@ -3669,7 +3683,9 @@ export type ServerMessage =
   | { type: 'vehicle:spawned'; vehicle: VehicleState }
   | { type: 'vehicle:updated'; vehicle: VehicleState }
   | { type: 'weather:updated'; weather: WeatherKind }
-  | { type: 'chat:message'; message: ChatMessage };
+  | { type: 'chat:message'; message: ChatMessage }
+  | { type: 'servidor:estado'; estado: EstadoServidorOnline }
+  | { type: 'servidor:dano'; deId: string; deNome: string; dano: number; kx: number; kz: number };
 
 // ---------------------------------------------------------------------------
 // Encantamentos do Minecraft em forma de livro (pedido do Gilberto).

@@ -46,7 +46,45 @@ server.on('upgrade', (req, socket, head) => {
 
 const players = new Map<string, PlayerState>();
 const sockets = new Map<string, WebSocket>();
-const blockEdits = new Map<string, BlockEdit>();
+// Salas online (pedido do Gilberto): mundo aberto, Bed Wars e One
+// Block sao salas separadas no MESMO servidor - jogador real de uma
+// sala nao ve nem recebe bloco/chat da outra.
+type ModoSala = 'mundo' | 'bedwars' | 'oneblock';
+const editsPorSala: Record<ModoSala, Map<string, BlockEdit>> = {
+  mundo: new Map(), bedwars: new Map(), oneblock: new Map(),
+};
+const blockEdits = editsPorSala.mundo;
+let camasBedWars = [true, true, true, true];
+let quebradosOneBlock = 0;
+function jogadoresDaSala(modo: ModoSala) {
+  return Array.from(players.values()).filter((pl) => (pl.modo || 'mundo') === modo);
+}
+function estadoServidor(modo: 'bedwars' | 'oneblock', meuId: string) {
+  const eu = players.get(meuId);
+  return {
+    modo,
+    meuTime: eu?.timeBedWars ?? 0,
+    camas: [...camasBedWars],
+    quebradosOneBlock,
+    jogadores: jogadoresDaSala(modo).map((pl) => ({
+      id: pl.id, name: pl.name, time: pl.timeBedWars ?? -1,
+    })),
+  };
+}
+function broadcastSala(modo: ModoSala, msg: ServerMessage, excludePlayerId?: string) {
+  const payload = JSON.stringify(msg);
+  for (const pl of jogadoresDaSala(modo)) {
+    if (pl.id === excludePlayerId) continue;
+    const sock = sockets.get(pl.id);
+    if (sock && sock.readyState === WebSocket.OPEN) sock.send(payload);
+  }
+}
+function broadcastEstado(modo: 'bedwars' | 'oneblock') {
+  for (const pl of jogadoresDaSala(modo)) {
+    const sock = sockets.get(pl.id);
+    if (sock) sendTo(sock, { type: 'servidor:estado', estado: estadoServidor(modo, pl.id) });
+  }
+}
 const vehicles = new Map<string, VehicleState>();
 let currentWeather: WeatherKind = 'sol';
 // Chuva RARA no online (pedido do Gilberto: "não deixa a chuva
@@ -147,12 +185,12 @@ function broadcast(msg: ServerMessage, excludePlayerId?: string) {
   }
 }
 
-function pushChat(msg: ChatMessage) {
-  chatHistory.push(msg);
-  if (chatHistory.length > 60) {
-    chatHistory.shift();
+function pushChat(msg: ChatMessage, modo: ModoSala = 'mundo') {
+  if (modo === 'mundo') {
+    chatHistory.push(msg);
+    if (chatHistory.length > 60) chatHistory.shift();
   }
-  broadcast({ type: 'chat:message', message: msg });
+  broadcastSala(modo, { type: 'chat:message', message: msg });
 }
 
 wss.on('connection', (ws) => {
@@ -172,17 +210,31 @@ wss.on('connection', (ws) => {
     if (msg.type === 'join') {
       if (joined) return; // join repetido na mesma conexão não duplica
       const cleanName = (msg.name || 'Brasileiro').trim().slice(0, 18) || 'Brasileiro';
+      const modoSala: ModoSala = msg.modo === 'bedwars' || msg.modo === 'oneblock' ? msg.modo : 'mundo';
       // Mesmo nick já conectado (reconexão com a conexão antiga ainda
       // aberta no celular): derruba a antiga na hora, para o nick
       // aparecer UMA vez só e quem saiu não ficar como fantasma.
       for (const [outroId, outro] of players.entries()) {
-        if (outroId !== playerId && outro.name.trim().toLowerCase() === cleanName.toLowerCase()) {
+        if (outroId !== playerId && (outro.modo || 'mundo') === modoSala && outro.name.trim().toLowerCase() === cleanName.toLowerCase()) {
           const sockAntigo = sockets.get(outroId);
           sockets.delete(outroId);
           players.delete(outroId);
           broadcast({ type: 'player:left', playerId: outroId });
           try { sockAntigo?.terminate(); } catch { /* já caiu */ }
         }
+      }
+      // Bed Wars: vaga de time livre (0 verde, 1 vermelho, 2 azul,
+      // 3 amarelo); sala vazia = partida nova (camas de volta,
+      // pontes da partida anterior somem). One Block: ilha
+      // compartilhada, contagem de quebrados e da sala toda.
+      let timeBedWars = -1;
+      if (modoSala === 'bedwars') {
+        if (jogadoresDaSala('bedwars').length === 0) {
+          camasBedWars = [true, true, true, true];
+          editsPorSala.bedwars.clear();
+        }
+        const ocupados = new Set(jogadoresDaSala('bedwars').map((pl) => pl.timeBedWars));
+        for (let t = 0; t < 4; t++) if (!ocupados.has(t)) { timeBedWars = t; break; }
       }
       const skin = msg.skin || SKIN_PRESETS[0];
       const spawnOffset = (players.size % 5) * 2.2;
@@ -203,6 +255,8 @@ wss.on('connection', (ws) => {
         armor: { helmet: 0, chestplate: 0, leggings: 0, boots: 0 },
         voiceActive: false,
         speaking: false,
+        modo: modoSala,
+        timeBedWars,
       };
       players.set(playerId, newPlayer);
       sockets.set(playerId, ws);
@@ -212,23 +266,25 @@ wss.on('connection', (ws) => {
         type: 'init',
         playerId,
         worldSeed: 'BRASIL2026',
-        players: Array.from(players.values()),
-        vehicles: Array.from(vehicles.values()),
-        blockEdits: Array.from(blockEdits.values()),
+        players: jogadoresDaSala(modoSala),
+        vehicles: modoSala === 'mundo' ? Array.from(vehicles.values()) : [],
+        blockEdits: Array.from(editsPorSala[modoSala].values()),
+        servidor: modoSala === 'mundo' ? undefined : estadoServidor(modoSala, playerId),
         chat: chatHistory,
         serverTimeOffset: Date.now(),
         weather: currentWeather,
       });
 
-      broadcast({ type: 'player:joined', player: newPlayer }, playerId);
+      broadcastSala(modoSala, { type: 'player:joined', player: newPlayer }, playerId);
+      if (modoSala !== 'mundo') broadcastEstado(modoSala);
       pushChat({
         id: makeId('chat'),
         senderId: 'system',
         senderName: 'Servidor',
-        text: `${cleanName} entrou no mundo aberto.`,
+        text: modoSala === 'bedwars' ? `${cleanName} entrou na partida Bed Wars online!` : modoSala === 'oneblock' ? `${cleanName} entrou na ilha One Block online!` : `${cleanName} entrou no mundo aberto.`,
         timestamp: Date.now(),
         system: true,
-      });
+      }, modoSala);
       return;
     }
 
@@ -247,12 +303,12 @@ wss.on('connection', (ws) => {
       player.heldBlock = msg.heldBlock;
       player.offhandItem = msg.offhandItem || 0;
       if (msg.armor) player.armor = msg.armor;
-      broadcast({ type: 'player:moved', player }, playerId);
+      broadcastSala(player.modo || 'mundo', { type: 'player:moved', player }, playerId);
       return;
     }
 
     if (msg.type === 'item:drop') {
-      broadcast(
+      broadcastSala(player.modo || 'mundo',
         {
           type: 'item:dropped',
           item: {
@@ -274,14 +330,14 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'item:pickup') {
-      broadcast({ type: 'item:picked', id: msg.id, actorId: playerId }, playerId);
+      broadcastSala(player.modo || 'mundo', { type: 'item:picked', id: msg.id, actorId: playerId }, playerId);
       return;
     }
 
     if (msg.type === 'voice:status') {
       player.voiceActive = Boolean(msg.active);
       player.speaking = Boolean(msg.speaking);
-      broadcast({ type: 'voice:status', playerId, active: player.voiceActive, speaking: player.speaking }, playerId);
+      broadcastSala(player.modo || 'mundo', { type: 'voice:status', playerId, active: player.voiceActive, speaking: player.speaking }, playerId);
       return;
     }
 
@@ -304,7 +360,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'player:skin') {
       player.name = (msg.name || player.name).trim().slice(0, 18) || player.name;
       player.skin = msg.skin;
-      broadcast({ type: 'player:moved', player });
+      broadcastSala(player.modo || 'mundo', { type: 'player:moved', player });
       return;
     }
 
@@ -315,13 +371,13 @@ wss.on('connection', (ws) => {
       if (by < 1 || by > 62) return;
       const key = `${bx},${by},${bz}`;
       const edit: BlockEdit = { x: bx, y: by, z: bz, blockId: msg.blockId };
-      blockEdits.set(key, edit);
-      // Cap total stored edits to prevent unbounded memory in long runs
-      if (blockEdits.size > 100000) {
-        const firstKey = blockEdits.keys().next().value;
-        if (firstKey) blockEdits.delete(firstKey);
+      const editsSala = editsPorSala[player.modo || 'mundo'];
+      editsSala.set(key, edit);
+      if (editsSala.size > 100000) {
+        const firstKey = editsSala.keys().next().value;
+        if (firstKey) editsSala.delete(firstKey);
       }
-      broadcast({ type: 'block:updated', edit, actorId: playerId });
+      broadcastSala(player.modo || 'mundo', { type: 'block:updated', edit, actorId: playerId });
       return;
     }
 
@@ -409,6 +465,36 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'servidor:cama' && player.modo === 'bedwars') {
+      const t = Math.floor(msg.time);
+      if (t >= 0 && t < 4 && camasBedWars[t]) {
+        camasBedWars[t] = false;
+        broadcastEstado('bedwars');
+        pushChat({
+          id: makeId('chat'), senderId: 'system', senderName: 'Bed Wars',
+          text: `💥 ${player.name} quebrou a cama do time ${['Verde', 'Vermelho', 'Azul', 'Amarelo'][t]}!`,
+          timestamp: Date.now(), system: true,
+        }, 'bedwars');
+      }
+      return;
+    }
+    if (msg.type === 'servidor:oneblock' && player.modo === 'oneblock') {
+      quebradosOneBlock++;
+      broadcastEstado('oneblock');
+      return;
+    }
+    if (msg.type === 'servidor:dano' && player.modo === 'bedwars') {
+      const alvo = players.get(msg.alvoId);
+      const sockAlvo = sockets.get(msg.alvoId);
+      if (alvo && alvo.modo === 'bedwars' && sockAlvo) {
+        sendTo(sockAlvo, {
+          type: 'servidor:dano', deId: playerId, deNome: player.name,
+          dano: Math.max(0, Math.min(30, msg.dano || 0)),
+          kx: msg.kx || 0, kz: msg.kz || 0,
+        });
+      }
+      return;
+    }
     if (msg.type === 'chat:send') {
       const text = (msg.text || '').trim().slice(0, 180);
       if (!text) return;
@@ -418,7 +504,7 @@ wss.on('connection', (ws) => {
         senderName: player.name,
         text,
         timestamp: Date.now(),
-      });
+      }, player.modo || 'mundo');
     }
   });
 
@@ -435,7 +521,8 @@ wss.on('connection', (ws) => {
         broadcast({ type: 'vehicle:updated', vehicle: veh });
       }
     }
-    broadcast({ type: 'player:left', playerId });
+    broadcastSala(player?.modo || 'mundo', { type: 'player:left', playerId });
+    if (player && player.modo && player.modo !== 'mundo') broadcastEstado(player.modo);
     if (player) {
       pushChat({
         id: makeId('chat'),
@@ -444,7 +531,7 @@ wss.on('connection', (ws) => {
         text: `${player.name} saiu do mundo.`,
         timestamp: Date.now(),
         system: true,
-      });
+      }, player.modo || 'mundo');
     }
   });
 });

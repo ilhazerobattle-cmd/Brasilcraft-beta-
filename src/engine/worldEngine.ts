@@ -646,6 +646,13 @@ export class BrasilWorldEngine {
   private dimension: DimensionId = 'overworld';
   // --- Servidores Bed Wars PVP / One Block (pedido do Gilberto 14/12) ---
   private servidor: 'bedwars' | 'oneblock' | null = null;
+  // Online de verdade (pedido do Gilberto): sala no servidor dele,
+  // jogador real entra no time livre e bot so completa vaga vazia.
+  private servidorOnlinePendente: 'bedwars' | 'oneblock' | null = null;
+  private bwMeuTime = 0;
+  private bwTimesReais = new Set<number>();
+  private bwCamasOnline: boolean[] | null = null;
+  private editsServidorPendentes: { x: number; y: number; z: number; blockId: number }[] = [];
   private bwCamaJogadorViva = true;
   private bwGeradorTimer = 0;
   private bwFimPartida = false;
@@ -4871,9 +4878,15 @@ export class BrasilWorldEngine {
     worldId?: string;
     gameMode?: GameMode;
     serverUrl?: string;
+    servidor?: 'bedwars' | 'oneblock';
   }) {
     this.playMode = opts.mode;
     this.servidor = null;
+    this.servidorOnlinePendente = opts.servidor ?? null;
+    this.bwMeuTime = 0;
+    this.bwTimesReais = new Set();
+    this.bwCamasOnline = null;
+    this.editsServidorPendentes = [];
     this.ocultarPropsMundoNormal(false);
     this.limparBotsBedWars();
     this.sleepShiftMs = 0;
@@ -5647,6 +5660,74 @@ export class BrasilWorldEngine {
   // mundo separado (save/inventario proprios no App), entao o mundo
   // normal dele nao e tocado. Bed Wars: partida contra 3 BOTS (sem
   // servidor multiplayer real nesta entrega - honestidade no relatorio).
+  private aplicarEstadoServidor(estado: {
+    modo: 'bedwars' | 'oneblock'; meuTime: number; camas: boolean[];
+    quebradosOneBlock: number; jogadores: { id: string; name: string; time: number }[];
+  }) {
+    if (estado.modo === 'oneblock') {
+      if (estado.quebradosOneBlock > this.obQuebrados) {
+        this.obQuebrados = estado.quebradosOneBlock;
+        this.obFase = this.faseOneBlock(this.obQuebrados);
+        this.atualizarAldeaoOneBlock();
+      }
+      this.pushHudSnapshot(true);
+      return;
+    }
+    const timeAntes = this.bwMeuTime;
+    if (estado.meuTime >= 0) this.bwMeuTime = estado.meuTime;
+    this.bwTimesReais = new Set(
+      estado.jogadores.filter((j) => j.id !== this.localPlayerId && j.time >= 0).map((j) => j.time),
+    );
+    this.bwCamasOnline = estado.camas;
+    if (this.servidor === 'bedwars') {
+      // Minha cama caiu (jogador real quebrou): sem respawn.
+      const minhaViva = estado.camas[this.bwMeuTime] !== false;
+      if (this.bwCamaJogadorViva && !minhaViva) {
+        this.callbacks.onPlayerStatusMsg?.('💥 TUA CAMA FOI QUEBRADA por um jogador! Se cair agora, acabou pra você!');
+        soundEngine.playMobDeath?.('zombie', 0.8);
+      }
+      this.bwCamaJogadorViva = minhaViva;
+      for (const bot of this.bwBots) {
+        const idx = BEDWARS_ILHAS.findIndex((i) => i.time === bot.time);
+        if (idx >= 0 && estado.camas[idx] === false && bot.camaViva) {
+          bot.camaViva = false;
+          for (const c of BEDWARS_ILHAS[idx].cama) this.setBlockLocal(c.x, c.y, c.z, BLOCK_IDS.AIR);
+          if (!bot.vivo && !bot.eliminado) this.matarBotBedWars(bot, 'cama quebrada');
+        }
+      }
+      // Time mudou ao conectar (vaga da sala): nasce na ilha certa
+      // e bots so nas vagas sem jogador real.
+      if (timeAntes !== this.bwMeuTime) {
+        const ilha = BEDWARS_ILHAS[this.bwMeuTime];
+        this.pos.set(ilha.spawn.x, ilha.spawn.y, ilha.spawn.z);
+        this.vel.set(0, 0, 0);
+        this.fallPeakY = this.pos.y;
+        this.callbacks.onPlayerStatusMsg?.(
+          `🛏️⚔️ BED WARS ONLINE! Você é o time ${ilha.nome.replace(' (você)', '')}. Jogadores reais na partida: ${estado.jogadores.length}. Bots completam as vagas vazias.`,
+        );
+      }
+      this.reconciliarBotsBedWars();
+    }
+    this.pushHudSnapshot(true);
+  }
+
+  /** Bot so existe em vaga sem jogador real (online); offline, os 3. */
+  private reconciliarBotsBedWars() {
+    if (this.servidor !== 'bedwars') return;
+    const antes = this.bwBots.length;
+    this.bwBots = this.bwBots.filter((bot) => {
+      const idx = BEDWARS_ILHAS.findIndex((i) => i.time === bot.time);
+      const ocupado = idx === this.bwMeuTime || this.bwTimesReais.has(idx);
+      if (ocupado) {
+        this.scene.remove(bot.rig.group);
+        descartarGrupo(bot.rig.group);
+        return false;
+      }
+      return true;
+    });
+    if (this.bwBots.length !== antes) this.pushHudSnapshot(true);
+  }
+
   public entrarServidor(modo: 'bedwars' | 'oneblock') {
     this.limparBotsBedWars();
     this.servidor = modo;
@@ -5665,6 +5746,17 @@ export class BrasilWorldEngine {
     this.enterDimension(modo, 0, 0);
     if (modo === 'bedwars') this.iniciarPartidaBedWars();
     else this.iniciarOneBlock();
+    for (const edit of this.editsServidorPendentes) this.applyRemoteBlockEdit(edit);
+    this.editsServidorPendentes = [];
+    if (this.bwCamasOnline) {
+      this.aplicarEstadoServidor({
+        modo, meuTime: this.bwMeuTime, camas: this.bwCamasOnline,
+        quebradosOneBlock: this.obQuebrados,
+        jogadores: Array.from(this.remotePlayers.values()).map((pl) => ({
+          id: pl.id, name: pl.name, time: pl.timeBedWars ?? -1,
+        })),
+      });
+    }
     this.refixarMouseAoVoltar();
     this.pushHudSnapshot(true);
   }
@@ -5681,9 +5773,9 @@ export class BrasilWorldEngine {
     this.bwCamaJogadorViva = true;
     this.bwFimPartida = false;
     this.bwGeradorTimer = 0;
-    const ilha = BEDWARS_ILHAS[0];
+    const ilha = BEDWARS_ILHAS[this.bwMeuTime] ?? BEDWARS_ILHAS[0];
     this.pos.set(ilha.spawn.x, ilha.spawn.y, ilha.spawn.z);
-    this.yaw = -Math.PI / 2; // olhando pro meio (leste)
+    this.yaw = Math.atan2(-(0 - ilha.spawn.x), -(0 - ilha.spawn.z)); // olhando pro meio
     this.pitch = -0.05;
     this.vel.set(0, 0, 0);
     this.fallPeakY = this.pos.y;
@@ -5692,8 +5784,9 @@ export class BrasilWorldEngine {
       { presetName: 'Bot Azul', skinTone: '#d99e6c', hairColor: '#3b281c', hatStyle: 'none', shirtStyle: 'selecao', pantsColor: '#1e3a8a' },
       { presetName: 'Bot Amarelo', skinTone: '#b07246', hairColor: '#1b1512', hatStyle: 'palha', shirtStyle: 'floral', pantsColor: '#854d0e' },
     ];
-    BEDWARS_ILHAS.slice(1).forEach((bi, i) => {
-      const rig = createCharacterModel(`Bot ${bi.nome}`, skinsBot[i], true);
+    BEDWARS_ILHAS.forEach((bi, i) => {
+      if (i === this.bwMeuTime || this.bwTimesReais.has(i)) return;
+      const rig = createCharacterModel(`Bot ${bi.nome}`, skinsBot[(i + 2) % 3], true);
       rig.setHeldBlock(ITEM_IDS.WOOD_SWORD);
       rig.group.position.set(bi.spawn.x, bi.spawn.y, bi.spawn.z);
       this.scene.add(rig.group);
@@ -5707,7 +5800,9 @@ export class BrasilWorldEngine {
       });
     });
     this.callbacks.onPlayerStatusMsg?.(
-      '🛏️⚔️ BED WARS PVP! Protege tua cama verde, pega ferro/ouro no gerador, compra na Loja Bed Wars, faz ponte com lã e quebra a cama dos bots. Sem cama = sem renascer!',
+      this.playMode === 'online'
+        ? '🛏️⚔️ BED WARS ONLINE! Conectando na sala do servidor: jogador real entra no time livre, bot completa vaga vazia. Protege tua cama e quebra a dos outros!'
+        : '🛏️⚔️ BED WARS PVP! Protege tua cama, pega ferro/ouro no gerador, compra na Loja Bed Wars, faz ponte com lã e quebra a cama dos bots. Sem cama = sem renascer!',
     );
   }
 
@@ -5838,13 +5933,17 @@ export class BrasilWorldEngine {
         (Math.random() - 0.5) * 0.3, 2.0, (Math.random() - 0.5) * 0.3, true);
     }
     this.obQuebrados++;
+    this.sendWs({ type: 'servidor:oneblock' });
     const faseNova = this.faseOneBlock(this.obQuebrados);
     try {
       localStorage.setItem(`brasilcraft_oneblock_${this.worldId}`,
         JSON.stringify({ quebrados: this.obQuebrados }));
     } catch { /* segue */ }
-    // Renasce NA HORA (antes de cair): bloco novo da fase
-    this.setBlockLocal(x, y, z, this.blocoOneBlock(this.obQuebrados));
+    // Renasce NA HORA (antes de cair): bloco novo da fase, e a sala
+    // online inteira ve o mesmo bloco renascido.
+    const blocoNovo = this.blocoOneBlock(this.obQuebrados);
+    this.setBlockLocal(x, y, z, blocoNovo);
+    this.sendWs({ type: 'block:set', x, y, z, blockId: blocoNovo });
     this.fallPeakY = this.pos.y;
     if (faseNova !== this.obFase) {
       this.obFase = faseNova;
@@ -5858,7 +5957,7 @@ export class BrasilWorldEngine {
   }
 
   private respawnBedWarsJogador() {
-    const ilha = BEDWARS_ILHAS[0];
+    const ilha = BEDWARS_ILHAS[this.bwMeuTime] ?? BEDWARS_ILHAS[0];
     this.hp = this.maxHp;
     this.hunger = this.maxHunger;
     this.oxygen = this.maxOxygen;
@@ -5892,7 +5991,7 @@ export class BrasilWorldEngine {
       this.hp = this.maxHp;
       this.hunger = this.maxHunger;
       this.morto = false;
-      const ilha = BEDWARS_ILHAS[0];
+      const ilha = BEDWARS_ILHAS[this.bwMeuTime] ?? BEDWARS_ILHAS[0];
       this.pos.set(ilha.spawn.x, ilha.spawn.y + 6, ilha.spawn.z);
       this.vel.set(0, 0, 0);
       this.fallPeakY = this.pos.y;
@@ -5957,7 +6056,7 @@ export class BrasilWorldEngine {
     this.bwGeradorTimer -= dt;
     if (this.bwGeradorTimer <= 0 && !this.bwFimPartida) {
       this.bwGeradorTimer = 2.5;
-      const g = BEDWARS_ILHAS[0].gerador;
+      const g = (BEDWARS_ILHAS[this.bwMeuTime] ?? BEDWARS_ILHAS[0]).gerador;
       if (Math.hypot(this.pos.x - g.x, this.pos.z - g.z) < 9) {
         this.spawnDroppedItem(ITEM_IDS.IRON_INGOT, 1, g.x + 0.5, g.y + 1.2, g.z + 0.5, 0, 1.2, 0, true);
         if (Math.random() < 0.25) {
@@ -5993,7 +6092,7 @@ export class BrasilWorldEngine {
         alvo = { x: (Math.sin(elapsed * 0.4 + bot.x) * 3) + 0.5, z: (Math.cos(elapsed * 0.35 + bot.z) * 3) + 0.5 };
         if (agora >= bot.esperaAte) bot.etapa = 'ponte-jogador';
       } else if (bot.etapa === 'ponte-jogador' || bot.etapa === 'luta' || bot.etapa === 'cama') {
-        const cama = BEDWARS_ILHAS[0].cama[0];
+        const cama = (BEDWARS_ILHAS[this.bwMeuTime] ?? BEDWARS_ILHAS[0]).cama[0];
         alvo = this.bwCamaJogadorViva && Math.hypot(bot.x - this.pos.x, bot.z - this.pos.z) > 4
           ? { x: cama.x + 1.5, z: cama.z + 0.5 }
           : { x: this.pos.x, z: this.pos.z };
@@ -6033,7 +6132,7 @@ export class BrasilWorldEngine {
       bot.rig.animate(elapsed, andando, false, false, agora < bot.flashAte);
       // Quebrar a cama do jogador se chegou nela
       if (this.bwCamaJogadorViva && !this.bwFimPartida) {
-        const cama = BEDWARS_ILHAS[0].cama[0];
+        const cama = (BEDWARS_ILHAS[this.bwMeuTime] ?? BEDWARS_ILHAS[0]).cama[0];
         if (Math.hypot(bot.x - (cama.x + 0.5), bot.z - (cama.z + 0.5)) < 1.8) {
           if (!bot.quebraCamaEm) {
             bot.quebraCamaEm = agora + 3500;
@@ -6041,7 +6140,11 @@ export class BrasilWorldEngine {
           } else if (agora >= bot.quebraCamaEm) {
             bot.quebraCamaEm = 0;
             this.bwCamaJogadorViva = false;
-            for (const c of BEDWARS_ILHAS[0].cama) this.setBlockLocal(c.x, c.y, c.z, BLOCK_IDS.AIR);
+            for (const c of (BEDWARS_ILHAS[this.bwMeuTime] ?? BEDWARS_ILHAS[0]).cama) {
+          this.setBlockLocal(c.x, c.y, c.z, BLOCK_IDS.AIR);
+          this.sendWs({ type: 'block:set', x: c.x, y: c.y, z: c.z, blockId: BLOCK_IDS.AIR });
+        }
+        this.sendWs({ type: 'servidor:cama', time: this.bwMeuTime });
             this.callbacks.onPlayerStatusMsg?.('💔 TUA CAMA FOI QUEBRADA! Agora se morrer, tá eliminado!');
             soundEngine.playBreak();
             this.pushHudSnapshot(true);
@@ -6061,17 +6164,29 @@ export class BrasilWorldEngine {
 
   private infoServidorHud(): HudSnapshot['servidor'] {
     if (this.servidor === 'bedwars') {
+      const minha = BEDWARS_ILHAS[this.bwMeuTime] ?? BEDWARS_ILHAS[0];
       const linhas = [
-        `${this.bwCamaJogadorViva ? '🛏️' : '💔'} Verde (você)`,
+        `${this.bwCamaJogadorViva ? '🛏️' : '💔'} ${minha.nome.replace(' (você)', '')} (você)`,
+        ...Array.from(this.remotePlayers.values()).map((pl) =>
+          `${this.bwCamasOnline && this.bwCamasOnline[pl.timeBedWars ?? -1] === false ? '💔' : '🛏️'} ${pl.name} ⚔️ online`),
         ...this.bwBots.map((b) => b.eliminado
           ? `🏳️ ${b.nome} eliminado`
-          : `${b.camaViva ? '🛏️' : '💔'} ${b.nome}${b.vivo ? ` · ❤️${Math.max(0, Math.ceil(b.hp))}` : ' · voltando…'}`),
+          : `${b.camaViva ? '🛏️' : '💔'} Bot ${b.nome}${b.vivo ? ` · ❤️${Math.max(0, Math.ceil(b.hp))}` : ' · voltando…'}`),
       ];
-      return { modo: 'bedwars', titulo: '🛏️⚔️ BED WARS PVP', linhas };
+      return {
+        modo: 'bedwars',
+        titulo: this.playMode === 'online'
+          ? `🛏️⚔️ BED WARS ONLINE${this.connected ? '' : ' (conectando…)'}`
+          : '🛏️⚔️ BED WARS PVP',
+        linhas,
+      };
     }
     if (this.servidor === 'oneblock') {
       return {
-        modo: 'oneblock', titulo: '🧱 ONE BLOCK',
+        modo: 'oneblock',
+        titulo: this.playMode === 'online'
+          ? `🧱 ONE BLOCK ONLINE${this.connected ? ` · ${this.remotePlayers.size + 1} na ilha` : ' (conectando…)'}`
+          : '🧱 ONE BLOCK',
         linhas: [`Fase: ${this.nomeFaseOneBlock(this.obFase)}`, `Quebrados: ${this.obQuebrados}`],
       };
     }
@@ -8481,6 +8596,34 @@ export class BrasilWorldEngine {
     // Bed Wars PVP: bater nos bots (mesma mira/alcance dos mobs)
     if (this.servidor === 'bedwars') {
       const eyeYb = this.pos.y + 1.55;
+      // Jogador REAL da sala: dano vai pelo servidor pro aparelho dele.
+      {
+        const cpr = Math.cos(this.pitch);
+        const fxr = -Math.sin(this.yaw) * cpr;
+        const fyr = Math.sin(this.pitch);
+        const fzr = -Math.cos(this.yaw) * cpr;
+        for (const rp of this.remotePlayers.values()) {
+          const mx = rp.x - this.pos.x;
+          const my = rp.y + 0.9 - eyeYb;
+          const mz = rp.z - this.pos.z;
+          const d = Math.hypot(mx, my, mz);
+          if (d > 3.9 || d < 0.1) continue;
+          if ((mx * fxr + my * fyr + mz * fzr) / d <= 0.65) continue;
+          this.attackCooldown = 0.34;
+          this.handSwing = 1.0;
+          this.addExhaustion(0.1);
+          const tool = getItemInfo(this.heldBlock);
+          let dmg = tool?.damage ?? 2;
+          if (!this.onGround && this.vel.y < -0.35) dmg = Math.round(dmg * 1.5);
+          const kb = 2.2 / Math.max(0.6, d);
+          this.sendWs({ type: 'servidor:dano', alvoId: rp.id, dano: dmg, kx: mx * kb * 0.55, kz: mz * kb * 0.55 });
+          soundEngine.playHitMob();
+          this.gastarDurabilidade(this.heldBlock);
+          this.alvoBar = { name: `${rp.name} ⚔️`, hp: 20, maxHp: 20, ate: performance.now() + 3000 };
+          this.pushHudSnapshot(true);
+          return true;
+        }
+      }
       const cpb = Math.cos(this.pitch);
       const fxb = -Math.sin(this.yaw) * cpb;
       const fyb = Math.sin(this.pitch);
@@ -9091,18 +9234,29 @@ export class BrasilWorldEngine {
     if (this.servidor === 'bedwars' && (prevId === BLOCK_IDS.BED || prevId === BLOCK_IDS.BED_CABECEIRA)) {
       const ilhaDona = BEDWARS_ILHAS.find((i) => i.cama.some((c) => c.x === x && c.y === y && c.z === z));
       if (ilhaDona) {
-        if (ilhaDona.time === 'verde') {
+        const idxDona = BEDWARS_ILHAS.indexOf(ilhaDona);
+        if (idxDona === this.bwMeuTime) {
           this.callbacks.onPlayerStatusMsg?.('🛏️ Essa é TUA cama! Protege ela, não quebra!');
           return;
         }
         const bot = this.bwBots.find((b) => b.time === ilhaDona.time);
-        for (const c of ilhaDona.cama) this.setBlockLocal(c.x, c.y, c.z, BLOCK_IDS.AIR);
+        for (const c of ilhaDona.cama) {
+          this.setBlockLocal(c.x, c.y, c.z, BLOCK_IDS.AIR);
+          this.sendWs({ type: 'block:set', x: c.x, y: c.y, z: c.z, blockId: BLOCK_IDS.AIR });
+        }
+        this.sendWs({ type: 'servidor:cama', time: idxDona });
         soundEngine.playBreak();
         this.spawnBlockDebris(x, y, z, prevId, 14);
+        if (!bot) {
+          this.callbacks.onPlayerStatusMsg?.(
+            `💥 CAMA DO TIME ${ilhaDona.nome.toUpperCase()} QUEBRADA! O jogador de lá não renasce mais!`,
+          );
+          soundEngine.playLevelUp();
+        }
         if (bot && bot.camaViva) {
           bot.camaViva = false;
           this.callbacks.onPlayerStatusMsg?.(
-            `💥 CAMA DO BOT ${bot.nome.toUpperCase()} QUEBRADA! Agora ele não renasce mais: derrota ele!`,
+            `💥 CAMA DO TIME ${bot.nome.toUpperCase()} QUEBRADA! Agora ele não renasce mais: derrota ele!`,
           );
           soundEngine.playLevelUp();
           if (!bot.vivo && !bot.eliminado) this.matarBotBedWars(bot, 'cama quebrada sem ele vivo');
@@ -12313,7 +12467,7 @@ export class BrasilWorldEngine {
         return;
       }
       this.connected = true;
-      this.sendWs({ type: 'join', name: this.playerName, skin: this.skin });
+      this.sendWs({ type: 'join', name: this.playerName, skin: this.skin, modo: this.servidorOnlinePendente ?? this.servidor ?? 'mundo' });
       this.pushHudSnapshot(true);
     };
 
@@ -12359,9 +12513,14 @@ export class BrasilWorldEngine {
       this.callbacks.onPlayerId(msg.playerId);
       this.callbacks.onChatHistory(msg.chat);
 
-      for (const edit of msg.blockEdits) {
-        this.applyRemoteBlockEdit(edit);
+      if (this.servidorOnlinePendente && !this.servidor) {
+        // Arena ainda nao montou: guarda as edicoes da sala pra
+        // aplicar depois do entrarServidor (senao caiam no overworld).
+        this.editsServidorPendentes = msg.blockEdits;
+      } else {
+        for (const edit of msg.blockEdits) this.applyRemoteBlockEdit(edit);
       }
+      if (msg.servidor) this.aplicarEstadoServidor(msg.servidor);
 
       for (const v of msg.vehicles) {
         this.upsertVehicle(v, true);
@@ -12455,6 +12614,24 @@ export class BrasilWorldEngine {
 
     if (msg.type === 'chat:message') {
       this.callbacks.onChatMessage(msg.message);
+    }
+
+    if (msg.type === 'servidor:estado') {
+      this.aplicarEstadoServidor(msg.estado);
+      return;
+    }
+
+    if (msg.type === 'servidor:dano') {
+      if (this.servidor === 'bedwars' && !this.bwFimPartida) {
+        this.hp -= msg.dano;
+        this.vel.x += msg.kx;
+        this.vel.z += msg.kz;
+        soundEngine.playHitMob();
+        this.callbacks.onPlayerStatusMsg?.(`⚔️ ${msg.deNome} te acertou! (-${msg.dano} ❤️)`);
+        if (this.hp <= 0) this.morteServidor(`${msg.deNome} te derrotou!`);
+        this.pushHudSnapshot(true);
+      }
+      return;
     }
   }
 
