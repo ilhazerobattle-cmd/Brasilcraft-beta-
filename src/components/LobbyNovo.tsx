@@ -42,12 +42,16 @@ interface LobbyNovoProps {
   onOneBlock: () => void;
 }
 
+// Palco fixo 800x360 em PX (nada de rem/vh): no celular do Gilberto o
+// layout inflava (fonte/display grande do aparelho) e os botoes
+// ficavam gigantes sobrepostos. Agora a UI inteira vive num palco
+// 800x360 que encolhe pra caber em qualquer tela - nada sobrepoe.
 const botaoBase =
-  'pointer-events-auto relative flex h-[12vh] min-h-[44px] max-h-[58px] w-full items-center justify-center gap-3 rounded-md border-[3px] border-black/80 px-4 text-[clamp(17px,4.8vh,27px)] font-black uppercase tracking-wide text-white transition hover:brightness-110 active:translate-y-[2px]';
+  'pointer-events-auto relative flex h-[44px] w-full items-center justify-center gap-[10px] rounded-md border-[3px] border-black/80 px-[14px] text-[22px] font-black uppercase tracking-wide text-white transition hover:brightness-110 active:translate-y-[2px]';
 const botaoJogar = `${botaoBase} bg-gradient-to-b from-[#4ade80] via-[#22c55e] to-[#15803d] [text-shadow:2px_2px_0_#14532d] shadow-[inset_3px_3px_0_rgba(255,255,255,0.45),inset_-4px_-5px_0_rgba(0,0,0,0.35),0_6px_18px_rgba(21,128,61,0.45)]`;
 const botaoPedra = `${botaoBase} bg-gradient-to-b from-[#9aa3ad] via-[#6b7280] to-[#4b5563] [text-shadow:2px_2px_0_#1f2937] shadow-[inset_3px_3px_0_rgba(255,255,255,0.35),inset_-4px_-5px_0_rgba(0,0,0,0.4),0_5px_14px_rgba(0,0,0,0.35)]`;
 const botaoPequeno =
-  'pointer-events-auto flex h-10 items-center gap-1.5 rounded-md border-2 border-black/70 bg-slate-950/75 px-3 text-[13px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px] transition hover:bg-slate-900/85 active:translate-y-[2px]';
+  'pointer-events-auto flex h-[36px] items-center gap-[6px] rounded-md border-2 border-black/70 bg-slate-950/75 px-[10px] text-[12px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px] transition hover:bg-slate-900/85 active:translate-y-[2px]';
 
 /** Cena de fundo: ceu, ilha, casinha, torre com portal e caminho. */
 function CenaLobby() {
@@ -243,6 +247,22 @@ export function LobbyNovo(props: LobbyNovoProps) {
   const [onlineRede, setOnlineRede] = useState(
     () => typeof navigator === 'undefined' || navigator.onLine,
   );
+  const [escalaPalco, setEscalaPalco] = useState(() =>
+    typeof window === 'undefined'
+      ? 1
+      : Math.min(window.innerWidth / 800, window.innerHeight / 360, 1.75),
+  );
+  useEffect(() => {
+    const ajustar = () =>
+      setEscalaPalco(Math.min(window.innerWidth / 800, window.innerHeight / 360, 1.75));
+    ajustar();
+    window.addEventListener('resize', ajustar);
+    window.addEventListener('orientationchange', ajustar);
+    return () => {
+      window.removeEventListener('resize', ajustar);
+      window.removeEventListener('orientationchange', ajustar);
+    };
+  }, []);
   useEffect(() => {
     const atualizar = () => setOnlineRede(navigator.onLine);
     window.addEventListener('online', atualizar);
@@ -259,57 +279,62 @@ export function LobbyNovo(props: LobbyNovoProps) {
       <CenaLobby />
       {/* Vinheta suave nas bordas (decorativa, nao rouba toque) */}
       <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_90px_rgba(2,32,71,0.45)]" />
+      {/* Palco 800x360 que encolhe pra caber na tela (celular incluso) */}
+      <div
+        className="pointer-events-none absolute left-1/2 top-1/2 h-[360px] w-[800px]"
+        style={{ transform: `translate(-50%, -50%) scale(${escalaPalco})` }}
+      >
 
       {/* Topo esquerdo: jogador + Nick/Loja (so botoes recebem toque) */}
-      <div className="pointer-events-none absolute left-3 top-3 z-20 flex flex-col items-start gap-2">
+      <div className="pointer-events-none absolute left-[10px] top-[10px] z-20 flex flex-col items-start gap-[7px]">
         <button
           onClick={props.onNick}
-          className="pointer-events-auto flex items-center gap-2 rounded-md border-2 border-black/70 bg-slate-950/75 px-2.5 py-1.5 text-sm font-bold shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px] active:translate-y-[2px]"
+          className="pointer-events-auto flex items-center gap-[8px] rounded-md border-2 border-black/70 bg-slate-950/75 px-[9px] py-[5px] text-[14px] font-bold shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px] active:translate-y-[2px]"
           aria-label="Seu nick"
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded bg-gradient-to-b from-sky-400 to-blue-600 text-xs font-black">
+          <span className="flex h-[26px] w-[26px] items-center justify-center rounded bg-gradient-to-b from-sky-400 to-blue-600 text-[11px] font-black">
             {(props.playerName || 'B').charAt(0).toUpperCase()}
           </span>
           <span className="max-w-[130px] truncate">{props.playerName}</span>
           {props.dono && (
-            <span className="rounded bg-amber-400 px-1 text-[10px] font-black text-black">DONO</span>
+            <span className="rounded bg-amber-400 px-[4px] text-[9px] font-black text-black">DONO</span>
           )}
         </button>
-        <div className="flex gap-2">
+        <div className="flex gap-[7px]">
           <button onClick={props.onNick} className={botaoPequeno}>
-            <User className="h-4 w-4 text-sky-300" /> Nick
+            <User className="h-[15px] w-[15px] text-sky-300" /> Nick
           </button>
           <button onClick={props.onLoja} className={botaoPequeno}>
-            <Store className="h-4 w-4 text-amber-300" /> Loja
+            <Store className="h-[15px] w-[15px] text-amber-300" /> Loja
           </button>
         </div>
       </div>
 
       {/* Topo direito: moedas + Recarga Pix/ADICIONAR */}
-      <div className="pointer-events-none absolute right-3 top-3 z-20 flex flex-col items-end gap-2">
+      <div className="pointer-events-none absolute right-[10px] top-[10px] z-20 flex flex-col items-end gap-[7px]">
         <div className="pointer-events-none flex items-center overflow-hidden rounded-md border-2 border-black/70 bg-slate-950/80 shadow-[inset_2px_2px_0_rgba(255,255,255,0.2),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px]">
-          <span className="flex h-10 w-10 items-center justify-center">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#b45309] bg-gradient-to-b from-[#fde68a] to-[#f59e0b] text-[14px] font-black text-[#92400e] shadow">
+          <span className="flex h-[36px] w-[36px] items-center justify-center">
+            <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full border-2 border-[#b45309] bg-gradient-to-b from-[#fde68a] to-[#f59e0b] text-[14px] font-black text-[#92400e] shadow">
               $
             </span>
           </span>
-          <span className="min-w-[46px] pr-2 text-right text-lg font-black">
+          <span className="min-w-[40px] pr-[8px] text-right text-[17px] font-black">
             {props.moedas}
           </span>
           <button
             onClick={props.onRecarga}
             aria-label="Recarga Pix"
-            className="pointer-events-auto flex h-10 w-11 items-center justify-center bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.45),inset_-2px_-3px_0_rgba(0,0,0,0.3)] active:translate-y-[2px]"
+            className="pointer-events-auto flex h-[36px] w-[40px] items-center justify-center bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.45),inset_-2px_-3px_0_rgba(0,0,0,0.3)] active:translate-y-[2px]"
           >
-            <Plus className="h-6 w-6" strokeWidth={3.5} />
+            <Plus className="h-[22px] w-[22px]" strokeWidth={3.5} />
           </button>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-[7px]">
           <button onClick={props.onRecarga} className={botaoPequeno}>
-            <QrCode className="h-4 w-4 text-emerald-300" /> Recarga Pix
+            <QrCode className="h-[15px] w-[15px] text-emerald-300" /> Recarga Pix
           </button>
           <button onClick={props.onAdicionar} className={botaoPequeno}>
-            <Users className="h-4 w-4 text-violet-300" /> Adicionar
+            <Users className="h-[15px] w-[15px] text-violet-300" /> Adicionar
           </button>
         </div>
       </div>
@@ -317,56 +342,56 @@ export function LobbyNovo(props: LobbyNovoProps) {
       {/* Centro: logo, plaquinha e botoes grandes. A camada e
           pointer-events-none (era ela que roubava o toque dos botoes
           das laterais); so os botoes recebem toque. */}
-      <div className="pointer-events-none absolute inset-x-0 top-[3.5vh] z-10 flex flex-col items-center px-4">
-        <h1 className="text-center text-[clamp(40px,12vh,88px)] font-black uppercase leading-none tracking-wide [text-shadow:4px_4px_0_#14532d,8px_8px_0_rgba(0,0,0,0.35),0_0_30px_rgba(255,255,255,0.35)]">
+      <div className="pointer-events-none absolute inset-x-0 top-[6px] z-10 flex flex-col items-center px-[16px]">
+        <h1 className="text-center text-[50px] font-black uppercase leading-none tracking-wide [text-shadow:4px_4px_0_#14532d,8px_8px_0_rgba(0,0,0,0.35),0_0_30px_rgba(255,255,255,0.35)]">
           <span className="text-white">Brasil</span>
           <span className="text-[#7ee82e]">Craft</span>
         </h1>
-        <div className="mt-1.5 flex items-center gap-2 rounded-md border-[3px] border-[#5b3a22] bg-gradient-to-b from-[#b57e42] to-[#8a5a2b] px-4 py-1 shadow-[inset_2px_2px_0_#d9a05b,inset_-3px_-3px_0_#6b4423,0_4px_10px_rgba(0,0,0,0.35)]">
-          <span className="text-[clamp(14px,3.4vh,22px)] text-[#fde047] [text-shadow:1px_1px_0_#92400e]">★</span>
-          <span className="text-[clamp(15px,3.9vh,25px)] font-black text-white [text-shadow:2px_2px_0_#5b3a22]">
+        <div className="mt-[4px] flex items-center gap-[8px] rounded-md border-[3px] border-[#5b3a22] bg-gradient-to-b from-[#b57e42] to-[#8a5a2b] px-[14px] py-[3px] shadow-[inset_2px_2px_0_#d9a05b,inset_-3px_-3px_0_#6b4423,0_4px_10px_rgba(0,0,0,0.35)]">
+          <span className="text-[17px] text-[#fde047] [text-shadow:1px_1px_0_#92400e]">★</span>
+          <span className="text-[19px] font-black text-white [text-shadow:2px_2px_0_#5b3a22]">
             Jogue com amigos!
           </span>
-          <span className="text-[clamp(14px,3.4vh,22px)] text-[#fde047] [text-shadow:1px_1px_0_#92400e]">★</span>
+          <span className="text-[17px] text-[#fde047] [text-shadow:1px_1px_0_#92400e]">★</span>
         </div>
 
-        <div className="mt-[3vh] flex w-[min(46vw,400px)] min-w-[248px] flex-col gap-[1.7vh]">
+        <div className="mt-[10px] flex w-[330px] flex-col gap-[6px]">
           <button onClick={props.onJogar} className={botaoJogar}>
-            <Play className="h-[5vh] max-h-9 min-h-6 w-auto fill-white text-white drop-shadow" />
+            <Play className="h-[24px] w-[24px] fill-white text-white drop-shadow" />
             Jogar
           </button>
           <button onClick={props.onConfiguracao} className={botaoPedra}>
-            <Settings className="h-[4.4vh] max-h-8 min-h-6 w-auto text-[#e5e7eb]" />
+            <Settings className="h-[22px] w-[22px] text-[#e5e7eb]" />
             Configuração
             {props.atualizacaoDisponivel && (
               <span
-                className="absolute right-2 top-2 h-3.5 w-3.5 rounded-full border-2 border-black bg-emerald-400 shadow"
+                className="absolute right-[8px] top-[8px] h-[13px] w-[13px] rounded-full border-2 border-black bg-emerald-400 shadow"
                 aria-label="Atualização disponível"
               />
             )}
           </button>
           <button onClick={props.onSair} className={botaoPedra}>
-            <LogOut className="h-[4.4vh] max-h-8 min-h-6 w-auto text-[#fecaca]" />
+            <LogOut className="h-[22px] w-[22px] text-[#fecaca]" />
             Sair
           </button>
         </div>
         <button
           onClick={props.onJogarAgora}
-          className="pointer-events-auto mt-[1.7vh] rounded-md border-2 border-black/70 bg-slate-950/75 px-3.5 py-1.5 text-[13px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px] transition hover:bg-slate-900/85 active:translate-y-[2px]"
+          className="pointer-events-auto mt-[6px] rounded-md border-2 border-black/70 bg-slate-950/75 px-[12px] py-[5px] text-[12px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px] transition hover:bg-slate-900/85 active:translate-y-[2px]"
         >
           ▶ Jogar agora · {props.mundoPadrao}
         </button>
         {/* Servidores (pedido do Gilberto): Bed Wars PVP e One Block */}
-        <div className="pointer-events-none mt-[1.4vh] flex gap-2">
+        <div className="pointer-events-none mt-[6px] flex gap-[8px]">
           <button
             onClick={props.onBedWars}
-            className="pointer-events-auto rounded-md border-2 border-black/70 bg-gradient-to-b from-[#ef4444] to-[#991b1b] px-3.5 py-2 text-[14px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.3),0_3px_8px_rgba(0,0,0,0.35)] active:translate-y-[2px]"
+            className="pointer-events-auto rounded-md border-2 border-black/70 bg-gradient-to-b from-[#ef4444] to-[#991b1b] px-[12px] py-[7px] text-[13px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.3),0_3px_8px_rgba(0,0,0,0.35)] active:translate-y-[2px]"
           >
             🛏️⚔️ Bed Wars PVP
           </button>
           <button
             onClick={props.onOneBlock}
-            className="pointer-events-auto rounded-md border-2 border-black/70 bg-gradient-to-b from-[#a16207] to-[#713f12] px-3.5 py-2 text-[14px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.3),0_3px_8px_rgba(0,0,0,0.35)] active:translate-y-[2px]"
+            className="pointer-events-auto rounded-md border-2 border-black/70 bg-gradient-to-b from-[#a16207] to-[#713f12] px-[12px] py-[7px] text-[13px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.3),0_3px_8px_rgba(0,0,0,0.35)] active:translate-y-[2px]"
           >
             🧱 One Block
           </button>
@@ -374,25 +399,26 @@ export function LobbyNovo(props: LobbyNovoProps) {
       </div>
 
       {/* Embaixo na esquerda: PERSONAGEM EM PE EM CIMA da opcao SKIN */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex w-[158px] flex-col items-center">
-        <div className="pointer-events-none relative z-10 -mb-4 origin-bottom scale-[0.82] [@media(max-height:430px)]:scale-[0.64]">
+      <div className="pointer-events-none absolute bottom-[10px] left-[10px] z-20 flex w-[140px] flex-col items-center">
+        <div className="pointer-events-none relative z-10 -mb-[20px] origin-bottom scale-[0.58]">
           <SkinPreview skin={props.skin} name={props.playerName} armor={props.armor} compact bare />
         </div>
-        <div className="pointer-events-none h-3 w-[128px] rounded-sm border-2 border-black/70 bg-gradient-to-b from-[#c3c8cf] to-[#7c828c] shadow-[0_4px_8px_rgba(0,0,0,0.35)]" />
+        <div className="pointer-events-none h-[10px] w-[110px] rounded-sm border-2 border-black/70 bg-gradient-to-b from-[#c3c8cf] to-[#7c828c] shadow-[0_4px_8px_rgba(0,0,0,0.35)]" />
         <button
           onClick={props.onSkin}
-          className="pointer-events-auto mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-md border-[3px] border-black/80 bg-gradient-to-b from-[#9aa3ad] via-[#6b7280] to-[#4b5563] text-lg font-black uppercase tracking-wide text-white [text-shadow:2px_2px_0_#1f2937] shadow-[inset_3px_3px_0_rgba(255,255,255,0.35),inset_-4px_-5px_0_rgba(0,0,0,0.4),0_5px_14px_rgba(0,0,0,0.35)] transition hover:brightness-110 active:translate-y-[2px]"
+          className="pointer-events-auto mt-[4px] flex h-[40px] w-full items-center justify-center gap-[8px] rounded-md border-[3px] border-black/80 bg-gradient-to-b from-[#9aa3ad] via-[#6b7280] to-[#4b5563] text-[17px] font-black uppercase tracking-wide text-white [text-shadow:2px_2px_0_#1f2937] shadow-[inset_3px_3px_0_rgba(255,255,255,0.35),inset_-4px_-5px_0_rgba(0,0,0,0.4),0_5px_14px_rgba(0,0,0,0.35)] transition hover:brightness-110 active:translate-y-[2px]"
         >
-          <Shirt className="h-6 w-6 text-[#fde68a]" /> Skin
+          <Shirt className="h-[22px] w-[22px] text-[#fde68a]" /> Skin
         </button>
       </div>
 
       {/* Embaixo na direita: online de verdade (verde) ou offline */}
-      <div className="pointer-events-none absolute bottom-3 right-3 z-20 flex items-center gap-2 rounded-md border-2 border-black/70 bg-slate-950/80 px-3 py-1.5 text-[15px] font-black shadow-[inset_2px_2px_0_rgba(255,255,255,0.2),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px]">
+      <div className="pointer-events-none absolute bottom-[10px] right-[10px] z-20 flex items-center gap-[8px] rounded-md border-2 border-black/70 bg-slate-950/80 px-[11px] py-[6px] text-[14px] font-black shadow-[inset_2px_2px_0_rgba(255,255,255,0.2),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px]">
         <span
-          className={`h-3.5 w-3.5 rounded-full border border-black ${onlineRede ? 'bg-[#22c55e] shadow-[0_0_8px_#22c55e]' : 'bg-[#9ca3af]'}`}
+          className={`h-[13px] w-[13px] rounded-full border border-black ${onlineRede ? 'bg-[#22c55e] shadow-[0_0_8px_#22c55e]' : 'bg-[#9ca3af]'}`}
         />
         {onlineRede ? 'Online' : 'Offline'}
+      </div>
       </div>
     </div>
   );

@@ -947,6 +947,9 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccessFromFileURLs(true);
         settings.setAllowUniversalAccessFromFileURLs(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
+        // Fonte grande do aparelho nao pode inflar o jogo: o lobby
+        // ficava com botoes gigantes sobrepostos no celular.
+        settings.setTextZoom(100);
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
 
