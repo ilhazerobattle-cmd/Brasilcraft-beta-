@@ -336,6 +336,9 @@ export interface WorldCallbacks {
   onAbrirCaixao?: (caixaoId: string) => void;
   /** O jogador usou o livro Guia dos Portais na mão: abrir a leitura. */
   onOpenBook?: () => void;
+  /** Livro de Construcao/Farms na mao usado: abrir a aba do livro. */
+  onOpenLivroConstrucao?: () => void;
+  onOpenLivroFarms?: () => void;
   onConsumeItem?: (itemId: number) => boolean;
   /** Montador de Telhado mostrou a previa fantasma do telhado. */
   onPreviaTelhado?: (info: PreviaEstruturaInfo) => void;
@@ -4401,10 +4404,21 @@ export class BrasilWorldEngine {
 
   /** Usar o livro: abre a tela de leitura (App). True se abriu. */
   public tentarAbrirLivro(): boolean {
-    if (!this.temLivroNaMao() || this.menuOpen || this.activeVehicleId) return false;
+    if (this.menuOpen || this.activeVehicleId) return false;
+    // TODOS os livros abrem pelo uso (botao Colocar, botao direito,
+    // tecla, controle): antes so o Guia dos Portais abria assim e o
+    // Livro de Construcao/Farms dependia de um botao na tela com
+    // pointer-events-none - no celular nao abria de jeito nenhum
+    // (bug relatado pelo Gilberto em 14/12).
+    const naMao = (id: number) => this.heldBlock === id || this.offhandItem === id;
+    let abrir: (() => void) | undefined;
+    if (naMao(ITEM_IDS.LIVRO_CONSTRUCAO)) abrir = this.callbacks.onOpenLivroConstrucao;
+    else if (naMao(ITEM_IDS.LIVRO_FARMS)) abrir = this.callbacks.onOpenLivroFarms;
+    else if (naMao(ITEM_IDS.LIVRO_PORTAIS)) abrir = this.callbacks.onOpenBook;
+    if (!abrir) return false;
     this.handSwing = 1.0;
     this.exitPointerLock();
-    this.callbacks.onOpenBook?.();
+    abrir();
     return true;
   }
 
@@ -5151,8 +5165,16 @@ export class BrasilWorldEngine {
       this.lastTouchAt = performance.now();
       this.setInputSource('toque');
     }
-    this.touchMove.x = mx;
-    this.touchMove.y = my;
+    // Analogico limpo: zona morta no centro e eixo dominante quando
+    // o dedo esta quase reto (pra tras e pra tras, sem escorregar
+    // de lado) - direcao tem que ir pra onde ele aperta.
+    let x = Math.max(-1, Math.min(1, mx));
+    let y = Math.max(-1, Math.min(1, my));
+    if (Math.hypot(x, y) < 0.14) { x = 0; y = 0; }
+    else if (Math.abs(y) > Math.abs(x) * 2.4) x = 0;
+    else if (Math.abs(x) > Math.abs(y) * 2.4) y = 0;
+    this.touchMove.x = x;
+    this.touchMove.y = y;
   }
 
   public setVirtualKey(action: string, pressed: boolean) {
@@ -11676,7 +11698,8 @@ export class BrasilWorldEngine {
         }
         this.ultimoFrameMs = agoraMs;
       }
-      const dt = Math.min(0.05, this.clock.getDelta());
+      const dtBruto = this.clock.getDelta();
+      const dt = Math.min(0.05, dtBruto);
       const elapsed = this.clock.elapsedTime;
       this.frameContador++;
       const agoraRealMs = performance.now();
@@ -11999,7 +12022,10 @@ export class BrasilWorldEngine {
         this.highlightBox.visible = false;
       }
 
-      this.updateMining(dt);
+      // Quebra conta tempo REAL (teto 0,25s): com FPS baixo no
+      // celular o dt cortado em 0,05 fazia o bloco demorar o dobro
+      // pra quebrar e parecia que nao quebrava.
+      this.updateMining(Math.min(0.25, dtBruto));
       // Efeito de chat de voz pelo ambiente: embaixo d'água a voz fica
       // abafada, na caverna ganha eco, fora disso normal. Pega sozinho
       // ao entrar/sair, para a voz dele e de quem fala com ele.

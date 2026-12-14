@@ -79,6 +79,7 @@ export function TouchGamepadHud({
 }: TouchGamepadHudProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
   const quebrarPointerId = useRef<number | null>(null);
+  const stickPointerId = useRef<number | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [drag, setDrag] = useState<DragState | null>(null);
 
@@ -143,9 +144,9 @@ export function TouchGamepadHud({
   // Tamanho médio: analógico e botões menores que antes, para a visão ficar
   // mais limpa. O tamanho exato vem de hudScale (Pequeno / Médio / Grande).
   const btnPrimary =
-    'flex h-8 min-w-[54px] items-center justify-center gap-1 rounded-xl border px-2 text-[10px] font-bold text-white active:scale-95';
+    'flex h-8 min-w-[54px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 text-[10px] font-bold text-white active:scale-95';
   const btnSecondary =
-    'flex h-7 min-w-[54px] items-center justify-center gap-1 rounded-xl border px-2 text-[10px] font-bold active:scale-95';
+    'flex h-7 min-w-[54px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 text-[10px] font-bold active:scale-95';
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-12 z-20 flex items-end justify-between px-3 sm:bottom-16 sm:px-6">
@@ -160,33 +161,39 @@ export function TouchGamepadHud({
             onPointerDown={(e) => {
               if (editMode) return;
               e.preventDefault();
+              // So o dedo que comecou no analogico manda nele: outro
+              // dedo (camera/Quebrar) nao reseta nem inverte o rumo.
+              stickPointerId.current = e.pointerId;
               e.currentTarget.setPointerCapture(e.pointerId);
               updateStick(e.clientX, e.clientY);
             }}
             onPointerMove={(e) => {
               if (editMode) return;
+              if (stickPointerId.current !== e.pointerId) return;
               if (e.buttons === 0 && e.pointerType === 'mouse') return;
-              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                updateStick(e.clientX, e.clientY);
-              }
+              updateStick(e.clientX, e.clientY);
             }}
             onPointerUp={(e) => {
               if (editMode) return;
-              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                e.currentTarget.releasePointerCapture(e.pointerId);
-              }
+              if (stickPointerId.current !== e.pointerId) return;
+              stickPointerId.current = null;
               resetStick();
             }}
-            onPointerCancel={resetStick}
-            className="pointer-events-auto relative flex h-20 w-20 touch-none select-none items-center justify-center rounded-full border-2 border-white/25 bg-slate-950/75 shadow-xl"
+            onPointerCancel={(e) => {
+              if (stickPointerId.current !== e.pointerId) return;
+              stickPointerId.current = null;
+              resetStick();
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+            className="pointer-events-auto relative flex h-24 w-24 touch-none select-none items-center justify-center rounded-full border-2 border-white/25 bg-slate-950/75 shadow-xl"
           >
-            <div className="pointer-events-none absolute inset-2.5 rounded-full border border-white/10" />
+            <div className="pointer-events-none absolute inset-3 rounded-full border border-white/10" />
             <span className="pointer-events-none absolute top-1 text-[9px] font-bold text-slate-400">W</span>
             <span className="pointer-events-none absolute bottom-1 text-[9px] font-bold text-slate-400">S</span>
             <span className="pointer-events-none absolute left-1.5 text-[9px] font-bold text-slate-400">A</span>
             <span className="pointer-events-none absolute right-1.5 text-[9px] font-bold text-slate-400">D</span>
             <div
-              className="pointer-events-none h-8 w-8 rounded-full border-2 border-emerald-400 bg-emerald-500/80 shadow-lg"
+              className="pointer-events-none h-9 w-9 rounded-full border-2 border-emerald-400 bg-emerald-500/80 shadow-lg"
               style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
             />
             {editMode && (
@@ -241,7 +248,7 @@ export function TouchGamepadHud({
                       e.preventDefault();
                       onAction('eat');
                     }}
-                    className="col-span-2 flex h-7 items-center justify-center gap-1 rounded-xl border border-orange-400/60 bg-orange-600/85 px-2 text-[10px] font-bold text-white active:scale-95"
+                    className="col-span-2 flex h-7 touch-none select-none items-center justify-center gap-1 rounded-xl border border-orange-400/60 bg-orange-600/85 px-2 text-[10px] font-bold text-white active:scale-95"
                   >
                     <Utensils className="h-3.5 w-3.5" />
                     <span>Comer</span>
@@ -256,7 +263,7 @@ export function TouchGamepadHud({
                     }}
                     onPointerUp={() => onShieldHold(false)}
                     onPointerCancel={() => onShieldHold(false)}
-                    className="col-span-2 flex h-7 items-center justify-center gap-1 rounded-xl border border-sky-400/60 bg-sky-700/85 px-2 text-[10px] font-bold text-white active:scale-95"
+                    className="col-span-2 flex h-7 touch-none select-none items-center justify-center gap-1 rounded-xl border border-sky-400/60 bg-sky-700/85 px-2 text-[10px] font-bold text-white active:scale-95"
                   >
                     <Shield className="h-3.5 w-3.5" />
                     <span>Defender (Segurar)</span>
@@ -281,6 +288,7 @@ export function TouchGamepadHud({
                     quebrarPointerId.current = null;
                     onBreakHold(false);
                   }}
+                  onContextMenu={(e) => e.preventDefault()}
                   className={`${btnPrimary} border-rose-400/40 bg-slate-950/90 text-rose-300`}
                 >
                   <Hammer className="h-3.5 w-3.5" />
@@ -402,7 +410,7 @@ export function TouchGamepadHud({
             {(hasNearbyAction || inVehicle) ? (
               <button
                 onClick={() => onAction('vehicle')}
-                className="col-span-2 flex h-8 items-center justify-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-500/90 px-3 text-[10px] font-extrabold text-slate-950 active:scale-95"
+                className="col-span-2 flex h-8 touch-none select-none items-center justify-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-500/90 px-3 text-[10px] font-extrabold text-slate-950 active:scale-95"
               >
                 <Hand className="h-3.5 w-3.5" />
                 <span>{inVehicle ? 'Sair (E)' : nearbyLabel}</span>

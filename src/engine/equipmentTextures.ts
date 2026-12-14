@@ -969,8 +969,8 @@ function desenharItemProprio(
   }
   if (itemId === B.FIO_BRASA_VIVA) {
     // Fio de Brasa Viva: trilha de cristalzinhos em cruz.
-    px(ctx, 6, 1, '#16a34a', 4, 14);
-    px(ctx, 1, 6, '#16a34a', 14, 4);
+    px(ctx, 6, 1, '#22c55e', 4, 14);
+    px(ctx, 1, 6, '#22c55e', 14, 4);
     for (const [ox, oy] of [[7,2],[7,6],[7,11],[2,7],[11,7]] as [number,number][]) {
       px(ctx, ox, oy, '#39ff14', 2, 2);
     }

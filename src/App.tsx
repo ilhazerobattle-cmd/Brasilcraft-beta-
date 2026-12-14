@@ -1748,6 +1748,20 @@ export default function App() {
       onOpenBook: () => {
         setLivroPagina(0);
       },
+      onOpenLivroConstrucao: () => {
+        setMesaAberta(false);
+        setMesaEncantamentoAberta(false);
+        setMenuDefaultTab('construcao');
+        setMenuOpen(true);
+        engine.setMenuOpen(true);
+      },
+      onOpenLivroFarms: () => {
+        setMesaAberta(false);
+        setMesaEncantamentoAberta(false);
+        setMenuDefaultTab('farms');
+        setMenuOpen(true);
+        engine.setMenuOpen(true);
+      },
       onOpenBau: (bauKey) => {
         setActiveBau({
           key: bauKey,
@@ -4865,8 +4879,8 @@ export default function App() {
 
           {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_PORTAIS || offhandItem === ITEM_IDS.LIVRO_PORTAIS) && (
             <button
-              onClick={() => setLivroPagina(0)}
-              className="pointer-events-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
+              onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); setLivroPagina(0); }}
+              className="pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
             >
               <BookOpen className="h-3.5 w-3.5 text-amber-400" />
               <span>📖 Ler o Guia dos Portais e das Dimensões</span>
@@ -4875,8 +4889,8 @@ export default function App() {
 
           {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_CONSTRUCAO || offhandItem === ITEM_IDS.LIVRO_CONSTRUCAO) && (
             <button
-              onClick={() => openMenuTab('construcao')}
-              className="pointer-events-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
+              onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); openMenuTab('construcao'); }}
+              className="pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
             >
               <BookOpen className="h-3.5 w-3.5 text-amber-400" />
               <span>📕 Abrir o Livro de Construção</span>
@@ -4885,8 +4899,8 @@ export default function App() {
 
           {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_FARMS || offhandItem === ITEM_IDS.LIVRO_FARMS) && (
             <button
-              onClick={() => openMenuTab('farms')}
-              className="pointer-events-none flex items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-950/95 px-3 py-1.5 text-[11px] font-extrabold text-emerald-200 shadow-lg hover:bg-emerald-900"
+              onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); openMenuTab('farms'); }}
+              className="pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-950/95 px-3 py-1.5 text-[11px] font-extrabold text-emerald-200 shadow-lg hover:bg-emerald-900"
             >
               <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
               <span>📗 Abrir o Livro de Farms</span>

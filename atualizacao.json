@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121215,
-  "marca": "captura-firme · 14/12",
+  "versionCode": 2026121216,
+  "marca": "hud-mobile · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "CAPTURA FIRME do mouse: jogando no mundo a captura nao escapa mais e a setinha nao volta. Tocar na tela com a mao ou usar o controle nao derruba mais a captura do mouse, e se o Android soltar a captura sozinho o jogo recaptura na hora, sem precisar abrir Configuracoes com a mao toda hora. Entrar no mundo direto ja firma a captura com mouse e teclado de fio, mira fixa no centro igual Minecraft. Menu, bau, chat e tela de morte continuam soltando o cursor pra clicar. A caixinha amarela de diagnostico agora mostra o bloqueio e some quando a captura firma. Controle Bluetooth, Totem da Imortalidade, drop dos animais, minas abandonadas e planta nitida dos livros continuam. Instala por cima pra nao perder o mundo!"
+  "novidades": "HUD MOBILE ARRUMADO: analogico maior e limpo - pra tras vai pra tras, pra frente vai pra frente, esquerda e direita certinhos, sem outro dedo resetar o rumo. Livro de Construcao e Livro de Farms abrem de verdade no celular: tocando no botao da tela ou no Colocar com o livro na mao. Quebrar bloco segurando o botao Quebrar ou o dedo na tela funciona e conta o tempo real mesmo com FPS baixo. Brasa Viva VERDE NEON em tudo: minerio, po, fio ligado e desligado, icone e particulas - nada de vermelho tipo redstone. Captura firme do mouse, controle Bluetooth, Totem da Imortalidade e o resto continuam. Instala por cima pra nao perder o mundo!"
 }
