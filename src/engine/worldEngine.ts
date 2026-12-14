@@ -335,6 +335,8 @@ export interface WorldCallbacks {
   onTrophyCollected: (trophyId: string, name: string) => void;
   onVehicleUsed: (category: 'barco') => void;
   onNpcTalk: (name: string, role: string, line: string) => void;
+  /** Falou com aldeao da loja do Bed Wars: abre a loja dele. */
+  onAbrirLojaBedWars?: (tipo: 'equipamentos' | 'blocos') => void;
   onCycleHotbar?: (dir: 1 | -1) => void;
   onPlayerStatusMsg?: (msg: string) => void;
   /** O jogador morreu: o App mostra a tela de morte (Jogar de novo / Sair). */
@@ -663,6 +665,13 @@ export class BrasilWorldEngine {
     respawnEm: number; ataqueCd: number; ponteTimer: number;
     etapa: 'espera' | 'ponte-meio' | 'meio' | 'ponte-jogador' | 'luta' | 'cama';
     esperaAte: number; quebraCamaEm: number; flashAte: number;
+  }[] = [];
+  // Aldeoes da loja do Bed Wars (pedido do Gilberto): DOIS em cada
+  // ilha, um de EQUIPAMENTOS e um de BLOCOS. Falar com ele abre a
+  // loja dele (com X grande pra sair, no App).
+  private bwAldeoes: {
+    rig: CharacterRig; x: number; y: number; z: number;
+    tipo: 'equipamentos' | 'blocos'; nome: string; papel: string;
   }[] = [];
   private obQuebrados = 0;
   private obFase = 0;
@@ -3751,23 +3760,39 @@ export class BrasilWorldEngine {
       this.acordarFluidosAoRedor(x, y, z);
       return;
     }
-    // Lava encostando em água vira PEDRA VULCÂNICA sólida e fixa
-    // (igual ao Minecraft: lava + água = pedra; ninguém atravessa).
-    // Vale para os dois lados: a célula que atualizar primeiro
-    // solidifica e para o encontro ali.
+    // FARM DE PEDRA (pedido do Gilberto): água e lava encostando uma
+    // na outra viram BLOCO DE PEDRA no meio. Quem solidifica é a
+    // célula ESCORRENDO (com meta), nunca a fonte: quebrou a pedra,
+    // a água/lava escorre pro meio de novo e nasce outra pedra,
+    // infinita, sem gastar o balde das fontes. Só fonte encostando
+    // direto em fonte (sem meio) vira PEDRA VULCÂNICA (basalto) do
+    // lado da lava, igual obsidiana do Minecraft — a água fica.
     {
       const outro = id === BLOCK_IDS.LAVA ? BLOCK_IDS.WATER : BLOCK_IDS.LAVA;
-      const encostou =
-        this.getBlockAt(x, y + 1, z) === outro ||
-        this.getBlockAt(x, y - 1, z) === outro ||
-        this.getBlockAt(x + 1, y, z) === outro ||
-        this.getBlockAt(x - 1, y, z) === outro ||
-        this.getBlockAt(x, y, z + 1) === outro ||
-        this.getBlockAt(x, y, z - 1) === outro;
-      if (encostou) {
-        this.porBlocoFluido(x, y, z, BLOCK_IDS.BASALT, null);
-        this.acordarFluidosAoRedor(x, y, z);
-        return;
+      const vizinhos: [number, number, number][] = [
+        [x, y + 1, z], [x, y - 1, z], [x + 1, y, z],
+        [x - 1, y, z], [x, y, z + 1], [x, y, z - 1],
+      ];
+      const encostados = vizinhos.filter(([vx, vy, vz]) => this.getBlockAt(vx, vy, vz) === outro);
+      if (encostados.length > 0) {
+        const euSouFonte = !this.metaFluido(x, y, z, id);
+        const outroEscorrendo = encostados.some(
+          ([vx, vy, vz]) => this.metaFluido(vx, vy, vz, outro) !== null,
+        );
+        if (!euSouFonte) {
+          this.porBlocoFluido(x, y, z, BLOCK_IDS.STONE, null);
+          this.acordarFluidosAoRedor(x, y, z);
+          return;
+        }
+        if (outroEscorrendo) {
+          // Sou fonte: quem vira pedra é o outro escorrendo; acordo
+          // ele pra solidificar no meio sem eu ser consumido.
+          for (const [vx, vy, vz] of encostados) this.agendarFluido(vx, vy, vz, outro);
+        } else if (id === BLOCK_IDS.LAVA) {
+          this.porBlocoFluido(x, y, z, BLOCK_IDS.BASALT, null);
+          this.acordarFluidosAoRedor(x, y, z);
+          return;
+        }
       }
     }
     const passo = this.passoFluido(id);
@@ -5767,6 +5792,42 @@ export class BrasilWorldEngine {
       descartarGrupo(b.rig.group);
     }
     this.bwBots = [];
+    for (const a of this.bwAldeoes) {
+      this.scene.remove(a.rig.group);
+      descartarGrupo(a.rig.group);
+    }
+    this.bwAldeoes = [];
+  }
+
+  /** Dois aldeoes de loja em cada ilha do Bed Wars: um de
+   *  EQUIPAMENTOS (ferreiro) e um de BLOCOS (comerciante), virados
+   *  pro meio, sem nome flutuando (igual os outros aldeoes). */
+  private criarAldeoesLojaBedWars() {
+    for (const ilha of BEDWARS_ILHAS) {
+      const fx = ilha.cx === 0 ? 0 : -Math.sign(ilha.cx);
+      const fz = ilha.cz === 0 ? 0 : -Math.sign(ilha.cz);
+      const sx = -fz;
+      const sz = fx;
+      const lojas: { tipo: 'equipamentos' | 'blocos'; nome: string; papel: string; lado: number }[] = [
+        { tipo: 'equipamentos', nome: 'Aldeão Ferreiro', papel: 'Loja de Equipamentos', lado: 1 },
+        { tipo: 'blocos', nome: 'Comerciante', papel: 'Loja de Blocos', lado: -1 },
+      ];
+      for (const loja of lojas) {
+        const profile = BRAZILIAN_NPCS.find((p) => p.name === loja.nome);
+        const rig = createCharacterModel(loja.nome, profile?.skin ?? {
+          presetName: loja.nome, skinTone: '#b07a4f', hairColor: '#3f2a1a',
+          hatStyle: 'palha', shirtStyle: 'branca', pantsColor: '#4a2f1d',
+        } as never, false);
+        rig.setHeldBlock(loja.tipo === 'equipamentos' ? ITEM_IDS.IRON_SWORD : ITEM_IDS.LA_BRANCA);
+        const x = ilha.cx + fx * 3 + sx * 2.5 * loja.lado;
+        const z = ilha.cz + fz * 3 + sz * 2.5 * loja.lado;
+        const y = BEDWARS_Y + 1;
+        rig.group.position.set(x, y, z);
+        rig.group.rotation.y = Math.atan2(fx, fz);
+        this.scene.add(rig.group);
+        this.bwAldeoes.push({ rig, x, y, z, tipo: loja.tipo, nome: loja.nome, papel: loja.papel });
+      }
+    }
   }
 
   private iniciarPartidaBedWars() {
@@ -5784,6 +5845,7 @@ export class BrasilWorldEngine {
       { presetName: 'Bot Azul', skinTone: '#d99e6c', hairColor: '#3b281c', hatStyle: 'none', shirtStyle: 'selecao', pantsColor: '#1e3a8a' },
       { presetName: 'Bot Amarelo', skinTone: '#b07246', hairColor: '#1b1512', hatStyle: 'palha', shirtStyle: 'floral', pantsColor: '#854d0e' },
     ];
+    this.criarAldeoesLojaBedWars();
     BEDWARS_ILHAS.forEach((bi, i) => {
       if (i === this.bwMeuTime || this.bwTimesReais.has(i)) return;
       const rig = createCharacterModel(`Bot ${bi.nome}`, skinsBot[(i + 2) % 3], true);
@@ -5802,7 +5864,7 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.(
       this.playMode === 'online'
         ? '🛏️⚔️ BED WARS ONLINE! Conectando na sala do servidor: jogador real entra no time livre, bot completa vaga vazia. Protege tua cama e quebra a dos outros!'
-        : '🛏️⚔️ BED WARS PVP! Protege tua cama, pega ferro/ouro no gerador, compra na Loja Bed Wars, faz ponte com lã e quebra a cama dos bots. Sem cama = sem renascer!',
+        : '🛏️⚔️ BED WARS PVP! Protege tua cama, pega ferro/ouro no gerador, compra com os aldeões da tua ilha (equipamentos e blocos), faz ponte com lã e quebra a cama dos bots. Sem cama = sem renascer!',
     );
   }
 
@@ -6036,6 +6098,10 @@ export class BrasilWorldEngine {
     for (const [, g] of this.bedMeshes) g.visible = vis;
     for (const sw of this.shipwrecks) sw.rig.group.visible = vis;
     if (this.obAldeao && ocultar === false) this.obAldeao.rig.group.visible = false;
+    if (ocultar === false) for (const a of this.bwAldeoes) a.rig.group.visible = false;
+    if (ocultar === true && this.servidor === 'bedwars') {
+      for (const a of this.bwAldeoes) a.rig.group.visible = true;
+    }
   }
 
   private updateServidores(dt: number, elapsed: number) {
@@ -10633,6 +10699,16 @@ export class BrasilWorldEngine {
   private findNearbyNpc() {
     let best: { id: string; name: string; role: string } | null = null;
     let bestDist = 4.2;
+    if (this.servidor === 'bedwars') {
+      for (const a of this.bwAldeoes) {
+        const d = Math.hypot(a.x - this.pos.x, a.y - this.pos.y, a.z - this.pos.z);
+        if (d < bestDist) {
+          bestDist = d;
+          best = { id: `npc-bedwars-${a.tipo}`, name: a.nome, role: a.papel };
+        }
+      }
+      if (best) return best;
+    }
     if (this.servidor === 'oneblock' && this.obAldeao?.rig.group.visible) {
       const d = Math.hypot(this.obAldeao.x - this.pos.x, this.obAldeao.y - this.pos.y, this.obAldeao.z - this.pos.z);
       if (d < bestDist) return { id: 'npc-oneblock', name: this.obAldeao.nome, role: this.obAldeao.papel };
@@ -10648,6 +10724,20 @@ export class BrasilWorldEngine {
   }
 
   public talkToNearbyNpc(): boolean {
+    if (this.servidor === 'bedwars') {
+      let perto: (typeof this.bwAldeoes)[number] | null = null;
+      let melhor = 4.2;
+      for (const a of this.bwAldeoes) {
+        const d = Math.hypot(a.x - this.pos.x, a.y - this.pos.y, a.z - this.pos.z);
+        if (d < melhor) { melhor = d; perto = a; }
+      }
+      if (perto) {
+        perto.rig.group.rotation.y = Math.atan2(this.pos.x - perto.x, this.pos.z - perto.z);
+        this.exitPointerLock();
+        this.callbacks.onAbrirLojaBedWars?.(perto.tipo);
+        return true;
+      }
+    }
     if (this.servidor === 'oneblock' && this.obAldeao?.rig.group.visible) {
       const d = Math.hypot(this.obAldeao.x - this.pos.x, this.obAldeao.y - this.pos.y, this.obAldeao.z - this.pos.z);
       if (d < 4.2) {

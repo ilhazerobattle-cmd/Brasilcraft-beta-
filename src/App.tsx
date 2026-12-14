@@ -1689,6 +1689,10 @@ export default function App() {
           setNpcDialog((curr) => (curr && curr.line === line ? null : curr));
         }, 6500);
       },
+      onAbrirLojaBedWars: (tipo) => {
+        setLojaBedWarsAberta(tipo);
+        engine.setMenuOpen(true);
+      },
       onCycleHotbar: (dir) => {
         setActiveSlot((prev) => (prev + (dir > 0 ? 1 : 8)) % 9);
       },
@@ -2294,7 +2298,7 @@ export default function App() {
   // Servidores (pedido do Gilberto): Bed Wars PVP e One Block entram
   // como mundos separados (save/inventario proprios), sem tocar no
   // mundo normal dele.
-  const [lojaBedWarsAberta, setLojaBedWarsAberta] = useState(false);
+  const [lojaBedWarsAberta, setLojaBedWarsAberta] = useState<false | 'equipamentos' | 'blocos'>(false);
   const enterServidor = useCallback((modo: 'bedwars' | 'oneblock') => {
     // ONLINE de verdade no servidor dele: sala Bed Wars / One Block
     // com jogadores reais (bot completa vaga). Se o servidor cair,
@@ -4384,40 +4388,46 @@ export default function App() {
             <div key={linha} className="truncate text-[10px] font-bold leading-tight text-slate-200 lg:text-[11px]">{linha}</div>
           ))}
           {hud.servidor.modo === 'bedwars' && (
-            <button
-              onClick={() => setLojaBedWarsAberta(true)}
-              className="pointer-events-auto mt-1 w-full rounded-md border-2 border-black/70 bg-gradient-to-b from-[#f59e0b] to-[#b45309] px-2 py-1 text-[11px] font-black uppercase text-white active:translate-y-[1px]"
-            >
-              🛒 Loja Bed Wars
-            </button>
+            <div className="mt-0.5 truncate text-[9px] font-bold text-amber-200">
+              🛒 Loja nos aldeões da ilha: ⚔️ equipamentos · 🧱 blocos
+            </div>
           )}
         </div>
       )}
       {entered && lojaBedWarsAberta && hud.servidor?.modo === 'bedwars' && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-slate-900/95 p-4 shadow-2xl">
-            <div className="mb-1 flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-white">🛒 Loja Bed Wars</h2>
-              <button onClick={() => setLojaBedWarsAberta(false)} aria-label="Fechar loja"
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950 text-slate-200">
-                <X className="h-4 w-4" />
+          <div className="max-h-[94dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/15 bg-slate-900/95 p-3 shadow-2xl">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <h2 className="text-base font-extrabold text-white">
+                {lojaBedWarsAberta === 'blocos' ? '🧱 Aldeão de Blocos' : '⚔️ Aldeão de Equipamentos'}
+              </h2>
+              <button
+                onClick={() => { setLojaBedWarsAberta(false); engineRef.current?.setMenuOpen(false); }}
+                aria-label="Sair da loja"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-black/70 bg-red-600 text-white shadow-lg active:translate-y-[1px]"
+              >
+                <X className="h-7 w-7" strokeWidth={3} />
               </button>
             </div>
             <p className="mb-3 text-xs font-bold text-slate-300">
               Você tem: ⛓️ {inventory[ITEM_IDS.IRON_INGOT] || 0} ferro · 🥇 {inventory[ITEM_IDS.GOLD_INGOT] || 0} ouro · 💎 {inventory[ITEM_IDS.DIAMOND] || 0} diamante
             </p>
             <div className="flex flex-col gap-2">
-              {[
-                { nome: '🧶 Lã x16 (ponte)', precoId: ITEM_IDS.IRON_INGOT, preco: 4, itemId: ITEM_IDS.LA_BRANCA, qtd: 16 },
-                { nome: '🪵 Tábuas x16', precoId: ITEM_IDS.IRON_INGOT, preco: 6, itemId: BLOCK_IDS.WOOD_PLANKS, qtd: 16 },
-                { nome: '⚔️ Espada de Ferro', precoId: ITEM_IDS.GOLD_INGOT, preco: 7, itemId: ITEM_IDS.IRON_SWORD, qtd: 1 },
-                { nome: '🛡️ Peitoral de Ferro', precoId: ITEM_IDS.GOLD_INGOT, preco: 12, itemId: ITEM_IDS.IRON_CHESTPLATE, qtd: 1 },
-                { nome: '🏹 Arco + 8 Flechas', precoId: ITEM_IDS.GOLD_INGOT, preco: 12, itemId: ITEM_IDS.ARCO, qtd: 1, extraId: ITEM_IDS.FLECHA, extraQtd: 8 },
-                { nome: '🪣 Balde de Água (MLG)', precoId: ITEM_IDS.IRON_INGOT, preco: 8, itemId: ITEM_IDS.WATER_BUCKET, qtd: 1 },
-                { nome: '🛏️ Cama (MLG)', precoId: ITEM_IDS.IRON_INGOT, preco: 6, itemId: BLOCK_IDS.BED, qtd: 1 },
-                { nome: '🍎 Maçã Dourada', precoId: ITEM_IDS.GOLD_INGOT, preco: 3, itemId: ITEM_IDS.MACA_DOURADA, qtd: 1 },
-                { nome: '💎 Espada de Diamante', precoId: ITEM_IDS.DIAMOND, preco: 4, itemId: ITEM_IDS.DIAMOND_SWORD, qtd: 1 },
-              ].map((oferta) => {
+              {([
+                { nome: '🧶 Lã x16 (ponte)', categoria: 'blocos', precoId: ITEM_IDS.IRON_INGOT, preco: 4, itemId: ITEM_IDS.LA_BRANCA, qtd: 16 },
+                { nome: '🪵 Tábuas x16', categoria: 'blocos', precoId: ITEM_IDS.IRON_INGOT, preco: 6, itemId: BLOCK_IDS.WOOD_PLANKS, qtd: 16 },
+                { nome: '🪨 Pedra Quebrada x16', categoria: 'blocos', precoId: ITEM_IDS.IRON_INGOT, preco: 8, itemId: BLOCK_IDS.PEDRA_QUEBRADA, qtd: 16 },
+                { nome: '🛏️ Cama (MLG)', categoria: 'blocos', precoId: ITEM_IDS.IRON_INGOT, preco: 6, itemId: BLOCK_IDS.BED, qtd: 1 },
+                { nome: '⚔️ Espada de Ferro', categoria: 'equipamentos', precoId: ITEM_IDS.GOLD_INGOT, preco: 7, itemId: ITEM_IDS.IRON_SWORD, qtd: 1 },
+                { nome: '🛡️ Peitoral de Ferro', categoria: 'equipamentos', precoId: ITEM_IDS.GOLD_INGOT, preco: 12, itemId: ITEM_IDS.IRON_CHESTPLATE, qtd: 1 },
+                { nome: '🏹 Arco + 8 Flechas', categoria: 'equipamentos', precoId: ITEM_IDS.GOLD_INGOT, preco: 12, itemId: ITEM_IDS.ARCO, qtd: 1, extraId: ITEM_IDS.FLECHA, extraQtd: 8 },
+                { nome: '⛏️ Picareta de Ferro', categoria: 'equipamentos', precoId: ITEM_IDS.IRON_INGOT, preco: 10, itemId: ITEM_IDS.IRON_PICKAXE, qtd: 1 },
+                { nome: '🪣 Balde de Água (MLG)', categoria: 'equipamentos', precoId: ITEM_IDS.IRON_INGOT, preco: 8, itemId: ITEM_IDS.WATER_BUCKET, qtd: 1 },
+                { nome: '🍎 Maçã Dourada', categoria: 'equipamentos', precoId: ITEM_IDS.GOLD_INGOT, preco: 3, itemId: ITEM_IDS.MACA_DOURADA, qtd: 1 },
+                { nome: '💎 Espada de Diamante', categoria: 'equipamentos', precoId: ITEM_IDS.DIAMOND, preco: 4, itemId: ITEM_IDS.DIAMOND_SWORD, qtd: 1 },
+              ] as { nome: string; categoria: 'equipamentos' | 'blocos'; precoId: number; preco: number; itemId: number; qtd: number; extraId?: number; extraQtd?: number }[])
+                .filter((oferta) => oferta.categoria === lojaBedWarsAberta)
+                .map((oferta) => {
                 const tem = (inventory[oferta.precoId] || 0) >= oferta.preco;
                 const moeda = oferta.precoId === ITEM_IDS.IRON_INGOT ? 'ferro'
                   : oferta.precoId === ITEM_IDS.GOLD_INGOT ? 'ouro' : 'diamante';

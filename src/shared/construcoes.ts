@@ -209,6 +209,11 @@ export function materiaisDosBlocosPlanta(blocos: BlocoPlanta[]): MaterialPlanta[
     if (b.bloco === BLOCK_IDS.AIR) continue;
     if (ehTelhadoNovo(b.bloco)) { soma(itemTelhadoPorMaterial(infoTelhadoNovo(b.bloco)!.material)); continue; }
     if (b.bloco === BLOCK_IDS.PORTA_CIMA || b.bloco === BLOCK_IDS.BED_CABECEIRA) continue;
+    if (b.bloco === BLOCK_IDS.LAVA) {
+      // Balde de lava e reutilizavel: cobra 1, nao um por celula.
+      if (!conta.has(ITEM_IDS.LAVA_BUCKET)) soma(ITEM_IDS.LAVA_BUCKET);
+      continue;
+    }
     if (b.bloco === BLOCK_IDS.WATER) {
       // Balde é reutilizável (volta vazio): cobra no máximo 4, não
       // um balde cheio por célula de água ao mesmo tempo.
@@ -267,6 +272,7 @@ function previaDeCima(blocos: BlocoPlanta[]): string[] {
     if (id === BLOCK_IDS.PORTA || id === BLOCK_IDS.PORTAO) return 'D';
     if (id === BLOCK_IDS.GLASS) return 'o';
     if (id === BLOCK_IDS.WATER) return '~';
+    if (id === BLOCK_IDS.LAVA) return 'L';
     if (id === BLOCK_IDS.CERCA) return '+';
     if (id === BLOCK_IDS.TERRA_ARADA) return '=';
     if (CROP_BY_BLOCK[id] || id === BLOCK_IDS.BROTO) return '*';
@@ -770,6 +776,44 @@ function farmCanaAutomatica(): EstruturaPlanta {
     'Cana dos dois lados do canal com pistões atrás: pisa na placa da entrada e os pistões quebram a cana crescida, que cai no canal. O toco fica e rebrota sozinho.', p);
 }
 
+function farmPedra(): EstruturaPlanta {
+  const p = new Planta();
+  const L = 7;
+  const P = 5;
+  // FARM DE PEDRA (pedido do Gilberto): agua de um lado, lava do
+  // outro, pedra no meio. Quebrou a pedra do meio, a agua escorre
+  // e encosta na lava de novo e nasce OUTRA pedra, infinita, sem
+  // gastar as fontes. A pedra do meio ja vem na planta: monta tudo,
+  // poe a agua, poe a lava por ultimo e quebra a pedra do meio
+  // pra farm comecar a gerar.
+  p.caixa(0, 0, 0, L - 1, 0, P - 1, BLOCK_IDS.PEDRA_QUEBRADA);
+  // Muretinha em volta segurando agua e lava dentro do canal.
+  for (let x = 0; x < L; x++) {
+    p.set(x, 1, 0, BLOCK_IDS.PEDRA_QUEBRADA);
+    p.set(x, 1, P - 1, BLOCK_IDS.PEDRA_QUEBRADA);
+  }
+  for (let z = 1; z < P - 1; z++) {
+    p.set(0, 1, z, BLOCK_IDS.PEDRA_QUEBRADA);
+    p.set(L - 1, 1, z, BLOCK_IDS.PEDRA_QUEBRADA);
+  }
+  // Laterais do canal (fileiras de cima e de baixo do meio).
+  for (let x = 1; x < L - 1; x++) {
+    p.set(x, 1, 1, BLOCK_IDS.PEDRA_QUEBRADA);
+    p.set(x, 1, 3, BLOCK_IDS.PEDRA_QUEBRADA);
+  }
+  // Canal do meio: agua | escorre | PEDRA | lava.
+  p.set(1, 1, 2, BLOCK_IDS.WATER);
+  p.set(3, 1, 2, BLOCK_IDS.STONE);
+  p.set(4, 1, 2, BLOCK_IDS.LAVA);
+  p.set(5, 1, 2, BLOCK_IDS.PEDRA_QUEBRADA);
+  // Bau pra guardar a pedra e lampioes nos cantos.
+  p.set(1, 2, 0, BLOCK_IDS.CHEST);
+  p.set(0, 2, 0, BLOCK_IDS.LANTERN);
+  p.set(L - 1, 2, P - 1, BLOCK_IDS.LANTERN);
+  return finalizar('farm-pedra', 'farms', 'Farm de Pedra', '🪨',
+    'Água de um lado, lava do outro e pedra no meio: quebrou a pedra do meio, a água encosta na lava e nasce outra, infinita! Monta seguindo a planta, põe a água, a lava por último e quebra a pedra do meio pra começar.', p);
+}
+
 export const ESTRUTURAS: EstruturaPlanta[] = [
   casaSimples(),
   cabana(),
@@ -786,6 +830,7 @@ export const ESTRUTURAS: EstruturaPlanta[] = [
   farmGalinheiro(),
   farmAboboraMelancia(),
   farmCanaAutomatica(),
+  farmPedra(),
 ];
 
 export function estruturasDoLivro(livro: LivroEstrutura): EstruturaPlanta[] {

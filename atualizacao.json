@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121228,
-  "marca": "hud-limpo · 14/12",
+  "versionCode": 2026121229,
+  "marca": "loja-aldeao-pedra · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "HUD LIMPO + TELA CHEIA PAISAGEM: HUD do jogo sem sobreposicao no celular (placar One Block/Bed Wars pequeno e legivel, diagnosticos fora do caminho, chat sem cobrir o analogico, botoes do topo em uma fileira so, minimapa sem invadir os botoes de toque, coracoes/fome/hotbar organizados) no mundo normal, One Block e Bed Wars. Jogo em TELA CHEIA travado em PAISAGEM (deitado): barras do sistema somem, notch nao corta e se abrir em pe ele pede pra virar. Vale pros dois APKs PC e mobile, capa de icone e link do servidor mantidos. Instala por cima pra nao perder o mundo!"
+  "novidades": "LOJA NOS ALDEOES + FARM DE PEDRA: no Bed Wars agora tem DOIS aldeoes na ilha de cada time, um de EQUIPAMENTOS (espadas, armadura, arco, picareta, balde MLG, maca dourada) e um de BLOCOS (la, tabuas, pedra quebrada, cama MLG). Fala com o aldeao pra abrir a loja dele e sai no X vermelho grande. E a regra nova: agua e lava encostando uma na outra viram BLOCO DE PEDRA no meio, infinita: quebrou a pedra, nasce outra. A Farm de Pedra entrou no Livro de Farms com planta nitida manual. Instala por cima pra nao perder o mundo!"
 }
