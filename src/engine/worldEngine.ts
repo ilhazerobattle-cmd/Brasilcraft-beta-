@@ -1152,14 +1152,24 @@ export class BrasilWorldEngine {
     consumeMouseDelta: () => string;
     getMouseDiag?: () => string;
   } | null {
-    const ponte = (window as unknown as { BrasilcraftAndroid?: unknown }).BrasilcraftAndroid;
+    // Print do Gilberto (14/12 01:17): "ponte Android NAO encontrada"
+    // dentro do jogo - nenhuma captura era pedida. A ponte agora e
+    // procurada pelos dois nomes registrados no nativo e aceita se
+    // responder ao ping ou tiver qualquer metodo conhecido; o nativo
+    // tambem empurra window.__brasilcraftPonteNativa='SIM' ao carregar
+    // a pagina, e a caixinha mostra a origem (APK x navegador).
+    const w = window as unknown as {
+      BrasilcraftAndroid?: unknown;
+      BrasilCraftAndroid?: unknown;
+    };
+    const ponte = w.BrasilcraftAndroid ?? w.BrasilCraftAndroid;
     if (!ponte || (typeof ponte !== 'object' && typeof ponte !== 'function')) return null;
     const p = ponte as Record<string, unknown>;
     // Print do Gilberto (21:19) provou: o diagnostico caiu no formato
     // de reserva, ou seja esta checagem rejeitava a ponte no WebView
     // dele. Metodo de objeto Java injetado nem sempre tem
     // typeof 'function' - basta existir; a chamada vai em try/catch.
-    if (p.setMouseCapture == null || p.consumeMouseDelta == null) return null;
+    if (p.setMouseCapture == null && p.consumeMouseDelta == null && p.pingPonte == null) return null;
     return ponte as {
       setMouseCapture: (on: boolean) => boolean;
       setCursorHidden: (on: boolean) => void;
@@ -15354,7 +15364,7 @@ export class BrasilWorldEngine {
         ? (this.mouseDiagEventos > 0 || this.nativeMouseCaptured
             ? this.mouseDiagTxt
             : `ponte Android SIM · aguardando evento nativo do mouse · captura ${this.nativeMouseCaptured ? 'SIM' : 'não'} · eventos web ${this.mouseWebEventos}`)
-        : `ponte Android NÃO encontrada · fonte ${this.inputSource} · captura ${this.pointerLocked ? 'SIM (pointer lock)' : 'não'} · mouse ${this.mouseDetectado ? 'detectado' : 'não detectado'} · eventos web ${this.mouseWebEventos}`,
+        : `ponte Android NÃO encontrada · origem ${typeof location !== 'undefined' ? location.protocol : '?'}${(window as unknown as { __brasilcraftPonteNativa?: string }).__brasilcraftPonteNativa === 'SIM' ? ' (APK sinalizou, objeto não veio)' : location.protocol.startsWith('http') ? ' (navegador: abre pelo aplicativo BrasilCraft)' : ''} · fonte ${this.inputSource} · captura ${this.pointerLocked ? 'SIM (pointer lock)' : 'não'} · mouse ${this.mouseDetectado ? 'detectado' : 'não detectado'} · eventos web ${this.mouseWebEventos}`,
       alvoBar: this.alvoBar && performance.now() < this.alvoBar.ate && this.alvoBar.hp > 0
         ? { name: this.alvoBar.name, hp: Math.max(0, Math.ceil(this.alvoBar.hp)), maxHp: this.alvoBar.maxHp }
         : null,

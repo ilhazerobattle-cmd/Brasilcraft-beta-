@@ -41,6 +41,14 @@ import android.webkit.WebViewClient;
 
 public class MainActivity extends Activity {
     private WebView webView;
+    // Referencia FORTE da ponte: print do Gilberto (14/12 01:17) mostrou
+    // "ponte Android NAO encontrada" dentro do jogo - o JS nao enxergava
+    // o objeto injetado e nenhuma captura era pedida. A ponte agora fica
+    // guardada num campo da Activity (nunca so na mao do WebView), e
+    // registrada com dois nomes e o nativo ainda empurra um sinal
+    // window.__brasilcraftPonteNativa='SIM' pra pagina ao terminar de
+    // carregar, pra diagnostico nao depender de chute.
+    private MouseBridge ponteMouse;
     private static final int MIC_PERMISSION_REQUEST = 1001;
 
     // Mouse igual ao Minecraft no APK: o WebView nao prende o mouse como
@@ -150,6 +158,10 @@ public class MainActivity extends Activity {
     private volatile int atualizacaoGeracao = 0;
 
     public class MouseBridge {
+        /** Prova viva da ponte: o JS chama e recebe "SIM". */
+        @JavascriptInterface
+        public String pingPonte() { return "SIM"; }
+
         @JavascriptInterface
         public boolean setMouseCapture(boolean on) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
@@ -820,7 +832,9 @@ public class MainActivity extends Activity {
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
-        webView.addJavascriptInterface(new MouseBridge(), "BrasilcraftAndroid");
+        ponteMouse = new MouseBridge();
+        webView.addJavascriptInterface(ponteMouse, "BrasilcraftAndroid");
+        webView.addJavascriptInterface(ponteMouse, "BrasilCraftAndroid");
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             View.OnCapturedPointerListener listenerCapturado = (view, event) -> {
@@ -883,6 +897,12 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return false;
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                sinalizarPonteNativa();
+            }
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
@@ -915,9 +935,22 @@ public class MainActivity extends Activity {
         aplicarCursorNativo();
     }
 
+    /** Empurra o sinal da ponte pra pagina: se o objeto injetado nao
+     *  aparecer pro JS por qualquer motivo, a caixinha de diagnostico
+     *  ainda sabe que esta dentro do APK (e nao no navegador). */
+    private void sinalizarPonteNativa() {
+        if (webView == null) return;
+        try {
+            webView.evaluateJavascript(
+                "window.__brasilcraftPonteNativa='SIM';"
+                + "window.__brasilcraftOrigemNativa='APK';", null);
+        } catch (Exception ignored) {}
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        sinalizarPonteNativa();
         atualizarAparelhos();
         if (desejoCaptura) {
             aplicarCursorNativo();

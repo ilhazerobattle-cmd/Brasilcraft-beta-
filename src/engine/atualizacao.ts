@@ -17,8 +17,8 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121212;
-export const VERSAO_ATUAL_MARCA = 'mobilador-minecraft · 14/12';
+export const VERSAO_ATUAL_CODIGO = 2026121213;
+export const VERSAO_ATUAL_MARCA = 'ponte-android · 14/12';
 
 const URL_VERSAO =
   'https://raw.githubusercontent.com/ilhazerobattle-cmd/Brasilcraft-beta-/main/atualizacao.json';
@@ -95,8 +95,8 @@ export async function verificarAtualizacao(): Promise<EstadoAtualizacao> {
  *  nativa (DownloadManager + instalador do Android); no navegador só
  *  abre o link de download. Retorna true se conseguiu começar. */
 export function baixarEInstalarAtualizacao(apkUrl: string, versionCodeEsperado = 0): boolean {
-  const ponte = (window as unknown as { BrasilcraftAndroid?: unknown })
-    .BrasilcraftAndroid as Record<string, unknown> | undefined;
+  const ponte = ((window as unknown as { BrasilcraftAndroid?: unknown; BrasilCraftAndroid?: unknown })
+    .BrasilcraftAndroid ?? (window as unknown as { BrasilCraftAndroid?: unknown }).BrasilCraftAndroid) as Record<string, unknown> | undefined;
   // Método de objeto Java injetado nem sempre tem typeof 'function'
   // (lição do print do diagnóstico do mouse): basta existir.
   if (ponte && ponte.baixarEInstalarApk2 != null) {

@@ -428,7 +428,8 @@ export default function App() {
     let ultimoBaixado = -1;
     let semPonteDesde = 0;
     const id = window.setInterval(() => {
-      const ponte = (window as unknown as { BrasilcraftAndroid?: Record<string, unknown> }).BrasilcraftAndroid;
+      const _wPonte = window as unknown as { BrasilcraftAndroid?: Record<string, unknown>; BrasilCraftAndroid?: Record<string, unknown> };
+      const ponte = _wPonte.BrasilcraftAndroid ?? _wPonte.BrasilCraftAndroid;
       try {
         const bruto = ponte?.getProgressoAtualizacao != null
           ? String((ponte.getProgressoAtualizacao as () => string)())

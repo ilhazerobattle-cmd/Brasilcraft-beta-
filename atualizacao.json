@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121212,
-  "marca": "mobilador-minecraft · 14/12",
+  "versionCode": 2026121213,
+  "marca": "ponte-android · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "MOBILADOR IGUAL MINECRAFT: pesquisei como o Minecraft e os jogos Android fazem mouse e teclado e refiz do jeito certo. O jogo agora DETECTA o mouse e o teclado conectados (fio USB ou Bluetooth) sozinho, captura o mouse na tela certa ao entrar no mundo, a setinha some e mexer o mouse gira a visao com a mira fixa no centro, sem segurar botao e sem bater na borda. Achei tambem o furo que deixava a visao morta mesmo com a captura pegando. Menu, bau e chat mostram o cursor pra clicar, fechar recaptura. Se ainda der problema, manda print da caixinha amarela no canto - ela mostra os aparelhos detectados. Instala por cima pra nao perder o mundo!"
+  "novidades": "PONTE ANDROID ARRUMADA: teu print mostrou \"ponte Android NAO encontrada\" - o jogo nao enxergava a parte nativa que captura o mouse, por isso a setinha ficava e a visao nao girava. Agora a ponte fica guardada firme no aplicativo, registrada com dois nomes, responde a um teste de vida e o aplicativo ainda sinaliza pra pagina que esta dentro do APK. A caixinha amarela agora mostra a origem: se abrir pelo navegador ela avisa pra abrir pelo aplicativo BrasilCraft. Entra no mundo com mouse e teclado de fio: setinha some, mexer gira a visao com mira fixa no centro igual Minecraft, Esc mostra o cursor pra clicar e fechar recaptura. Se a caixinha aparecer, manda print dela. Instala por cima pra nao perder o mundo!"
 }
