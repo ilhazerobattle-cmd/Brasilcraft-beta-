@@ -902,6 +902,7 @@ export default function App() {
     pointerLocked: false,
     mouseCaptured: false,
     mousePresoReal: false,
+    mouseDetectado: false,
     weather: 'sol',
     climaTemp: 28,
     collectedTrophies: [],
@@ -1908,6 +1909,12 @@ export default function App() {
       engineRef.current?.exitPointerLock();
       return;
     }
+    // Captura-firme: nenhuma tela aberta = menu/chat do motor
+    // tambem fechados, sem dessincronia segurando o desejo de
+    // captura desligado no mundo (print dele: desejo NAO jogando,
+    // so voltava abrindo Configuracoes com a mao).
+    engineRef.current?.setMenuOpen(false);
+    engineRef.current?.setChatFocused(false);
     // Voltou ao jogo: cursor some e a visao gira de novo na hora.
     engineRef.current?.refixarMouseAoVoltar();
   }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina, trocaAberta, fusaoAberta, dormindo, causaMorte, caixaoAbertoId, mapaAberto, painelDonoAberto, creditsOpen, victoryOpen, mesaAberta, mesaEncantamentoAberta, lojaAberta, recargaAberta, nickAberto, amizadeAberta, hudEditMode]);
@@ -4447,7 +4454,7 @@ export default function App() {
           pegou - caixinha discreta pra ele mandar print e a próxima
           rodada não ser no escuro. Some quando a captura pega. */}
       {entered && !menuOpen && !chatOpen && !hud.mousePresoReal &&
-        (hud.inputSource === 'mouse' || hud.inputSource === 'teclado') && (
+        (hud.inputSource === 'mouse' || hud.inputSource === 'teclado' || hud.mouseDetectado) && (
           <div className="pointer-events-none fixed bottom-36 left-2 z-20 max-w-[52vw] rounded-lg border border-amber-400/50 bg-slate-950/85 px-2 py-1 text-[10px] leading-snug text-amber-100">
             🖱️ {hud.mouseDiag}
           </div>

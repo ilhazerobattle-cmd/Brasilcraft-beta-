@@ -537,7 +537,7 @@ public class MainActivity extends Activity {
         // decor/WebView e pedir sem foco falhava em silencio no
         // Moto G9: setinha visivel, mouse livre batendo na borda.
         long agora = android.os.SystemClock.uptimeMillis();
-        if (agora - ultimaTentativaCapturaMs < 500) {
+        if (agora - ultimaTentativaCapturaMs < 300) {
             aplicarCursorNativo();
             return;
         }
@@ -1058,6 +1058,20 @@ public class MainActivity extends Activity {
             if (!hasCapture) mouseEventos.setLength(0);
         }
         aplicarCursorNativo();
+        // Captura-firme (print dele: pegou 10x, perdeu 10x): perdeu
+        // a captura com o desejo ainda ligado (jogando no mundo, sem
+        // menu) = o sistema soltou sozinho. Recaptura sozinho e
+        // rapido, sem ele precisar abrir Configuracoes com a mao.
+        // Com menu/bau/chat aberto o desejo esta desligado e nada
+        // recaptura por tras da tela.
+        if (!hasCapture && desejoCaptura && webView != null) {
+            webView.postDelayed(() -> {
+                if (desejoCaptura && !mouseCapturado) {
+                    aplicarCursorNativo();
+                    tentarCapturarMouse();
+                }
+            }, 250);
+        }
     }
 
     /** Empurra o sinal da ponte pra pagina: se o objeto injetado nao

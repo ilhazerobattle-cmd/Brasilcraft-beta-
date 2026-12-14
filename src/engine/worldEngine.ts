@@ -218,6 +218,7 @@ export interface HudSnapshot {
   mouseCaptured: boolean;
   /** Captura REAL pegou (pointer lock ou nativa), sem o mouse livre. */
   mousePresoReal: boolean;
+  mouseDetectado: boolean;
   weather: WeatherKind;
   /** Clima do bioma agora: temperatura em graus (dia/noite) e rotulo. */
   climaTemp: number;
@@ -1220,6 +1221,14 @@ export class BrasilWorldEngine {
   /** App avisa entrar/sair do mundo: no lobby o mouse e livre nos menus. */
   public setEnteredWorld(on: boolean) {
     this.enteredWorld = on;
+    if (on) {
+      // Entrou no mundo direto (sem abrir Configuracoes com a mao):
+      // nenhuma flag de tela pode nascer ligada e travar o desejo
+      // de captura. O App avisa de novo se alguma tela abrir.
+      this.menuOpen = false;
+      this.chatFocused = false;
+      this.telaAbertaControle = false;
+    }
     if (!on) this.exitPointerLock();
     this.atualizarCursorMouse();
     this.pushHudSnapshot(true);
@@ -1235,6 +1244,18 @@ export class BrasilWorldEngine {
   private deveCapturarMouse(): boolean {
     return this.enteredWorld && !this.menuOpen && !this.chatFocused &&
       !this.morto && !this.telaAbertaControle;
+  }
+
+  /** O que esta segurando a captura agora (caixinha fotografavel):
+   *  print dele mostrava desejo NAO sem dizer o porque. */
+  private bloqueioCapturaTxt(): string {
+    if (!this.enteredWorld) return 'fora-do-mundo';
+    if (this.menuOpen) return 'menu';
+    if (this.chatFocused) return 'chat';
+    if (this.morto) return 'morto';
+    if (this.telaAbertaControle) return 'tela-aberta';
+    if (!this.temMouseOuTeclado()) return 'sem-mouse';
+    return 'nenhum';
   }
 
   /** Mouse/teclado de verdade por perto (sinal real, nunca fingido):
@@ -1272,10 +1293,16 @@ export class BrasilWorldEngine {
     // Mouse que aparece depois e detectado no primeiro movimento/
     // tecla/hover nativo e fixa nesse instante.
     if (!this.temMouseOuTeclado()) return;
-    // Toque/controle e a fonte ativa: nao captura por tras (vigia,
-    // fechar menu, voltar foco). O primeiro movimento/tecla real
-    // troca a fonte e fixa nesse instante.
-    if (!this.fonteEhMouseTeclado()) return;
+    // Captura-firme (14/12, print do Gilberto: desejo captura NAO
+    // jogando no mundo, pegou 10x perdeu 10x, e so voltava abrindo
+    // Configuracoes com a mao): a fonte ativa NAO manda mais no
+    // desejo. Tocou na tela com a mao = fonte toque, e o portao
+    // antigo fazia fixarMouseAutomatico voltar sem fazer nada pra
+    // sempre - desejo desligado, setinha na tela. Jogando no mundo
+    // sem tela aberta e com mouse/teclado real, desejo e SIM
+    // sempre, igual Minecraft: toque e controle nao derrubam a
+    // captura (a captura do Android e so do mouse; o dedo continua
+    // tocando no HUD normalmente).
     void force;
     this.mouseFixoDesejado = true;
     // Visao ja gira no mouse livre (delta nativo/web) enquanto a
@@ -1385,7 +1412,7 @@ export class BrasilWorldEngine {
       return;
     }
     const agora = performance.now();
-    if (agora - this.ultimaTentativaFixarMouse < 700) return;
+    if (agora - this.ultimaTentativaFixarMouse < 350) return;
     this.ultimaTentativaFixarMouse = agora;
     try {
       if (ponte.setMouseCapture(true)) {
@@ -1432,7 +1459,7 @@ export class BrasilWorldEngine {
         this.mouseDiagTxt =
           `ponte Android SIM · fonte ${fonte || '?'} · captura ${capturadoTxt === '1' ? 'SIM' : 'não'} · ` +
           `eventos ${ev} (hover ${hov}, botões ${bot}) · tentativas ${tent} · pegou ${capturasOk ?? '?'}x · ` +
-          `aparelhos ${aparelhos || '?'} (mouse ${mouseConectado === '1' ? 'SIM' : 'não'}, teclado ${tecladoConectado === '1' ? 'SIM' : 'não'}) · último Δ ${udx},${udy} · giro ${this.ultimoGiroGraus.toFixed(1)}° · sensibilidade ${Math.round(this.mouseSensMult * 100)}% · Android ${sdk ?? '?'} · foco ${foco ?? '?'} · view ${ultimaView ?? '?'} · desejo captura ${desejo === '1' ? 'SIM' : 'não'} · ícone escondido ${iconeEscondido === '1' ? 'SIM' : 'não'} · perdeu ${capturasPerdidas ?? '?'}x · erro ${ultimoErro || 'nenhum'}`;
+          `aparelhos ${aparelhos || '?'} (mouse ${mouseConectado === '1' ? 'SIM' : 'não'}, teclado ${tecladoConectado === '1' ? 'SIM' : 'não'}) · último Δ ${udx},${udy} · giro ${this.ultimoGiroGraus.toFixed(1)}° · sensibilidade ${Math.round(this.mouseSensMult * 100)}% · Android ${sdk ?? '?'} · foco ${foco ?? '?'} · view ${ultimaView ?? '?'} · desejo captura ${desejo === '1' ? 'SIM' : 'não'} · ícone escondido ${iconeEscondido === '1' ? 'SIM' : 'não'} · perdeu ${capturasPerdidas ?? '?'}x · erro ${ultimoErro || 'nenhum'} · fonteJS ${this.inputSource} · bloqueio ${this.bloqueioCapturaTxt()}`;
         if (!this.mouseDetectado) {
           this.mouseDetectado = true;
           this.setInputSource('mouse');
@@ -2312,16 +2339,21 @@ export class BrasilWorldEngine {
       this.fonteAntesControle = src;
     }
     if (src === 'toque' || src === 'controle') {
-      // Voltou pro toque/controle: captura solta (sem estado preso,
-      // HUD de toque clicavel). O cursor NAO volta a aparecer no
-      // mundo: atualizarCursorMouse esconde pelo mouse ja visto, e
-      // mexer o mouse de novo troca a fonte e recaptura na hora.
-      // (Antes manter a captura era o remedio pro cursor voltar;
-      // agora quem segura o cursor e o estado unico, nao a captura.)
-      if (this.mouseFixoDesejado || this.mousePreso || this.nativeMouseWanted || this.nativeMouseCaptured) {
-        this.exitPointerLock();
-      } else {
-        this.mouseFreeActive = false;
+      // Captura-firme: tocar na tela com a mao (abrir Configuracoes,
+      // tocar num botao do HUD) ou usar o controle NAO solta mais a
+      // captura jogando no mundo. Era o ciclo do print dele: mao na
+      // tela -> fonte toque -> exitPointerLock -> desejo NAO ->
+      // setinha volta; e o vigia nao religava porque a fonte nao
+      // era mouse. A captura do Android prende so o MOUSE; o dedo
+      // continua tocando no HUD e o controle continua jogando.
+      // Quem solta de verdade e tela aberta (menu/bau/chat/morte/
+      // lobby), pelo estado unico deveCapturarMouse.
+      if (!this.deveCapturarMouse() || !this.temMouseOuTeclado()) {
+        if (this.mouseFixoDesejado || this.mousePreso || this.nativeMouseWanted || this.nativeMouseCaptured) {
+          this.exitPointerLock();
+        } else {
+          this.mouseFreeActive = false;
+        }
       }
       this.atualizarCursorMouse(true);
     }
@@ -2529,7 +2561,17 @@ export class BrasilWorldEngine {
     }
   }
 
-  public exitPointerLock() {
+  public exitPointerLock(force = false) {
+    // Captura-firme: jogando no mundo, sem tela aberta e com
+    // mouse/teclado real, nenhum caminho solta a captura por
+    // engano (toque com a mao, fonte trocando, abrir interativo
+    // antes do App avisar a tela). Quem abre tela de verdade
+    // avisa pelo estado unico (menu/chat/tela/morte/lobby) e ai
+    // deveCapturarMouse ja e falso e a saida acontece normal.
+    if (!force && this.deveCapturarMouse() && this.temMouseOuTeclado()) {
+      if (!this.mouseFixoDesejado) this.fixarMouseAutomatico();
+      return;
+    }
     // Invalida pedido/timer pendente: abrir menu/baú/morrer no meio
     // de um pedido nao pode disparar mouse livre dentro da tela nem
     // marcar o lock como indisponivel depois.
@@ -2608,7 +2650,13 @@ export class BrasilWorldEngine {
     this.mouseDetectado = true;
     this.setInputSource('mouse');
     if (!this.deveCapturarMouse()) return;
-    if (this.ponteAndroid()) return; // delta vem do nativo, sem duplicar
+    if (this.ponteAndroid()) {
+      // Delta vem do nativo, sem duplicar - mas o movimento web
+      // tambem religa o desejo se ele tiver caido (buraco antigo:
+      // hover no WebView trocava a fonte e ninguem pedia captura).
+      if (!this.mouseFixoDesejado) this.fixarMouseAutomatico();
+      return;
+    }
     const sens = this.sensMouse();
     if (this.pointerLocked) {
       // Delta limitado: sem pulo de visão quando o navegador manda um
@@ -15757,6 +15805,7 @@ export class BrasilWorldEngine {
       pointerLocked: this.pointerLocked,
       mouseCaptured: this.mouseCaptured,
       mousePresoReal: this.mousePreso,
+      mouseDetectado: this.mouseDetectado,
       weather: this.weather,
       climaTemp,
       collectedTrophies: Array.from(this.collectedTrophies),
@@ -15812,7 +15861,7 @@ export class BrasilWorldEngine {
   public dispose() {
     this.disposed = true;
     this.pararVitrola();
-    this.exitPointerLock();
+    this.exitPointerLock(true);
     document.documentElement.classList.remove('bc-mouse-sem-cursor');
     soundEngine.stopVehicleAudio();
     cancelAnimationFrame(this.frameId);
