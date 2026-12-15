@@ -3413,8 +3413,8 @@ export interface FurnaceState {
   smeltProgress: number;
 }
 
-export type HatStyle = 'none' | 'bone' | 'palha' | 'cangaceiro' | 'piloto' | 'gorro_natal' | 'chef' | 'capacete' | 'coroa';
-export type ShirtStyle = 'selecao' | 'floral' | 'rubronegro' | 'explorador' | 'aviador' | 'branca' | 'papai_noel' | 'mamae_noel' | 'blusa_verde' | 'vestido_floral' | 'jaqueta_vaqueira' | 'blusa_saia' | 'blusa_rosa' | 'camiseta_azul' | 'camisa_xadrez' | 'moletom_verde';
+export type HatStyle = 'none' | 'bone' | 'palha' | 'cangaceiro' | 'piloto' | 'gorro_natal' | 'chef' | 'capacete' | 'coroa' | 'touca_aventureiro';
+export type ShirtStyle = 'selecao' | 'floral' | 'rubronegro' | 'explorador' | 'aviador' | 'branca' | 'papai_noel' | 'mamae_noel' | 'blusa_verde' | 'vestido_floral' | 'jaqueta_vaqueira' | 'blusa_saia' | 'blusa_rosa' | 'camiseta_azul' | 'camisa_xadrez' | 'moletom_verde' | 'aventureiro';
 export type HairStyle = 'curto' | 'longo' | 'cacheado' | 'coque';
 
 export interface SkinConfig {
@@ -3430,6 +3430,20 @@ export interface SkinConfig {
 }
 
 export const SKIN_PRESETS: SkinConfig[] = [
+  {
+    // Skin personalizada pedida pelo Gilberto (imagem dele 15/12):
+    // aventureiro de touca branca com orelhinhas, camisa azul,
+    // shorts azul escuro, mochila verde nas costas, meia branca e
+    // sapato preto. A touca, a mochila, as alcas, o shorts e a meia
+    // sao desenhados no modelo em src/engine/models.ts quando a
+    // camisa e 'aventureiro' e o chapeu e 'touca_aventureiro'.
+    presetName: 'Aventureiro da Touca Branca',
+    skinTone: '#f2c49b',
+    hairColor: '#f8fafc',
+    hatStyle: 'touca_aventureiro',
+    shirtStyle: 'aventureiro',
+    pantsColor: '#1e40af',
+  },
   {
     presetName: 'Camisa 10 da Vila',
     skinTone: '#c68652',

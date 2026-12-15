@@ -19,8 +19,8 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121245;
-export const VERSAO_ATUAL_MARCA = 'mapa-grande · 15/12';
+export const VERSAO_ATUAL_CODIGO = 2026121246;
+export const VERSAO_ATUAL_MARCA = 'skin-aventureiro · 15/12';
 
 // Codigo REAL instalado, lido do Android pela ponte. Na quebrar-de-vez
 // a constante ficou 2026121231 com o APK/json em 2026121232: o jogo

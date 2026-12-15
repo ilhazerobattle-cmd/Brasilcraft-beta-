@@ -2272,6 +2272,7 @@ export function GameModal({
                           ['palha', 'Palha'],
                           ['cangaceiro', 'Cangaceiro'],
                           ['piloto', 'Piloto'],
+                          ['touca_aventureiro', 'Touca Aventureiro'],
                         ] as [HatStyle, string][]
                       ).map(([id, label]) => (
                         <button
@@ -2323,6 +2324,7 @@ export function GameModal({
                           ['explorador', 'Explorador'],
                           ['aviador', 'Esquadrilha'],
                           ['branca', 'Branca'],
+                          ['aventureiro', 'Aventureiro Azul'],
                         ] as [ShirtStyle, string][]
                       ).map(([id, label]) => (
                         <button

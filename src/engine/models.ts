@@ -314,6 +314,24 @@ function createShirtTexture(style: ShirtStyle): THREE.CanvasTexture {
     ctx.fillRect(28, 24, 8, 8);
     ctx.fillStyle = '#facc15';
     ctx.fillRect(30, 26, 4, 4);
+  } else if (style === 'aventureiro') {
+    // Camisa azul do aventureiro com as alcas verdes da mochila
+    // passando pelos ombros (a mochila de verdade e malha 3D nas
+    // costas, ver mochilaGroup em createCharacterModel).
+    ctx.fillStyle = '#1593d1';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#0e7cb5';
+    ctx.fillRect(0, 52, 64, 12);
+    ctx.fillRect(0, 0, 64, 6);
+    ctx.fillStyle = '#5b8c2a';
+    ctx.fillRect(7, 0, 9, 64);
+    ctx.fillRect(48, 0, 9, 64);
+    ctx.fillStyle = '#476e20';
+    ctx.fillRect(7, 0, 3, 64);
+    ctx.fillRect(54, 0, 3, 64);
+    ctx.fillStyle = '#3f6212';
+    ctx.fillRect(8, 40, 7, 7);
+    ctx.fillRect(49, 40, 7, 7);
   } else if (style === 'camiseta_azul') {
     ctx.fillStyle = '#2563eb';
     ctx.fillRect(0, 0, 64, 64);
@@ -359,13 +377,31 @@ function createShirtTexture(style: ShirtStyle): THREE.CanvasTexture {
   return tex;
 }
 
-function createFaceTexture(skinTone: string, hairColor: string, feminino = false): THREE.CanvasTexture {
+function createFaceTexture(skinTone: string, hairColor: string, feminino = false, aventureiro = false): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 32;
   c.height = 32;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = skinTone;
   ctx.fillRect(0, 0, 32, 32);
+
+  if (aventureiro) {
+    // Rosto simples da imagem: sem franja (a touca branca cobre a
+    // cabeca), olhos pretos ovais e sorrisinho pequeno.
+    ctx.fillStyle = '#1e1b18';
+    ctx.fillRect(7, 13, 4, 7);
+    ctx.fillRect(21, 13, 4, 7);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(8, 14, 2, 2);
+    ctx.fillRect(22, 14, 2, 2);
+    ctx.fillStyle = '#a85b3a';
+    ctx.fillRect(13, 24, 6, 2);
+    const texA = new THREE.CanvasTexture(c);
+    texA.colorSpace = THREE.SRGBColorSpace;
+    texA.magFilter = THREE.NearestFilter;
+    texA.needsUpdate = true;
+    return texA;
+  }
 
   // Hair bangs at top
   ctx.fillStyle = hairColor;
@@ -792,7 +828,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
     map: createShirtTexture(skin.shirtStyle),
   });
   const faceMat = new THREE.MeshLambertMaterial({
-    map: createFaceTexture(skin.skinTone, skin.hairColor, skin.genero === 'feminino'),
+    map: createFaceTexture(skin.skinTone, skin.hairColor, skin.genero === 'feminino', skin.shirtStyle === 'aventureiro'),
   });
 
   // Pernas em dois segmentos (coxa + canela, joelho no meio), pivô da
@@ -816,12 +852,20 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
     shinMesh.castShadow = true;
     const shoe = new THREE.Mesh(shoeGeo, shoeMat);
     shoe.position.set(0, -0.31, 0.02);
-    shin.add(shinMesh, shoe);
+    // Meia branca do aventureiro (so aparece com a camisa dele).
+    const sock = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.13, 0.24),
+      new THREE.MeshLambertMaterial({ color: '#f8fafc' }),
+    );
+    sock.position.y = -0.2;
+    sock.visible = false;
+    shin.add(shinMesh, shoe, sock);
     leg.add(thigh, shin);
-    return { leg, shin };
+    return { leg, shin, sock };
   };
-  const { leg: leftLeg, shin: leftShin } = buildLeg(-0.14);
-  const { leg: rightLeg, shin: rightShin } = buildLeg(0.14);
+  const { leg: leftLeg, shin: leftShin, sock: leftSock } = buildLeg(-0.14);
+  const { leg: rightLeg, shin: rightShin, sock: rightSock } = buildLeg(0.14);
+  const sockMeshes: THREE.Mesh[] = [leftSock, rightSock];
   // Malhas das canelas para trocar calça por pele quando usa saia.
   const shinMeshes: THREE.Mesh[] = [];
   for (const shin of [leftShin, rightShin]) {
@@ -949,7 +993,11 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   const aplicarSaia = (s: SkinConfig) => {
     saiaMesh.visible = usaSaia(s);
     saiaMat.color.set(s.pantsColor);
-    for (const m of shinMeshes) m.material = usaSaia(s) ? skinMat : pantsMat;
+    // Aventureiro usa SHORTS: coxa na cor do shorts, canela de pele
+    // e meia branca por cima do sapato preto.
+    const shorts = s.shirtStyle === 'aventureiro';
+    for (const m of shinMeshes) m.material = usaSaia(s) || shorts ? skinMat : pantsMat;
+    for (const m of sockMeshes) m.visible = shorts;
   };
   aplicarSaia(skin);
 
@@ -1035,6 +1083,27 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
         new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#991b1b', emissiveIntensity: 0.8 }));
       gem.position.set(0, 0.06, 0.36);
       hatGroup.add(gem);
+    } else if (hatStyle === 'touca_aventureiro') {
+      // Touca branca da imagem: cobre topo, laterais e nuca,
+      // deixando so o rosto de fora, com duas orelhinhas em pe.
+      const toucaMat = new THREE.MeshLambertMaterial({ color: '#f8fafc' });
+      const sombraMat = new THREE.MeshLambertMaterial({ color: '#e2e8f0' });
+      const topo = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.2, 0.56), toucaMat);
+      topo.position.y = 0.06;
+      const lateralE = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.56, 0.56), toucaMat);
+      lateralE.position.set(-0.27, -0.2, 0);
+      const lateralD = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.56, 0.56), toucaMat);
+      lateralD.position.set(0.27, -0.2, 0);
+      const nuca = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.09), sombraMat);
+      nuca.position.set(0, -0.2, -0.27);
+      const testa = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.09), toucaMat);
+      testa.position.set(0, -0.02, 0.27);
+      const orelhaE = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.26, 0.15), toucaMat);
+      orelhaE.position.set(-0.19, 0.26, 0);
+      const orelhaD = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.26, 0.15), toucaMat);
+      orelhaD.position.set(0.19, 0.26, 0);
+      for (const m of [topo, lateralE, lateralD, nuca, testa, orelhaE, orelhaD]) m.castShadow = true;
+      hatGroup.add(topo, lateralE, lateralD, nuca, testa, orelhaE, orelhaD);
     } else if (hatStyle === 'gorro_natal') {
       // Gorro de Papai Noel: aba de pele branca, cone vermelho caído
       // para trás e pompom branco na ponta.
@@ -1074,7 +1143,34 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
   const upperInner = new THREE.Group();
   upperInner.position.y = -0.75;
   upper.add(upperInner);
-  upperInner.add(torso, saiaMesh, leftArm, rightArm, head);
+  // Mochila verde do aventureiro: caixa nas costas com tampa,
+  // bolso, fivela e alcinha em cima, igual a imagem. So aparece
+  // com a camisa 'aventureiro' (ver aplicarMochila/updateLook).
+  const mochilaGroup = new THREE.Group();
+  {
+    const verde = new THREE.MeshLambertMaterial({ color: '#5b8c2a' });
+    const verdeEscuro = new THREE.MeshLambertMaterial({ color: '#476e20' });
+    const corpo = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.58, 0.24), verde);
+    corpo.position.set(0, 1.1, -0.28);
+    const tampa = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.06), verdeEscuro);
+    tampa.position.set(0, 1.26, -0.41);
+    const bolso = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.06), verdeEscuro);
+    bolso.position.set(0, 0.94, -0.41);
+    const fivela = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.04),
+      new THREE.MeshLambertMaterial({ color: '#3f6212' }));
+    fivela.position.set(0, 1.12, -0.43);
+    const alcinha = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.08), verdeEscuro);
+    alcinha.position.set(0, 1.43, -0.28);
+    for (const m of [corpo, tampa, bolso, fivela, alcinha]) {
+      m.castShadow = true;
+      mochilaGroup.add(m);
+    }
+  }
+  const aplicarMochila = (s: SkinConfig) => {
+    mochilaGroup.visible = s.shirtStyle === 'aventureiro';
+  };
+  aplicarMochila(skin);
+  upperInner.add(torso, saiaMesh, mochilaGroup, leftArm, rightArm, head);
   bodyInner.add(leftLeg, rightLeg, upper);
 
   const helmetArmorGroup = new THREE.Group();
@@ -1241,12 +1337,13 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       shirtMat.map = createShirtTexture(newSkin.shirtStyle);
       shirtMat.needsUpdate = true;
       faceMat.map?.dispose();
-      faceMat.map = createFaceTexture(newSkin.skinTone, newSkin.hairColor, newSkin.genero === 'feminino');
+      faceMat.map = createFaceTexture(newSkin.skinTone, newSkin.hairColor, newSkin.genero === 'feminino', newSkin.shirtStyle === 'aventureiro');
       faceMat.needsUpdate = true;
       beardMesh.visible = newSkin.shirtStyle === 'papai_noel';
       buildCabelo(newSkin);
       torso.scale.x = newSkin.genero === 'feminino' ? 0.92 : 1;
       aplicarSaia(newSkin);
+      aplicarMochila(newSkin);
       buildHat(newSkin.hatStyle);
       if (nameSprite) {
         group.remove(nameSprite);
