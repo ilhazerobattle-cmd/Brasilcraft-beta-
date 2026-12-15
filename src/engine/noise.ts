@@ -12,7 +12,7 @@ export const WORLD_HEIGHT = 64;
  *  (Y -23..-1) nasce na geração determinística, inclusive em caverna
  *  já explorada. Profundidade total: superfície ~18 até -24 = 42
  *  blocos (antes eram 18). */
-export const WORLD_Y_MIN = -24;
+export const WORLD_Y_MIN = -40;
 /** Altura do array de voxels do chunk (índice = y - WORLD_Y_MIN). */
 export const CHUNK_HEIGHT = WORLD_HEIGHT - WORLD_Y_MIN;
 export const WATER_LEVEL = 14;
@@ -333,8 +333,15 @@ function getBiomeAtSemCache(x: number, z: number): BiomeId {
   // entre um e outro, cada um com suas arvores e mudas. So vale
   // alem de 320 blocos do centro: vila, Capital e o mundo ja
   // explorado/construido perto do spawn nao mudam nada (save seguro).
+  // TERRAS LONGES (mapa maior, pedido do Gilberto 15/12): regioes
+  // novas bem longe do centro, cada uma com bioma proprio, no
+  // Viajar Rapido. Nada perto do spawn muda (save seguro).
+  if (Math.hypot(x - 520, z - 640) < 130) return 'amazonia';
+  if (Math.hypot(x + 650, z - 520) < 130) return 'serra';
+  if (Math.hypot(x + 720, z + 380) < 140) return 'deserto';
+  if (Math.hypot(x - 680, z + 520) < 130) return 'cerrado';
   if (distCore > 320) {
-    const patchLonge = fbm2D((x + seedOffsetX) * 0.0042 + 900, (z + seedOffsetZ) * 0.0042 - 700, 2);
+    const patchLonge = fbm2D((x + seedOffsetX) * 0.0026 + 900, (z + seedOffsetZ) * 0.0026 - 700, 2);
     if (patchLonge < 0.22) return 'amazonia';
     if (patchLonge < 0.32) return 'pantanal';
     if (patchLonge < 0.42) return 'cerrado';
@@ -1292,20 +1299,20 @@ function solidoNaturalGerado(wx: number, y: number, wz: number): boolean {
     const c1 = Math.abs(fbm3D(wx * 0.058, y * 0.088, wz * 0.058) - 0.5);
     const c2 = Math.abs(fbm3D(wx * 0.042 + 71.3, y * 0.072 - 19.1, wz * 0.042 + 12.7) - 0.5);
     const isDeepBand = y <= 18;
-    const deepThreshold = y <= -12 ? 0.115 : y <= 6 ? 0.105 : y <= 12 ? 0.086 : isDeepBand ? 0.064 : 0.044;
+    const deepThreshold = y <= -28 ? 0.13 : y <= -12 ? 0.12 : y <= 6 ? 0.105 : y <= 12 ? 0.086 : isDeepBand ? 0.064 : 0.044;
     const carveSurface = !protectedZone && y >= h - 2 && Math.abs(wx) > 34 && Math.abs(wz) > 34
       && hash2D(wx * 5 + 31, wz * 5 + 17) > 0.55;
-    const deepChamber = ((y >= 1 && y <= 7) || (y >= -22 && y <= -8)) && c1 < 0.15 && c2 < 0.26;
+    const deepChamber = ((y >= 1 && y <= 7) || (y >= -38 && y <= -8)) && c1 < 0.16 && c2 < 0.27;
     // Cavernão "queijo" estilo Minecraft: salão largo de teto alto
     // na faixa média/funda, ligado aos túneis espaguete.
-    const queijo = y >= -18 && y <= 14 && y <= h - 9 &&
-      fbm3D(wx * 0.02 + 41.7, y * 0.045 - 8.3, wz * 0.02 - 23.9) > 0.685 && c1 < 0.24;
+    const queijo = y >= -34 && y <= 14 && y <= h - 9 &&
+      fbm3D(wx * 0.016 + 41.7, y * 0.036 - 8.3, wz * 0.016 - 23.9) > 0.675 && c1 < 0.26;
     // Tunel "macarrao" (noodle) igual Minecraft: bem fininho e
     // torto, ligando espaguete/queijo; so na metade funda.
     const macarrao = y <= 10 && y >= WORLD_Y_MIN + 2 &&
       Math.abs(fbm3D(wx * 0.11 + 133.7, y * 0.13 - 41.2, wz * 0.11 + 87.9) - 0.5) < 0.026 && c2 < 0.2;
     const shaft = y >= 9 && y <= 18 && hash2D(wx * 3 + 11, wz * 3 + 7) > 0.991;
-    const shaftFundo = y >= -20 && y <= 5 && !protectedZone &&
+    const shaftFundo = y >= -36 && y <= 5 && !protectedZone &&
       hash2D(wx * 3 + 41, wz * 3 + 23) > 0.994;
     if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || queijo || macarrao || shaft || shaftFundo || (carveSurface && c1 < 0.032 && c2 < 0.06)) {
       return false;
@@ -1373,13 +1380,13 @@ export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId)
     { tipo: BLOCK_IDS.QUARTZO_ROSA_ORE, raio: 1.18, peso: 0.16 * triangulo(0, 16) },
     { tipo: BLOCK_IDS.AMETISTA_ORE, raio: 1.18, peso: 0.16 * triangulo(0, 18) },
     { tipo: BLOCK_IDS.EMERALD_ORE, raio: 1.22, peso: 0.07 * triangulo(6, 16) },
-    { tipo: BLOCK_IDS.GOLD_ORE, raio: 1.35, peso: 0.28 * triangulo(-6, 18) },
+    { tipo: BLOCK_IDS.GOLD_ORE, raio: 1.35, peso: 0.28 * triangulo(-12, 20) },
     { tipo: BLOCK_IDS.MINERIO_CAIPIRA_ORE, raio: 1.25, peso: 0.13 * triangulo(-4, 16) },
-    { tipo: BLOCK_IDS.CITRINO_ORE, raio: 1.18, peso: 0.12 * triangulo(-10, 16) },
-    { tipo: BLOCK_IDS.TOPAZ_ORE, raio: 1.18, peso: 0.14 * triangulo(-12, 16) },
-    { tipo: BLOCK_IDS.OPALA_ORE, raio: 1.18, peso: 0.11 * triangulo(-14, 14) },
-    { tipo: BLOCK_IDS.DIAMOND_ORE, raio: 1.25, peso: 0.16 * triangulo(-20, 18) },
-    { tipo: BLOCK_IDS.BRASA_VIVA_ORE, raio: 1.3, peso: 0.12 * triangulo(-20, 16) },
+    { tipo: BLOCK_IDS.CITRINO_ORE, raio: 1.18, peso: 0.12 * triangulo(-18, 18) },
+    { tipo: BLOCK_IDS.TOPAZ_ORE, raio: 1.18, peso: 0.14 * triangulo(-22, 18) },
+    { tipo: BLOCK_IDS.OPALA_ORE, raio: 1.18, peso: 0.11 * triangulo(-26, 16) },
+    { tipo: BLOCK_IDS.DIAMOND_ORE, raio: 1.25, peso: 0.16 * triangulo(-34, 20) },
+    { tipo: BLOCK_IDS.BRASA_VIVA_ORE, raio: 1.3, peso: 0.12 * triangulo(-34, 18) },
   ];
   const totalPeso = candidatos.reduce((a, c) => a + c.peso, 0);
   if (totalPeso <= 0) return BLOCK_IDS.STONE;
@@ -1750,17 +1757,17 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             // ate os saloes do Abismo e o chao de pedra do fundo. Os
             // minerios bons acompanham: so bem fundo (ver veios).
             const isDeepBand = y <= 18;
-            const deepThreshold = y <= -12 ? 0.115 : y <= 6 ? 0.105 : y <= 12 ? 0.086 : isDeepBand ? 0.064 : 0.044;
+            const deepThreshold = y <= -28 ? 0.13 : y <= -12 ? 0.12 : y <= 6 ? 0.105 : y <= 12 ? 0.086 : isDeepBand ? 0.064 : 0.044;
             const carveSurface = !protectedZone && y >= h - 2 && Math.abs(wx) > 34 && Math.abs(wz) > 34
               && hash2D(wx * 5 + 31, wz * 5 + 17) > 0.55;
             // Abismo: salões enormes na faixa mais profunda (y 1..5),
             // abrindo espaço sobre o chão de pedra das profundezas.
-            const deepChamber = ((y >= 1 && y <= 7) || (y >= -22 && y <= -8)) && c1 < 0.15 && c2 < 0.26;
+            const deepChamber = ((y >= 1 && y <= 7) || (y >= -38 && y <= -8)) && c1 < 0.16 && c2 < 0.27;
             // Cavernão "queijo" estilo Minecraft (pedido do Gilberto:
             // caverna igual Minecraft e profunda): salões largos de
             // teto alto na faixa média/funda, ligados aos túneis.
-            const queijo = y >= -18 && y <= 14 && y <= h - 9 &&
-              fbm3D(wx * 0.02 + 41.7, y * 0.045 - 8.3, wz * 0.02 - 23.9) > 0.685 && c1 < 0.24;
+            const queijo = y >= -34 && y <= 14 && y <= h - 9 &&
+              fbm3D(wx * 0.016 + 41.7, y * 0.036 - 8.3, wz * 0.016 - 23.9) > 0.675 && c1 < 0.26;
             // Pocos verticais RAROS e so ate a metade (y 9..18): nao
             // cai mais direto da superficie ate o fundo; da metade
             // para baixo tem que explorar a caverna descendo. O poco
@@ -1774,7 +1781,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             // Poço fundo raro ligando a caverna de cima com a parte
             // funda nova (a descida em espiral é o caminho principal,
             // andando; este poço é o atalho de quem explora).
-            const shaftFundo = y >= -20 && y <= 5 && !protectedZone &&
+            const shaftFundo = y >= -36 && y <= 5 && !protectedZone &&
               hash2D(wx * 3 + 41, wz * 3 + 23) > 0.994;
             if ((c1 < deepThreshold && c2 < 0.14) || deepChamber || queijo || macarrao || shaft || shaftFundo || (carveSurface && c1 < 0.032 && c2 < 0.06)) {
               block = BLOCK_IDS.AIR;
@@ -1828,7 +1835,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         // no mesmo nível do chão em volta), pequena e contornável
         // andando. Só onde o piso é plano e firme em volta, pra
         // lava não escorrer e virar mar de novo.
-        if (floorSolid && ((y >= 3 && y <= 5) || (y >= -21 && y <= -19)) && pocaLavaCavernaEm(wx, wz) &&
+        if (floorSolid && ((y >= 3 && y <= 5) || (y >= -37 && y <= -35)) && pocaLavaCavernaEm(wx, wz) &&
             (below === BLOCK_IDS.STONE || below === BLOCK_IDS.PEDRA_PROFUNDA ||
              below === BLOCK_IDS.DIRT || below === BLOCK_IDS.TERRA_VERMELHA ||
              below === BLOCK_IDS.TERRA_RACHADA || below === BLOCK_IDS.ARENITO ||
@@ -2866,7 +2873,7 @@ function stampMasmorra(blocks: Uint16Array, cx: number, cz: number) {
       // Metade das masmorras mora na parte funda nova (chao
       // Y -20..-18, perto da rocha-mae), metade onde sempre foi.
       const chaoY = hash2D(celX * 61 + 19, celZ * 61 + 43) > 0.5
-        ? -20 + Math.floor(hash2D(celX * 47 + 11, celZ * 47 + 53) * 3)
+        ? -36 + Math.floor(hash2D(celX * 47 + 11, celZ * 47 + 53) * 3)
         : 4 + Math.floor(hash2D(celX * 47 + 11, celZ * 47 + 53) * 3);
       const meia = 3; // sala 7x7
       const parede = (wx: number, wy: number, wz: number) => {
@@ -3524,6 +3531,10 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Navio Pirata', x: 168, z: -64, desc: 'Navio no mar: Capitão Fantasma + Baú Guardião de Ouro (400 HP) guardando o baú lendário!' },
   { name: 'Caverna de Cristal', x: 38, z: 79, desc: 'Arco de cristal na praia: Baú Guardião de Cristal guarda o baú lendário no salão' },
   { name: 'Cidade Fantasma do Sertão', x: -160, z: 58, desc: 'Cidade abandonada: Baú Guardião Sombrio guarda o baú lendário; à noite loot raro' },
+  { name: 'Floresta Gigante', x: 520, z: 640, desc: 'Terra longe: Amazônia gigante a 800 blocos do centro, rio e mata fechada' },
+  { name: 'Serra Nevada Longe', x: -650, z: 520, desc: 'Terra longe: cordilheira nevada a mais de 800 blocos do centro' },
+  { name: 'Deserto Sem Fim', x: -720, z: -380, desc: 'Terra longe: deserto enorme a mais de 800 blocos do centro' },
+  { name: 'Chapada Longe', x: 680, z: -520, desc: 'Terra longe: cerrado de chapadas a mais de 800 blocos do centro' },
 ];
 
 /**
