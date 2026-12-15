@@ -13984,18 +13984,27 @@ export class BrasilWorldEngine {
         ? Math.max(Math.abs(cabeca.cx - Math.floor(this.pos.x / CHUNK_SIZE)),
                    Math.abs(cabeca.cz - Math.floor(this.pos.z / CHUNK_SIZE)))
         : 99;
+      // Otimizado 15/12: orcamentos menores (era 8/5,5/3,2 ms) —
+      // montar chunk comia um quarto do frame e a virada em 1a
+      // pessoa engasgava no Moto G9. O anel longe completa um
+      // tiquinho depois; perto (3x3 ao teleportar) continua na hora.
       this.processChunkQueue(
-        anelCabeca <= 1 ? 8 : anelCabeca === 2 ? 5.5
+        anelCabeca <= 1 ? 5 : anelCabeca === 2 ? 3.5
           : velAtual > 45 ? 2.2 : velAtual > 24 ? 2.8
-          : this.modoOtimizacao || this.autoNivel >= 1 ? 2.6 : 3.2,
+          : this.modoOtimizacao || this.autoNivel >= 1 ? 2.0 : 2.4,
       );
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
       // Em velocidade, bichos/NPCs/mobs atualizam em frames
       // alternados com o tempo dobrado (ritmo igual, metade do
       // custo) — ninguem percebe a 40 blocos/s e sobra frame.
-      if (velAtual <= 24 || this.frameContador % 2 === 0) {
-        const dtEnt = velAtual > 24 ? dt * 2 : dt;
+      // Otimizado 15/12: com a qualidade automatica aliviada (ou
+      // Modo de Otimizacao), bichos/NPCs/mobs tambem vao em frames
+      // alternados com tempo dobrado — ritmo igual, metade do custo
+      // justamente quando o aparelho esta sofrendo.
+      const entidadesAlternadas = velAtual > 24 || this.modoOtimizacao || this.autoNivel >= 2;
+      if (!entidadesAlternadas || this.frameContador % 2 === 0) {
+        const dtEnt = entidadesAlternadas ? dt * 2 : dt;
         this.updateWorldProps(dtEnt, elapsed);
         this.updateNightMobs(dtEnt, elapsed, daylight);
         this.updateGuardioes(dtEnt, elapsed);
@@ -14092,7 +14101,7 @@ export class BrasilWorldEngine {
 
       // HUD (React) atualizado com menos frequência: re-renderizar a tela
       // inteira 10x por segundo pesava no celular.
-      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel >= 1 ? 900 : 600)) {
+      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel >= 1 ? 900 : 800)) {
         this.lastHudSend = now;
         this.pushHudSnapshot(false);
       }
@@ -14101,10 +14110,11 @@ export class BrasilWorldEngine {
       // qualidade automática aliviou, a cada 6; fundo na caverna, onde
       // a sombra do sol nem aparece, não redesenha à toa.
       const intervaloSombra = velAtual > 24 ? 18
-        : this.autoNivel >= 2 ? 18 : this.autoNivel === 1 ? 12 : 6;
+        : this.autoNivel >= 2 ? 18 : this.autoNivel === 1 ? 12 : 8;
       if (!inCave && this.frameContador % intervaloSombra === 0) {
         this.renderer.shadowMap.needsUpdate = true;
       }
+      this.cullingChunksAtrasDaCamera();
       this.renderer.render(this.scene, this.camera);
 
       if (this.isSoftwareGl) {
@@ -14456,6 +14466,56 @@ export class BrasilWorldEngine {
     }
 
     return daylight;
+  }
+
+  private _frenteCamera = new THREE.Vector3();
+
+  /**
+   * Otimizado 15/12: chunk INTEIRO atras do plano da camera nao
+   * desenha. A malha de chunk tem frustumCulled=false (chunk sumia
+   * no aparelho do Gilberto com o corte padrao), entao os ~121
+   * chunks ao redor desenhavam todo frame, inclusive os das
+   * costas virando em 1a pessoa — metade dos draw calls/triangulos
+   * era mundo que ninguem estava vendo. Aqui o teste e manual e
+   * conservador: so esconde se os 8 cantos da caixa do chunk
+   * estiverem atras da camera (matematicamente invisivel, nunca
+   * some chunk da frente) e so alem do anel 2 (chunk perto continua
+   * projetando sombra pra dentro da tela). Visual identico.
+   */
+  private cullingChunksAtrasDaCamera() {
+    this.camera.getWorldDirection(this._frenteCamera);
+    const fx = this._frenteCamera.x;
+    const fy = this._frenteCamera.y;
+    const fz = this._frenteCamera.z;
+    const ex = this.camera.position.x;
+    const ey = this.camera.position.y;
+    const ez = this.camera.position.z;
+    const pcx = Math.floor(this.pos.x / CHUNK_SIZE);
+    const pcz = Math.floor(this.pos.z / CHUNK_SIZE);
+    for (const [key, cm] of this.chunkMeshes.entries()) {
+      const virgula = key.indexOf(',');
+      const cx = Number(key.slice(0, virgula));
+      const cz = Number(key.slice(virgula + 1));
+      if (Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) <= 2) {
+        if (!cm.group.visible) cm.group.visible = true;
+        continue;
+      }
+      const x0 = cx * CHUNK_SIZE;
+      const z0 = cz * CHUNK_SIZE;
+      // Maior projecao dos cantos na frente da camera: se nem o
+      // canto mais "da frente" passa do plano, o chunk inteiro
+      // esta nas costas.
+      let maior = -Infinity;
+      for (const px of [x0, x0 + CHUNK_SIZE]) {
+        for (const py of [WORLD_Y_MIN, WORLD_HEIGHT]) {
+          for (const pz of [z0, z0 + CHUNK_SIZE]) {
+            const d = (px - ex) * fx + (py - ey) * fy + (pz - ez) * fz;
+            if (d > maior) maior = d;
+          }
+        }
+      }
+      cm.group.visible = maior > -1;
+    }
   }
 
   private updateSunTracking() {
@@ -15351,14 +15411,14 @@ export class BrasilWorldEngine {
     }
     this.luzScanTimer -= dt;
     if (this.luzScanTimer <= 0) {
-      this.luzScanTimer = 0.4;
+      this.luzScanTimer = 0.6;
       const px = Math.floor(this.pos.x);
       const py = Math.floor(this.pos.y);
       const pz = Math.floor(this.pos.z);
       const fontes: typeof this.fontesLuz = [];
-      for (let dx = -14; dx <= 14; dx++) {
-        for (let dz = -14; dz <= 14; dz++) {
-          if (dx * dx + dz * dz > 210) continue;
+      for (let dx = -12; dx <= 12; dx++) {
+        for (let dz = -12; dz <= 12; dz++) {
+          if (dx * dx + dz * dz > 150) continue;
           for (let dy = -6; dy <= 6; dy++) {
             const b = this.getBlockAtSemGerar(px + dx, py + dy, pz + dz);
             if (ehTochaAcesa(b)) fontes.push({ x: px + dx + 0.5, y: py + dy + 0.85, z: pz + dz + 0.5, tipo: 'tocha' });

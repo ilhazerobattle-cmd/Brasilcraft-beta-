@@ -277,6 +277,10 @@ function* buildChunkMeshSteps(
     if (yi > 0) yield;
     const yOff = yi * sliceStride;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      // Otimizado 15/12: fatia tambem DENTRO da camada (a camada da
+      // superficie, cheia de bloco especial, estourava o orcamento
+      // de uma vez e engasgava o frame).
+      if (lz > 0 && lz % 4 === 0) yield;
       const wz = startZ + lz;
       const zOff = yOff + lz * CHUNK_SIZE;
       for (let lx = 0; lx < CHUNK_SIZE; lx++) {
