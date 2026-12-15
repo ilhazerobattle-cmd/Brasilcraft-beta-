@@ -1,5 +1,7 @@
-// Atualização automática dentro do jogo (pedido do Gilberto:
-// "Bota sistema de atualização automático em vez de sair do jogo e entrar").
+// Atualizacao MANUAL dentro do jogo (pedido do Gilberto 15/12:
+// "Tira essa atualizacao automatico ta muito ruim"). O jogo so
+// confere se tem versao nova pro pontinho verde; NUNCA baixa nem
+// instala sozinho. So baixa quando ELE aperta Atualizar.
 //
 // Como funciona: o jogo lê o arquivo atualizacao.json do repositório
 // (pela internet) e compara o versionCode de lá com o desta versão.
@@ -17,8 +19,8 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121239;
-export const VERSAO_ATUAL_MARCA = 'pulo-arrumado · 15/12';
+export const VERSAO_ATUAL_CODIGO = 2026121240;
+export const VERSAO_ATUAL_MARCA = 'sem-auto · 15/12';
 
 // Codigo REAL instalado, lido do Android pela ponte. Na quebrar-de-vez
 // a constante ficou 2026121231 com o APK/json em 2026121232: o jogo
@@ -112,15 +114,6 @@ export async function verificarAtualizacao(): Promise<EstadoAtualizacao> {
   }
   if (melhor) return { tipo: 'nova', info: melhor };
   return respondeu ? { tipo: 'atualizado' } : { tipo: 'sem-internet' };
-}
-
-/** True dentro do APK (ponte nativa presente): so ai o download
- *  comeca SOZINHO em segundo plano. No navegador nao abre link
- *  sozinho - fica o botao manual nas Configuracoes. */
-export function temPonteNativaAtualizacao(): boolean {
-  const w = window as unknown as { BrasilcraftAndroid?: Record<string, unknown>; BrasilCraftAndroid?: Record<string, unknown> };
-  const ponte = w.BrasilcraftAndroid ?? w.BrasilCraftAndroid;
-  return !!ponte && ponte.baixarEInstalarApk2 != null;
 }
 
 /** Baixa o APK novo e abre a instalação por cima. No APK usa a ponte

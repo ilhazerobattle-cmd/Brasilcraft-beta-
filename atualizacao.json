@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121239,
-  "marca": "pulo-arrumado · 15/12",
+  "versionCode": 2026121240,
+  "marca": "sem-auto · 15/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "PULO ARRUMADO: o personagem nao pula mais sozinho (botao Subir/Pular nao fica mais preso ao sair da agua, abrir menu ou trocar de mundo). AGUA IGUAL MINECRAFT no jogo inteiro e no addon Oceano Tropical: ondinhas suaves e naturais, sem listra feia nem padrao quebrado, turquesa claro no oceano. Addon Sobrevivencia no Oceano, addons/texturas por mundo e tudo do resto continuam. Instala por cima sem apagar teu mundo."
+  "novidades": "SEM ATUALIZACAO AUTOMATICA: o jogo nao baixa nem instala mais sozinho. Se tiver versao nova, so acende o pontinho verde em Configuracoes e tu aperta Atualizar quando quiser - ai baixa e instala por cima salvando teu mundo antes, sem fechar no meio e sem oferecer a mesma versao de novo. Pulo arrumado, agua/lava igual Minecraft, addon Oceano e tudo do resto continuam. Instala por cima sem apagar teu mundo."
 }
