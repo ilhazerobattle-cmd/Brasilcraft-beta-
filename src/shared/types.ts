@@ -237,6 +237,9 @@ export const BLOCK_IDS = {
   // que nasce na caverna e cai do céu na Chuva de Meteoros.
   CRISTAL_LUMINOSO: 652,
   MINERIO_ESTRELA_ORE: 653,
+  // Addon Sobrevivência no Oceano (addon-oceano · 15/12): purificador
+  // de água do mar, bloco colocável que destila água potável.
+  PURIFICADOR_AGUA: 654,
 } as const;
 
 /** Funil colocado (qualquer direcao)? */
@@ -707,6 +710,12 @@ export const ITEM_IDS = {
   ESCUDO_CAIPIRA: 354,
   CRISTAL_ESTELAR: 355,
   ESPADA_CAPITAO: 356,
+  // Itens do addon Sobrevivência no Oceano. IDs 655+ porque item e
+  // bloco dividem o mesmo espaço numérico (chunk guarda 16 bits).
+  VARA_PESCA: 655,
+  GARRAFA_VAZIA: 656,
+  GARRAFA_AGUA_MAR: 657,
+  GARRAFA_AGUA_POTAVEL: 658,
 } as const;
 
 export const ITENS_TELHADO = [
@@ -2069,6 +2078,24 @@ ITEM_DEFS[ITEM_IDS.ESPADA_CAPITAO] = {
   materialTier: 'diamond', damage: 8, miningSpeed: 1, placeable: false,
   previewColor: '#164e63', accentColor: '#67e8f9',
 };
+ITEM_DEFS[ITEM_IDS.VARA_PESCA] = {
+  id: ITEM_IDS.VARA_PESCA, name: 'Vara de Pesca', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#92400e', accentColor: '#38bdf8',
+};
+ITEM_DEFS[ITEM_IDS.GARRAFA_VAZIA] = {
+  id: ITEM_IDS.GARRAFA_VAZIA, name: 'Garrafa Vazia', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#bae6fd', accentColor: '#7dd3fc',
+};
+ITEM_DEFS[ITEM_IDS.GARRAFA_AGUA_MAR] = {
+  id: ITEM_IDS.GARRAFA_AGUA_MAR, name: 'Garrafa de Água do Mar', kind: 'food', tier: 0,
+  hungerRestore: 0, saturationRestore: 0, miningSpeed: 1, placeable: false,
+  previewColor: '#0284c7', accentColor: '#7dd3fc',
+};
+ITEM_DEFS[ITEM_IDS.GARRAFA_AGUA_POTAVEL] = {
+  id: ITEM_IDS.GARRAFA_AGUA_POTAVEL, name: 'Garrafa de Água Potável', kind: 'food', tier: 0,
+  hungerRestore: 0, saturationRestore: 0, miningSpeed: 1, placeable: false,
+  previewColor: '#38bdf8', accentColor: '#e0f2fe',
+};
 ITEM_DEFS[ITEM_IDS.FARINHA_OSSO] = {
   id: ITEM_IDS.FARINHA_OSSO, name: 'Farinha de Osso', kind: 'material', tier: 0,
   miningSpeed: 1, placeable: false, previewColor: '#f8fafc', accentColor: '#cbd5e1',
@@ -3183,6 +3210,18 @@ BLOCK_MINING[BLOCK_IDS.MINERIO_ESTRELA_ORE] = {
   dropItemId: ITEM_IDS.CRISTAL_ESTELAR,
 };
 
+// Purificador de Água (addon Sobrevivência no Oceano): destilador de
+// pedra/vidro/carvão. Tocar nele com garrafa de água do mar + carvão
+// no inventário destila 1 garrafa de água potável (worldEngine).
+BLOCK_DEFS[BLOCK_IDS.PURIFICADOR_AGUA] = {
+  id: BLOCK_IDS.PURIFICADOR_AGUA, name: 'Purificador de Água', category: 'especial',
+  transparent: false, solid: true,
+  previewColor: '#0e7490', accentColor: '#a5f3fc',
+};
+BLOCK_MINING[BLOCK_IDS.PURIFICADOR_AGUA] = {
+  hardness: 1.6, preferredTool: 'pickaxe', minPickaxeTier: 0,
+};
+
 // Vitrola de forro: caixa de madeira encorpada, solida; tocar nela
 // liga/desliga a sequencia de discos do bau encostado (worldEngine).
 BLOCK_DEFS[BLOCK_IDS.VITROLA] = {
@@ -3240,6 +3279,7 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.TAPETE_VERMELHO,
   BLOCK_IDS.TRONO_REI,
   BLOCK_IDS.VITROLA,
+  BLOCK_IDS.PURIFICADOR_AGUA,
   BLOCK_IDS.FUNIL,
   BLOCK_IDS.ALCAPAO,
   BLOCK_IDS.TRAVE_POSTE,
@@ -3334,6 +3374,10 @@ export interface SavedWorldMeta {
   mode: 'offline' | 'online';
   gameMode?: GameMode;
   createdAt: number;
+  /** Addons ligados NESTE mundo (ids do catálogo em engine/addons.ts). */
+  addons?: string[];
+  /** Pacote de textura deste mundo ('padrao' | 'oceano'). */
+  textura?: string;
 }
 
 export interface ShipwreckChestLoot {
@@ -3661,7 +3705,7 @@ export interface DroppedItemState {
 }
 
 export type ClientMessage =
-  | { type: 'join'; name: string; skin: SkinConfig; modo?: 'mundo' | 'bedwars' | 'oneblock' }
+  | { type: 'join'; name: string; skin: SkinConfig; modo?: 'mundo' | 'bedwars' | 'oneblock'; mundoAddons?: string[]; mundoTextura?: string }
   | {
       type: 'player:move';
       x: number;
@@ -3715,7 +3759,10 @@ export type ServerMessage =
       serverTimeOffset: number;
       weather: WeatherKind;
       servidor?: EstadoServidorOnline;
+      /** Addons/textura do mundo aberto (quem entra aplica os mesmos). */
+      mundoConfig?: { addons: string[]; textura: string };
     }
+  | { type: 'mundo:config'; addons: string[]; textura: string }
   | { type: 'player:joined'; player: PlayerState }
   | { type: 'player:left'; playerId: string }
   | { type: 'player:moved'; player: PlayerState }

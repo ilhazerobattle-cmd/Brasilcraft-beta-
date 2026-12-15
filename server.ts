@@ -90,6 +90,19 @@ function broadcastEstado(modo: 'bedwars' | 'oneblock') {
   }
 }
 const vehicles = new Map<string, VehicleState>();
+// Addons/textura do mundo aberto (addon-oceano · 15/12): quem entra
+// primeiro com o mundo vazio define a config; quem entra depois recebe
+// a mesma no init e joga com os mesmos sistemas/textura. Sala vazia
+// reseta, pra próximo dono do mundo definir de novo. Bed Wars/One
+// Block não usam isto.
+let mundoConfig: { addons: string[]; textura: string } = { addons: [], textura: 'padrao' };
+const ADDONS_CONHECIDOS = new Set(['sobrevivencia-oceano']);
+function sanitizarMundoConfig(addons: unknown, textura: unknown) {
+  const lista = Array.isArray(addons)
+    ? [...new Set(addons.filter((a): a is string => typeof a === 'string' && ADDONS_CONHECIDOS.has(a)))]
+    : [];
+  return { addons: lista, textura: textura === 'oceano' ? 'oceano' : 'padrao' };
+}
 let currentWeather: WeatherKind = 'sol';
 // Chuva RARA no online (pedido do Gilberto: "não deixa a chuva
 // aparecendo direto no mundo"). Antes o ciclo era sol->chuva->
@@ -242,6 +255,11 @@ wss.on('connection', (ws) => {
         const ocupados = new Set(jogadoresDaSala('bedwars').map((pl) => pl.timeBedWars));
         for (let t = 0; t < 4; t++) if (!ocupados.has(t)) { timeBedWars = t; break; }
       }
+      // Mundo aberto vazio: a config de addons/textura de quem entra
+      // primeiro vira a config do mundo pra todo mundo.
+      if (modoSala === 'mundo' && jogadoresDaSala('mundo').length === 0) {
+        mundoConfig = sanitizarMundoConfig(msg.mundoAddons, msg.mundoTextura);
+      }
       const skin = msg.skin || SKIN_PRESETS[0];
       const spawnOffset = (players.size % 5) * 2.2;
       const newPlayer: PlayerState = {
@@ -276,6 +294,7 @@ wss.on('connection', (ws) => {
         vehicles: modoSala === 'mundo' ? Array.from(vehicles.values()) : [],
         blockEdits: Array.from(editsPorSala[modoSala].values()),
         servidor: modoSala === 'mundo' ? undefined : estadoServidor(modoSala, playerId),
+        mundoConfig: modoSala === 'mundo' ? mundoConfig : undefined,
         chat: chatHistory,
         serverTimeOffset: Date.now(),
         weather: currentWeather,
@@ -561,6 +580,11 @@ wss.on('connection', (ws) => {
       }
     }
     broadcastSala(player?.modo || 'mundo', { type: 'player:left', playerId });
+    // Mundo aberto esvaziou: config de addons/textura reseta pro
+    // próximo que entrar definir a dele.
+    if ((player?.modo || 'mundo') === 'mundo' && jogadoresDaSala('mundo').length === 0) {
+      mundoConfig = { addons: [], textura: 'padrao' };
+    }
     if (player && player.modo && player.modo !== 'mundo') broadcastEstado(player.modo);
     if (player) {
       pushChat({

@@ -55,6 +55,7 @@ import {
   type ItemLoja,
   type PedidoLoja,
 } from '../engine/loja.ts';
+import { CATALOGO_ADDONS, addonLiberadoPara } from '../engine/addons.ts';
 
 interface LojaEmBreveProps {
   /** true = loja aberta na tela; false = escondida. */
@@ -269,6 +270,33 @@ export function LojaEmBreve({
                         Comprar
                       </button>
                     )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Addons (addon-oceano · 15/12): compra no site, dono libera */}
+          <div>
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-white">
+              🧩 Addons
+            </h3>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {CATALOGO_ADDONS.map((addon) => {
+                const liberado = !addon.emBreve && addonLiberadoPara(jogadorNome, addon.id);
+                return (
+                  <div key={addon.id} className="rounded-xl border border-fuchsia-400/25 bg-slate-900 p-3">
+                    <div className="text-sm font-bold text-white">{addon.icone} {addon.nome}</div>
+                    <div className="mt-1 text-[11px] leading-snug text-slate-400">{addon.descricao}</div>
+                    <div className="mt-2 text-xs font-bold">
+                      {addon.emBreve ? (
+                        <span className="text-slate-500">Em breve</span>
+                      ) : liberado ? (
+                        <span className="text-emerald-300">✅ Liberado pra você — liga no seu mundo (🧩)</span>
+                      ) : (
+                        <span className="text-fuchsia-300">{addon.preco} no site do Brasilcraft — o dono libera aqui</span>
+                      )}
+                    </div>
                   </div>
                 );
               })}

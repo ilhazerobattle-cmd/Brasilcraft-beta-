@@ -57,6 +57,8 @@ import { GameModal, type MenuTab } from './components/GameModal.tsx';
 import type { EstruturaPlanta } from './shared/construcoes.ts';
 import type { PreviaEstruturaInfo } from './engine/worldEngine.ts';
 import { LojaEmBreve } from './components/LojaEmBreve.tsx';
+import { AddonsMundo } from './components/AddonsMundo.tsx';
+import { ADDON_OCEANO_ID, addonLiberadoPara } from './engine/addons.ts';
 import { PainelDono } from './components/PainelDono.tsx';
 import { PainelAmizade } from './components/PainelAmizade.tsx';
 import { RecargaPix } from './components/RecargaPix.tsx';
@@ -555,6 +557,10 @@ export default function App() {
   const [draftGameMode, setDraftGameMode] = useState<GameMode>('survival');
   const [draftWorldName, setDraftWorldName] = useState('Nova Aventura');
   const [draftSeed, setDraftSeed] = useState(() => generateRandomSeed());
+  // Addons/textura do mundo novo (addon-oceano · 15/12)
+  const [draftAddons, setDraftAddons] = useState<string[]>([]);
+  const [draftTextura, setDraftTextura] = useState('padrao');
+  const [mundoEditandoAddons, setMundoEditandoAddons] = useState<string | null>(null);
   const [activeWorldName, setActiveWorldName] = useState('Meu Mundo Brasil');
   const [activeWorldId, setActiveWorldId] = useState<string | null>(null);
 
@@ -1004,6 +1010,9 @@ export default function App() {
     isFlying: false,
     hunger: 20,
     maxHunger: 20,
+    sede: 20,
+    maxSede: 20,
+    addonOceano: false,
     saturation: 5,
     oxygen: 300,
     maxOxygen: 300,
@@ -1538,13 +1547,12 @@ export default function App() {
       // Altar Final: o jogador tem a Chave do Brasil?
       onCheckHasItems: (ids) => ids.every((id) => (inventoryRef.current[id] || 0) > 0),
       onConsumeItems: (ids) => {
-        setInventory((prev) => {
-          const next = { ...prev };
-          for (const id of ids) {
-            next[id] = Math.max(0, (next[id] || 0) - 1);
-          }
-          return next;
-        });
+        const next = { ...inventoryRef.current };
+        for (const id of ids) {
+          next[id] = Math.max(0, (next[id] || 0) - 1);
+        }
+        inventoryRef.current = next;
+        setInventory(next);
         setHotbar((prev) => prev.map((id) => (ids.includes(id) && (inventoryRef.current[id] || 0) <= 1 ? 0 : id)));
         setOffhandItem((prev) => (ids.includes(prev) && (inventoryRef.current[prev] || 0) <= 1 ? 0 : prev));
       },
@@ -1946,11 +1954,13 @@ export default function App() {
         if (!creativeRef.current) {
           const curr = inventoryRef.current[fromId] || 0;
           if (curr <= 0) return false;
-          setInventory((prev) => ({
-            ...prev,
-            [fromId]: (prev[fromId] || 0) - 1,
-            [toId]: (prev[toId] || 0) + 1,
-          }));
+          const novoInv = {
+            ...inventoryRef.current,
+            [fromId]: (inventoryRef.current[fromId] || 0) - 1,
+            [toId]: (inventoryRef.current[toId] || 0) + 1,
+          };
+          inventoryRef.current = novoInv;
+          setInventory(novoInv);
         }
         if (source === 'offhand') {
           setOffhandItem(toId);
@@ -2094,7 +2104,7 @@ export default function App() {
   }, [showToast]);
 
   const enterWorld = useCallback(
-    (world: { mode: 'offline' | 'online'; seed: string; id: string; name: string; gameMode?: GameMode; servidor?: 'bedwars' | 'oneblock' }) => {
+    (world: { mode: 'offline' | 'online'; seed: string; id: string; name: string; gameMode?: GameMode; servidor?: 'bedwars' | 'oneblock'; addons?: string[]; textura?: string }) => {
       soundEngine.unlockAudio();
       pararMusicaLobby();
       if (landscapeLock) {
@@ -2272,6 +2282,10 @@ export default function App() {
           gameMode: targetMode,
           serverUrl,
           servidor: world.servidor,
+          addons: (world.addons ?? []).filter(
+            (id) => world.mode === 'online' || addonLiberadoPara(clean, id),
+          ),
+          textura: world.textura ?? 'padrao',
         });
         engineRef.current.setTimeConfig(timePreset);
         engineRef.current.setAutoWeather(autoWeather);
@@ -2289,6 +2303,30 @@ export default function App() {
         engineRef.current.setEnteredWorld(true);
         if (posSalva) engineRef.current.restaurarDoSave(posSalva);
         engineRef.current.updateLocalLook(clean, skin);
+        // Addon Sobrevivência no Oceano: primeira entrada neste mundo
+        // (sem save) acorda na jangada com kit de sobrevivência.
+        if ((world.addons ?? []).includes(ADDON_OCEANO_ID) && !carregouSave && !world.servidor) {
+          const kitOceano: Record<number, number> = {
+            [ITEM_IDS.VARA_PESCA]: 1,
+            [ITEM_IDS.GARRAFA_VAZIA]: 2,
+            [ITEM_IDS.GARRAFA_AGUA_POTAVEL]: 1,
+            [ITEM_IDS.MACA]: 2,
+            [BLOCK_IDS.WOOD_PLANKS]: 12,
+            [ITEM_IDS.COAL]: 2,
+          };
+          setInventory((prev) => {
+            const novo = { ...prev };
+            for (const [id, qtd] of Object.entries(kitOceano)) {
+              novo[Number(id)] = (novo[Number(id)] || 0) + qtd;
+            }
+            inventoryRef.current = novo;
+            return novo;
+          });
+          ensureInHotbar(ITEM_IDS.VARA_PESCA);
+          ensureInHotbar(ITEM_IDS.GARRAFA_AGUA_POTAVEL);
+          ensureInHotbar(ITEM_IDS.GARRAFA_VAZIA);
+          engineRef.current.iniciarAddonOceano();
+        }
         // Spawn marcado na cama: o jogador acorda na cama, não na Amazônia.
         const spawnCama = lerSpawnNaCama(clean);
         if (spawnCama) {
@@ -2337,10 +2375,13 @@ export default function App() {
       mode: playMode,
       gameMode: draftGameMode,
       createdAt: Date.now(),
+      addons: draftAddons.filter((id) =>
+        addonLiberadoPara(playerName.trim() || 'Brasuca10', id)),
+      textura: draftTextura,
     };
     setSavedWorlds((prev) => [newWorld, ...prev.slice(0, 11)]);
     enterWorld(newWorld);
-  }, [draftGameMode, draftSeed, draftWorldName, enterWorld, playMode, savedWorlds.length, showToast]);
+  }, [draftAddons, draftGameMode, draftSeed, draftTextura, draftWorldName, enterWorld, playMode, playerName, savedWorlds.length, showToast]);
 
   const handleDeleteWorld = useCallback((id: string) => {
     try {
@@ -5520,6 +5561,27 @@ export default function App() {
                   </div>
                 )}
 
+                {hud.addonOceano && !creativeMode && (
+                  <div
+                    className="flex items-center gap-0.5 border-l border-white/10 pl-2"
+                    title={`Sede: ${hud.sede}/${hud.maxSede} — beba água purificada`}
+                  >
+                    {Array.from({ length: 10 }).map((_, idx) => {
+                      const fracao = Math.max(0, Math.min(1, (hud.sede - idx * 2) / 2));
+                      return (
+                        <span key={idx} className="relative inline-block h-[10px] w-[10px] lg:h-3 lg:w-3">
+                          <Droplets className="absolute inset-0 h-full w-full text-slate-700" />
+                          {fracao > 0 && (
+                            <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${fracao * 100}%` }}>
+                              <Droplets className={`h-2.5 w-2.5 sm:h-3 sm:w-3 ${hud.sede <= 6 ? 'fill-sky-300 text-sky-200' : 'fill-cyan-400 text-cyan-300'}`} />
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {hud.underwater && !creativeMode && (
                   <div
                     className="flex items-center gap-0.5 border-l border-white/10 pl-2"
@@ -5984,6 +6046,15 @@ export default function App() {
                         {playMode === 'offline' ? 'Criar & Jogar' : 'Conectar & Jogar'}
                       </button>
                     </div>
+                    <AddonsMundo
+                      nick={playerName.trim() || 'Brasuca10'}
+                      addons={draftAddons}
+                      textura={draftTextura}
+                      onChange={(addons, textura) => {
+                        setDraftAddons(addons);
+                        setDraftTextura(textura);
+                      }}
+                    />
                     {playMode === 'online' && (
                       <div className="mt-2.5 flex flex-col gap-1 sm:flex-row sm:items-center">
                         <span className="text-[11px] font-semibold text-sky-300 whitespace-nowrap">
@@ -6013,6 +6084,8 @@ export default function App() {
                             <div className="truncate text-xs font-bold text-white">{w.name}</div>
                             <div className="font-mono-hud text-[10px] text-slate-400">
                               {w.gameMode === 'creative' ? 'Criativo' : 'Sobrev.'} · {w.mode === 'offline' ? 'Offline' : 'Online'} · {w.seed}
+                              {(w.addons ?? []).includes(ADDON_OCEANO_ID) ? ' · 🌊 Oceano' : ''}
+                              {w.textura === 'oceano' ? ' · 🏝️ Textura Oceano' : ''}
                             </div>
                           </div>
                           <div className="flex items-center gap-1.5">
@@ -6021,6 +6094,15 @@ export default function App() {
                               className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
                             >
                               Jogar
+                            </button>
+                            <button
+                              onClick={() => setMundoEditandoAddons(
+                                mundoEditandoAddons === w.id ? null : w.id,
+                              )}
+                              className="rounded-md border border-fuchsia-400/50 bg-fuchsia-500/15 px-2 py-1 text-[11px] font-bold text-fuchsia-200 hover:bg-fuchsia-500/30"
+                              title="Addons e textura deste mundo"
+                            >
+                              🧩
                             </button>
                             {savedWorlds.length > 1 && (
                               <button
@@ -6035,6 +6117,26 @@ export default function App() {
                         </div>
                       ))}
                     </div>
+                    {mundoEditandoAddons && (() => {
+                      const mundo = savedWorlds.find((w) => w.id === mundoEditandoAddons);
+                      if (!mundo) return null;
+                      return (
+                        <div className="rounded-xl border border-fuchsia-400/30 bg-slate-950/80 p-3">
+                          <div className="text-xs font-bold text-white">
+                            🧩 Addons e textura — {mundo.name}
+                          </div>
+                          <AddonsMundo
+                            nick={playerName.trim() || 'Brasuca10'}
+                            addons={mundo.addons ?? []}
+                            textura={mundo.textura ?? 'padrao'}
+                            onChange={(addons, textura) => {
+                              setSavedWorlds((prev) => prev.map((w) =>
+                                w.id === mundo.id ? { ...w, addons, textura } : w));
+                            }}
+                          />
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               )}

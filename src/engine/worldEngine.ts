@@ -270,6 +270,10 @@ export interface HudSnapshot {
   gameMode: GameMode;
   isFlying: boolean;
   hunger: number;
+  /** Sede do addon Sobrevivência no Oceano (só vale com addon ligado). */
+  sede: number;
+  maxSede: number;
+  addonOceano: boolean;
   maxHunger: number;
   saturation: number;
   oxygen: number;
@@ -794,6 +798,19 @@ export class BrasilWorldEngine {
   private starveTimer = 0;
   public oxygen = 300;
   public maxOxygen = 300;
+  // Addons/textura DESTE mundo (addon-oceano · 15/12): vem do mundo
+  // salvo (offline) ou da config do servidor (online, mundo:config).
+  public addonsDoMundo: string[] = [];
+  public texturaDoMundo = 'padrao';
+  public sede = 20;
+  public maxSede = 20;
+  private sedeTimer = 0;
+  private sedeDanoTimer = 0;
+  private pescariaAte = 0;
+  private pescariaTimer = 0;
+  public get addonOceanoAtivo(): boolean {
+    return this.addonsDoMundo.includes('sobrevivencia-oceano');
+  }
   private drownTimer = 0;
   private wasInWater = false;
   private swimSplashTimer = 0;
@@ -2986,6 +3003,7 @@ export class BrasilWorldEngine {
       // clique sem arrastar (onMouseUp); aqui só não abre nada.
       // O escudo agora defende só quando agacha, então nunca mais
       // atrapalha colocar bloco no chão nem comer comida.
+      if (this.usarItemOceano()) return;
       const vitrolaMira = this.vitrolaNaMira();
       if (vitrolaMira && this.alternarVitrola(vitrolaMira.x, vitrolaMira.y, vitrolaMira.z)) return;
       const mainInfo = getItemInfo(this.heldBlock);
@@ -5196,7 +5214,10 @@ export class BrasilWorldEngine {
     gameMode?: GameMode;
     serverUrl?: string;
     servidor?: 'bedwars' | 'oneblock';
+    addons?: string[];
+    textura?: string;
   }) {
+    this.aplicarConfigMundo(opts.addons ?? [], opts.textura ?? 'padrao', false);
     this.playMode = opts.mode;
     this.servidor = null;
     this.servidorOnlinePendente = opts.servidor ?? null;
@@ -5271,6 +5292,7 @@ export class BrasilWorldEngine {
     this.lastCenterCz = 9999;
     this.hp = this.maxHp;
     this.hunger = this.maxHunger;
+    this.sede = this.maxSede;
     this.saturation = 5.0;
     this.exhaustion = 0;
     this.oxygen = this.maxOxygen;
@@ -5349,6 +5371,206 @@ export class BrasilWorldEngine {
         : '🏠 Versão telhado-hytale-3: painel do telhado arrumado — trocar estilo/material com a prévia aberta atualiza a prévia e o custo na hora, botões maiores pra dedo e custo visível no painel.',
     );
     this.pushHudSnapshot(true);
+  }
+
+  /**
+   * Aplica addons/textura do mundo. Troca de textura recria os
+   * materiais com a outra paleta e remesha os chunks visíveis
+   * (mesmos tiles/UV, só a cor muda). Online, a config que vale é a
+   * que o servidor manda (init/mundo:config) — quem entra aplica os
+   * mesmos addons e a mesma textura do mundo.
+   */
+  public aplicarConfigMundo(addons: string[], textura: string, remesh = true) {
+    const texturaNova = textura === 'oceano' ? 'oceano' : 'padrao';
+    const trocouTextura = texturaNova !== this.texturaDoMundo;
+    this.addonsDoMundo = [...new Set(addons.filter((a) => typeof a === 'string'))];
+    this.texturaDoMundo = texturaNova;
+    if (trocouTextura && this.renderer && this.materials) {
+      const antigos = this.materials;
+      this.materials = createWorldMaterials(this.renderer, texturaNova);
+      aplicarBrilhoSolNaAgua(this.materials.waterMaterial, this.uniformesAguaSol, 'calma');
+      aplicarBrilhoSolNaAgua(this.materials.waterFlowMaterial, this.uniformesAguaSol, 'escorrendo');
+      aplicarCausticasNoFundo(this.materials.opaqueMaterial, this.uniformesAguaSol);
+      antigos.atlasTexture.dispose();
+      antigos.waterTexture.dispose();
+      antigos.lavaTexture.dispose();
+      if (remesh) {
+        for (const key of this.chunkMeshes.keys()) {
+          const [cx, cz] = key.split(',').map(Number);
+          if (Number.isFinite(cx) && Number.isFinite(cz)) this.agendarRemesh(cx, cz);
+        }
+      }
+    }
+    this.pushHudSnapshot(true);
+  }
+
+  /** Água por perto (pescaria/encher garrafa): varre em volta do jogador. */
+  private aguaPerto(raio = 4): boolean {
+    if (this.isPlayerInWater()) return true;
+    const px = Math.floor(this.pos.x);
+    const py = Math.floor(this.pos.y);
+    const pz = Math.floor(this.pos.z);
+    for (let dx = -raio; dx <= raio; dx++) {
+      for (let dz = -raio; dz <= raio; dz++) {
+        for (let dy = -5; dy <= 1; dy++) {
+          if (this.getBlockAt(px + dx, py + dy, pz + dz) === BLOCK_IDS.WATER) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Começo do addon Sobrevivência no Oceano: jangada de madeira no
+   * mar da Praia dos Coqueiros, com purificador, baú e tocha. Só na
+   * primeira entrada do mundo (o App chama quando não há save).
+   * Online, os blocos vão pro servidor (block:set) pra todo mundo ver.
+   */
+  public iniciarAddonOceano() {
+    if (!this.addonOceanoAtivo) return;
+    const cx = 206;
+    const cz = -20;
+    const y = 15; // logo acima do nível do mar (WATER_LEVEL=14)
+    const blocos: { x: number; y: number; z: number; bloco: number }[] = [];
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        blocos.push({ x: cx + dx, y, z: cz + dz, bloco: BLOCK_IDS.WOOD_PLANKS });
+      }
+    }
+    blocos.push({ x: cx - 2, y: y + 1, z: cz - 2, bloco: BLOCK_IDS.LOG_PALM });
+    blocos.push({ x: cx - 2, y: y + 2, z: cz - 2, bloco: BLOCK_IDS.LOG_PALM });
+    blocos.push({ x: cx - 2, y: y + 3, z: cz - 2, bloco: BLOCK_IDS.LEAVES_GREEN });
+    blocos.push({ x: cx + 2, y: y + 1, z: cz + 2, bloco: BLOCK_IDS.PURIFICADOR_AGUA });
+    blocos.push({ x: cx + 2, y: y + 1, z: cz - 2, bloco: BLOCK_IDS.CHEST });
+    blocos.push({ x: cx - 2, y: y + 1, z: cz + 2, bloco: BLOCK_IDS.TOCHA });
+    this.aplicarBlocosEmLote(blocos);
+    if (this.playMode === 'online') {
+      for (const b of blocos) {
+        this.sendWs({ type: 'block:set', x: b.x, y: b.y, z: b.z, blockId: b.bloco });
+      }
+    }
+    this.teleportToPos(cx + 0.5, y + 1.2, cz + 0.5);
+    this.sede = this.maxSede;
+    this.callbacks.onPlayerStatusMsg?.(
+      '🌊 Sobrevivência no Oceano: você acordou numa jangada! Pesca com a vara, enche a garrafa no mar e purifica a água pra não morrer de sede.',
+    );
+    this.pushHudSnapshot(true);
+  }
+
+  /**
+   * Uso dos itens do addon Oceano (vara de pesca, garrafa, purificador
+   * mirado). Chamado nos três caminhos de interação antes de colocar
+   * bloco/comer. Sem o addon ligado no mundo, nada disso funciona.
+   */
+  public usarItemOceano(): boolean {
+    if (!this.addonOceanoAtivo || this.morto) return false;
+    const mao = this.heldBlock;
+    const esquerda = this.offhandItem;
+    // Purificador mirado: destila garrafa de água do mar + carvão.
+    const alvo = this.targetBlock;
+    if (
+      alvo && this.alvoNoAlcance()
+      && this.getBlockAt(alvo.x, alvo.y, alvo.z) === BLOCK_IDS.PURIFICADOR_AGUA
+    ) {
+      if (this.creativeMode) {
+        this.callbacks.onItemCollected(ITEM_IDS.GARRAFA_AGUA_POTAVEL, 1);
+        this.callbacks.onPlayerStatusMsg?.('💧 Água purificada! Garrafa de água potável no inventário.');
+        return true;
+      }
+      const temMar = this.callbacks.onCheckHasItems?.([ITEM_IDS.GARRAFA_AGUA_MAR]);
+      const temCarvao = this.callbacks.onCheckHasItems?.([ITEM_IDS.COAL]);
+      if (!temMar) {
+        this.callbacks.onPlayerStatusMsg?.('💧 Purificador: enche uma garrafa no mar primeiro (garrafa vazia na mão, usa perto da água).');
+        return true;
+      }
+      if (!temCarvao) {
+        this.callbacks.onPlayerStatusMsg?.('💧 Purificador: precisa de 1 carvão pra destilar a água.');
+        return true;
+      }
+      this.callbacks.onConsumeItems?.([ITEM_IDS.GARRAFA_AGUA_MAR, ITEM_IDS.COAL]);
+      this.callbacks.onItemCollected(ITEM_IDS.GARRAFA_AGUA_POTAVEL, 1);
+      this.handSwing = 0.9;
+      soundEngine.playEat();
+      this.callbacks.onPlayerStatusMsg?.('💧 Água destilada! Garrafa de água potável pronta pra beber.');
+      this.pushHudSnapshot(true);
+      return true;
+    }
+    // Vara de pesca na mão: joga a isca (peixe vem em alguns segundos).
+    if (mao === ITEM_IDS.VARA_PESCA || esquerda === ITEM_IDS.VARA_PESCA) {
+      if (performance.now() < this.pescariaAte) {
+        this.callbacks.onPlayerStatusMsg?.('🎣 A isca já está na água... espera o peixe fisgar!');
+        return true;
+      }
+      if (!this.aguaPerto(5)) {
+        this.callbacks.onPlayerStatusMsg?.('🎣 Chega perto da água pra pescar!');
+        return true;
+      }
+      this.pescariaAte = performance.now() + 1000 * (3 + Math.random() * 5);
+      this.handSwing = 1;
+      this.callbacks.onPlayerStatusMsg?.('🎣 Isca na água... fica de olho!');
+      return true;
+    }
+    // Garrafa vazia perto da água: enche de água do mar.
+    if (mao === ITEM_IDS.GARRAFA_VAZIA || esquerda === ITEM_IDS.GARRAFA_VAZIA) {
+      if (!this.aguaPerto(4)) {
+        this.callbacks.onPlayerStatusMsg?.('🍶 Chega perto da água pra encher a garrafa.');
+        return true;
+      }
+      const source = mao === ITEM_IDS.GARRAFA_VAZIA ? 'main' : 'offhand';
+      if (this.creativeMode || this.callbacks.onBucketSwap?.(ITEM_IDS.GARRAFA_VAZIA, ITEM_IDS.GARRAFA_AGUA_MAR, source)) {
+        this.handSwing = 0.9;
+        this.callbacks.onPlayerStatusMsg?.('🍶 Garrafa cheia de água do mar. Purifica antes de beber — água salgada faz mal!');
+        return true;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /** Tick do addon Oceano: sede descendo + peixe fisgando. */
+  private tickAddonOceano(dt: number) {
+    if (!this.addonOceanoAtivo || this.creativeMode || this.morto || this.servidor) return;
+    // Sede: cai devagar; correndo/nadando/sol forte cai mais rápido.
+    this.sedeTimer += dt;
+    const ritmo = this.isPlayerInWater() ? 14 : 22;
+    if (this.sedeTimer >= ritmo) {
+      this.sedeTimer = 0;
+      if (this.sede > 0) {
+        this.sede = Math.max(0, this.sede - 1);
+        if (this.sede === 6) {
+          this.callbacks.onPlayerStatusMsg?.('🥵 Você está com sede! Bebe água potável.');
+        }
+        this.pushHudSnapshot(true);
+      }
+    }
+    if (this.sede <= 0) {
+      this.sedeDanoTimer += dt;
+      if (this.sedeDanoTimer >= 4) {
+        this.sedeDanoTimer = 0;
+        if (this.hp > 1) this.applyPlayerDamage(1, 'morreu de sede no oceano');
+      }
+    } else {
+      this.sedeDanoTimer = 0;
+    }
+    // Pescaria: peixe fisgou!
+    if (this.pescariaAte > 0 && performance.now() >= this.pescariaAte) {
+      this.pescariaAte = 0;
+      const sorte = Math.random();
+      if (sorte < 0.72) {
+        this.callbacks.onItemCollected(ITEM_IDS.RAW_FISH, 1);
+        this.callbacks.onPlayerStatusMsg?.('🎣 Fisgou um peixe! Assa na fornalha pra comer bem.');
+      } else if (sorte < 0.86) {
+        this.callbacks.onItemCollected(ITEM_IDS.STRING, 1);
+        this.callbacks.onPlayerStatusMsg?.('🎣 Veio uma linha enrolada no anzol...');
+      } else if (sorte < 0.95) {
+        this.callbacks.onItemCollected(133, 2);
+        this.callbacks.onPlayerStatusMsg?.('🎣 Tesouro do mar: 2 moedas de ouro!');
+      } else {
+        this.callbacks.onPlayerStatusMsg?.('🎣 O peixe escapou... joga a isca de novo!');
+      }
+      this.handSwing = 1;
+      this.pushHudSnapshot(true);
+    }
   }
 
   public activateBoost(seconds = 60) {
@@ -5747,6 +5969,7 @@ export class BrasilWorldEngine {
       // colocar. Sem item de colocar, mirar no baú/fornalha abre.
       // Comida na mao: tocar Colocar come (antes bau/fornalha
       // mirados roubavam o toque e ele nao conseguia comer).
+      if (this.usarItemOceano()) return;
       if (this.hasFoodInHands()) {
         this.eatHeldFood();
         return;
@@ -11299,6 +11522,26 @@ export class BrasilWorldEngine {
       return true;
     }
     const food = usable;
+    // Água do addon Oceano: beber não depende da fome.
+    if (food.id === ITEM_IDS.GARRAFA_AGUA_POTAVEL || food.id === ITEM_IDS.GARRAFA_AGUA_MAR) {
+      const source = this.heldBlock === food.id ? 'main' : 'offhand';
+      if (!this.creativeMode
+        && !this.callbacks.onBucketSwap?.(food.id, ITEM_IDS.GARRAFA_VAZIA, source)) {
+        return false;
+      }
+      if (food.id === ITEM_IDS.GARRAFA_AGUA_POTAVEL) {
+        this.sede = Math.min(this.maxSede, this.sede + 8);
+        this.callbacks.onPlayerStatusMsg?.('💧 Água potável: sede aliviada!');
+      } else {
+        this.sede = Math.max(0, this.sede - 3);
+        this.hunger = Math.max(0, this.hunger - 1);
+        this.callbacks.onPlayerStatusMsg?.('🤢 Água do mar salgada fez mal! Purifica no Purificador de Água.');
+      }
+      this.handSwing = 0.9;
+      soundEngine.playEat();
+      this.pushHudSnapshot(true);
+      return true;
+    }
     // Barriga cheia não come — exceto maçã dourada, igual Minecraft.
     const macaDourada = food.id === ITEM_IDS.MACA_DOURADA;
     if (!this.creativeMode && !macaDourada && this.hunger >= this.maxHunger) {
@@ -11809,6 +12052,9 @@ export class BrasilWorldEngine {
     const { x, y, z, bloco } = blocoHit;
     // Só interage de perto, igual ao E (~5 blocos do centro).
     if (Math.hypot(x + 0.5 - this.pos.x, y + 0.5 - this.pos.y, z + 0.5 - this.pos.z) > 5) return false;
+    if (bloco === BLOCK_IDS.PURIFICADOR_AGUA) {
+      return this.usarItemOceano();
+    }
     if (bloco === BLOCK_IDS.VITROLA) {
       return this.alternarVitrola(x, y, z);
     }
@@ -13029,7 +13275,7 @@ export class BrasilWorldEngine {
         return;
       }
       this.connected = true;
-      this.sendWs({ type: 'join', name: this.playerName, skin: this.skin, modo: this.servidorOnlinePendente ?? this.servidor ?? 'mundo' });
+      this.sendWs({ type: 'join', name: this.playerName, skin: this.skin, modo: this.servidorOnlinePendente ?? this.servidor ?? 'mundo', mundoAddons: this.addonsDoMundo, mundoTextura: this.texturaDoMundo });
       this.pushHudSnapshot(true);
     };
 
@@ -13063,6 +13309,15 @@ export class BrasilWorldEngine {
   }
 
   private handleServerMessage(msg: ServerMessage) {
+    if (msg.type === 'mundo:config') {
+      this.aplicarConfigMundo(msg.addons, msg.textura, true);
+      this.callbacks.onPlayerStatusMsg?.(
+        msg.addons.includes('sobrevivencia-oceano')
+          ? '🌊 Addon Sobrevivência no Oceano ligado neste mundo!'
+          : '🧩 Addons do mundo atualizados.',
+      );
+      return;
+    }
     if (msg.type === 'init') {
       this.localPlayerId = msg.playerId;
       if (msg.worldSeed && msg.worldSeed !== getWorldSeed()) {
@@ -13074,6 +13329,11 @@ export class BrasilWorldEngine {
       this.setWeather(msg.weather || 'sol', false);
       this.callbacks.onPlayerId(msg.playerId);
       this.callbacks.onChatHistory(msg.chat);
+      // Addons/textura do mundo online: vale a config do servidor —
+      // quem entra joga com os mesmos sistemas e a mesma textura.
+      if (msg.mundoConfig) {
+        this.aplicarConfigMundo(msg.mundoConfig.addons, msg.mundoConfig.textura, true);
+      }
 
       if (this.servidorOnlinePendente && !this.servidor) {
         // Arena ainda nao montou: guarda as edicoes da sala pra
@@ -13446,6 +13706,8 @@ export class BrasilWorldEngine {
       } else {
         this.lavaBurnTimer = 0;
       }
+      // Addon Sobrevivência no Oceano: sede + pescaria (sem addon, nada).
+      if (!this.menuOpen) this.tickAddonOceano(dt);
       // Espinho de cacto/mandacaru/xique-xique igual Minecraft:
       // encostou, espetou (1 de dano a cada 0,5 s). Criativo nao.
       if (!this.morto && !this.activeVehicleId && !this.creativeMode) {
@@ -17753,6 +18015,9 @@ export class BrasilWorldEngine {
       gameMode: this.gameMode,
       isFlying: this.isFlying,
       hunger: this.hunger,
+      sede: this.sede,
+      maxSede: this.maxSede,
+      addonOceano: this.addonOceanoAtivo,
       maxHunger: this.maxHunger,
       saturation: this.saturation,
       oxygen: Math.round(this.oxygen),

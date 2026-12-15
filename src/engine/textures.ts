@@ -214,6 +214,8 @@ export const TILE_INDEX = {
   MINERIO_CAIPIRA: 177,
   CRISTAL_LUMINOSO: 178,
   MINERIO_ESTRELA: 179,
+  PURIFICADOR_LADO: 180,
+  PURIFICADOR_TOPO: 181,
 } as const;
 
 export const TELHADO_TILES = {
@@ -250,6 +252,9 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
   if (blockId === BLOCK_IDS.MINERIO_CAIPIRA_ORE) return TILE_INDEX.MINERIO_CAIPIRA;
   if (blockId === BLOCK_IDS.CRISTAL_LUMINOSO) return TILE_INDEX.CRISTAL_LUMINOSO;
   if (blockId === BLOCK_IDS.MINERIO_ESTRELA_ORE) return TILE_INDEX.MINERIO_ESTRELA;
+  if (blockId === BLOCK_IDS.PURIFICADOR_AGUA) {
+    return faceDir === 'side' ? TILE_INDEX.PURIFICADOR_LADO : TILE_INDEX.PURIFICADOR_TOPO;
+  }
   if (ehPistao(blockId) || ehCabecaPistao(blockId)) {
     const grudento = infoPistao(blockId)?.grudento ??
       blockId >= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N;
@@ -685,7 +690,12 @@ export function getAtlasCanvas(): HTMLCanvasElement | null {
 export const ATLAS_TILE_PX = TILE_PX;
 export const ATLAS_GRID_TILES = GRID_TILES;
 
-export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMaterials {
+export function createWorldMaterials(
+  renderer: THREE.WebGLRenderer,
+  pacoteTextura: string = 'padrao',
+): WorldMaterials {
+  const oceano = pacoteTextura === 'oceano';
+  blockFaceTexCache.clear();
   const canvas = document.createElement('canvas');
   atlasCanvasRef = canvas;
   canvas.width = ATLAS_PX;
@@ -2520,6 +2530,54 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     });
   }
 
+  // Purificador de Água (addon Oceano): destilador de pedra com tanque
+  // de vidro azul, caninho e foguinho embaixo.
+  drawTile(ctx, TILE_INDEX.PURIFICADOR_LADO, (x, y) => {
+    if (y >= 13) return (x + y) % 3 === 0 ? '#f97316' : '#7c2d12'; // fogo
+    if (y >= 11) return '#57534e'; // base de pedra
+    if (x >= 4 && x <= 11 && y >= 3 && y <= 9) {
+      if (x === 4 || x === 11 || y === 3) return '#e0f2fe'; // vidro
+      return y >= 6 ? '#0284c7' : '#bae6fd'; // água dentro
+    }
+    if (x === 12 && y >= 2 && y <= 6) return '#94a3b8'; // caninho
+    const r = noiseByte(x, y, 601);
+    return r > 0.6 ? '#78716c' : '#57534e';
+  });
+  drawTile(ctx, TILE_INDEX.PURIFICADOR_TOPO, (x, y) => {
+    const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+    if (d < 2.5) return '#38bdf8';
+    if (d < 4) return '#e0f2fe';
+    const r = noiseByte(x, y, 602);
+    return r > 0.6 ? '#78716c' : '#57534e';
+  });
+
+  // Pacote de textura Oceano Tropical: redesenha os MESMOS tiles com
+  // paleta de praia (água turquesa, areia clarinha, madeira de jangada
+  // mais clara) — UV/mesher não mudam, jogo continua claro e natural.
+  if (oceano) {
+    drawTile(ctx, TILE_INDEX.WATER, (x, y) => {
+      const onda = Math.sin((x / 16) * Math.PI * 4 + Math.floor(y / 4) * 1.7);
+      const faixa = (y + Math.round(onda)) % 4;
+      if (faixa === 0 && noiseByte(x, y, 106) > 0.2) return '#ecfeff';
+      if (faixa === 1) return '#a5f3fc';
+      const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 19);
+      return r > 0.62 ? '#22d3ee' : '#06b6d4';
+    });
+    drawTile(ctx, TILE_INDEX.SAND, (x, y) => {
+      const r = noiseByte(x, y, 603);
+      if (r > 0.92) return '#ffffff';
+      if (r < 0.1) return '#fde68a';
+      return r > 0.5 ? '#fef3c7' : '#fdeec9';
+    });
+    drawTile(ctx, TILE_INDEX.WOOD_PLANKS, (x, y) => {
+      if (y % 4 === 3) return '#a16207';
+      const r = noiseByte(x, Math.floor(y / 2), 604);
+      if (r > 0.86) return '#fde68a';
+      if (r < 0.16) return '#d9b87c';
+      return '#e7c98a';
+    });
+  }
+
   const atlasTexture = new THREE.CanvasTexture(canvas);
   atlasTexture.colorSpace = THREE.SRGBColorSpace;
   atlasTexture.magFilter = THREE.NearestFilter;
@@ -2558,7 +2616,12 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
       const onda = Math.sin((px / 32) * Math.PI * 4) * 1.6;
       const faixa = ((py + onda) % 8 + 8) % 8;
       let cor: string;
-      if (faixa < 1.1 && noiseByte(px, py, 41) > 0.25) cor = '#bfe0ff';
+      if (oceano) {
+        if (faixa < 1.1 && noiseByte(px, py, 41) > 0.25) cor = '#ecfeff';
+        else if (faixa < 2.2) cor = '#a5f3fc';
+        else if (faixa < 3.1) cor = '#22d3ee';
+        else cor = noiseByte(px, py, 19) > 0.6 ? '#06b6d4' : '#0891b2';
+      } else if (faixa < 1.1 && noiseByte(px, py, 41) > 0.25) cor = '#bfe0ff';
       else if (faixa < 2.2) cor = '#9ac2f2';
       else if (faixa < 3.1) cor = '#5b8def';
       else cor = noiseByte(px, py, 19) > 0.6 ? '#577fd6' : '#4c79d4';
@@ -2586,7 +2649,7 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   // Água que cai no buraco / escorre: mesmo azul e transparência da
   // água calma, mas sem textura de ondas (pedido do Gilberto).
   const waterFlowMaterial = new THREE.MeshLambertMaterial({
-    color: 0x4c79d4,
+    color: oceano ? 0x06b6d4 : 0x4c79d4,
     transparent: true,
     opacity: 0.78,
     depthWrite: false,

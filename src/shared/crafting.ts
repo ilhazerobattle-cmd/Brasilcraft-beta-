@@ -26,6 +26,41 @@ export interface CraftingRecipe {
 export const INITIAL_INVENTORY: Record<number, number> = {};
 
 export const CRAFTING_RECIPES: CraftingRecipe[] = [
+  // --- Addon Sobrevivência no Oceano (addon-oceano · 15/12) ---
+  {
+    id: 'rec-vara-pesca',
+    name: 'Vara de Pesca',
+    description: '3 Gravetos + 2 Linhas = Vara de Pesca. Com o addon Sobrevivência no Oceano ligado no mundo, usa ela perto da água pra pescar peixe.',
+    category: 'equipamentos',
+    ingredients: [
+      { blockId: ITEM_IDS.STICK, count: 3 },
+      { blockId: ITEM_IDS.STRING, count: 2 },
+    ],
+    outputBlockId: ITEM_IDS.VARA_PESCA,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-garrafa-vazia',
+    name: 'Garrafa Vazia (x3)',
+    description: '3 Vidros = 3 Garrafas Vazias. Enche no mar e purifica no Purificador de Água pra matar a sede.',
+    category: 'materiais',
+    ingredients: [{ blockId: BLOCK_IDS.GLASS, count: 3 }],
+    outputBlockId: ITEM_IDS.GARRAFA_VAZIA,
+    outputCount: 3,
+  },
+  {
+    id: 'rec-purificador-agua',
+    name: 'Purificador de Água',
+    description: '4 Pedras Quebradas + 2 Vidros + 1 Carvão = Purificador de Água. Coloca no mundo e toca nele com garrafa de água do mar + carvão pra destilar água potável.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.PEDRA_QUEBRADA, count: 4 },
+      { blockId: BLOCK_IDS.GLASS, count: 2 },
+      { blockId: ITEM_IDS.COAL, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.PURIFICADOR_AGUA,
+    outputCount: 1,
+  },
   // --- Materiais básicos ---
   {
     id: 'rec-madeira',

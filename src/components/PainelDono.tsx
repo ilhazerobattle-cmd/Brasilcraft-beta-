@@ -69,6 +69,10 @@ import {
   loadAddons,
   recusarAddon,
   setAddonAtivo,
+  ADDON_OCEANO_ID,
+  liberarAddonParaJogador,
+  revogarAddonDoJogador,
+  listarLiberacoesAddons,
   type AddonInfo,
 } from '../engine/addons.ts';
 import {
@@ -121,6 +125,8 @@ export function PainelDono({
   const [addons, setAddons] = useState<AddonInfo[]>([]);
   const [addonNome, setAddonNome] = useState('');
   const [addonDesc, setAddonDesc] = useState('');
+  const [nickAddon, setNickAddon] = useState('');
+  const [liberacoes, setLiberacoes] = useState<{ nick: string; addons: string[] }[]>([]);
   const [motivo, setMotivo] = useState('');
   const [mensagem, setMensagem] = useState<string | null>(null);
 
@@ -129,6 +135,7 @@ export function PainelDono({
     setPendentes(listarPedidosPendentes());
     setSpawnsCama(listarSpawnsNasCamas());
     setAddons(loadAddons());
+    setLiberacoes(listarLiberacoesAddons());
   };
 
   useEffect(() => {
@@ -227,6 +234,15 @@ export function PainelDono({
         ? `Addon "${addon.nome}" ${addon.ativo ? 'desligado' : 'ligado'} no mundo.`
         : 'Só addon liberado pode ficar ativo no mundo.',
     );
+    atualizar();
+  };
+
+  const handleLiberarOceano = () => {
+    const ok = liberarAddonParaJogador(nickAddon, ADDON_OCEANO_ID);
+    setMensagem(ok
+      ? `🌊 Sobrevivência no Oceano liberado pra ${nickAddon.trim()}! Ele liga o addon no mundo dele (🧩).`
+      : 'Digite o nick do jogador que pagou no site.');
+    if (ok) setNickAddon('');
     atualizar();
   };
 
@@ -493,6 +509,42 @@ export function PainelDono({
                   {slot}
                 </span>
               ))}
+            </div>
+            <div className="mb-3 flex flex-col gap-2 rounded-lg border border-cyan-400/30 bg-cyan-500/10 p-3">
+              <div className="text-xs font-bold text-cyan-200">
+                🌊 Sobrevivência no Oceano — R$ 2 no site. Pagou? Libera pro nick dele:
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={nickAddon}
+                  maxLength={24}
+                  onChange={(e) => setNickAddon(e.target.value)}
+                  placeholder="Nick do jogador"
+                  className="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-cyan-400"
+                />
+                <button
+                  onClick={handleLiberarOceano}
+                  className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-bold text-white hover:bg-cyan-500"
+                >
+                  Liberar Oceano
+                </button>
+              </div>
+              {liberacoes.length > 0 && (
+                <div className="space-y-1">
+                  {liberacoes.map(({ nick, addons: ids }) => (
+                    <div key={nick} className="flex items-center justify-between gap-2 text-xs text-slate-200">
+                      <span>✅ {nick} — {ids.join(', ')}</span>
+                      <button
+                        onClick={() => { revogarAddonDoJogador(nick, ADDON_OCEANO_ID); atualizar(); }}
+                        className="rounded border border-white/15 px-2 py-0.5 text-[11px] font-bold text-slate-300 hover:bg-white/10"
+                      >
+                        Tirar
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="mb-3 flex flex-col gap-2 rounded-lg border border-white/10 bg-slate-950/70 p-3">
               <input
