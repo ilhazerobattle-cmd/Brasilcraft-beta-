@@ -1263,6 +1263,15 @@ function* buildChunkMeshSteps(
           }
 
           if (isWater || isLava) {
+            // Vizinho desconhecido (-1 = chunk do lado ainda nao
+            // gerado): NAO desenha face. Antes o motor devolvia ar
+            // e a agua da borda ganhava parede falsa que aparecia
+            // atraves da superficie como degrau/camada (print do
+            // Gilberto 15/12, rio da Mata & Amazonia). Sem parede
+            // falsa a superficie fica lisa e continua, igual
+            // Minecraft; a face de verdade nasce quando o vizinho
+            // existir e o chunk remontar.
+            if (neighbor === -1) continue;
             // Face aparece para o ar e também para o mesmo fluido mais
             // baixo do lado (o degrauzinho da água escorrendo). A base da
             // face lateral começa na altura do vizinho, sem parede dupla.

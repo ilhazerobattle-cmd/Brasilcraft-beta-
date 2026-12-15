@@ -7324,8 +7324,11 @@ export class BrasilWorldEngine {
     return this.cacheBlocoData[((by - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
   };
 
-  /** Le bloco sem gerar chunk novo (varredura nao pode congelar). */
-  private getBlockAtSemGerar = (wx: number, wy: number, wz: number): number => {
+  /** Le bloco sem gerar chunk novo (varredura nao pode congelar).
+   *  `desconhecido` e o que volta quando o chunk do vizinho ainda
+   *  nao foi gerado: varredura trata como ar, mas a MALHA recebe -1
+   *  (ver getBlockAtParaMalha). */
+  private getBlockAtSemGerar = (wx: number, wy: number, wz: number, desconhecido: number = BLOCK_IDS.AIR): number => {
     const bx = Math.floor(wx);
     const by = Math.floor(wy);
     const bz = Math.floor(wz);
@@ -7352,11 +7355,22 @@ export class BrasilWorldEngine {
       const edited = edicoes.get(`${bx},${by},${bz}`);
       if (edited !== undefined) return edited;
     }
-    if (!data) return BLOCK_IDS.AIR;
+    if (!data) return desconhecido;
     const lx = bx - cx * CHUNK_SIZE;
     const lz = bz - cz * CHUNK_SIZE;
     return data[((by - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
   };
+
+  /** Leitura para montar a malha do chunk: vizinho em chunk ainda
+   *  nao gerado volta -1 (desconhecido), NUNCA ar. Antes voltava ar
+   *  e a agua da borda do chunk ganhava parede lateral falsa contra
+   *  o "ar" — no rio do Gilberto (print 15/12) essas paredes
+   *  apareciam atraves da superficie transparente como DEGRAUS/
+   *  camadas sobrepostas, e ficavam baked na malha mesmo depois do
+   *  chunk vizinho carregar. Com -1 o mesher nao desenha face de
+   *  fluido contra desconhecido: superficie lisa igual Minecraft. */
+  private getBlockAtParaMalha = (wx: number, wy: number, wz: number): number =>
+    this.getBlockAtSemGerar(wx, wy, wz, -1);
 
   /** Bau removido: duplo passa o conteudo pra metade que ficou
    *  (volta a ser bau simples sem perder item); simples derruba
@@ -8377,7 +8391,7 @@ export class BrasilWorldEngine {
       this.chunkMeshes.delete(key);
     }
     const data = this.ensureChunkData(cx, cz);
-    const built = buildChunkMesh(cx, cz, data, this.getBlockAtSemGerar, this.materials, this.nivelFluidoParaMalha);
+    const built = buildChunkMesh(cx, cz, data, this.getBlockAtParaMalha, this.materials, this.nivelFluidoParaMalha);
     this.scene.add(built.group);
     this.chunkMeshes.set(key, built);
   }
@@ -8546,7 +8560,7 @@ export class BrasilWorldEngine {
     if (!item.builder) {
       const data = this.ensureChunkData(item.cx, item.cz);
       item.builder = createChunkMeshBuilder(
-        item.cx, item.cz, data, this.getBlockAtSemGerar, this.materials, this.nivelFluidoParaMalha,
+        item.cx, item.cz, data, this.getBlockAtParaMalha, this.materials, this.nivelFluidoParaMalha,
       );
     }
     if (!item.builder.step(Math.max(0.5, orcamentoMs))) return false;
