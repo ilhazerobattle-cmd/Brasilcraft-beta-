@@ -1,6 +1,1 @@
-{
-  "versionCode": 2026121240,
-  "marca": "sem-auto · 15/12",
-  "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "SEM ATUALIZACAO AUTOMATICA: o jogo nao baixa nem instala mais sozinho. Se tiver versao nova, so acende o pontinho verde em Configuracoes e tu aperta Atualizar quando quiser - ai baixa e instala por cima salvando teu mundo antes, sem fechar no meio e sem oferecer a mesma versao de novo. Pulo arrumado, agua/lava igual Minecraft, addon Oceano e tudo do resto continuam. Instala por cima sem apagar teu mundo."
-}
+{"apkUrl":"https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip","marca":"pc-quebrar · 15/12","novidades":"PC QUEBRANDO E ATACANDO: no PC/emulador (MSI 5) o clique do mouse chegava disfarcado de toque e o jogo descartava o clique de verdade - nao quebrava bloco nem atacava. Agora no PC o mouse manda: esquerdo segurando quebra, clique ataca, direito coloca/usa, igual Minecraft. No celular toque e controle Bluetooth continuam iguais. Atualizacao continua manual (pontinho verde em Configuracoes). Instala por cima sem apagar teu mundo.","versionCode":2026121241}

@@ -137,7 +137,7 @@ import { createWorldMaterials, type WorldMaterials } from './textures.ts';
 import { ProximityVoiceManager } from './voiceChat.ts';
 import { CONTROL_DEFS, getBindings, type ControlAction } from './controls.ts';
 import { blocosDaCasa, CHAO_DA_VILA_Y, listarCasasDaVila, posicaoCama } from './dono.ts';
-import { buildServerWsUrl } from './serverUrl.ts';
+import { buildServerWsUrl, SABOR_APK } from './serverUrl.ts';
 import { CeuBonito } from './ceu.ts';
 import {
   aplicarBrilhoSolNaAgua,
@@ -1451,9 +1451,25 @@ export class BrasilWorldEngine {
     }
   }
 
+  /** PC/emulador de verdade (APK PC no MSI 5 ou tela grande com
+   *  mouse/teclado ja vistos): aqui o "toque" que chega junto do
+   *  clique e o proprio mouse do emulador disfarcado de dedo. */
+  private ehPcEmulador(): boolean {
+    return BrasilWorldEngine.telaGrandePc() &&
+      (SABOR_APK === 'pc' || this.mouseDetectado || this.tecladoDetectado ||
+        this.inputSource === 'mouse' || this.inputSource === 'teclado');
+  }
+
   /** Evento de mouse emulado pelo toque (dedo na tela ou acabou de
-   *  sair): nao e mouse de verdade, nao detecta nem captura. */
+   *  sair): nao e mouse de verdade, nao detecta nem captura.
+   *  PC-QUEBRAR (15/12, amigo do Gilberto: "no Pc n ta dando pra
+   *  quebrar e atacar"): no emulador o clique chega como toque E
+   *  mousedown; o toque marcava lastTouchAt/toquesAtivos e este
+   *  filtro descartava o mousedown de verdade - miningHeld nunca
+   *  ligava e o clique de atacar morria. No PC/emulador o mouse
+   *  manda e nada e descartado; no celular o filtro continua. */
   private mouseEmuladoDoToque(): boolean {
+    if (this.ehPcEmulador()) return false;
     return this.toquesAtivos > 0 ||
       performance.now() - this.ultimoToqueSaiuEm < 400 ||
       performance.now() - this.lastTouchAt < 400;
@@ -2370,18 +2386,21 @@ export class BrasilWorldEngine {
   /** Dedo na tela em qualquer lugar: fonte ativa vira toque na hora
    *  (HUD de toque volta, captura do mouse solta sem prender). */
   private onJanelaTouchStart = (e: TouchEvent) => {
+    // Emulador de PC (MSI 5): o clique do mouse chega como "toque" do
+    // Android emulado. Esse toque NAO marca lastTouchAt/toquesAtivos
+    // (era isso que fazia o mousedown seguinte ser descartado como
+    // emulado e quebrar/atacar nao funcionarem no PC), nao traz o
+    // HUD de toque de volta nem derruba a captura. No celular nada
+    // muda: dedo de verdade continua marcando tudo.
+    if (this.ehPcEmulador()) return;
     this.toquesAtivos = Math.max(this.toquesAtivos, e.touches.length);
     this.isTouch = true;
     this.lastTouchAt = performance.now();
-    // Emulador de PC (MSI 5): o clique do mouse chega como "toque" do
-    // Android emulado. Se mouse/teclado real ja foi detectado numa
-    // tela grande, esse toque emulado nao pode trazer o HUD de toque
-    // de volta nem derrubar a captura. No celular nada muda.
-    if (BrasilWorldEngine.telaGrandePc() && this.mouseDetectado) return;
     this.setInputSource('toque');
   };
 
   private onJanelaTouchEnd = (e: TouchEvent) => {
+    if (this.ehPcEmulador()) { this.toquesAtivos = 0; return; }
     this.toquesAtivos = e.touches.length;
     this.lastTouchAt = performance.now();
     if (e.touches.length === 0) this.ultimoToqueSaiuEm = performance.now();
@@ -2447,9 +2466,15 @@ export class BrasilWorldEngine {
 
   private onCanvasTouchStart = (e: TouchEvent) => {
     soundEngine.unlockAudio();
-    this.isTouch = true;
-    this.lastTouchAt = performance.now();
-    this.setInputSource('toque');
+    // PC/emulador: este "toque" e o clique do mouse. Nao troca a
+    // fonte pra toque (isso pausava a captura e matava o mouse) -
+    // so mantem o segurar-pra-quebrar abaixo como reserva, caso o
+    // emulador mande o clique so como toque, sem mousedown.
+    if (!this.ehPcEmulador()) {
+      this.isTouch = true;
+      this.lastTouchAt = performance.now();
+      this.setInputSource('toque');
+    }
     if (this.menuOpen || this.chatFocused) return;
     if (this.lookTouchId === null && e.changedTouches.length > 0) {
       const t = e.changedTouches[0];
@@ -2472,6 +2497,9 @@ export class BrasilWorldEngine {
   };
 
   private onCanvasTouchMove = (e: TouchEvent) => {
+    // PC/emulador: quem gira a visao e o mouse; o toque emulado
+    // girando junto dobrava o giro.
+    if (this.ehPcEmulador()) return;
     if (this.menuOpen || this.chatFocused || this.lookTouchId === null) return;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
@@ -2518,13 +2546,18 @@ export class BrasilWorldEngine {
         if (this.toqueQuebrando) {
           // Estava quebrando segurando o dedo: soltar para de quebrar
           // e NÃO abre/dorme no bloco (usar continua no toque rápido).
+          // No PC, se o mouse ainda esta segurando, a rachadura fica.
           this.toqueQuebrando = false;
-          this.mineProgress = 0;
-          this.miningTargetKey = '';
-          this.crackMesh.visible = false;
+          if (!this.miningHeld) {
+            this.mineProgress = 0;
+            this.miningTargetKey = '';
+            this.crackMesh.visible = false;
+          }
           break;
         }
-        if (foiToque && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
+        // PC/emulador: o clique do mouse ja interage no mouseup;
+        // o toque emulado interagindo junto duplicava a acao.
+        if (foiToque && !this.ehPcEmulador() && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
           if (this.modoSelecao === 'nenhum') {
             // Vale o primeiro alvo do toque (cama/baú/fornalha/...).
             this.interagirNaTela(t.clientX, t.clientY);
@@ -2959,6 +2992,9 @@ export class BrasilWorldEngine {
     this.ultimoMouseDownAcaoEm = agoraDown;
     this.mouseDetectado = true;
     this.setInputSource('mouse');
+    // Clique nao pode girar a visao com delta velho do clientX/Y
+    // (mira pulava ao clicar no PC e saia do bloco).
+    if (!nativo) this.ultimoMouseClient = { x: clientX, y: clientY };
     // Morto/com tela aberta clique nao quebra nem coloca. Mas modo
     // Manual de toque e captura falhando NAO bloqueiam mais a acao.
     if (!this.podeAgirNoMundo()) return;
