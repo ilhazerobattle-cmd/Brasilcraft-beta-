@@ -86,6 +86,7 @@ import {
   type JogadorBanido,
   type SpawnNaCama,
 } from '../engine/dono.ts';
+import type { EventoAtivo } from '../engine/eventos.ts';
 import {
   buscarItemLoja,
   liberarPedido,
@@ -108,6 +109,16 @@ interface PainelDonoProps {
   onIniciarModoMover: (tipo: 'casa' | 'cama') => void;
   /** O dono tira a marca do spawn na cama de um jogador; devolve a mensagem. */
   onLimparSpawnDe: (jogador: string) => string;
+  /** Modo espectador ligado? (voa invisível vendo os jogadores) */
+  espectador: boolean;
+  onAlternarEspectador: () => void;
+  /** Evento ativo valendo moedas de ouro (null = nenhum). */
+  evento: EventoAtivo | null;
+  onCriarEvento: (nome: string, premio: number) => string;
+  onEncerrarEvento: (vencedor: string) => string;
+  onCancelarEvento: () => string;
+  /** Reseta a senha de um jogador (exige a chave do dono). */
+  onResetarSenha: (nick: string, chaveDono: string) => Promise<string>;
 }
 
 export function PainelDono({
@@ -118,6 +129,13 @@ export function PainelDono({
   onArrumarMundo,
   onIniciarModoMover,
   onLimparSpawnDe,
+  espectador,
+  onAlternarEspectador,
+  evento,
+  onCriarEvento,
+  onEncerrarEvento,
+  onCancelarEvento,
+  onResetarSenha,
 }: PainelDonoProps) {
   const [banidos, setBanidos] = useState<JogadorBanido[]>([]);
   const [pendentes, setPendentes] = useState<PedidoLoja[]>([]);
@@ -129,6 +147,11 @@ export function PainelDono({
   const [liberacoes, setLiberacoes] = useState<{ nick: string; addons: string[] }[]>([]);
   const [motivo, setMotivo] = useState('');
   const [mensagem, setMensagem] = useState<string | null>(null);
+  const [eventoNome, setEventoNome] = useState('');
+  const [eventoPremio, setEventoPremio] = useState('100');
+  const [resetNick, setResetNick] = useState('');
+  const [resetChave, setResetChave] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
 
   const atualizar = () => {
     setBanidos(listarBanidos());
@@ -290,6 +313,128 @@ export function PainelDono({
               {mensagem}
             </div>
           )}
+
+          {/* Modo espectador */}
+          <div>
+            <h3 className="mb-2 text-sm font-bold text-white">👁️ Modo espectador</h3>
+            <p className="mb-2 text-xs text-slate-300">
+              Voa invisível vendo os jogadores: mob, NPC e player não te veem
+              nem te atacam, e tu atravessa bloco. Sair volta pro mesmo lugar.
+              Também pelo comando /espectador.
+            </p>
+            <button
+              onClick={onAlternarEspectador}
+              className={`rounded-lg border px-4 py-2 text-sm font-bold text-white ${espectador ? 'border-rose-300 bg-rose-600' : 'border-sky-300 bg-sky-600'}`}
+            >
+              {espectador ? '👁️ Sair do espectador' : '👁️ Entrar no espectador'}
+            </button>
+          </div>
+
+          {/* Evento valendo moedas de ouro */}
+          <div>
+            <h3 className="mb-2 text-sm font-bold text-white">🎉 Evento valendo moedas de ouro</h3>
+            {evento ? (
+              <div className="space-y-2 rounded-lg border border-amber-400/40 bg-amber-500/10 p-3">
+                <div className="text-sm font-bold text-amber-200">
+                  🎉 {evento.nome} — prêmio {evento.premio} moedas de ouro
+                </div>
+                <div className="text-xs text-slate-300">
+                  Participantes ({evento.participantes.length}):{' '}
+                  {evento.participantes.length ? evento.participantes.join(', ') : 'ninguém ainda — eles entram com /evento entrar'}
+                </div>
+                {evento.participantes.map((nome) => (
+                  <div key={nome} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-1.5">
+                    <span className="text-sm font-bold text-white">{nome}</span>
+                    <button
+                      onClick={() => setMensagem(onEncerrarEvento(nome))}
+                      className="rounded-lg border border-emerald-300 bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white"
+                    >
+                      🏆 Premiar {evento.premio} ouros
+                    </button>
+                  </div>
+                ))}
+                <button
+                  onClick={() => setMensagem(onCancelarEvento())}
+                  className="rounded-lg border border-red-400/60 bg-red-600/80 px-3 py-1.5 text-xs font-bold text-white"
+                >
+                  Cancelar evento sem prêmio
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2 rounded-lg border border-white/10 bg-slate-950/70 p-3">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={eventoNome}
+                    maxLength={40}
+                    onChange={(e) => setEventoNome(e.target.value)}
+                    placeholder="Nome do evento (ex: Corrida)"
+                    className="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-amber-400"
+                  />
+                  <input
+                    type="number"
+                    value={eventoPremio}
+                    min={1}
+                    max={100000}
+                    onChange={(e) => setEventoPremio(e.target.value)}
+                    placeholder="Prêmio"
+                    className="w-24 rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-amber-400"
+                  />
+                </div>
+                <button
+                  onClick={() => { setMensagem(onCriarEvento(eventoNome, Number(eventoPremio))); setEventoNome(''); }}
+                  className="rounded-lg border border-amber-300 bg-amber-500 px-3 py-2 text-sm font-extrabold text-slate-950"
+                >
+                  🎉 Criar evento e anunciar pra todos
+                </button>
+                <p className="text-[11px] text-slate-400">
+                  Também pelo chat: /evento Corrida 100 · jogador entra com /evento entrar ·
+                  tu encerra com /evento encerrar &lt;nick&gt;.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Resetar senha de jogador */}
+          <div>
+            <h3 className="mb-2 text-sm font-bold text-white">🔑 Resetar senha de jogador</h3>
+            <p className="mb-2 text-xs text-slate-300">
+              Jogador esqueceu a senha do nick? Reseta aqui: a senha antiga
+              apaga e ele cria uma nova na próxima entrada. Precisa da tua
+              chave do dono.
+            </p>
+            <div className="flex flex-col gap-2 rounded-lg border border-white/10 bg-slate-950/70 p-3">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={resetNick}
+                  maxLength={16}
+                  onChange={(e) => setResetNick(e.target.value)}
+                  placeholder="Nick do jogador"
+                  className="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-amber-400"
+                />
+                <input
+                  type="password"
+                  value={resetChave}
+                  onChange={(e) => setResetChave(e.target.value)}
+                  placeholder="Chave do dono"
+                  className="min-w-0 flex-1 rounded-lg border border-amber-400/40 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-amber-300"
+                />
+              </div>
+              <button
+                disabled={resetBusy || !resetNick.trim() || !resetChave.trim()}
+                onClick={async () => {
+                  setResetBusy(true);
+                  setMensagem(await onResetarSenha(resetNick.trim(), resetChave.trim()));
+                  setResetChave('');
+                  setResetBusy(false);
+                }}
+                className="rounded-lg border border-sky-300 bg-sky-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-50"
+              >
+                {resetBusy ? 'Resetando...' : '🔑 Resetar senha desse nick'}
+              </button>
+            </div>
+          </div>
 
           {/* Jogadores online + banir */}
           <div>

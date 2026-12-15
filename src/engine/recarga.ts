@@ -334,6 +334,7 @@ export function darOuro(
   alvo: string,
   quantidade: number,
   jogadoresOnline: string[] = [],
+  guardarPendenteLocal = true,
 ): ResultadoDarouro {
   if (!isDono(donoNome, jogadoresOnline)) {
     return { ok: false, erro: 'Só o dono do jogo pode usar /darouro.' };
@@ -346,6 +347,7 @@ export function darOuro(
   if (alvoLimpo.toLowerCase() === (donoNome || '').trim().toLowerCase()) {
     return { ok: true, paraSiMesmo: true };
   }
+  if (!guardarPendenteLocal) return { ok: true, paraSiMesmo: false };
   const presentes = lerPresentes();
   presentes.push({
     id: `ouro-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -372,4 +374,28 @@ export function resgatarPresentesOuro(jogador: string): number {
   const total = meus.reduce((soma, p) => soma + p.quantidade, 0);
   salvarPresentes(presentes.filter((p) => p.para.toLowerCase() !== nome));
   return total;
+}
+
+// ---------------------------------------------------------------------------
+// Sinal de ouro pelo chat do servidor (§OURO§) — /darouro e prêmio de
+// evento chegam NA HORA pra quem está online; quem está offline recebe
+// ao entrar, porque o server.ts guarda o pendente por nick (só aceita
+// sinal vindo do nick IIBERTOX). O jogo intercepta e não mostra cru.
+// ---------------------------------------------------------------------------
+
+const PREFIXO_OURO = '§OURO§';
+
+export function codificarSinalOuro(alvo: string, quantidade: number, de: string): string {
+  const limpo = (s: string) => String(s || '').replace(/§/g, '').trim().slice(0, 40);
+  return `${PREFIXO_OURO}${limpo(alvo)}§${Math.floor(quantidade)}§${limpo(de)}`;
+}
+
+export function decodificarSinalOuro(
+  texto: string,
+): { alvo: string; quantidade: number; de: string } | null {
+  if (!texto.startsWith(PREFIXO_OURO)) return null;
+  const p = texto.slice(PREFIXO_OURO.length).split('§');
+  const quantidade = Math.floor(Number(p[1]));
+  if (!p[0] || !Number.isInteger(quantidade) || quantidade < 1 || quantidade > 100000) return null;
+  return { alvo: p[0], quantidade, de: p[2] || 'IIBERTOX' };
 }

@@ -50,7 +50,10 @@ export function interpretarComandoTp(txt: string): ComandoTp | null {
 export const AJUDA_COMANDOS = [
   '📜 Comandos: /tpa <usuário> pede teleporte · /tpaccept aceita · /tpdeny recusa',
   '/tp @<usuário> — teleporta você até o amigo (dono direto; jogador comum manda pedido). Aceita com/sem @ e nome parcial: /tp @Mar',
-  '/darouro <nome> <quantidade> — só o dono dá moedas de ouro',
+  '/darouro <nome> <quantidade> — só o dono dá moedas de ouro (online recebe na hora, offline ao entrar)',
+  '/evento <nome> <prêmio> — só o dono cria evento valendo moedas de ouro (ex: /evento Corrida 100)',
+  '/evento entrar — participa do evento · /evento encerrar <nick> — dono premia o vencedor',
+  '/espectador — só o dono voa invisível vendo os jogadores (de novo pra sair)',
 ];
 
 export type SinalTp =

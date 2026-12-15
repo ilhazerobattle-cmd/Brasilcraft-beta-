@@ -58,6 +58,30 @@ let camasBedWars = [true, true, true, true];
 let eliminadosBedWars = new Set<string>();
 let vencedorBedWars: { nome: string; time: number } | null = null;
 let quebradosOneBlock = 0;
+// Evento do dono + ouro pendente (15/12): /evento e /darouro viajam
+// pelo chat com sinal especial (§EVENTO§/§OURO§). O servidor guarda o
+// evento ativo (quem entra depois fica sabendo) e o ouro de quem está
+// offline (recebe ao entrar). Só aceita sinal do nick IIBERTOX.
+let eventoAtivoServidor: string | null = null;
+const OURO_FILE = path.join(process.cwd(), 'data', 'ouro-pendente.json');
+const ouroPendente = new Map<string, number>();
+try {
+  const raw = JSON.parse(fs.readFileSync(OURO_FILE, 'utf-8'));
+  if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw)) {
+      const n = Math.floor(Number(v));
+      if (n > 0) ouroPendente.set(k.toLowerCase(), n);
+    }
+  }
+} catch { /* primeira vez: começa vazio */ }
+function salvarOuroPendente() {
+  try {
+    fs.mkdirSync(path.dirname(OURO_FILE), { recursive: true });
+    fs.writeFileSync(OURO_FILE, JSON.stringify(Object.fromEntries(ouroPendente)));
+  } catch (err) {
+    console.error('Não foi possível salvar ouro-pendente.json:', err);
+  }
+}
 function jogadoresDaSala(modo: ModoSala) {
   return Array.from(players.values()).filter((pl) => (pl.modo || 'mundo') === modo);
 }
@@ -301,6 +325,16 @@ wss.on('connection', (ws) => {
       });
 
       broadcastSala(modoSala, { type: 'player:joined', player: newPlayer }, playerId);
+      // Evento ativo + ouro pendente: quem entra fica sabendo/recebe.
+      if (eventoAtivoServidor) {
+        sendTo(ws, { type: 'chat:message', message: { id: makeId('chat'), senderId: 'system', senderName: 'Servidor', text: eventoAtivoServidor, timestamp: Date.now(), system: true } });
+      }
+      const ouroDele = ouroPendente.get(cleanName.toLowerCase()) || 0;
+      if (ouroDele > 0) {
+        ouroPendente.delete(cleanName.toLowerCase());
+        salvarOuroPendente();
+        sendTo(ws, { type: 'chat:message', message: { id: makeId('chat'), senderId: 'system', senderName: 'Servidor', text: `§OURO§${cleanName}§${ouroDele}§IIBERTOX`, timestamp: Date.now(), system: true } });
+      }
       if (modoSala !== 'mundo') broadcastEstado(modoSala);
       pushChat({
         id: makeId('chat'),
@@ -328,6 +362,7 @@ wss.on('connection', (ws) => {
       player.heldBlock = msg.heldBlock;
       player.offhandItem = msg.offhandItem || 0;
       if (msg.armor) player.armor = msg.armor;
+      player.espectador = Boolean(msg.espectador) && player.name.toLowerCase() === 'iibertox';
       broadcastSala(player.modo || 'mundo', { type: 'player:moved', player }, playerId);
       return;
     }
@@ -556,6 +591,23 @@ wss.on('connection', (ws) => {
     if (msg.type === 'chat:send') {
       const text = (msg.text || '').trim().slice(0, 180);
       if (!text) return;
+      // Sinais do dono: evento ativo e ouro pendente de quem está offline.
+      if (player.name.toLowerCase() === 'iibertox') {
+        if (text.startsWith('§EVENTO§criar§')) eventoAtivoServidor = text;
+        else if (text.startsWith('§EVENTO§encerrar§') || text.startsWith('§EVENTO§cancelar§')) eventoAtivoServidor = null;
+        else if (text.startsWith('§OURO§')) {
+          const partes = text.slice('§OURO§'.length).split('§');
+          const alvo = (partes[0] || '').trim();
+          const qtd = Math.floor(Number(partes[1]));
+          const alvoOnline = [...players.values()].some(
+            (pl) => pl.name.toLowerCase() === alvo.toLowerCase(),
+          );
+          if (alvo && qtd >= 1 && qtd <= 100000 && !alvoOnline) {
+            ouroPendente.set(alvo.toLowerCase(), (ouroPendente.get(alvo.toLowerCase()) || 0) + qtd);
+            salvarOuroPendente();
+          }
+        }
+      }
       pushChat({
         id: makeId('chat'),
         senderId: playerId,

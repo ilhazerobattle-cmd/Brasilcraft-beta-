@@ -788,6 +788,10 @@ export class BrasilWorldEngine {
   public gameMode: GameMode = 'survival';
   public creativeMode = false;
   public isFlying = false;
+  /** Modo espectador do dono (15/12): voa invisível, atravessa bloco,
+   *  mob/NPC/player não veem nem atacam; sair volta pro mesmo lugar. */
+  public modoEspectador = false;
+  private antesEspectador: { x: number; y: number; z: number; yaw: number; pitch: number; isFlying: boolean } | null = null;
   private lastSpaceTapAt = 0;
   public hp = 20;
   public maxHp = 20;
@@ -3282,6 +3286,44 @@ export class BrasilWorldEngine {
     this.vel.y = 0;
     this.fallPeakY = this.pos.y;
     this.pushHudSnapshot(true);
+  }
+
+  /** Liga/desliga o modo espectador do dono. Ligar guarda o lugar;
+   *  desligar volta exatamente pra onde estava, normal de novo. */
+  public setModoEspectador(ligar: boolean): boolean {
+    if (ligar === this.modoEspectador) return this.modoEspectador;
+    if (ligar) {
+      if (this.activeVehicleId || this.montadoEm || this.morto) return false;
+      this.antesEspectador = {
+        x: this.pos.x, y: this.pos.y, z: this.pos.z,
+        yaw: this.yaw, pitch: this.pitch, isFlying: this.isFlying,
+      };
+      this.modoEspectador = true;
+      this.isFlying = true;
+      this.agacharAlternado = false;
+      this.agachado = false;
+      this.vel.set(0, 0, 0);
+      this.fallPeakY = this.pos.y;
+      this.localCharRig.group.visible = false;
+      this.fpHand.group.visible = false;
+    } else {
+      this.modoEspectador = false;
+      const antes = this.antesEspectador;
+      this.antesEspectador = null;
+      if (antes) {
+        this.pos.set(antes.x, antes.y, antes.z);
+        this.yaw = antes.yaw;
+        this.pitch = antes.pitch;
+        this.isFlying = antes.isFlying && this.creativeMode;
+      } else {
+        this.isFlying = false;
+      }
+      this.vel.set(0, 0, 0);
+      this.fallPeakY = this.pos.y;
+      this.onGround = false;
+    }
+    this.pushHudSnapshot(true);
+    return this.modoEspectador;
   }
 
   public setTouchShieldHeld(held: boolean) {
@@ -9358,7 +9400,7 @@ export class BrasilWorldEngine {
     danoBruto: number, kx: number, kz: number, ky: number,
     deNome: string, deX?: number, deZ?: number,
   ) {
-    if (this.creativeMode || this.morto || danoBruto <= 0) return;
+    if (this.creativeMode || this.modoEspectador || this.morto || danoBruto <= 0) return;
     if (this.damageCooldown > 0) return; // invencibilidade curta
     this.damageCooldown = 0.5;
     let dano = Math.max(1, Math.round(
@@ -9402,6 +9444,7 @@ export class BrasilWorldEngine {
       type AlvoPvP = { t: number; rp?: PlayerState; bot?: BotBW };
       let melhor: AlvoPvP | null = null;
       for (const rp of this.remotePlayers.values()) {
+        if (rp.espectador) continue; // dono espectador: ninguém vê nem acerta
         // Companheiro de time no Bed Wars nao apanha.
         if (this.servidor === 'bedwars' && rp.timeBedWars !== undefined
           && rp.timeBedWars === this.bwMeuTime) continue;
@@ -11675,7 +11718,7 @@ export class BrasilWorldEngine {
   }
 
   private applyPlayerDamage(rawDmg: number, deathReason: string, soundKind: 'hurt' | 'fall' = 'hurt') {
-    if (this.creativeMode || this.morto) return;
+    if (this.creativeMode || this.modoEspectador || this.morto) return;
     // Efeitos do Totem: absorcao segura o dano por 5 s e a
     // resistencia ao fogo ignora lava/queimadura por 40 s.
     if (performance.now() < this.totemAbsorcaoAte && rawDmg > 0) return;
@@ -13585,6 +13628,7 @@ export class BrasilWorldEngine {
     ) {
       rig.updateLook(p.name, p.skin);
     }
+    rig.group.visible = !p.espectador;
     rig.setHeldBlock(p.heldBlock);
     rig.setOffhandItem(p.offhandItem || 0);
     rig.setArmor(p.armor);
@@ -14000,6 +14044,7 @@ export class BrasilWorldEngine {
             heldBlock: this.heldBlock,
             offhandItem: this.offhandItem,
             armor: this.armor,
+            espectador: this.modoEspectador,
           });
         }
       }
@@ -14567,7 +14612,7 @@ export class BrasilWorldEngine {
       this.sombraRigPorDistancia(npc.rig.group, distPlayer);
       let walking = false;
 
-      if (distPlayer < 4.5 && !this.activeVehicleId) {
+      if (distPlayer < 4.5 && !this.activeVehicleId && !this.modoEspectador) {
         npc.yaw = Math.atan2(this.pos.x - npc.x, this.pos.z - npc.z);
       } else if (
         npc.profile.id === 'npc-pelezinho' &&
@@ -15174,7 +15219,7 @@ export class BrasilWorldEngine {
             this.flechas.splice(i, 1);
             removeu = true;
           }
-        } else if (!f.bloqueada && !this.activeVehicleId && !this.creativeMode && !this.morto && f.life > 0.08) {
+        } else if (!f.bloqueada && !this.activeVehicleId && !this.creativeMode && !this.modoEspectador && !this.morto && f.life > 0.08) {
           const dh = Math.hypot(this.pos.x - f.x, this.pos.z - f.z);
           if (dh < 0.5 && f.y > this.pos.y - 0.1 && f.y < this.pos.y + 1.9) {
             const rawDmg = 4;
@@ -15560,7 +15605,7 @@ export class BrasilWorldEngine {
       m.barreiraAtiva = barreira;
       m.rig.setBarreira?.(barreira);
     }
-    if (distPlayer > 30 || this.creativeMode || this.morto) return;
+    if (distPlayer > 30 || this.creativeMode || this.modoEspectador || this.morto) return;
     // Apagar tochas proximas (reacendem sozinhas em 8 s).
     if ((m.apagarTochaCd || 0) <= 0) {
       m.apagarTochaCd = 9;
@@ -16081,7 +16126,7 @@ export class BrasilWorldEngine {
       }
       // Investida do Guardião Dourado: de tempos em tempos ele avança
       // de uma vez para cima do jogador, com rastro dourado.
-      if (m.kind === 'goldboss' && !this.activeVehicleId && distPlayer > 4 && distPlayer < 13 && Math.abs(this.pos.y - m.y) < 3) {
+      if (m.kind === 'goldboss' && !this.activeVehicleId && !this.modoEspectador && distPlayer > 4 && distPlayer < 13 && Math.abs(this.pos.y - m.y) < 3) {
         this.goldBossChargeCd -= stepDt;
         if (this.goldBossChargeCd <= 0) {
           this.goldBossChargeCd = 5 + Math.random() * 2;
@@ -16147,7 +16192,7 @@ export class BrasilWorldEngine {
         moveZ += Math.cos(m.vagarDir) * 3.1 * stepDt;
         m.yaw = m.vagarDir;
         walking = true;
-      } else if (m.kind === 'skeleton' && !this.activeVehicleId && !this.creativeMode && !this.morto && distPlayer < 34) {
+      } else if (m.kind === 'skeleton' && !this.activeVehicleId && !this.creativeMode && !this.modoEspectador && !this.morto && distPlayer < 34) {
         const dx = this.pos.x - m.x;
         const dz = this.pos.z - m.z;
         m.yaw = Math.atan2(dx, dz);
@@ -16196,7 +16241,7 @@ export class BrasilWorldEngine {
         }
         const alvoMira = esqueletoMirando && temVisao ? Math.min(1, 0.35 + ((m.drawTimer ?? 0) / 0.85) * 0.65) : 0;
         m.aimBlend = (m.aimBlend ?? 0) + (alvoMira - (m.aimBlend ?? 0)) * Math.min(1, stepDt * 7);
-      } else if (!this.activeVehicleId && distPlayer < 34) {
+      } else if (!this.activeVehicleId && !this.modoEspectador && distPlayer < 34) {
         const dx = this.pos.x - m.x;
         const dz = this.pos.z - m.z;
         m.yaw = Math.atan2(dx, dz);
@@ -16478,7 +16523,7 @@ export class BrasilWorldEngine {
       }
 
       // Melee attack against player (mitigated by Shield Blocking + equipped Armor)
-      if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 7.0 : m.kind === 'finalboss' ? 11.0 : m.kind === 'goldboss' ? 3.4 : m.kind === 'vultrox' ? 2.35 : m.kind === 'sombra' ? 1.7 : m.kind === 'capitao' ? 2.1 : 1.65) && Math.abs(this.pos.y - m.y) < (m.kind === 'finalboss' ? 9 : m.kind === 'boss' ? 6 : 2.2) && m.attackCd <= 0 && this.damageCooldown <= 0) {
+      if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && !this.modoEspectador && distPlayer < (m.kind === 'boss' ? 7.0 : m.kind === 'finalboss' ? 11.0 : m.kind === 'goldboss' ? 3.4 : m.kind === 'vultrox' ? 2.35 : m.kind === 'sombra' ? 1.7 : m.kind === 'capitao' ? 2.1 : 1.65) && Math.abs(this.pos.y - m.y) < (m.kind === 'finalboss' ? 9 : m.kind === 'boss' ? 6 : 2.2) && m.attackCd <= 0 && this.damageCooldown <= 0) {
         m.attackCd = m.kind === 'vultrox' ? 1.4 : 1.25;
         if (m.kind === 'vultrox' || m.kind === 'sombra') {
           m.ataqueAnim = 1;
@@ -17250,7 +17295,7 @@ export class BrasilWorldEngine {
       else if (this.onGround) this.addExhaustion(0.002 * metros);
     }
 
-    if (this.isFlying && this.creativeMode) {
+    if (this.isFlying && (this.creativeMode || this.modoEspectador)) {
       this.vel.y = THREE.MathUtils.damp(this.vel.y, (wantUp ? 9.0 : 0) - (wantDown ? 9.0 : 0), 12, dt);
     } else if (inLava) {
       // Nadando na lava: grossa, afunda e sobe bem devagar — dá para
@@ -17362,7 +17407,7 @@ export class BrasilWorldEngine {
     // Chao logo embaixo dos pes: sem isto o onGround piscava falso
     // andando (a caixa so encostava no bloco a cada poucos quadros),
     // desligando agachado/beirada e fazendo o toque de agachar sumir.
-    const topoSobPes = this.vel.y <= 0 ? this.topoChaoSobPes(this.pos.x, this.pos.z, this.pos.y + 0.02) : null;
+    const topoSobPes = this.modoEspectador ? null : this.vel.y <= 0 ? this.topoChaoSobPes(this.pos.x, this.pos.z, this.pos.y + 0.02) : null;
     const pousaNoChao = topoSobPes !== null && nextY <= topoSobPes + 0.002 && this.pos.y >= topoSobPes - 0.05;
     if (!pousaNoChao && !this.collidesPlayer(this.pos.x, nextY, this.pos.z)) {
       this.pos.y = nextY;
@@ -17409,7 +17454,7 @@ export class BrasilWorldEngine {
         }
         this.fallPeakY = this.pos.y;
         this.onGround = true;
-        if (this.isFlying && wantDown) {
+        if (this.isFlying && wantDown && !this.modoEspectador) {
           this.isFlying = false;
         }
       }
@@ -17468,7 +17513,7 @@ export class BrasilWorldEngine {
       this.fpHand.rightGroup.position.set(bobX - (montadoFp ? 0.08 : 0), -bobY - this.handSwing * 0.12 - 0.07 * this.agacharBlend - (montadoFp ? 0.1 : 0) + (getItemInfo(this.heldBlock)?.kind === 'shield' ? guardLift : 0), -this.handSwing * 0.14 - (montadoFp ? 0.08 : 0));
       this.fpHand.rightGroup.rotation.set(-this.handSwing * 0.85, 0, 0);
       this.fpHand.leftGroup.position.set(-bobX * 0.6 + (montadoFp ? 0.08 : 0), -bobY * 0.7 - (montadoFp ? 0.1 : 0) + (getItemInfo(this.offhandItem)?.kind === 'shield' ? guardLift : 0), guardLift * 0.4 - (montadoFp ? 0.08 : 0));
-      this.fpHand.group.visible = true;
+      this.fpHand.group.visible = !this.modoEspectador;
       this.localCharRig.group.visible = false;
     } else {
       // 3ª pessoa volta ao FOV normal (72): o FOV maior é só da 1ª.
@@ -17479,7 +17524,7 @@ export class BrasilWorldEngine {
       }
       this.posicionarCameraTerceiraPessoa(eyeX, eyeY, eyeZ, dtCam);
       this.fpHand.group.visible = false;
-      this.localCharRig.group.visible = true;
+      this.localCharRig.group.visible = !this.modoEspectador;
       this.localCharRig.group.position.copy(this.pos);
       this.localCharRig.group.position.y += this.montadoEm && this.montariaControlada ? (this.montadoEm.kind === 'cavalo' ? 1.42 : 1.12) : 0;
       this.localCharRig.group.rotation.y = this.yaw + Math.PI;
@@ -17560,6 +17605,7 @@ export class BrasilWorldEngine {
   }
 
   private collidesPlayer(x: number, y: number, z: number): boolean {
+    if (this.modoEspectador) return false; // espectador atravessa tudo
     const r = 0.26;
     const minBx = Math.floor(x - r);
     const maxBx = Math.floor(x + r);
@@ -18006,7 +18052,7 @@ export class BrasilWorldEngine {
         voiceActive: this.voice.active,
         speaking: this.voice.speaking,
       },
-      ...Array.from(this.remotePlayers.values()),
+      ...Array.from(this.remotePlayers.values()).filter((pl) => !pl.espectador),
     ];
 
     const t = this.getTimeOfDay();

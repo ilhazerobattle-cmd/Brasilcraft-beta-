@@ -64,7 +64,13 @@ import { PainelAmizade } from './components/PainelAmizade.tsx';
 import { RecargaPix } from './components/RecargaPix.tsx';
 import { LobbyNovo } from './components/LobbyNovo.tsx';
 import { PAISAGEM_LOBBY } from './assets/lobbyPaisagem.ts';
-import { darOuro, interpretarDarouro, resgatarPresentesOuro } from './engine/recarga.ts';
+import {
+  codificarSinalOuro, darOuro, decodificarSinalOuro, interpretarDarouro, resgatarPresentesOuro,
+} from './engine/recarga.ts';
+import {
+  codificarSinalEvento, decodificarSinalEvento, entrarNoEvento, interpretarEvento,
+  lerEventoAtivo, novoEvento, salvarEventoAtivo, type EventoAtivo,
+} from './engine/eventos.ts';
 import {
   AJUDA_COMANDOS,
   TP_PRAZO_MS,
@@ -116,7 +122,7 @@ import {
 } from './engine/musicaLobby.ts';
 import { LobbyRoom } from './components/LobbyRoom.tsx';
 import { buildLobbyWsUrl, LINK_SERVIDOR, SABOR_APK } from './engine/serverUrl.ts';
-import { claimNick } from './engine/lobbyClient.ts';
+import { claimNick, resetarSenhaNick } from './engine/lobbyClient.ts';
 import { ehErroDeConexaoNick, getDeviceToken, hashSenhaNick, loadLockedNick, type LockedNick, saveLockedNick } from './engine/nick.ts';
 import {
   VERSAO_ATUAL_MARCA,
@@ -503,6 +509,8 @@ export default function App() {
   const [splash] = useState(() => MENU_SPLASHES[Math.floor(Math.random() * MENU_SPLASHES.length)]);
   const [nickDraft, setNickDraft] = useState('');
   const [nickOwnerKey, setNickOwnerKey] = useState('');
+  const [nickSenha, setNickSenha] = useState('');
+  const [nickSenha2, setNickSenha2] = useState('');
   const [nickError, setNickError] = useState('');
   const [nickBusy, setNickBusy] = useState(false);
   const [skin, setSkin] = useState<SkinConfig>(() => {
@@ -722,6 +730,8 @@ export default function App() {
   const [nickAberto, setNickAberto] = useState(false);
   const [amizadeAberta, setAmizadeAberta] = useState(false);
   const [painelDonoAberto, setPainelDonoAberto] = useState(false);
+  const [eventoAtivo, setEventoAtivo] = useState<EventoAtivo | null>(() => lerEventoAtivo());
+  const [espectador, setEspectador] = useState(false);
   // Mover clicando (jeito novo do Gilberto — sem digitar coordenada):
   // o dono toca na casa/cama no mundo e empurra com as setinhas.
   const [modoMover, setModoMover] = useState<'nenhum' | 'casa' | 'cama'>('nenhum');
@@ -1052,6 +1062,11 @@ export default function App() {
   // de Recarga Pix não mostrava o campo da chave Pix para o dono.
   const euSouDono =
     Boolean(lockedNick?.owner) || isDono(lockedNick?.nick ?? playerName, jogadoresOnline);
+  // Espectador/evento: só o dono de verdade (IIBERTOX travado), não o
+  // primeiro da sala.
+  const souIIBERTOX =
+    Boolean(lockedNick?.owner) ||
+    (lockedNick?.nick ?? playerName).trim().toLowerCase() === 'iibertox';
 
   useEffect(() => {
     try {
@@ -1186,6 +1201,8 @@ export default function App() {
   const aguardandoTpRef = useRef<{ alvoNome: string; expiraEm: number } | null>(null);
   const nomeLocalRef = useRef(playerName);
   nomeLocalRef.current = playerName;
+  const eventoRef = useRef(eventoAtivo);
+  eventoRef.current = eventoAtivo;
   const hudRef = useRef(hud);
   hudRef.current = hud;
   const localPlayerIdRef = useRef(localPlayerId);
@@ -1536,6 +1553,52 @@ export default function App() {
         setOffhandItem((prev) => (ids.includes(prev) && (inventoryRef.current[prev] || 0) <= 1 ? 0 : prev));
       },
       onChatMessage: (msg) => {
+        // Sinal de ouro (/darouro/prêmio): credita se for pra mim.
+        const sinalOuro = decodificarSinalOuro(msg.text);
+        if (sinalOuro) {
+          if (msg.senderId !== localPlayerIdRef.current
+            && sinalOuro.alvo.toLowerCase() === nomeLocalRef.current.toLowerCase()) {
+            creditarOuroRef.current(sinalOuro.quantidade);
+            mensagemSistemaChat(
+              `🪙 Você recebeu ${sinalOuro.quantidade} moedas de ouro de ${sinalOuro.de}!`,
+            );
+          }
+          return;
+        }
+        // Sinal de evento: cria/entra/encerra sem mostrar a linha crua.
+        const sinalEv = decodificarSinalEvento(msg.text);
+        if (sinalEv) {
+          if (msg.senderId === localPlayerIdRef.current) return;
+          if (sinalEv.tipo === 'criar') {
+            if (!eventoRef.current || eventoRef.current.id !== sinalEv.evento.id) {
+              setEventoAtivo(sinalEv.evento);
+              salvarEventoAtivo(sinalEv.evento);
+              mensagemSistemaChat(
+                `🎉 EVENTO ${sinalEv.evento.nome} valendo ${sinalEv.evento.premio} moedas de ouro! Entra com /evento entrar`,
+              );
+              showToast(`🎉 Evento ${sinalEv.evento.nome} valendo ${sinalEv.evento.premio} ouros! /evento entrar`);
+            }
+          } else if (sinalEv.tipo === 'entrar') {
+            const ev = eventoRef.current;
+            if (ev && ev.id === sinalEv.eventoId) {
+              const atualizado = entrarNoEvento(ev, sinalEv.nick);
+              setEventoAtivo(atualizado);
+              salvarEventoAtivo(atualizado);
+              mensagemSistemaChat(`🎉 ${sinalEv.nick} entrou no evento ${ev.nome}!`);
+            }
+          } else if (sinalEv.tipo === 'encerrar') {
+            setEventoAtivo(null);
+            salvarEventoAtivo(null);
+            mensagemSistemaChat(
+              `🏆 Evento ${sinalEv.nome} encerrado! ${sinalEv.vencedor} venceu e ganhou ${sinalEv.premio} moedas de ouro!`,
+            );
+          } else if (sinalEv.tipo === 'cancelar') {
+            setEventoAtivo(null);
+            salvarEventoAtivo(null);
+            mensagemSistemaChat(`🎉 Evento ${sinalEv.nome} cancelado pelo dono (sem prêmio).`);
+          }
+          return;
+        }
         // Sinal de teleporte: intercepta e não mostra no chat.
         const sinal = decodificarSinalTp(msg.text);
         if (sinal) {
@@ -1561,7 +1624,7 @@ export default function App() {
         }
         setChatMessages((prev) => [...prev.slice(-45), msg]);
       },
-      onChatHistory: (msgs) => setChatMessages(msgs.filter((m) => !decodificarSinalTp(m.text))),
+      onChatHistory: (msgs) => setChatMessages(msgs.filter((m) => !decodificarSinalTp(m.text) && !decodificarSinalEvento(m.text) && !decodificarSinalOuro(m.text))),
       onPlayerId: (id) => setLocalPlayerId(id),
       onFecharTela: () => {
         // Botao B do controle: no modo mover, cancela ele primeiro.
@@ -2462,6 +2525,10 @@ export default function App() {
   // Sair do mundo: volta ao lobby (botão nas Configurações limpas).
   const sairDoMundo = useCallback(() => {
     salvarRef.current();
+    if (engineRef.current?.modoEspectador) {
+      engineRef.current.setModoEspectador(false);
+      setEspectador(false);
+    }
     enteredRef.current = false;
     // Prévia fantasma não atravessa pro lobby/outro mundo.
     engineRef.current?.cancelarPreviaEstrutura();
@@ -2822,6 +2889,116 @@ export default function App() {
     },
     [ajustarInventarioSaveLobby, ensureInHotbar, showToast],
   );
+  const creditarOuroRef = useRef(handleCreditarOuro);
+  creditarOuroRef.current = handleCreditarOuro;
+
+  // --- Espectador + Evento + reset de senha (dono, 15/12) ---
+  const alternarEspectador = useCallback((): string => {
+    if (!souIIBERTOX) return 'Só o dono (IIBERTOX) pode usar o modo espectador.';
+    const engine = engineRef.current;
+    if (!engine) return 'Entra no mundo primeiro pra usar o espectador.';
+    const ligado = engine.setModoEspectador(!engine.modoEspectador);
+    setEspectador(ligado);
+    setPainelDonoAberto(false);
+    const msg = ligado
+      ? '👁️ Modo espectador LIGADO: voa invisível (subir/descer nos botões de voo), ninguém te vê. /espectador ou o botão na tela pra sair.'
+      : '👁️ Modo espectador desligado: voltou pro mesmo lugar, normal de novo.';
+    showToast(msg);
+    mensagemSistemaChat(msg);
+    return msg;
+  }, [souIIBERTOX, showToast, mensagemSistemaChat]);
+
+  const anunciarEvento = useCallback((texto: string) => {
+    mensagemSistemaChat(texto);
+    showToast(texto);
+    // Anúncio visível pra quem está online (clientes antigos inclusive).
+    engineRef.current?.sendChat(texto);
+  }, [mensagemSistemaChat, showToast]);
+
+  const criarEventoDono = useCallback((nome: string, premio: number): string => {
+    if (!souIIBERTOX) return 'Só o dono (IIBERTOX) pode criar evento. Ex: /evento Corrida 100';
+    if (eventoRef.current) return `Já tem evento ativo: ${eventoRef.current.nome}. Encerra ele primeiro (/evento encerrar <nick> ou /evento cancelar).`;
+    const nomeLimpo = (nome || '').trim().slice(0, 40);
+    const premioOk = Math.floor(Number(premio));
+    if (!nomeLimpo) return 'Dá um nome pro evento. Ex: /evento Corrida 100';
+    if (!Number.isInteger(premioOk) || premioOk < 1 || premioOk > 100000) {
+      return 'O prêmio tem que ser de 1 a 100000 moedas de ouro.';
+    }
+    const ev = novoEvento(nomeLimpo, premioOk, playerName);
+    setEventoAtivo(ev);
+    salvarEventoAtivo(ev);
+    engineRef.current?.sendChat(codificarSinalEvento({ tipo: 'criar', evento: ev }));
+    const online = hudRef.current.connected && hudRef.current.worldMode === 'online';
+    anunciarEvento(
+      `🎉 EVENTO ${ev.nome} valendo ${ev.premio} moedas de ouro! Entra com /evento entrar${online ? '' : ' (offline: vale só neste aparelho)'}`,
+    );
+    return `🎉 Evento ${ev.nome} criado, valendo ${ev.premio} moedas de ouro!`;
+  }, [souIIBERTOX, playerName, anunciarEvento]);
+
+  const participarEvento = useCallback((): string => {
+    const ev = eventoRef.current;
+    if (!ev) return 'Nenhum evento ativo agora. Quando o dono criar, entra com /evento entrar.';
+    if (ev.participantes.some((n) => n.toLowerCase() === playerName.toLowerCase())) {
+      return `Tu já está participando do evento ${ev.nome}! Boa sorte 🍀`;
+    }
+    const atualizado = entrarNoEvento(ev, playerName);
+    setEventoAtivo(atualizado);
+    salvarEventoAtivo(atualizado);
+    engineRef.current?.sendChat(
+      codificarSinalEvento({ tipo: 'entrar', eventoId: ev.id, nick: playerName }),
+    );
+    const msg = `🎉 ${playerName} entrou no evento ${ev.nome} (prêmio ${ev.premio} moedas de ouro)!`;
+    mensagemSistemaChat(msg);
+    showToast(msg);
+    return msg;
+  }, [playerName, mensagemSistemaChat, showToast]);
+
+  const encerrarEventoDono = useCallback((vencedor: string): string => {
+    if (!souIIBERTOX) return 'Só o dono (IIBERTOX) pode encerrar o evento.';
+    const ev = eventoRef.current;
+    if (!ev) return 'Nenhum evento ativo pra encerrar.';
+    const vencedorLimpo = (vencedor || '').trim();
+    if (!vencedorLimpo) return 'Uso: /evento encerrar <nick do vencedor>';
+    setEventoAtivo(null);
+    salvarEventoAtivo(null);
+    engineRef.current?.sendChat(codificarSinalEvento({
+      tipo: 'encerrar', eventoId: ev.id, vencedor: vencedorLimpo, premio: ev.premio, nome: ev.nome,
+    }));
+    if (vencedorLimpo.toLowerCase() === playerName.toLowerCase()) {
+      handleCreditarOuro(ev.premio);
+    } else if (hudRef.current.connected && hudRef.current.worldMode === 'online') {
+      // Online: sinal entrega na hora; offline dele, servidor guarda.
+      engineRef.current?.sendChat(codificarSinalOuro(vencedorLimpo, ev.premio, playerName));
+    } else {
+      darOuro(playerName, vencedorLimpo, ev.premio, jogadoresOnline);
+    }
+    anunciarEvento(
+      `🏆 Evento ${ev.nome} encerrado! ${vencedorLimpo} venceu e ganhou ${ev.premio} moedas de ouro!`,
+    );
+    return `🏆 ${vencedorLimpo} premiado com ${ev.premio} moedas de ouro!`;
+  }, [souIIBERTOX, playerName, jogadoresOnline, anunciarEvento, handleCreditarOuro]);
+
+  const cancelarEventoDono = useCallback((): string => {
+    if (!souIIBERTOX) return 'Só o dono (IIBERTOX) pode cancelar o evento.';
+    const ev = eventoRef.current;
+    if (!ev) return 'Nenhum evento ativo pra cancelar.';
+    setEventoAtivo(null);
+    salvarEventoAtivo(null);
+    engineRef.current?.sendChat(
+      codificarSinalEvento({ tipo: 'cancelar', eventoId: ev.id, nome: ev.nome }),
+    );
+    anunciarEvento(`🎉 Evento ${ev.nome} cancelado pelo dono (sem prêmio).`);
+    return `Evento ${ev.nome} cancelado.`;
+  }, [souIIBERTOX, anunciarEvento]);
+
+  const resetarSenhaDono = useCallback(async (nick: string, chave: string): Promise<string> => {
+    try {
+      const res = await resetarSenhaNick(buildLobbyWsUrl(serverUrl), chave, nick);
+      return `🔑 Senha de ${res.nick} resetada! Ele cria uma senha nova na próxima entrada (tela NICK).`;
+    } catch (err) {
+      return err instanceof Error ? err.message : 'Não foi possível resetar a senha.';
+    }
+  }, [serverUrl]);
 
   const handleFurnaceAddInput = useCallback(
     (itemId: number, count = 1) => {
@@ -3191,39 +3368,59 @@ export default function App() {
   const handleClaimNick = useCallback(async () => {
     const nick = nickDraft.trim();
     if (nick.length < 3 || nickBusy) return;
+    // Senha do nick (15/12): criar nick pede criar senha + confirmar;
+    // nick que já tem senha pede a senha pra entrar (outro aparelho).
+    if (nickSenha.length < 4) {
+      setNickError('Cria uma senha pro teu nick (mínimo 4 letras/números). Se o nick já é teu, digita tua senha.');
+      return;
+    }
+    if (nickSenha2 && nickSenha2 !== nickSenha) {
+      setNickError('As senhas não batem. Digita a mesma senha nos dois campos.');
+      return;
+    }
     setNickBusy(true);
     setNickError('');
     try {
-      const res = await claimNick(buildLobbyWsUrl(serverUrl), getDeviceToken(), nick, nickOwnerKey.trim());
-      saveLockedNick(res);
-      setLockedNick(res);
+      const res = await claimNick(
+        buildLobbyWsUrl(serverUrl), getDeviceToken(), nick, nickOwnerKey.trim(), nickSenha,
+      );
+      const travado: LockedNick = {
+        nick: res.nick, owner: res.owner, temSenha: res.temSenha,
+        senhaHash: await hashSenhaNick(nickSenha),
+      };
+      saveLockedNick(travado);
+      setLockedNick(travado);
       setPlayerName(res.nick);
       setNickDraft('');
       setNickOwnerKey('');
+      setNickSenha('');
+      setNickSenha2('');
       engineRef.current?.updateLocalLook(res.nick, skin);
-      showToast(`Nick travado: ${res.nick}`);
+      showToast(`🔑 Nick travado com senha: ${res.nick}`);
     } catch (err) {
       if (ehErroDeConexaoNick(err)) {
         // Servidor fora do ar: trava neste aparelho mesmo assim, com a
         // senha só como hash, e sincroniza quando o servidor voltar.
         const ehDono = nick.toLowerCase() === 'iibertox';
-        const senha = nickOwnerKey.trim();
         const offline: LockedNick = {
           nick,
           owner: ehDono,
           pendenteSync: true,
-          senhaHash: senha ? await hashSenhaNick(senha) : undefined,
+          temSenha: true,
+          senhaHash: await hashSenhaNick(nickSenha),
         };
         saveLockedNick(offline);
         setLockedNick(offline);
         setPlayerName(nick);
         setNickDraft('');
         setNickOwnerKey('');
+        setNickSenha('');
+        setNickSenha2('');
         engineRef.current?.updateLocalLook(nick, skin);
         showToast(
           ehDono
-            ? `👑 Nick travado neste aparelho: ${nick}. O servidor está fora do ar, mas você já é o dono aqui. Quando ele voltar, sincroniza.`
-            : `Nick travado neste aparelho: ${nick}. O servidor está fora do ar; quando ele voltar, sincroniza.`,
+            ? `👑 Nick travado neste aparelho: ${nick}. O servidor está fora do ar, mas você já é o dono aqui. Quando ele voltar, sincroniza com tua senha.`
+            : `Nick travado neste aparelho: ${nick}. O servidor está fora do ar; quando ele voltar, sincroniza com tua senha.`,
         );
       } else {
         setNickError(err instanceof Error ? err.message : 'Não foi possível travar o nick.');
@@ -3231,19 +3428,71 @@ export default function App() {
     } finally {
       setNickBusy(false);
     }
-  }, [nickDraft, nickOwnerKey, nickBusy, serverUrl, skin, showToast]);
+  }, [nickDraft, nickOwnerKey, nickSenha, nickSenha2, nickBusy, serverUrl, skin, showToast]);
+
+  // Nick antigo sem senha (migração): cria a senha agora, na tela NICK.
+  const handleCriarSenhaNick = useCallback(async () => {
+    const atual = loadLockedNick();
+    if (!atual || nickBusy) return;
+    if (nickSenha.length < 4) {
+      setNickError('Cria uma senha (mínimo 4 letras/números) e confirma ela.');
+      return;
+    }
+    if (nickSenha2 !== nickSenha) {
+      setNickError('As senhas não batem. Digita a mesma senha nos dois campos.');
+      return;
+    }
+    setNickBusy(true);
+    setNickError('');
+    try {
+      const res = await claimNick(
+        buildLobbyWsUrl(serverUrl), getDeviceToken(), atual.nick, nickOwnerKey.trim(), nickSenha,
+      );
+      const atualizado: LockedNick = {
+        nick: res.nick, owner: res.owner, temSenha: true,
+        senhaHash: await hashSenhaNick(nickSenha),
+      };
+      saveLockedNick(atualizado);
+      setLockedNick(atualizado);
+      setNickSenha('');
+      setNickSenha2('');
+      setNickOwnerKey('');
+      showToast(`🔑 Senha criada pro nick ${res.nick}! Agora ninguém entra com ele sem a senha.`);
+    } catch (err) {
+      if (ehErroDeConexaoNick(err)) {
+        const atualizado: LockedNick = {
+          ...atual, temSenha: true, pendenteSync: true,
+          senhaHash: await hashSenhaNick(nickSenha),
+        };
+        saveLockedNick(atualizado);
+        setLockedNick(atualizado);
+        setNickSenha('');
+        setNickSenha2('');
+        showToast('🔑 Senha guardada neste aparelho. Quando o servidor voltar, sincroniza na tela NICK.');
+      } else {
+        setNickError(err instanceof Error ? err.message : 'Não foi possível criar a senha.');
+      }
+    } finally {
+      setNickBusy(false);
+    }
+  }, [nickSenha, nickSenha2, nickOwnerKey, nickBusy, serverUrl, showToast]);
 
   // Nick travado offline esperando o servidor: tenta registrar quando der.
-  // Nick comum sincroniza sozinho; o do dono precisa da chave digitada de
-  // novo (a senha nunca fica salva pura). Se o servidor recusar, o aparelho
+  // Precisa da senha digitada de novo (a senha nunca fica salva pura);
+  // o do dono também precisa da chave. Se o servidor recusar, o aparelho
   // NÃO destrava: guarda o aviso para mostrar na tela do nick.
   const sincronizarNickPendente = useCallback(
-    async (chaveDono: string): Promise<boolean> => {
+    async (chaveDono: string, senha = ''): Promise<boolean> => {
       const atual = loadLockedNick();
       if (!atual?.pendenteSync) return true;
       try {
-        const res = await claimNick(buildLobbyWsUrl(serverUrl), getDeviceToken(), atual.nick, chaveDono);
-        const sincronizado: LockedNick = { nick: res.nick, owner: res.owner, senhaHash: atual.senhaHash };
+        const res = await claimNick(
+          buildLobbyWsUrl(serverUrl), getDeviceToken(), atual.nick, chaveDono, senha,
+        );
+        const sincronizado: LockedNick = {
+          nick: res.nick, owner: res.owner, senhaHash: atual.senhaHash,
+          temSenha: res.temSenha || atual.temSenha,
+        };
         saveLockedNick(sincronizado);
         setLockedNick(sincronizado);
         setPlayerName(res.nick);
@@ -3266,7 +3515,8 @@ export default function App() {
 
   useEffect(() => {
     const atual = loadLockedNick();
-    if (!atual?.pendenteSync || atual.owner) return;
+    // Com senha, sincronizar precisa da senha digitada (tela NICK).
+    if (!atual?.pendenteSync || atual.owner || atual.temSenha) return;
     let vivo = true;
     const tentar = () => {
       if (vivo) void sincronizarNickPendente('');
@@ -3357,6 +3607,24 @@ export default function App() {
         const aviso = '⌨️ Comandos estão desativados nas Configurações. Ativa lá pra usar comando no mundo.';
         showToast(aviso);
         mensagemSistemaChat(aviso);
+      } else if (/^\/espectador(\s|$)/i.test(txt)) {
+        alternarEspectador();
+      } else if (interpretarEvento(txt)) {
+        const cmdEv = interpretarEvento(txt)!;
+        let resposta = '';
+        if (cmdEv.tipo === 'erro') resposta = cmdEv.erro;
+        else if (cmdEv.tipo === 'criar') resposta = criarEventoDono(cmdEv.nome, cmdEv.premio);
+        else if (cmdEv.tipo === 'entrar') resposta = participarEvento();
+        else if (cmdEv.tipo === 'encerrar') resposta = encerrarEventoDono(cmdEv.vencedor);
+        else if (cmdEv.tipo === 'cancelar') resposta = cancelarEventoDono();
+        else {
+          const ev = eventoRef.current;
+          resposta = ev
+            ? `🎉 Evento ativo: ${ev.nome} valendo ${ev.premio} moedas de ouro. Participantes: ${ev.participantes.join(', ') || 'ninguém ainda'}. Entra com /evento entrar`
+            : 'Nenhum evento ativo. Dono cria com /evento <nome> <prêmio> (ex: /evento Corrida 100).';
+          mensagemSistemaChat(resposta);
+        }
+        if (cmdEv.tipo === 'erro') { showToast(resposta); mensagemSistemaChat(resposta); }
       } else {
       // Comandos de teleporte (/tp, /tpa, /tpaccept, /tpdeny, /ajuda).
       const comandoTp = interpretarComandoTp(txt);
@@ -3423,14 +3691,28 @@ export default function App() {
         if ('erro' in comando) {
           showToast(comando.erro);
         } else {
-          const r = darOuro(playerName, comando.alvo, comando.quantidade, jogadoresOnline);
+          const r = darOuro(playerName, comando.alvo, comando.quantidade, jogadoresOnline, !(hud.connected && hud.worldMode === 'online'));
           if (!r.ok) {
             showToast(r.erro ?? 'Não foi possível dar as moedas de ouro.');
           } else if (r.paraSiMesmo) {
             handleCreditarOuro(comando.quantidade);
+          } else if (hud.connected && hud.worldMode === 'online') {
+            // Online: entrega na hora pra quem está no mundo; quem está
+            // offline recebe ao entrar (servidor guarda o pendente).
+            engineRef.current?.sendChat(
+              codificarSinalOuro(comando.alvo, comando.quantidade, playerName),
+            );
+            const alvoOnline = jogadoresOnline.some(
+              (n) => n.toLowerCase() === comando.alvo.toLowerCase(),
+            );
+            const aviso = alvoOnline
+              ? `🪙 ${comando.quantidade} moedas de ouro entregues pra ${comando.alvo} agora!`
+              : `🪙 ${comando.quantidade} moedas de ouro guardadas pra ${comando.alvo}: ele recebe ao entrar.`;
+            showToast(aviso);
+            mensagemSistemaChat(aviso);
           } else {
             showToast(
-              `${comando.quantidade} moedas de ouro enviadas para "${comando.alvo}". Ele recebe ao entrar no mundo.`,
+              `${comando.quantidade} moedas de ouro guardadas para "${comando.alvo}" neste aparelho. Ele recebe ao entrar neste aparelho; online, recebe em qualquer um.`,
             );
           }
         }
@@ -4525,6 +4807,33 @@ export default function App() {
         <div className="pointer-events-none fixed left-1/2 top-[108px] z-30 max-w-[92vw] -translate-x-1/2 rounded-lg border border-emerald-400/50 bg-slate-950/95 px-3.5 py-1.5 text-center text-xs font-semibold text-emerald-300 shadow-xl">
           {toast}
         </div>
+      )}
+
+      {/* Evento ativo + espectador: faixinhas pequenas, sem cobrir a tela */}
+      {entered && eventoAtivo && (
+        <div className="fixed left-1/2 top-[76px] z-30 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-amber-300/70 bg-slate-950/90 py-1 pl-3 pr-1 text-[11px] font-extrabold text-amber-200 shadow-xl">
+          <span className="truncate">🎉 {eventoAtivo.nome} · {eventoAtivo.premio} ouros · {eventoAtivo.participantes.length} dentro</span>
+          {eventoAtivo.participantes.some((n) => n.toLowerCase() === playerName.toLowerCase()) ? (
+            <span className="shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] text-white">✅ participando</span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => participarEvento()}
+              className="shrink-0 rounded-full bg-amber-500 px-2.5 py-0.5 text-[10px] font-extrabold text-slate-950"
+            >
+              Participar
+            </button>
+          )}
+        </div>
+      )}
+      {entered && espectador && (
+        <button
+          type="button"
+          onClick={() => alternarEspectador()}
+          className="fixed bottom-[118px] left-1/2 z-30 -translate-x-1/2 rounded-full border border-sky-300/70 bg-slate-950/90 px-3 py-1 text-[11px] font-extrabold text-sky-200 shadow-xl"
+        >
+          👁️ ESPECTADOR invisível — toca pra sair
+        </button>
       )}
 
       {/* Placar dos servidores Bed Wars / One Block */}
@@ -5759,8 +6068,50 @@ export default function App() {
                   {lockedNick.owner && (
                     <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">DONO</span>
                   )}
-                  <span className="ml-auto text-[11px] text-slate-400">travado</span>
+                  <span className="ml-auto text-[11px] text-slate-400">
+                    {lockedNick.temSenha ? '🔑 com senha' : 'travado'}
+                  </span>
                 </div>
+                {!lockedNick.temSenha && (
+                  <div className="space-y-2 rounded-lg border border-sky-400/40 bg-sky-500/10 p-2">
+                    <p className="text-[11px] leading-snug text-sky-100">
+                      🔑 Teu nick ainda não tem senha. Cria uma agora: é ela que
+                      protege tua conta e deixa entrar em outro aparelho.
+                    </p>
+                    <input
+                      type="password"
+                      value={nickSenha}
+                      onChange={(e) => { setNickSenha(e.target.value); setNickError(''); }}
+                      className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
+                      placeholder="Criar senha (mínimo 4)"
+                    />
+                    <input
+                      type="password"
+                      value={nickSenha2}
+                      onChange={(e) => { setNickSenha2(e.target.value); setNickError(''); }}
+                      className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
+                      placeholder="Confirmar senha"
+                    />
+                    {lockedNick.owner && (
+                      <input
+                        type="password"
+                        value={nickOwnerKey}
+                        onChange={(e) => setNickOwnerKey(e.target.value)}
+                        className="w-full rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-amber-300"
+                        placeholder="Chave do dono"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      disabled={nickBusy || nickSenha.length < 4}
+                      onClick={handleCriarSenhaNick}
+                      className="w-full rounded-lg bg-sky-600 px-3 py-2 text-xs font-extrabold text-white disabled:opacity-50"
+                    >
+                      {nickBusy ? 'Criando...' : '🔑 Criar senha do nick'}
+                    </button>
+                    {nickError && <p className="text-xs text-amber-300">{nickError}</p>}
+                  </div>
+                )}
                 {lockedNick.pendenteSync && (
                   <>
                     <p className="text-[11px] leading-snug text-amber-200">
@@ -5774,35 +6125,43 @@ export default function App() {
                         travado neste aparelho.
                       </p>
                     )}
-                    {lockedNick.owner && (
-                      <div className="flex gap-2">
+                    <div className="space-y-2">
+                      <input
+                        type="password"
+                        value={nickSenha}
+                        onChange={(e) => setNickSenha(e.target.value)}
+                        className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
+                        placeholder="Senha do nick (pra sincronizar)"
+                      />
+                      {lockedNick.owner && (
                         <input
                           type="password"
                           value={nickOwnerKey}
                           onChange={(e) => setNickOwnerKey(e.target.value)}
-                          className="min-w-0 flex-1 rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-amber-300"
+                          className="w-full rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-amber-300"
                           placeholder="Chave do dono (pra sincronizar)"
                         />
-                        <button
-                          type="button"
-                          disabled={nickBusy || !nickOwnerKey.trim()}
-                          onClick={async () => {
-                            setNickBusy(true);
-                            const ok = await sincronizarNickPendente(nickOwnerKey.trim());
-                            if (!ok) {
-                              setNickError('Ainda sem conexão com o servidor. Seu nick segue travado neste aparelho.');
-                            } else {
-                              setNickError('');
-                              setNickOwnerKey('');
-                            }
-                            setNickBusy(false);
-                          }}
-                          className="shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
-                        >
-                          {nickBusy ? 'Sincronizando...' : 'Sincronizar'}
-                        </button>
-                      </div>
-                    )}
+                      )}
+                      <button
+                        type="button"
+                        disabled={nickBusy || nickSenha.length < 4 || (lockedNick.owner && !nickOwnerKey.trim())}
+                        onClick={async () => {
+                          setNickBusy(true);
+                          const ok = await sincronizarNickPendente(nickOwnerKey.trim(), nickSenha);
+                          if (!ok) {
+                            setNickError('Ainda sem conexão (ou senha errada). Seu nick segue travado neste aparelho.');
+                          } else {
+                            setNickError('');
+                            setNickOwnerKey('');
+                            setNickSenha('');
+                          }
+                          setNickBusy(false);
+                        }}
+                        className="w-full rounded-lg bg-amber-500 px-3 py-2 text-xs font-extrabold text-slate-950 disabled:opacity-50"
+                      >
+                        {nickBusy ? 'Sincronizando...' : 'Sincronizar com o servidor'}
+                      </button>
+                    </div>
                     {nickError && <p className="text-xs text-amber-300">{nickError}</p>}
                   </>
                 )}
@@ -5831,6 +6190,20 @@ export default function App() {
                     <span>{nickBusy ? 'Travando...' : 'Travar nick'}</span>
                   </button>
                 </div>
+                <input
+                  type="password"
+                  value={nickSenha}
+                  onChange={(e) => { setNickSenha(e.target.value); setNickError(''); }}
+                  className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
+                  placeholder="🔑 Criar senha (ou tua senha, se o nick já é teu)"
+                />
+                <input
+                  type="password"
+                  value={nickSenha2}
+                  onChange={(e) => { setNickSenha2(e.target.value); setNickError(''); }}
+                  className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
+                  placeholder="Confirmar senha (nick novo)"
+                />
                 {nickDraft.trim().toLowerCase() === 'iibertox' && (
                   <input
                     type="password"
@@ -5842,7 +6215,9 @@ export default function App() {
                 )}
                 {nickError && <p className="text-xs text-amber-300">{nickError}</p>}
                 <p className="text-[11px] text-slate-400">
-                  Depois de travado, o nick não pode ser trocado neste aparelho.
+                  Nick novo pede criar senha. Nick que já é teu: digita a senha
+                  pra entrar neste aparelho. Esqueceu? O dono reseta no Painel
+                  do Dono. A senha nunca aparece no chat.
                 </p>
               </div>
             )}
@@ -6780,6 +7155,13 @@ export default function App() {
         onArrumarMundo={handleArrumarMundo}
         onIniciarModoMover={iniciarModoMover}
         onLimparSpawnDe={handleLimparSpawnDe}
+        espectador={espectador}
+        onAlternarEspectador={alternarEspectador}
+        evento={eventoAtivo}
+        onCriarEvento={criarEventoDono}
+        onEncerrarEvento={encerrarEventoDono}
+        onCancelarEvento={cancelarEventoDono}
+        onResetarSenha={resetarSenhaDono}
       />
     </div>
   );

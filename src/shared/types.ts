@@ -3646,6 +3646,8 @@ export interface PlayerState {
   speaking?: boolean;
   modo?: 'mundo' | 'bedwars' | 'oneblock';
   timeBedWars?: number;
+  /** Dono em modo espectador: invisível pros outros (15/12). */
+  espectador?: boolean;
 }
 
 export interface EstadoServidorOnline {
@@ -3718,6 +3720,7 @@ export type ClientMessage =
       heldBlock: number;
       offhandItem: number;
       armor?: ArmorLoadout;
+      espectador?: boolean;
     }
   | { type: 'player:skin'; name: string; skin: SkinConfig }
   | { type: 'block:set'; x: number; y: number; z: number; blockId: number }

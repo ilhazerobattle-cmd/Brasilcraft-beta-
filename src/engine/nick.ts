@@ -17,6 +17,8 @@ export interface LockedNick {
   pendenteSync?: boolean;
   /** Hash da senha/chave do dono (nunca a senha pura). */
   senhaHash?: string;
+  /** Nick já tem senha criada (entrar em outro aparelho pede a senha). */
+  temSenha?: boolean;
   /** Aviso do servidor quando a sincronização foi recusada. */
   syncErro?: string;
 }
@@ -45,6 +47,7 @@ export function loadLockedNick(): LockedNick | null {
       owner: Boolean(parsed.owner),
       pendenteSync: Boolean(parsed.pendenteSync) || undefined,
       senhaHash: typeof parsed.senhaHash === 'string' ? parsed.senhaHash : undefined,
+      temSenha: Boolean(parsed.temSenha) || undefined,
       syncErro: typeof parsed.syncErro === 'string' ? parsed.syncErro : undefined,
     };
   } catch {
