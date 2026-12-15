@@ -2611,6 +2611,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
   stampNavioPirata(blocks, cx, cz);
   stampCidadeFantasma(blocks, cx, cz);
   stampCavernaCristal(blocks, cx, cz);
+  stampBausGuardiao(blocks, cx, cz);
 
   return blocks;
 }
@@ -3258,6 +3259,37 @@ export const CAVERNA_CRISTAL = {
   entrada: { x: 38, z: 80 },
 };
 
+// BAU GUARDIAO (imagem do Gilberto, 15/12): 4 tipos lendarios, cada
+// um guardando um bau lendario trancado (so abre com a Chave do Bau
+// Guardiao na mao; forcar = modo furia). Ouro no Navio Pirata,
+// Cristal na Caverna de Cristal, Lava no pe do Vulcao, Sombrio na
+// Cidade Fantasma.
+export const BAUS_GUARDIAO = [
+  { tipo: 'ouro', nome: 'Baú Guardião de Ouro', bau: { x: 158, y: 17, z: -64 }, guarda: { x: 161, y: 17, z: -61 } },
+  { tipo: 'cristal', nome: 'Baú Guardião de Cristal', bau: { x: 38, y: 3, z: 116 }, guarda: { x: 35, y: 3, z: 113 } },
+  { tipo: 'lava', nome: 'Baú Guardião de Lava', bau: { x: -124, y: 19, z: 150 }, guarda: { x: -121, y: 19, z: 147 } },
+  { tipo: 'sombrio', nome: 'Baú Guardião Sombrio', bau: { x: -160, y: 20, z: 50 }, guarda: { x: -157, y: 20, z: 47 } },
+] as const;
+
+function stampBausGuardiao(blocks: Uint16Array, cx: number, cz: number) {
+  // Bau lendario no fundo do salao da Caverna de Cristal.
+  setLocal(blocks, cx, cz, 38, 3, 116, BLOCK_IDS.CHEST);
+  setLocal(blocks, cx, cz, 38, 4, 116, BLOCK_IDS.AIR);
+  // Santuario de lava no pe do Vulcao: plataforma de basalto/pedra
+  // vulcanica, bau no meio, pilares com lanternas.
+  for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+    for (let y = 14; y <= 17; y++) setLocal(blocks, cx, cz, -124 + dx, y, 150 + dz, BLOCK_IDS.BASALT);
+    setLocal(blocks, cx, cz, -124 + dx, 18, 150 + dz,
+      (Math.abs(dx) === 3 || Math.abs(dz) === 3) ? BLOCK_IDS.BASALT : BLOCK_IDS.PEDRA_PROFUNDA);
+    for (let y = 19; y <= 23; y++) setLocal(blocks, cx, cz, -124 + dx, y, 150 + dz, BLOCK_IDS.AIR);
+  }
+  for (const [px, pz] of [[-127, 147], [-121, 147], [-127, 153], [-121, 153]] as const) {
+    for (let y = 19; y <= 21; y++) setLocal(blocks, cx, cz, px, y, pz, BLOCK_IDS.BASALT);
+    setLocal(blocks, cx, cz, px, 22, pz, BLOCK_IDS.LANTERN);
+  }
+  setLocal(blocks, cx, cz, -124, 19, 150, BLOCK_IDS.CHEST);
+}
+
 function stampNavioPirata(blocks: Uint16Array, cx: number, cz: number) {
   const { x: cxNavio, z: czNavio } = NAVIO_PIRATA;
   // Casco: proa a leste (x+), popa a oeste. Convés em y16 (pisa y17).
@@ -3486,12 +3518,12 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Deserto de Areia', x: -230, z: -16, desc: 'Dunas, cactos e oásis escondido a oeste do sertão' },
   { name: 'Mirante da Serra', x: 2, z: 122, desc: 'Montanhas nevadas e araucárias' },
   { name: 'Pântano do Jacaré', x: 195, z: 175, desc: 'Pântano alagado com jacarés e capivaras' },
-  { name: 'Vulcão do Sertão', x: -170, z: 150, desc: 'Bioma vulcânico com lava, cratera e pedra vulcânica' },
+  { name: 'Vulcão do Sertão', x: -170, z: 150, desc: 'Bioma vulcânico: Baú Guardião de Lava no santuário ao pé do vulcão (leste)' },
   { name: 'Mina Abandonada', x: -50, z: 52, desc: 'Galeria subterrânea com minérios novos do Brasil' },
   { name: 'Farm da Vila Brasilis', x: -34, z: 31, desc: 'Cercado com vaca, porco, galinha e ovelha, do lado da plantação' },
-  { name: 'Navio Pirata', x: 168, z: -64, desc: 'Navio no mar com capitão fantasma e baú de ouro — cuidado!' },
-  { name: 'Caverna de Cristal', x: 38, z: 79, desc: 'Arco de cristal na praia: desce a rampa até o salão brilhante' },
-  { name: 'Cidade Fantasma do Sertão', x: -160, z: 58, desc: 'Cidade abandonada: de dia vazia, à noite loot raro e perigo' },
+  { name: 'Navio Pirata', x: 168, z: -64, desc: 'Navio no mar: Capitão Fantasma + Baú Guardião de Ouro (400 HP) guardando o baú lendário!' },
+  { name: 'Caverna de Cristal', x: 38, z: 79, desc: 'Arco de cristal na praia: Baú Guardião de Cristal guarda o baú lendário no salão' },
+  { name: 'Cidade Fantasma do Sertão', x: -160, z: 58, desc: 'Cidade abandonada: Baú Guardião Sombrio guarda o baú lendário; à noite loot raro' },
 ];
 
 /**

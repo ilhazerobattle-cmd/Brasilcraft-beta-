@@ -710,6 +710,7 @@ export const ITEM_IDS = {
   ESCUDO_CAIPIRA: 354,
   CRISTAL_ESTELAR: 355,
   ESPADA_CAPITAO: 356,
+  CHAVE_GUARDIAO: 357,
   // Itens do addon Sobrevivência no Oceano. IDs 655+ porque item e
   // bloco dividem o mesmo espaço numérico (chunk guarda 16 bits).
   VARA_PESCA: 655,
@@ -2077,6 +2078,10 @@ ITEM_DEFS[ITEM_IDS.ESPADA_CAPITAO] = {
   id: ITEM_IDS.ESPADA_CAPITAO, name: 'Espada do Capitão Fantasma', kind: 'sword', tier: 5,
   materialTier: 'diamond', damage: 8, miningSpeed: 1, placeable: false,
   previewColor: '#164e63', accentColor: '#67e8f9',
+};
+ITEM_DEFS[ITEM_IDS.CHAVE_GUARDIAO] = {
+  id: ITEM_IDS.CHAVE_GUARDIAO, name: 'Chave do Baú Guardião', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#f59e0b', accentColor: '#22d3ee',
 };
 ITEM_DEFS[ITEM_IDS.VARA_PESCA] = {
   id: ITEM_IDS.VARA_PESCA, name: 'Vara de Pesca', kind: 'material', tier: 0,

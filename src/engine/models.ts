@@ -4173,3 +4173,116 @@ export function createGuardiaoCaipiraModel(): GuardiaoCaipiraRig {
     },
   };
 }
+
+// BAU GUARDIAO (imagem do Gilberto, 15/12): golem chunky 2,8 blocos
+// de pedra escura + ouro + cristais brilhantes, olhos brilhantes,
+// escudo grande com coroa no braco esquerdo, rachaduras de energia.
+// Tipos: ouro (ciano), cristal (azul), lava (laranja), sombrio
+// (roxo). Modo furia: energia e olhos ficam vermelhos (imagem).
+export type BauGuardiaoTipo = 'ouro' | 'cristal' | 'lava' | 'sombrio';
+export interface BauGuardiaoRig {
+  group: THREE.Group;
+  animate: (elapsed: number, walking: boolean, hitFlash: boolean, attack: number, furia: boolean) => void;
+}
+const BAU_GUARDIAO_CORES: Record<BauGuardiaoTipo, { metal: string; energia: string; pedra: string }> = {
+  ouro: { metal: '#f59e0b', energia: '#22d3ee', pedra: '#4b5563' },
+  cristal: { metal: '#38bdf8', energia: '#67e8f9', pedra: '#475569' },
+  lava: { metal: '#ea580c', energia: '#f97316', pedra: '#3f3f46' },
+  sombrio: { metal: '#9333ea', energia: '#c084fc', pedra: '#312e3f' },
+};
+export function createBauGuardiaoModel(tipo: BauGuardiaoTipo): BauGuardiaoRig {
+  const cores = BAU_GUARDIAO_CORES[tipo];
+  const group = new THREE.Group();
+  const pedra = new THREE.MeshStandardMaterial({ color: cores.pedra, roughness: 0.95 });
+  const pedraEscura = new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 1 });
+  const metal = new THREE.MeshStandardMaterial({ color: cores.metal, emissive: cores.metal, emissiveIntensity: 0.35, roughness: 0.35, metalness: 0.55 });
+  const energia = new THREE.MeshBasicMaterial({ color: cores.energia });
+  const olho = new THREE.MeshBasicMaterial({ color: cores.energia });
+  const caixa = (pai: THREE.Object3D, sx: number, sy: number, sz: number, mat: THREE.Material,
+    x: number, y: number, z: number, rz = 0, rx = 0) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+    m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = true;
+    pai.add(m); return m;
+  };
+  const corpo = new THREE.Group(); group.add(corpo);
+  // Pernas grossas curtas + pes grandes (total ~2,8 blocos)
+  const pernas: THREE.Group[] = [];
+  for (const sx of [-1, 1]) {
+    const quadril = new THREE.Group(); quadril.position.set(sx * 0.34, 0.95, 0); corpo.add(quadril);
+    caixa(quadril, 0.58, 0.85, 0.62, pedra, 0, -0.42, 0);
+    caixa(quadril, 0.62, 0.18, 0.66, metal, 0, -0.68, 0);
+    caixa(quadril, 0.66, 0.22, 0.85, pedraEscura, 0, -0.86, 0.1);
+    caixa(quadril, 0.1, 0.5, 0.05, energia, sx * 0.18, -0.4, 0.32);
+    pernas.push(quadril);
+  }
+  // Tronco largo em camadas com rachaduras de energia
+  caixa(corpo, 1.3, 0.4, 0.85, pedraEscura, 0, 1.12, 0);
+  caixa(corpo, 1.45, 0.62, 0.92, pedra, 0, 1.58, 0);
+  caixa(corpo, 1.55, 0.5, 0.98, pedra, 0, 2.05, 0);
+  caixa(corpo, 1.58, 0.16, 1.0, metal, 0, 1.3, 0);
+  caixa(corpo, 0.34, 0.34, 0.08, energia, 0, 1.95, 0.5, Math.PI / 4);
+  caixa(corpo, 0.09, 0.7, 0.05, energia, -0.45, 1.7, 0.48, 0.35);
+  caixa(corpo, 0.09, 0.6, 0.05, energia, 0.5, 1.62, 0.48, -0.3);
+  caixa(corpo, 0.7, 0.09, 0.05, energia, 0.1, 1.42, 0.48, 0.15);
+  // Ombreiras grandes de metal
+  for (const sx of [-1, 1]) {
+    caixa(corpo, 0.62, 0.42, 0.78, metal, sx * 0.92, 2.28, 0);
+    caixa(corpo, 0.5, 0.2, 0.66, pedraEscura, sx * 0.92, 2.55, 0);
+  }
+  // Cabeca: elmo de pedra/metal, olhos brilhantes, coroa de metal
+  const cabeca = new THREE.Group(); cabeca.position.set(0, 2.42, 0); corpo.add(cabeca);
+  caixa(cabeca, 0.62, 0.52, 0.6, pedra, 0, 0.12, 0);
+  caixa(cabeca, 0.68, 0.2, 0.66, metal, 0, 0.42, 0);
+  for (const dx of [-0.22, 0, 0.22]) caixa(cabeca, 0.13, 0.2, 0.13, metal, dx, 0.6, 0);
+  caixa(cabeca, 0.15, 0.09, 0.05, olho, -0.16, 0.16, 0.31);
+  caixa(cabeca, 0.15, 0.09, 0.05, olho, 0.16, 0.16, 0.31);
+  caixa(cabeca, 0.34, 0.08, 0.05, pedraEscura, 0, -0.06, 0.31);
+  caixa(cabeca, 0.08, 0.3, 0.05, energia, 0, 0.28, 0.31);
+  // Bracos enormes; esquerdo carrega o escudo com coroa (imagem)
+  const bracos: THREE.Group[] = [];
+  for (const sx of [-1, 1]) {
+    const ombro = new THREE.Group(); ombro.position.set(sx * 0.95, 2.18, 0); corpo.add(ombro);
+    caixa(ombro, 0.55, 0.85, 0.6, pedra, sx * 0.08, -0.45, 0);
+    caixa(ombro, 0.6, 0.2, 0.65, metal, sx * 0.08, -0.85, 0);
+    caixa(ombro, 0.62, 0.55, 0.66, pedraEscura, sx * 0.1, -1.2, 0.02);
+    caixa(ombro, 0.09, 0.65, 0.05, energia, sx * 0.08, -0.5, 0.32, sx * 0.25);
+    if (sx < 0) {
+      const escudo = new THREE.Group(); escudo.position.set(-0.48, -1.05, 0.18); ombro.add(escudo);
+      caixa(escudo, 0.95, 1.25, 0.14, metal, 0, 0, 0);
+      caixa(escudo, 0.78, 1.08, 0.16, pedraEscura, 0, 0, 0.01);
+      // Coroa desenhada no escudo
+      caixa(escudo, 0.5, 0.14, 0.05, metal, 0, -0.12, 0.11);
+      for (const dx of [-0.2, 0, 0.2]) caixa(escudo, 0.13, 0.3, 0.05, metal, dx, 0.08, 0.11);
+      caixa(escudo, 0.16, 0.16, 0.05, energia, 0, -0.38, 0.11, Math.PI / 4);
+    }
+    bracos.push(ombro);
+  }
+  // Cristais brotando das costas/ombros
+  for (const [x, y, z, rz] of [[-0.5, 2.5, -0.4, 0.4], [0.45, 2.62, -0.42, -0.35], [0, 2.35, -0.52, 0.1]] as const) {
+    caixa(corpo, 0.2, 0.55, 0.2, energia, x, y, z, rz);
+  }
+  let furiaAtual = false;
+  return {
+    group,
+    animate(elapsed, walking, hitFlash, attack, furia) {
+      if (furia !== furiaAtual) {
+        furiaAtual = furia;
+        energia.color.set(furia ? '#ef4444' : cores.energia);
+        olho.color.set(furia ? '#fca5a5' : cores.energia);
+        metal.emissiveIntensity = furia ? 0.9 : 0.35;
+      }
+      const passo = walking ? Math.sin(elapsed * (furia ? 7 : 4.6)) : 0;
+      pernas[0].rotation.x = passo * 0.5;
+      pernas[1].rotation.x = -passo * 0.5;
+      bracos[0].rotation.x = -passo * 0.35 - attack * 1.5;
+      bracos[1].rotation.x = passo * 0.35 - attack * 2.1;
+      corpo.position.y = walking ? Math.abs(Math.sin(elapsed * (furia ? 7 : 4.6))) * 0.07 : Math.sin(elapsed * 1.6) * 0.025;
+      corpo.rotation.z = passo * 0.045;
+      cabeca.rotation.y = walking ? 0 : Math.sin(elapsed * 0.7) * 0.28;
+      pedra.emissive.set(hitFlash ? '#ffffff' : '#000000');
+      pedra.emissiveIntensity = hitFlash ? 0.85 : 0;
+      const pulso = 1 + Math.sin(elapsed * (furia ? 9 : 3)) * 0.05;
+      corpo.scale.set(pulso, 1, pulso);
+    },
+  };
+}

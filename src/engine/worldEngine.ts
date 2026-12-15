@@ -71,6 +71,9 @@ import {
   createNightMobModel,
   createGuardiaoCaipiraModel,
   type GuardiaoCaipiraRig,
+  createBauGuardiaoModel,
+  type BauGuardiaoRig,
+  type BauGuardiaoTipo,
   REI_BOITATA_ESCALA,
   createShipwreckModel,
   createSoccerBallModel,
@@ -113,6 +116,7 @@ import {
   NAVIO_PIRATA,
   CIDADE_FANTASMA,
   CAVERNA_CRISTAL,
+  BAUS_GUARDIAO,
   WORLD_Y_MIN,
 } from './noise.ts';
 import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, JACARE_SPAWNS, type NpcProfile } from './npcs.ts';
@@ -1009,6 +1013,19 @@ export class BrasilWorldEngine {
     aggroJogadorAte: number; hitFlashUntil: number; ataqueAnim: number;
     vagarTimer: number; targetX: number; targetZ: number;
   }[] = [];
+  // Baus Guardioes lendarios (imagem do Gilberto): 4 tipos guardando
+  // bau trancado; so abre com a Chave do Bau Guardiao na mao (dropa
+  // ao derrotar); forcar o bau = modo furia vermelho.
+  private bauGuardioes: {
+    rig: BauGuardiaoRig; tipo: BauGuardiaoTipo; nome: string;
+    x: number; y: number; z: number; yaw: number;
+    hp: number; maxHp: number; dano: number;
+    bau: { x: number; y: number; z: number };
+    casa: { x: number; y: number; z: number };
+    attackCd: number; hitFlashUntil: number; ataqueAnim: number;
+    furiaAte: number; provocadoAte: number; avisado: boolean;
+  }[] = [];
+  private bauGuardiaoRespawn = new Map<string, number>();
   private obAldeao: { rig: CharacterRig; x: number; y: number; z: number; nome: string; papel: string } | null = null;
   private capybaras: {
     rig: ReturnType<typeof createCapybaraModel>;
@@ -5171,6 +5188,7 @@ export class BrasilWorldEngine {
   }
 
   public abrirBau(bauKey: string): void {
+    if (!this.tentarAbrirBauGuardiao(bauKey)) return;
     this.semearLootPirataCristal(bauKey);
     this.semearLootDaMina(bauKey);
     this.semearLivroNasCasas(bauKey);
@@ -9556,6 +9574,28 @@ export class BrasilWorldEngine {
     }
     if (hitAnimal && (!hitMob || bestAnimalDist < bestDist)) {
       return this.atacarAnimal(hitAnimal);
+    }
+    // Bau Guardiao: bater provoca furia e ele defende o bau.
+    if (this.dimension === 'overworld' && !this.servidor) {
+      for (const g of this.bauGuardioes) {
+        const mx = g.x - eyeX;
+        const my = g.y + 1.6 - eyeY;
+        const mz = g.z - eyeZ;
+        const d = Math.hypot(mx, my, mz);
+        if (d > 4.4 || d < 0.1) continue;
+        const dot = (mx * fx + my * fy + mz * fz) / d;
+        if (dot > 0.55 && (!hitMob || d < bestDist)) {
+          this.attackCooldown = 0.34;
+          this.handSwing = 1.0;
+          this.addExhaustion(0.1);
+          const toolG = getItemInfo(this.heldBlock);
+          let dmgG = toolG?.damage ?? 2;
+          if (performance.now() < this.potionForcaUntil) dmgG = Math.round(dmgG * 2);
+          this.gastarDurabilidade(this.heldBlock);
+          this.baterBauGuardiao(g, dmgG);
+          return true;
+        }
+      }
     }
     // Guardiao Caipira: bater nele provoca (ele so ataca quem
     // atacar primeiro). Vale o alvo mais perto na mira.
@@ -13959,6 +13999,7 @@ export class BrasilWorldEngine {
         this.updateWorldProps(dtEnt, elapsed);
         this.updateNightMobs(dtEnt, elapsed, daylight);
         this.updateGuardioes(dtEnt, elapsed);
+        this.updateBauGuardioes(dtEnt, elapsed);
         this.updatePirataCristal(dtEnt, daylight);
       }
       this.updatePlantacoes(dt);
@@ -15832,6 +15873,212 @@ export class BrasilWorldEngine {
       }, 60000);
     } else {
       this.callbacks.onPlayerStatusMsg?.('🌾 O Guardião Caipira ficou agressivo! Ele só ataca quem provoca primeiro — se afasta que ele acalma.');
+    }
+  }
+
+  // ===== BAU GUARDIAO (imagem do Gilberto, 15/12) =====
+  private static BAU_GUARDIAO_STATS: Record<BauGuardiaoTipo, { hp: number; dano: number }> = {
+    ouro: { hp: 400, dano: 15 },
+    cristal: { hp: 340, dano: 13 },
+    lava: { hp: 460, dano: 17 },
+    sombrio: { hp: 380, dano: 14 },
+  };
+
+  private temChaveGuardiaoNaMao(): boolean {
+    return this.heldBlock === ITEM_IDS.CHAVE_GUARDIAO
+      || this.offhandItem === ITEM_IDS.CHAVE_GUARDIAO;
+  }
+
+  /** Bau lendario trancado: so abre com a chave na mao. Forcar sem
+   *  chave acorda o MODO FURIA do guardiao daquele bau. */
+  private tentarAbrirBauGuardiao(bauKey: string): boolean {
+    const partes = bauKey.split(':');
+    if (partes[0] !== 'overworld' || !partes[1]) return true;
+    const [x, y, z] = partes[1].split(',').map(Number);
+    const site = BAUS_GUARDIAO.find((s) => s.bau.x === x && s.bau.y === y && s.bau.z === z);
+    if (!site) return true;
+    if (this.creativeMode || this.temChaveGuardiaoNaMao()) {
+      this.semearLootBauGuardiao(bauKey, site.tipo);
+      this.callbacks.onPlayerStatusMsg?.(`🔑 A Chave do Baú Guardião destrancou o baú lendário do ${site.nome}!`);
+      return true;
+    }
+    const g = this.bauGuardioes.find((b) => b.tipo === site.tipo);
+    if (g) {
+      g.furiaAte = performance.now() + 30000;
+      g.provocadoAte = performance.now() + 30000;
+      soundEngine.playHitMob();
+    }
+    this.callbacks.onPlayerStatusMsg?.(
+      `🔒 BAÚ LENDÁRIO TRANCADO! Só abre com a Chave do Baú Guardião na mão — derrota o ${site.nome} pra pegar a chave. Ele entrou em MODO FÚRIA! 🔥`);
+    return false;
+  }
+
+  private semearLootBauGuardiao(bauKey: string, tipo: BauGuardiaoTipo): void {
+    const chave = `brasilcraft_bau_guardiao_${this.worldId}`;
+    let semeados: string[] = [];
+    try {
+      const raw = localStorage.getItem(chave);
+      if (raw) semeados = JSON.parse(raw) as string[];
+    } catch { /* segue */ }
+    if (semeados.includes(bauKey)) return;
+    semeados.push(bauKey);
+    try { localStorage.setItem(chave, JSON.stringify(semeados)); } catch { /* cheio */ }
+    const atual = { ...(this.bausGuardados.get(bauKey) || {}) };
+    const por = (id: number, qtd: number) => { atual[id] = (atual[id] || 0) + qtd; };
+    por(ITEM_IDS.DIAMOND, tipo === 'lava' ? 8 : 6);
+    por(ITEM_IDS.EMERALD, 6);
+    por(ITEM_IDS.GOLD_COIN, 120);
+    por(ITEM_IDS.GOLD_INGOT, 10);
+    por(ITEM_IDS.MACA_DOURADA, 3);
+    por(ITEM_IDS.POCAO_CURAR, 2);
+    if (tipo === 'ouro') { por(ITEM_IDS.PEITORAL_DOURADO_LENDARIO, 1); por(ITEM_IDS.CRISTAL_ESTELAR, 4); }
+    if (tipo === 'cristal') { por(ITEM_IDS.CRISTAL_ESTELAR, 10); por(ITEM_IDS.TOPAZ, 6); }
+    if (tipo === 'lava') { por(ITEM_IDS.ESPADA_LENDARIA_TROVAO, 1); por(ITEM_IDS.CRISTAL_ESTELAR, 4); }
+    if (tipo === 'sombrio') { por(ITEM_IDS.ESPADA_CAPITAO, 1); por(ITEM_IDS.CRISTAL_ESTELAR, 6); }
+    this.bausGuardados.set(bauKey, atual);
+    this.salvarBaus();
+  }
+
+  private baterBauGuardiao(g: (typeof this.bauGuardioes)[number], dmg: number) {
+    g.hp -= dmg;
+    g.hitFlashUntil = performance.now() + 220;
+    g.provocadoAte = performance.now() + 30000;
+    if (g.hp < g.maxHp * 0.35) g.furiaAte = Math.max(g.furiaAte, performance.now() + 20000);
+    soundEngine.playHitMob();
+    if (g.hp <= 0) {
+      this.scene.remove(g.rig.group);
+      this.bauGuardioes = this.bauGuardioes.filter((x) => x !== g);
+      this.bauGuardiaoRespawn.set(g.tipo, performance.now() + 5 * 60 * 1000);
+      this.spawnDroppedItem(ITEM_IDS.CHAVE_GUARDIAO, 1, g.x, g.y + 1.4, g.z, 0.15, 2.6, 0.1, true);
+      this.spawnDroppedItem(ITEM_IDS.DIAMOND, 3, g.x, g.y + 1.2, g.z, -0.2, 2.4, -0.1, true);
+      this.spawnDroppedItem(ITEM_IDS.GOLD_COIN, 50, g.x, g.y + 1.6, g.z, 0.1, 2.8, -0.15, true);
+      this.callbacks.onPlayerStatusMsg?.(
+        `👑 ${g.nome} DERROTADO! Ele dropou a Chave do Baú Guardião — pega, bota na mão e abre o baú lendário!`);
+    } else {
+      this.callbacks.onPlayerStatusMsg?.(
+        `💎 ${g.nome}: ${Math.max(0, Math.ceil(g.hp))}/${g.maxHp} HP — ele protege o baú lendário!`);
+    }
+  }
+
+  private updateBauGuardioes(dt: number, elapsed: number) {
+    if (this.menuOpen) return;
+    const agora = performance.now();
+    // Nasce quando o jogador chega perto do posto (leve: max 1 por
+    // tipo, e so anima de perto).
+    if (this.dimension === 'overworld' && !this.servidor) {
+      for (const site of BAUS_GUARDIAO) {
+        if (this.bauGuardioes.some((g) => g.tipo === site.tipo)) continue;
+        if (agora < (this.bauGuardiaoRespawn.get(site.tipo) || 0)) continue;
+        const d = Math.hypot(this.pos.x - site.bau.x, this.pos.z - site.bau.z);
+        if (d > 48) continue;
+        const stats = BrasilWorldEngine.BAU_GUARDIAO_STATS[site.tipo];
+        const rig = createBauGuardiaoModel(site.tipo);
+        rig.group.position.set(site.guarda.x, site.guarda.y, site.guarda.z);
+        this.scene.add(rig.group);
+        this.bauGuardioes.push({
+          rig, tipo: site.tipo, nome: site.nome,
+          x: site.guarda.x, y: site.guarda.y, z: site.guarda.z, yaw: 0,
+          hp: stats.hp, maxHp: stats.hp, dano: stats.dano,
+          bau: { ...site.bau }, casa: { ...site.guarda },
+          attackCd: 0, hitFlashUntil: 0, ataqueAnim: 0,
+          furiaAte: 0, provocadoAte: 0, avisado: false,
+        });
+      }
+    }
+    for (const g of this.bauGuardioes) {
+      const distJogador = Math.hypot(this.pos.x - g.x, this.pos.z - g.z);
+      const visivel = this.dimension === 'overworld' && !this.servidor && distJogador < this.distanciaCulling;
+      g.rig.group.visible = visivel;
+      if (!visivel) continue;
+      g.attackCd = Math.max(0, g.attackCd - dt);
+      g.ataqueAnim = Math.max(0, g.ataqueAnim - dt * 2.0);
+      const furia = agora < g.furiaAte;
+      const distBauJogador = Math.hypot(this.pos.x - g.bau.x, this.pos.z - g.bau.z);
+      if (!g.avisado && distBauJogador < 16) {
+        g.avisado = true;
+        this.callbacks.onPlayerStatusMsg?.(
+          `💎 ${g.nome} (${g.maxHp} HP) guarda o baú lendário! Sem a chave na mão, ele ataca quem chega perto.`);
+      }
+      // Alvo: monstro perto do bau, ou jogador sem chave perto do
+      // bau / que provocou / forcou o bau (furia).
+      let alvoMob: NightMobEntity | null = null;
+      let melhorMob = 14;
+      for (const m of this.mobs) {
+        if (m.kind !== 'zombie' && m.kind !== 'skeleton' && m.kind !== 'spider' && m.kind !== 'sombra') continue;
+        const dBau = Math.hypot(m.x - g.bau.x, m.z - g.bau.z);
+        const dG = Math.hypot(m.x - g.x, m.z - g.z);
+        if (dBau < 12 && dG < melhorMob) { melhorMob = dG; alvoMob = m; }
+      }
+      const jogadorAlvo = !this.morto && !this.creativeMode && !this.modoEspectador
+        && !this.temChaveGuardiaoNaMao()
+        && (agora < g.provocadoAte || distBauJogador < 9)
+        && distJogador < 40;
+      let destinoX = g.casa.x;
+      let destinoZ = g.casa.z;
+      let velocidade = furia ? 3.4 : 1.9; // lento, furia mais rapido
+      let andando = false;
+      if (jogadorAlvo) {
+        destinoX = this.pos.x; destinoZ = this.pos.z;
+        velocidade = furia ? 4.4 : 3.1;
+        if (distJogador < 2.9 && Math.abs(this.pos.y - g.y) < 3 && g.attackCd <= 0 && this.damageCooldown <= 0) {
+          g.attackCd = furia ? 0.95 : 1.25;
+          g.ataqueAnim = 1;
+          this.damageCooldown = 0.65;
+          const rawDmg = g.dano + (furia ? 3 : 0);
+          if (this.escudoBloqueiaDeFrente(g.x - this.pos.x, g.z - this.pos.z)) {
+            soundEngine.playShieldBlock();
+            const blocked = Math.max(0, Math.floor(rawDmg * 0.2));
+            if (blocked > 0) this.applyPlayerDamage(blocked, `O ${g.nome} te derrotou defendendo o baú lendário! 💎`);
+            this.callbacks.onPlayerStatusMsg?.('🛡️ Escudo bloqueou o golpe do Baú Guardião!');
+          } else {
+            const def = this.getTotalDefense();
+            const finalDmg = Math.max(1, Math.round(rawDmg * (1 - Math.min(0.75, def * 0.042))));
+            this.applyPlayerDamage(finalDmg, `O ${g.nome} te derrotou defendendo o baú lendário! 💎`);
+          }
+          const kb = 8;
+          const dx = (this.pos.x - g.x) / Math.max(0.1, distJogador);
+          const dz = (this.pos.z - g.z) / Math.max(0.1, distJogador);
+          this.vel.x += dx * kb; this.vel.z += dz * kb;
+          this.vel.y = Math.max(this.vel.y, 4.5);
+          soundEngine.playHitMob();
+        }
+      } else if (alvoMob) {
+        destinoX = alvoMob.x; destinoZ = alvoMob.z;
+        velocidade = furia ? 4.0 : 2.9;
+        if (melhorMob < 3.0 && g.attackCd <= 0) {
+          g.attackCd = 1.0;
+          g.ataqueAnim = 1;
+          this.aplicarDanoMob(alvoMob, g.dano);
+          soundEngine.playHitMob();
+        }
+      }
+      const dx = destinoX - g.x;
+      const dz = destinoZ - g.z;
+      const dist = Math.hypot(dx, dz);
+      const parar = jogadorAlvo || alvoMob ? 2.2 : 0.4;
+      if (dist > parar) {
+        g.yaw = Math.atan2(dx, dz);
+        const passo = Math.min(dist - parar + 0.4, velocidade * dt);
+        const nx = g.x + (dx / dist) * passo;
+        const nz = g.z + (dz / dist) * passo;
+        const stepY = this.tryEntityStepY(nx, nz, g.y, g.y, 0.42, { atualX: g.x, atualZ: g.z });
+        if (stepY !== null) { g.x = nx; g.z = nz; g.y = stepY; andando = true; }
+        else {
+          const slideX = this.tryEntityStepY(nx, g.z, g.y, g.y, 0.42, { atualX: g.x, atualZ: g.z });
+          const slideZ = slideX === null ? this.tryEntityStepY(g.x, nz, g.y, g.y, 0.42, { atualX: g.x, atualZ: g.z }) : null;
+          if (slideX !== null) { g.x = nx; g.y = slideX; andando = true; }
+          else if (slideZ !== null) { g.z = nz; g.y = slideZ; andando = true; }
+        }
+      } else if (jogadorAlvo || alvoMob) {
+        g.yaw = Math.atan2(dx, dz);
+      } else {
+        // Parado guardando: encara quem chega perto do bau.
+        g.yaw = Math.atan2(this.pos.x - g.x, this.pos.z - g.z);
+      }
+      if (andando) g.y = this.getWalkableGroundYStrict(g.x, g.z, g.y) ?? g.y;
+      g.rig.group.position.set(g.x, g.y, g.z);
+      g.rig.group.rotation.y = g.yaw;
+      g.rig.animate(elapsed, andando, agora < g.hitFlashUntil, g.ataqueAnim, furia);
     }
   }
 
