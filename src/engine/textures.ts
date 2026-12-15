@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { criarAguaAnimada, criarAguaEscorrendoAnimada, criarLavaAnimada } from './aguaLavaTexturas.ts';
 import { BLOCK_IDS, ITEM_IDS, ehCabecaPistao, ehFunil, ehFioBrasaViva, ehPistao, ehPlacaPressao, ehTelhado, ehTelhadoNovo, infoPistao, infoTelhadoNovo, placaPressaoBase, telhadoBase } from '../shared/types.ts';
 
 // 16x16 grid of 16x16 pixel tiles = 256x256 texture atlas
@@ -639,6 +640,8 @@ export interface WorldMaterials {
   // fora do atlas para andar devagar sem mexer nos outros blocos.
   lavaMaterial: THREE.MeshLambertMaterial;
   lavaTexture: THREE.CanvasTexture;
+  /** Anima agua/lava por quadros (texturas Minetest CC BY-SA 3.0). */
+  animarAguaLava: (elapsed: number, velocidade: number) => void;
   glassMaterial: THREE.MeshLambertMaterial;
 }
 
@@ -1019,15 +1022,22 @@ export function createWorldMaterials(
     return 'rgba(0,0,0,0)';
   });
 
-  // Água estilo Minecraft: azul #4c79d4 com listras de onda mais claras,
-  // como a água do Minecraft (faixas horizontais que lembram ondas).
+  // Água igual Minecraft (15/12, pedido do Gilberto: nada de agua
+  // quebrada/listra feia em lugar nenhum): azul calmo com ondinhas
+  // claras ESPARSAS e quebradas pelo ruido, sem faixa branca repetida
+  // de tapete. Mesmo desenho da textura da superficie (32x32 abaixo).
   drawTile(ctx, TILE_INDEX.WATER, (x, y) => {
-    const onda = Math.sin((x / 16) * Math.PI * 4 + Math.floor(y / 4) * 1.7);
-    const faixa = (y + Math.round(onda)) % 4;
-    if (faixa === 0 && noiseByte(x, y, 106) > 0.2) return '#bfe0ff'; // crista da onda
-    if (faixa === 1) return '#9ac2f2';
-    const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 19);
-    return r > 0.62 ? '#577fd6' : '#4c79d4';
+    const bx = Math.floor(x / 2) * 2;
+    const by = Math.floor(y / 2) * 2;
+    const mancha = noiseByte(Math.floor(bx / 4), Math.floor(by / 4), 19);
+    const onda = Math.sin((x / 16) * Math.PI * 2 + mancha * 3.2) * 1.1;
+    const faixa = ((y + onda) % 8 + 8) % 8;
+    const quebra = noiseByte(bx, by, 41);
+    if (faixa < 1 && quebra > 0.62) return '#a8c8f4'; // crista rara
+    if (faixa < 2 && quebra > 0.45) return '#7aa8ec'; // ondina clara
+    if (mancha > 0.72) return '#4a82e0';
+    if (mancha < 0.28) return '#3868cc';
+    return '#4078dc';
   });
 
   drawTile(ctx, TILE_INDEX.GLASS, (x, y) => {
@@ -2556,12 +2566,17 @@ export function createWorldMaterials(
   // mais clara) — UV/mesher não mudam, jogo continua claro e natural.
   if (oceano) {
     drawTile(ctx, TILE_INDEX.WATER, (x, y) => {
-      const onda = Math.sin((x / 16) * Math.PI * 4 + Math.floor(y / 4) * 1.7);
-      const faixa = (y + Math.round(onda)) % 4;
-      if (faixa === 0 && noiseByte(x, y, 106) > 0.2) return '#ecfeff';
-      if (faixa === 1) return '#a5f3fc';
-      const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 19);
-      return r > 0.62 ? '#22d3ee' : '#06b6d4';
+      const bx = Math.floor(x / 2) * 2;
+      const by = Math.floor(y / 2) * 2;
+      const mancha = noiseByte(Math.floor(bx / 4), Math.floor(by / 4), 19);
+      const onda = Math.sin((x / 16) * Math.PI * 2 + mancha * 3.2) * 1.1;
+      const faixa = ((y + onda) % 8 + 8) % 8;
+      const quebra = noiseByte(bx, by, 41);
+      if (faixa < 1 && quebra > 0.62) return '#c8f7fb';
+      if (faixa < 2 && quebra > 0.45) return '#6fe0ee';
+      if (mancha > 0.72) return '#17c2d8';
+      if (mancha < 0.28) return '#0a9db8';
+      return '#0fb5cf';
     });
     drawTile(ctx, TILE_INDEX.SAND, (x, y) => {
       const r = noiseByte(x, y, 603);
@@ -2596,125 +2611,39 @@ export function createWorldMaterials(
     vertexColors: true,
   });
 
-  // Água cor do Minecraft (#3f76e4) COM ondas de verdade: textura própria
-  // de 32x32 (fora do atlas, para poder repetir e deslocar sem mexer nos
-  // outros blocos) com listras claras onduladas. Antes o material era só
-  // a cor chapada, sem map — a listra desenhada no atlas nunca aparecia e
-  // a superfície ficava parada. O motor desloca o offset desta textura a
-  // cada frame (atualizarOndasAgua), então as ondinhas andam no mar, no
-  // rio, nas lagoas e nos canais. Custo: uma texturinha, nada por frame
-  // além de dois números — leve para o Moto G9.
-  const waterCanvas = document.createElement('canvas');
-  waterCanvas.width = 32;
-  waterCanvas.height = 32;
-  const wctx = waterCanvas.getContext('2d')!;
-  for (let py = 0; py < 32; py++) {
-    for (let px = 0; px < 32; px++) {
-      // Faixas onduladas: a altura da listra sobe e desce com o x, e o
-      // padrão fecha nas bordas (32 é múltiplo do período) para repetir
-      // sem costura quando a textura anda.
-      const onda = Math.sin((px / 32) * Math.PI * 4) * 1.6;
-      const faixa = ((py + onda) % 8 + 8) % 8;
-      let cor: string;
-      if (oceano) {
-        if (faixa < 1.1 && noiseByte(px, py, 41) > 0.25) cor = '#ecfeff';
-        else if (faixa < 2.2) cor = '#a5f3fc';
-        else if (faixa < 3.1) cor = '#22d3ee';
-        else cor = noiseByte(px, py, 19) > 0.6 ? '#06b6d4' : '#0891b2';
-      } else if (faixa < 1.1 && noiseByte(px, py, 41) > 0.25) cor = '#bfe0ff';
-      else if (faixa < 2.2) cor = '#9ac2f2';
-      else if (faixa < 3.1) cor = '#5b8def';
-      else cor = noiseByte(px, py, 19) > 0.6 ? '#577fd6' : '#4c79d4';
-      wctx.fillStyle = cor;
-      wctx.fillRect(px, py, 1, 1);
-    }
-  }
-  const waterTexture = new THREE.CanvasTexture(waterCanvas);
-  waterTexture.colorSpace = THREE.SRGBColorSpace;
-  waterTexture.wrapS = THREE.RepeatWrapping;
-  waterTexture.wrapT = THREE.RepeatWrapping;
-  waterTexture.magFilter = THREE.NearestFilter;
-  waterTexture.minFilter = THREE.NearestMipmapLinearFilter;
+  // Agua e lava ANIMADAS estilo Minecraft (15/12, pedido do Gilberto:
+  // procurar textura no GitHub e botar no jogo + lava tambem).
+  // Fonte: Minetest Game (luanti-org/minetest_game), midias CC BY-SA
+  // 3.0 — agua de RealBadAngel, lava de BlockMen. Credito completo em
+  // THIRD_PARTY_LICENSES.md e em aguaLavaTexturas.ts. Oceano Tropical
+  // recolore a mesma agua pra turquesa claro. Animacao por quadros
+  // 16x16 igual Minecraft, sem emenda e leve pro Moto G9.
+  const aguaAnimada = criarAguaAnimada(oceano);
+  const aguaEscorrendoAnimada = criarAguaEscorrendoAnimada(oceano);
+  const lavaAnimada = criarLavaAnimada();
+  const waterTexture = aguaAnimada.texture;
   waterTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  waterTexture.needsUpdate = true;
+  const lavaTexture = lavaAnimada.texture;
+  lavaTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
   const waterMaterial = new THREE.MeshLambertMaterial({
     map: waterTexture,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.8,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
 
-  // Água que cai no buraco / escorre: mesmo azul e transparência da
-  // água calma, mas sem textura de ondas (pedido do Gilberto).
+  // Agua caindo/escorrendo (cachoeira, buraco): textura animada
+  // propria de agua escorrendo, igual Minecraft — nada de azul liso
+  // quebrado.
   const waterFlowMaterial = new THREE.MeshLambertMaterial({
-    color: oceano ? 0x06b6d4 : 0x4c79d4,
+    map: aguaEscorrendoAnimada.texture,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.8,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-
-  // Lava estilo Minecraft, desenhada por nós: crosta vermelho-escura
-  // rachada, laranja vivo, veios amarelos quentes e bolhinhas claras.
-  // Textura própria 32x32 (fora do atlas, igual à da água) para o
-  // motor deslocar o offset bem devagar — a lava parece borbulhar e
-  // escorrer sem custo por frame. O padrão usa ruído em grade grossa
-  // (células de 4px) para as manchas ficarem grandes e legíveis, e
-  // fecha nas bordas usando coordenadas espelhadas (sem costura).
-  const lavaCanvas = document.createElement('canvas');
-  lavaCanvas.width = 32;
-  lavaCanvas.height = 32;
-  const lctx = lavaCanvas.getContext('2d')!;
-  // Ruído de valor que FECHA nas bordas (grade com volta): manchas
-  // orgânicas de crosta e lava quente sem costura e sem desenho
-  // repetido de tapete quando a textura repete no mar de lava.
-  const ruidoFechado = (px: number, py: number, celulas: number, seed: number) => {
-    const gx = (px / 32) * celulas;
-    const gy = (py / 32) * celulas;
-    const x0 = Math.floor(gx);
-    const y0 = Math.floor(gy);
-    const fx = gx - x0;
-    const fy = gy - y0;
-    const suave = (t: number) => t * t * (3 - 2 * t);
-    const canto = (cx: number, cy: number) =>
-      noiseByte(((cx % celulas) + celulas) % celulas, ((cy % celulas) + celulas) % celulas, seed);
-    const topo = canto(x0, y0) + (canto(x0 + 1, y0) - canto(x0, y0)) * suave(fx);
-    const base = canto(x0, y0 + 1) + (canto(x0 + 1, y0 + 1) - canto(x0, y0 + 1)) * suave(fx);
-    return topo + (base - topo) * suave(fy);
-  };
-  // Manchas PIXELADAS em blocos de 2x2 (igual Minecraft): a versao
-  // anterior interpolava o ruido pixel a pixel e virava um degrade
-  // liso amarelo/laranja que o Gilberto achou "muito estranha".
-  // Agora cada mancha tem borda dura, crosta vermelha escura de
-  // verdade e amarelo so nos pontos mais quentes (sem branco).
-  for (let py = 0; py < 32; py++) {
-    for (let px = 0; px < 32; px++) {
-      const bx = Math.floor(px / 2) * 2;
-      const by = Math.floor(py / 2) * 2;
-      const mancha = ruidoFechado(bx, by, 4, 61) * 0.62 + ruidoFechado(bx, by, 8, 63) * 0.38;
-      const detalhe = noiseByte(bx, by, 62);
-      let cor: string;
-      if (mancha > 0.84) cor = detalhe > 0.35 ? '#facc15' : '#fb923c'; // ponto mais quente
-      else if (mancha > 0.68) cor = detalhe > 0.5 ? '#fb923c' : '#f97316';
-      else if (mancha < 0.26) cor = detalhe > 0.5 ? '#7f1d1d' : '#991b1b'; // crosta escura
-      else if (mancha < 0.44) cor = detalhe > 0.5 ? '#b91c1c' : '#dc2626';
-      else cor = detalhe > 0.55 ? '#ea580c' : '#f97316';
-      // Rachadura da crosta: faixa fina onde a mancha cruza o limiar.
-      if (mancha >= 0.42 && mancha < 0.47 && detalhe > 0.3) cor = '#f97316';
-      lctx.fillStyle = cor;
-      lctx.fillRect(px, py, 1, 1);
-    }
-  }
-  const lavaTexture = new THREE.CanvasTexture(lavaCanvas);
-  lavaTexture.colorSpace = THREE.SRGBColorSpace;
-  lavaTexture.wrapS = THREE.RepeatWrapping;
-  lavaTexture.wrapT = THREE.RepeatWrapping;
-  lavaTexture.magFilter = THREE.NearestFilter;
-  lavaTexture.minFilter = THREE.NearestMipmapLinearFilter;
-  lavaTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  lavaTexture.needsUpdate = true;
 
   // Lava brilha sozinha (emissive com a própria textura): o mar de
   // lava, o lago do vulcão e os rios ficam laranja vivo mesmo no
@@ -2742,6 +2671,11 @@ export function createWorldMaterials(
     waterTexture,
     lavaMaterial,
     lavaTexture,
+    animarAguaLava: (elapsed: number, velocidade: number) => {
+      aguaAnimada.animar(elapsed, velocidade);
+      aguaEscorrendoAnimada.animar(elapsed, velocidade);
+      lavaAnimada.animar(elapsed, velocidade);
+    },
     glassMaterial,
   };
 }

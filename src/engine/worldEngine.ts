@@ -1362,6 +1362,7 @@ export class BrasilWorldEngine {
 
   /** App avisa entrar/sair do mundo: no lobby o mouse e livre nos menus. */
   public setEnteredWorld(on: boolean) {
+    this.limparEntradasPresas();
     this.enteredWorld = on;
     if (on) {
       // Entrou no mundo direto (sem abrir Configuracoes com a mao):
@@ -1520,6 +1521,7 @@ export class BrasilWorldEngine {
   public setMenuOpen(on: boolean, fromUserGesture = false) {
     const mudou = this.menuOpen !== on;
     this.menuOpen = on;
+    if (on) this.limparEntradasPresas();
     if (on) {
       this.exitPointerLock();
     } else if (mudou || (fromUserGesture && !this.mousePreso)) {
@@ -2431,12 +2433,13 @@ export class BrasilWorldEngine {
 
   private onVisibilityVoltou = () => {
     if (document.visibilityState === 'visible') this.onWindowFocusVoltou();
+    else this.limparEntradasPresas();
   };
 
   private onWindowBlur = () => {
-    // Tecla/mouse soltos fora da janela não ficam "presos" andando sozinhos.
-    this.keys = {};
-    this.miningHeld = false;
+    // Tecla/mouse/botao soltos fora da janela nao ficam "presos"
+    // andando/pulando sozinhos.
+    this.limparEntradasPresas();
     this.rightMouseDown = false;
     this.isDraggingLook = false;
     this.atualizarCursorMouse();
@@ -3466,7 +3469,7 @@ export class BrasilWorldEngine {
     const tex = this.materials?.waterTexture;
     if (!tex) return;
     const velocidade = this.modoOtimizacao ? 0.45 : 1;
-    tex.offset.set((elapsed * 0.07 * velocidade) % 1, (elapsed * 0.03 * velocidade) % 1);
+    this.materials?.animarAguaLava(elapsed, velocidade);
     const sobeDesce = this.modoOtimizacao ? 0 : Math.sin(elapsed * 1.5) * 0.035;
     if (Math.abs(sobeDesce - this.ultimoSobeDesce) > 0.004) {
       this.ultimoSobeDesce = sobeDesce;
@@ -3479,7 +3482,7 @@ export class BrasilWorldEngine {
     // mais lento que a água. Custo: dois números por frame.
     const lavaTex = this.materials?.lavaTexture;
     if (lavaTex) {
-      lavaTex.offset.set((elapsed * 0.012 * velocidade) % 1, (elapsed * 0.008 * velocidade) % 1);
+
       const lavaSobe = this.modoOtimizacao ? 0 : Math.sin(elapsed * 0.7) * 0.018;
       if (Math.abs(lavaSobe - this.ultimoLavaSobe) > 0.003) {
         this.ultimoLavaSobe = lavaSobe;
@@ -5897,6 +5900,24 @@ export class BrasilWorldEngine {
       this.agacharPendenteAte = performance.now() + 1500;
     }
     this.touchAct[action as ControlAction] = pressed;
+  }
+
+  /** Limpa TODA entrada segurada (teclado, botoes virtuais, analogico
+   *  e controle). Botao/tecla que solta fora da janela, com menu
+   *  aberto, HUD desmontado ou na troca de mundo nunca manda o
+   *  "soltou" — sem limpar, o estado fica preso e o personagem
+   *  pula/anda sozinho pra sempre (bug do pulo, 15/12). */
+  private limparEntradasPresas() {
+    this.keys = {};
+    this.touchAct = {};
+    this.touchMove.x = 0;
+    this.touchMove.y = 0;
+    this.gpJump = false;
+    this.gpDown = false;
+    this.gpBoost = false;
+    this.gpMoveX = 0;
+    this.gpMoveY = 0;
+    this.miningHeld = false;
   }
 
   // Controles configuráveis: uma ação está pressionada se qualquer tecla/botão ligado a ela estiver.
@@ -11654,6 +11675,7 @@ export class BrasilWorldEngine {
       // jogador onde caiu e o App mostra "Você morreu!" com a causa e os
       // botões Jogar de novo / Sair. Renascer é renascerAposMorte().
       this.morto = true;
+      this.limparEntradasPresas();
       this.agachado = false;
       this.agacharAlternado = false;
       this.agacharPendenteAte = 0;

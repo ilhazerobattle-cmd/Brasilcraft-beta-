@@ -343,8 +343,13 @@ export function TouchGamepadHud({
                   <Zap className="h-[14px] w-[14px] text-amber-300" />
                   <span>Correr</span>
                 </button>
+                {/* PULO PRESO (15/12): soltar SEMPRE limpa a tecla virtual.
+                    Antes, apertar Subir na agua e soltar ja fora dela
+                    nao limpava nada (o handler de soltar olhava o estado
+                    novo) e o personagem ficava pulando sozinho a cada
+                    pouso. */}
                 <button
-                  {...segurar((h) => { if (isFlying || underwater) onVirtualKey('jump', h); else if (h) onAction('jump'); })}
+                  {...segurar((h) => { if (h) { if (isFlying || underwater) onVirtualKey('jump', true); else onAction('jump'); } else onVirtualKey('jump', false); })}
                   className={`${btnPrimary} border-sky-400/50 bg-sky-600/85`}
                 >
                   <ArrowUp className="h-[14px] w-[14px]" />

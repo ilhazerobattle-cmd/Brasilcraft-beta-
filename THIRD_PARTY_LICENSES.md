@@ -29,3 +29,23 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Texturas de água e lava animadas
+
+As texturas animadas de água (fonte e escorrendo) e lava (fonte)
+vêm do **Minetest Game** (Luanti), repositório oficial:
+https://github.com/luanti-org/minetest_game
+
+- `default_water_source_animated.png` e
+  `default_water_flowing_animated.png` — RealBadAngel
+- `default_lava_source_animated.png` e
+  `default_lava_flowing_animated.png` — BlockMen
+
+Licença das mídias do Minetest Game: **CC BY-SA 3.0**
+(https://creativecommons.org/licenses/by-sa/3.0/), conforme
+`mods/default/license.txt` do projeto. Mudanças feitas no
+Brasilcraft: arquivos embutidos em base64 em
+`src/engine/aguaLavaTexturas.ts`, animados por quadros 16x16 e,
+no pacote de textura Oceano Tropical, a água é recolorida para
+turquesa claro (obra derivada sob a mesma licença CC BY-SA 3.0).
+Não são as texturas oficiais do Minecraft/Mojang.

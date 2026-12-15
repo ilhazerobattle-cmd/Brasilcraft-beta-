@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121238,
-  "marca": "addon-oceano · 15/12",
+  "versionCode": 2026121239,
+  "marca": "pulo-arrumado · 15/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "SISTEMA DE ADDONS E TEXTURAS POR MUNDO: na criação do mundo e no botão 🧩 de cada mundo salvo, liga os addons que tu tem liberados e escolhe a textura do mundo — no multiplayer vale pra todo mundo que entrar. Novo addon SOBREVIVÊNCIA NO OCEANO (R$ 2 no site, dono libera): acorda na jangada no mar, pescaria com vara, barra de sede, enche garrafa no mar e purifica no Purificador de Água com carvão (água do mar faz mal). Nova textura Oceano Tropical: água turquesa, areia clarinha e madeira de jangada. Navio pirata, caverna de cristal, cidade fantasma e meteoros continuam. Instala por cima sem apagar teu mundo."
+  "novidades": "PULO ARRUMADO: o personagem nao pula mais sozinho (botao Subir/Pular nao fica mais preso ao sair da agua, abrir menu ou trocar de mundo). AGUA IGUAL MINECRAFT no jogo inteiro e no addon Oceano Tropical: ondinhas suaves e naturais, sem listra feia nem padrao quebrado, turquesa claro no oceano. Addon Sobrevivencia no Oceano, addons/texturas por mundo e tudo do resto continuam. Instala por cima sem apagar teu mundo."
 }

@@ -160,6 +160,7 @@ function* buildChunkMeshSteps(
   // Água escorrendo/caindo (nível 1..7 ou cascata 8): malha própria,
   // material azul liso sem listras de onda.
   const flowPos: number[] = [];
+  const flowUv: number[] = [];
   const flowNorm: number[] = [];
   const flowIdx: number[] = [];
 
@@ -1294,11 +1295,12 @@ function* buildChunkMeshSteps(
                 // blocos): o desenho das ondas fica contínuo entre blocos e
                 // chunks, sem esticar, e anda junto quando o motor desloca
                 // o offset da textura. Sem UV a água era só cor chapada.
-                if (!escorrendo) {
-                  if (face.dir[1] !== 0) watUv.push((wx + c[0]) * 0.5, (wz + c[2]) * 0.5);
-                  else if (face.dir[0] !== 0) watUv.push((wz + c[2]) * 0.5, (y + cy) * 0.5);
-                  else watUv.push((wx + c[0]) * 0.5, (y + cy) * 0.5);
-                }
+                // UV nas duas aguas: calma e escorrendo tem textura
+                // animada propria (Minetest CC BY-SA 3.0).
+                const uvArr = escorrendo ? flowUv : watUv;
+                if (face.dir[1] !== 0) uvArr.push((wx + c[0]) * 0.5, (wz + c[2]) * 0.5);
+                else if (face.dir[0] !== 0) uvArr.push((wz + c[2]) * 0.5, (y + cy) * 0.5);
+                else uvArr.push((wx + c[0]) * 0.5, (y + cy) * 0.5);
               }
               (escorrendo ? flowIdx : watIdx).push(base, base + 1, base + 2, base, base + 2, base + 3);
             } else {
@@ -1434,6 +1436,7 @@ function* buildChunkMeshSteps(
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(flowPos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(flowNorm, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(flowUv, 2));
     geo.setIndex(flowIdx);
     geo.computeBoundingSphere();
 
