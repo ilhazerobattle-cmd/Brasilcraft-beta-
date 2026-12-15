@@ -1224,6 +1224,7 @@ export class BrasilWorldEngine {
   // lock não prender em 700 ms — mover o mouse vira a visão sem segurar.
   private ultimoMouseClient = { x: -1, y: -1 };
   private pointerLockTimer: number | null = null;
+  private refixarTimers: number[] = [];
   // APK Android: o WebView nao prende o mouse como o Chrome (pointer
   // lock falha em silencio) e o cursor e desenhado pelo SISTEMA, entao
   // cursor:none no canvas nao escondia a setinha do video do Gilberto.
@@ -1432,29 +1433,11 @@ export class BrasilWorldEngine {
    *  lock no PC/emulador, mouse livre onde nao houver trava. Chamado
    *  ao entrar no mundo, ao fechar menu/chat/bau e no primeiro
    *  movimento/tecla — nunca pede clique para comecar a virar. */
-  public fixarMouseAutomatico(force = false) {
+  public fixarMouseAutomatico(force = false, fromUserGesture = false) {
     if (!this.deveCapturarMouse()) return;
-    // Sem sinal real de mouse/teclado nao fixa nem forcado: no
-    // celular sem mouse nada muda (antes o forcado fingia mouse
-    // detectado no APK e ligava captura/cursor escondido a toa).
-    // Mouse que aparece depois e detectado no primeiro movimento/
-    // tecla/hover nativo e fixa nesse instante.
     if (!this.temMouseOuTeclado()) return;
-    // Captura-firme (14/12, print do Gilberto: desejo captura NAO
-    // jogando no mundo, pegou 10x perdeu 10x, e so voltava abrindo
-    // Configuracoes com a mao): a fonte ativa NAO manda mais no
-    // desejo. Tocou na tela com a mao = fonte toque, e o portao
-    // antigo fazia fixarMouseAutomatico voltar sem fazer nada pra
-    // sempre - desejo desligado, setinha na tela. Jogando no mundo
-    // sem tela aberta e com mouse/teclado real, desejo e SIM
-    // sempre, igual Minecraft: toque e controle nao derrubam a
-    // captura (a captura do Android e so do mouse; o dedo continua
-    // tocando no HUD normalmente).
     void force;
     this.mouseFixoDesejado = true;
-    // Fonte ativa e dedo/controle: desejo SIM e cursor escondido,
-    // mas captura nativa PAUSADA pra nao roubar o toque (ver
-    // pausarCapturaParaToque). Mexeu o mouse/tecla, recaptura.
     if (!this.fonteEhMouseTeclado()) {
       this.pausarCapturaParaToque(true);
       this.atualizarCursorMouse(true);
@@ -1462,15 +1445,22 @@ export class BrasilWorldEngine {
       return;
     }
     this.pausarCapturaParaToque(false);
-    // Visao ja gira no mouse livre (delta nativo/web) enquanto a
-    // captura nao pega, e o cursor some NA HORA, forcando reaplicar
-    // o icone invisivel: ao fechar Configuracoes/inventario o menu
-    // tinha devolvido o cursor e a flag antiga impedia reaplicar -
-    // era o "cursor continua aparecendo e nao deixa mexer a visao".
+    if (fromUserGesture) {
+      this.pointerLockIndisponivel = false;
+      this.pointerLockFalhas = 0;
+      this.pointerLockRetryEm = 0;
+    }
     if (!this.mousePreso) this.mouseFreeActive = true;
     this.atualizarCursorMouse(true);
-    if (!this.mousePreso) this.requestPointerLock();
+    if (!this.mousePreso) this.requestPointerLock(fromUserGesture);
     this.pushHudSnapshot(true);
+  }
+
+  private cancelarRefixarTimers() {
+    for (const id of this.refixarTimers) {
+      window.clearTimeout(id);
+    }
+    this.refixarTimers = [];
   }
 
   /** Voltou ao jogo de qualquer tela (morte/Jogar de novo, mapa,
@@ -1478,30 +1468,33 @@ export class BrasilWorldEngine {
    *  e a visão volta a girar sem clicar, igual ao Minecraft. Repete
    *  a fixação algumas vezes porque o clique de voltar, a perda de
    *  foco da permissão e o WebView reaplicando o ícone do cursor
-   *  acontecem DEPOIS do primeiro pedido e desfaziam ele — era o
-   *  cursor ficando aparecendo depois de morrer e apertar Jogar. */
-  public refixarMouseAoVoltar() {
-    this.fixarMouseAutomatico(true);
+   *  acontecem DEPOIS do primeiro pedido e desfaziam ele. */
+  public refixarMouseAoVoltar(fromUserGesture = false) {
+    this.cancelarRefixarTimers();
+    this.fixarMouseAutomatico(true, fromUserGesture);
     for (const atraso of [150, 500, 1100]) {
-      window.setTimeout(() => {
+      const id = window.setTimeout(() => {
         if (this.disposed) return;
         if (!this.deveCapturarMouse()) return;
-        this.fixarMouseAutomatico(true);
         this.atualizarCursorMouse(true);
+        if (!this.mousePreso) {
+          this.fixarMouseAutomatico(true, false);
+        }
       }, atraso);
+      this.refixarTimers.push(id);
     }
   }
 
   /** App abre/fecha menu (Configuracoes, inventario, mesa, bau...):
    *  abrir solta o mouse para clicar; fechar refixa sozinho, cursor
    *  some e a visao volta a girar sem precisar clicar. */
-  public setMenuOpen(on: boolean) {
+  public setMenuOpen(on: boolean, fromUserGesture = false) {
     const mudou = this.menuOpen !== on;
     this.menuOpen = on;
     if (on) {
       this.exitPointerLock();
-    } else if (mudou) {
-      this.refixarMouseAoVoltar();
+    } else if (mudou || (fromUserGesture && !this.mousePreso)) {
+      this.refixarMouseAoVoltar(fromUserGesture);
     }
     this.atualizarCursorMouse(true);
   }
@@ -1509,33 +1502,29 @@ export class BrasilWorldEngine {
   /** App avisa quando qualquer tela esta aberta (menu, bau, livro,
    *  chat): a setinha do controle Bluetooth aparece para mexer nos
    *  quadradinhos; fechou tudo, a setinha some. */
-  public setTelaAbertaControle(on: boolean) {
+  public setTelaAbertaControle(on: boolean, fromUserGesture = false) {
     const abriuAgora = on && !this.telaAbertaControle;
     const fechouAgora = !on && this.telaAbertaControle;
     this.telaAbertaControle = on;
     if (!on && this.setinhaEl) this.setinhaEl.style.display = 'none';
     if (abriuAgora) {
-      // Toda tela abre com a setinha no meio, nunca presa no canto.
       this.setinhaX = window.innerWidth / 2;
       this.setinhaY = window.innerHeight / 2;
-      // Tela aberta (baú/livro/mapa/dono): mouse livre pra clicar.
-      // Sem isto o vigia refixava e escondia o cursor com a tela
-      // aberta — visão girando atrás do baú, botão inclicável.
       this.exitPointerLock();
       this.atualizarCursorMouse(true);
     } else if (fechouAgora && this.enteredWorld && !this.menuOpen && !this.chatFocused && !this.morto) {
-      this.refixarMouseAoVoltar();
+      this.refixarMouseAoVoltar(fromUserGesture);
     }
   }
 
   /** Chat aberto solta o mouse; fechar refixa sozinho igual ao menu. */
-  public setChatFocused(on: boolean) {
+  public setChatFocused(on: boolean, fromUserGesture = false) {
     const mudou = this.chatFocused !== on;
     this.chatFocused = on;
     if (on) {
       this.exitPointerLock();
-    } else if (mudou && !this.menuOpen) {
-      this.refixarMouseAoVoltar();
+    } else if ((mudou || (fromUserGesture && !this.mousePreso)) && !this.menuOpen) {
+      this.refixarMouseAoVoltar(fromUserGesture);
     }
     this.atualizarCursorMouse(true);
   }
@@ -2336,11 +2325,11 @@ export class BrasilWorldEngine {
   private deltaMouse(e: MouseEvent): { dx: number; dy: number } {
     let dx = e.movementX || 0;
     let dy = e.movementY || 0;
-    if (!dx && !dy && this.ultimoMouseClient.x >= 0 && e.clientX) {
+    if (!dx && !dy && this.ultimoMouseClient.x >= 0 && typeof e.clientX === 'number') {
       dx = e.clientX - this.ultimoMouseClient.x;
       dy = e.clientY - this.ultimoMouseClient.y;
     }
-    if (e.clientX || e.clientY) this.ultimoMouseClient = { x: e.clientX, y: e.clientY };
+    if (typeof e.clientX === 'number') this.ultimoMouseClient = { x: e.clientX, y: e.clientY };
     return {
       dx: THREE.MathUtils.clamp(dx, -300, 300),
       dy: THREE.MathUtils.clamp(dy, -300, 300),
@@ -2553,21 +2542,16 @@ export class BrasilWorldEngine {
 
   private setInputSource(src: 'toque' | 'mouse' | 'teclado' | 'controle') {
     if (this.modoManualToque && src !== 'toque') return;
-    if (src === 'toque' || src === 'controle') this.pausarCapturaParaToque(true);
+    if (src === 'toque' || src === 'controle') {
+      this.pausarCapturaParaToque(true);
+    } else {
+      this.pausarCapturaParaToque(false);
+    }
     if (src !== 'toque') this.isTouch = false;
     if (src !== 'controle' && this.inputSource !== 'controle') {
       this.fonteAntesControle = src;
     }
     if (src === 'toque' || src === 'controle') {
-      // Captura-firme: tocar na tela com a mao (abrir Configuracoes,
-      // tocar num botao do HUD) ou usar o controle NAO solta mais a
-      // captura jogando no mundo. Era o ciclo do print dele: mao na
-      // tela -> fonte toque -> exitPointerLock -> desejo NAO ->
-      // setinha volta; e o vigia nao religava porque a fonte nao
-      // era mouse. A captura do Android prende so o MOUSE; o dedo
-      // continua tocando no HUD e o controle continua jogando.
-      // Quem solta de verdade e tela aberta (menu/bau/chat/morte/
-      // lobby), pelo estado unico deveCapturarMouse.
       if (!this.deveCapturarMouse() || !this.temMouseOuTeclado()) {
         if (this.mouseFixoDesejado || this.mousePreso || this.nativeMouseWanted || this.nativeMouseCaptured) {
           this.exitPointerLock();
@@ -2768,7 +2752,18 @@ export class BrasilWorldEngine {
       }
       return;
     }
-    this.pointerLockIndisponivel = false;
+    if (fromUserGesture) {
+      this.pointerLockIndisponivel = false;
+      this.pointerLockFalhas = 0;
+      this.pointerLockRetryEm = 0;
+      const ativo = document.activeElement;
+      if (ativo instanceof HTMLElement && ativo !== this.renderer.domElement &&
+          ativo.tagName !== 'INPUT' && ativo.tagName !== 'TEXTAREA') {
+        ativo.blur();
+      }
+    } else {
+      this.pointerLockIndisponivel = false;
+    }
     if (!fromUserGesture && agora - this.pointerLockPedidoEm < 350) {
       // Pedido recente demais: agenda em vez de descartar (descartar
       // deixava o fechamento do menu sem captura nenhuma).
@@ -2803,37 +2798,27 @@ export class BrasilWorldEngine {
   }
 
   public exitPointerLock(force = false) {
-    // Captura-firme: jogando no mundo, sem tela aberta e com
-    // mouse/teclado real, nenhum caminho solta a captura por
-    // engano (toque com a mao, fonte trocando, abrir interativo
-    // antes do App avisar a tela). Quem abre tela de verdade
-    // avisa pelo estado unico (menu/chat/tela/morte/lobby) e ai
-    // deveCapturarMouse ja e falso e a saida acontece normal.
     if (!force && this.deveCapturarMouse() && this.temMouseOuTeclado()) {
       if (!this.mouseFixoDesejado) this.fixarMouseAutomatico();
       return;
     }
-    // Invalida pedido/timer pendente: abrir menu/baú/morrer no meio
-    // de um pedido nao pode disparar mouse livre dentro da tela nem
-    // marcar o lock como indisponivel depois.
+    this.cancelarRefixarTimers();
     this.pointerLockGeracao++;
     if (this.pointerLockTimer) {
       window.clearTimeout(this.pointerLockTimer);
       this.pointerLockTimer = null;
     }
-    const estavaPreso = this.pointerLocked;
     this.mouseFixoDesejado = false;
     this.saidaMouseProgramaticaAte = performance.now() + 600;
-    // Cooldown pos-saida do Chrome: refixar imediato seria rejeitado
-    // e (antes) envenenava o estado; agora o retry espera o cooldown
-    // e o mouse livre gira a visao no intervalo.
-    if (estavaPreso) this.pointerLockRetryEm = performance.now() + 1300;
+    // Saída programática (abrir inventário/baú) não sofre cooldown do Esc do Chrome;
+    // limpar bloqueios antigos evita atrasar a recaptura ao fechar o inventário.
+    this.pointerLockIndisponivel = false;
+    this.pointerLockFalhas = 0;
+    this.pointerLockRetryEm = 0;
+    this.ultimoMouseClient = { x: -1, y: -1 };
     this.nativeMouseWanted = false;
     this.mouseFreeActive = false;
     this.isDraggingLook = false;
-    // Avisa o nativo SEMPRE (mesmo sem captura ter pegado): senao o
-    // desejo de captura fica ligado no menu e ele tenta capturar com
-    // o menu aberto, cursor brigando com os botoes.
     try { this.ponteAndroid()?.setMouseCapture(false); } catch { /* sem ponte */ }
     this.nativeMouseCaptured = false;
     if (document.pointerLockElement === this.renderer.domElement) {
@@ -2846,6 +2831,7 @@ export class BrasilWorldEngine {
   private onPointerLockChange = () => {
     const estava = this.pointerLocked;
     this.pointerLocked = document.pointerLockElement === this.renderer.domElement;
+    this.ultimoMouseClient = { x: -1, y: -1 };
     if (this.pointerLocked) {
       this.pointerLockIndisponivel = false;
       this.pointerLockFalhas = 0;
@@ -2857,8 +2843,6 @@ export class BrasilWorldEngine {
         window.clearTimeout(this.pointerLockTimer);
         this.pointerLockTimer = null;
       }
-      // Prendeu com tela aberta (pedido velho vazou): solta na hora,
-      // cursor volta para clicar nos botoes.
       if (!this.deveCapturarMouse()) {
         this.exitPointerLock();
         return;
@@ -2868,8 +2852,7 @@ export class BrasilWorldEngine {
     if (!this.pointerLocked && estava && this.deveCapturarMouse() &&
         performance.now() > this.saidaMouseProgramaticaAte) {
       // Esc soltou o mouse no navegador: abre o menu igual ao
-      // Minecraft. Fechar o menu (Jogar) refixa o mouse sozinho
-      // (retry pos-cooldown, sem envenenar o estado).
+      // Minecraft. Fechar o menu (Jogar) refixa o mouse sozinho.
       this.pointerLockRetryEm = performance.now() + 1300;
       this.mouseFixoDesejado = false;
       this.callbacks.onToggleMenu();
@@ -2989,12 +2972,13 @@ export class BrasilWorldEngine {
       // não abre o baú/fornalha mirado (dá para botar a fornalha
       // encostada no baú). Sem pointer lock, coloca ao soltar o
       // clique sem arrastar (onMouseUp); aqui só não abre nada.
-      // Comida na mão principal e escudo continuam tendo prioridade.
+      // O escudo agora defende só quando agacha, então nunca mais
+      // atrapalha colocar bloco no chão nem comer comida.
       const vitrolaMira = this.vitrolaNaMira();
       if (vitrolaMira && this.alternarVitrola(vitrolaMira.x, vitrolaMira.y, vitrolaMira.z)) return;
       const mainInfo = getItemInfo(this.heldBlock);
       const comidaNaPrincipal = mainInfo?.kind === 'food' || mainInfo?.kind === 'potion';
-      if (this.temItemDeColocarNaMao() && !comidaNaPrincipal && !this.hasShieldEquipped()) {
+      if (this.temItemDeColocarNaMao() && !comidaNaPrincipal) {
         // Coloca com mouse preso OU livre fixo (captura falhou no
         // Android): era isso que impedia a pontezinha agachado dele.
         if (this.mousePreso || this.mouseFreeActive || nativo) this.placeBlockAtTarget();
@@ -3002,7 +2986,7 @@ export class BrasilWorldEngine {
       }
       // Comida na mao: botao direito come primeiro (bau/fornalha
       // mirados nao roubam mais o clique de comer).
-      if (this.hasFoodInHands() && !this.hasShieldEquipped()) {
+      if (this.hasFoodInHands()) {
         this.eatHeldFood();
         return;
       }
@@ -3026,9 +3010,7 @@ export class BrasilWorldEngine {
       } else if (this.findTargetedFusaoKey()) {
         this.exitPointerLock();
         this.callbacks.onOpenFusao?.();
-      } else if (this.hasShieldEquipped()) {
-        this.rightMouseDown = true;
-      } else if (this.mousePreso) {
+      } else if (this.mousePreso || this.mouseFreeActive || nativo) {
         this.placeBlockAtTarget();
       }
     }
@@ -3064,12 +3046,11 @@ export class BrasilWorldEngine {
           return;
         }
       }
-      if (!this.dragMoved && !this.mousePreso && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
+      if (!this.dragMoved && !this.mousePreso && !this.mouseFreeActive && !nativo && !this.menuOpen && !this.chatFocused && !this.activeVehicleId) {
         const mainInfoUp = getItemInfo(this.heldBlock);
         const comidaNaPrincipalUp = mainInfoUp?.kind === 'food' || mainInfoUp?.kind === 'potion';
         if (
           e.button === 2 &&
-          !this.hasShieldEquipped() &&
           !comidaNaPrincipalUp &&
           (this.temItemDeColocarNaMao() ||
             (!this.hasFoodInHands() && !this.findTargetedFurnaceKey() && !this.findTargetedBauKey() && !this.findTargetedMesaKey()))
@@ -3108,12 +3089,16 @@ export class BrasilWorldEngine {
       return;
     }
 
-    if (codigo === 'Escape' && this.enteredWorld && !this.menuOpen && !this.morto) {
-      // Esc abre o menu igual ao Minecraft e solta o mouse para os
-      // botoes; fechar o menu refixa sozinho, sem clicar na tela.
+    if (codigo === 'Escape' && this.enteredWorld && !this.morto) {
       e.preventDefault();
-      this.exitPointerLock();
-      this.callbacks.onToggleMenu();
+      if (this.menuOpen) {
+        this.callbacks.onToggleMenu();
+      } else if (this.telaAbertaControle) {
+        this.callbacks.onFecharTela?.();
+      } else {
+        this.exitPointerLock();
+        this.callbacks.onToggleMenu();
+      }
       return;
     }
     if (this.deveCapturarMouse() && !this.mousePreso) {
@@ -13172,14 +13157,8 @@ export class BrasilWorldEngine {
       this.updateFinalAltar(dt);
       const sprintingNow = !this.menuOpen && !this.chatFocused && (this.keyHeld('boost') || this.gpBoost);
 
-      this.shieldBlocking =
-        !this.menuOpen &&
-        !this.chatFocused &&
-        !this.activeVehicleId &&
-        this.hasShieldEquipped() &&
-        (this.rightMouseDown || this.touchShieldHeld || this.gpShieldHeld);
-
       if (this.activeVehicleId) {
+        this.shieldBlocking = false;
         this.updateActiveVehicle(dt, elapsed);
         const activeVeh = this.vehicles.get(this.activeVehicleId);
         // Som do motor 1 a cada 3 frames: setTargetAtTime todo frame
@@ -13203,6 +13182,15 @@ export class BrasilWorldEngine {
           // eram 2-10x no mesmo frame) era lag nas tres visoes.
           this.updateFootPlayer(dt / subPassos, elapsed, i === subPassos - 1, dt);
         }
+        // Escudo defende só quando o jogador está agachado (igual
+        // Minecraft Bedrock), sem roubar o botão de colocar bloco.
+        this.shieldBlocking =
+          !this.menuOpen &&
+          !this.chatFocused &&
+          !this.morto &&
+          !this.montadoEm &&
+          this.hasShieldEquipped() &&
+          this.agachado;
       }
 
       // Underwater oxygen & drowning in Survival
@@ -16222,16 +16210,16 @@ export class BrasilWorldEngine {
         if (this.padJust('mine')) this.setMiningHeld(true);
         if (this.padReleased('mine')) this.setMiningHeld(false);
         if (this.padReleased('place')) this.soltarArco();
-        // Controle: segurar o botao de colocar/usar com escudo na mao
-        // levanta o escudo para defender das flechas, igual ao botao
-        // direito do mouse. Arco na mao continua puxando a flecha.
-        this.gpShieldHeld = this.padHeld('place') && this.hasShieldEquipped() && !this.arcoNaMao();
+        // Escudo defende apenas ao agachar (igual Minecraft Bedrock), então o
+        // botão Colocar/Usar do controle sempre coloca bloco ou come normalmente.
+        this.gpShieldHeld = false;
         if (this.padJust('place')) {
-          if (this.hasShieldEquipped() && !this.arcoNaMao()) { /* escudo levantado segurando */ }
-          else if (this.hasFoodInHands() && !this.arcoNaMao()) this.eatHeldFood();
-          else if (this.arcoNaMao()) this.comecarPuxarArco();
+          const mainInfoPad = getItemInfo(this.heldBlock);
+          const comidaNaPrincipalPad = mainInfoPad?.kind === 'food' || mainInfoPad?.kind === 'potion';
+          if (this.arcoNaMao()) this.comecarPuxarArco();
           else if (this.tentarAbrirLivro()) { /* livro aberto */ }
-          else if (this.temItemDeColocarNaMao()) this.placeBlockAtTarget();
+          else if (this.temItemDeColocarNaMao() && !comidaNaPrincipalPad) this.placeBlockAtTarget();
+          else if (this.hasFoodInHands()) this.eatHeldFood();
           else {
             const camaVila = this.camaDaVilaNaMira();
             const bauKey = this.findTargetedBauKey();
@@ -17590,6 +17578,7 @@ export class BrasilWorldEngine {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('gamepadconnected', this.onGamepadChange);
     window.removeEventListener('gamepaddisconnected', this.onGamepadChange);
+    this.cancelarRefixarTimers();
     if (this.pointerLockTimer) window.clearTimeout(this.pointerLockTimer);
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
     document.removeEventListener('pointerlockerror', this.onPointerLockError);

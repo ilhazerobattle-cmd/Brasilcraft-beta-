@@ -38,7 +38,6 @@ interface TouchGamepadHudProps {
   onOffsetChange: (group: 'stick' | 'actions', offset: HudOffset) => void;
   onMove: (mx: number, my: number) => void;
   onBreakHold: (held: boolean) => void;
-  onShieldHold: (held: boolean) => void;
   onVirtualKey: (code: string, pressed: boolean) => void;
   onAction: (
     action: 'jump' | 'break' | 'place' | 'vehicle' | 'horn' | 'camera' | 'unstuck' | 'swap' | 'drop' | 'eat' | 'fly',
@@ -75,7 +74,6 @@ export function TouchGamepadHud({
   onOffsetChange,
   onMove,
   onBreakHold,
-  onShieldHold,
   onVirtualKey,
   onAction,
   diagToque,
@@ -292,15 +290,6 @@ export function TouchGamepadHud({
                     <span>Comer</span>
                   </button>
                 )}
-                {hasShield && (
-                  <button
-                    {...segurar(onShieldHold)}
-                    className="col-span-2 flex h-[26px] touch-none select-none items-center justify-center gap-1 rounded-xl border border-sky-400/60 bg-sky-700/85 px-2 text-[10px] font-bold text-white active:scale-95"
-                  >
-                    <Shield className="h-[14px] w-[14px]" />
-                    <span>Defender (Segurar)</span>
-                  </button>
-                )}
                 <button
                   {...segurar(onBreakHold)}
                   className={`${btnPrimary} border-rose-400/40 bg-slate-950/90 text-rose-300`}
@@ -331,18 +320,20 @@ export function TouchGamepadHud({
                 </button>
                 {!isFlying && !underwater && (
                   // Agachar ALTERNANDO: tocar uma vez liga (fica agachado
-                  // sem segurar, botão aceso), tocar de novo levanta. O
-                  // motor alterna no aperto; soltar não faz nada.
+                  // sem segurar, botão aceso — com escudo, também defende),
+                  // tocar de novo levanta. O motor alterna no aperto; soltar não faz nada.
                   <button
                     {...segurar((h) => onVirtualKey('down', h))}
                     className={`${btnPrimary} ${
                       agachado
-                        ? 'border-amber-300 bg-amber-500/90 text-slate-950'
+                        ? hasShield
+                          ? 'border-cyan-300 bg-cyan-500/90 text-slate-950'
+                          : 'border-amber-300 bg-amber-500/90 text-slate-950'
                         : 'border-amber-400/50 bg-slate-950/90 text-amber-200'
                     }`}
                   >
-                    <ArrowDown className="h-[14px] w-[14px]" />
-                    <span>Agachar</span>
+                    {hasShield ? <Shield className="h-[14px] w-[14px]" /> : <ArrowDown className="h-[14px] w-[14px]" />}
+                    <span>{agachado && hasShield ? 'Defendendo' : 'Agachar'}</span>
                   </button>
                 )}
                 <button

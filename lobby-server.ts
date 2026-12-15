@@ -6,7 +6,7 @@
 // Roda no mesmo servidor HTTP do jogo, no caminho /lobby. As salas ficam em memória;
 // os nicks travados ficam em data/nicks.json.
 
-import { randomUUID } from 'crypto';
+import { randomUUID, timingSafeEqual } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -15,9 +15,18 @@ const MAX_PLAYERS = 8;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const NICK_RE = /^[\p{L}\p{N}_]{3,16}$/u;
 
-/** Nick reservado ao dono do jogo. Só é travado com a chave OWNER_KEY (variável de ambiente). */
+/** Nick reservado ao dono do jogo. Só é travado com a chave OWNER_KEY (variável de ambiente do servidor). */
 export const OWNER_NICK = 'IIBERTOX';
-const OWNER_KEY = (process.env.OWNER_KEY || '').trim();
+function getOwnerKey(): string {
+  return (process.env.OWNER_KEY || '').trim();
+}
+function isValidOwnerKey(provided: string): boolean {
+  const expected = getOwnerKey();
+  if (!expected || !provided) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const NICK_FILE = path.join(DATA_DIR, 'nicks.json');
@@ -162,7 +171,7 @@ function handleClaim(ws: WebSocket, msg: Record<string, unknown>) {
   }
 
   const isOwnerNick = key === OWNER_NICK.toLowerCase();
-  if (isOwnerNick && (!OWNER_KEY || text(msg.ownerKey, 120) !== OWNER_KEY)) {
+  if (isOwnerNick && !isValidOwnerKey(text(msg.ownerKey, 120))) {
     return send(ws, { type: 'claim-error', message: 'Esse nick é reservado.' });
   }
 

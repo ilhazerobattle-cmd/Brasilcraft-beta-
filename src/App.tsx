@@ -721,10 +721,13 @@ export default function App() {
   creativeRef.current = creativeMode;
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuOpenRef = useRef(menuOpen);
+  menuOpenRef.current = menuOpen;
   // Mesa de Construção aberta no mundo: grade 3x3 (sem mesa, 2x2).
   const [mesaAberta, setMesaAberta] = useState(false);
   const [mesaEncantamentoAberta, setMesaEncantamentoAberta] = useState(false);
   const [lojaAberta, setLojaAberta] = useState(false);
+  const [lojaBedWarsAberta, setLojaBedWarsAberta] = useState<false | 'equipamentos' | 'blocos'>(false);
   // Recarga via Pix (moedas de ouro) — abre pelo botão do lobby.
   const [recargaAberta, setRecargaAberta] = useState(false);
   // NICK e ADICIONAR agora ficam na tela do lobby (home), como no print
@@ -1584,29 +1587,51 @@ export default function App() {
         setActiveBau(null);
         setCaixaoAbertoId(null);
         setActiveChest(null);
+        setTrocaAberta(false);
+        setFusaoAberta(false);
+        setLojaBedWarsAberta(false);
+        setMapaAberto(false);
         setChatOpen(false);
         engine.setChatFocused(false);
+        menuOpenRef.current = false;
         setMenuOpen(false);
+        engine.setTelaAbertaControle(false);
         engine.setMenuOpen(false);
       },
       onToggleMenu: () => {
-        setMenuOpen((prev) => {
-          const next = !prev;
-          engine.setMenuOpen(next);
-          if (next) engine.exitPointerLock();
-          return next;
-        });
+        const next = !menuOpenRef.current;
+        menuOpenRef.current = next;
+        setMenuOpen(next);
+        if (next) {
+          engine.setMenuOpen(true);
+          engine.exitPointerLock();
+        } else {
+          if (document.activeElement instanceof HTMLElement && document.activeElement.tagName !== 'CANVAS') {
+            document.activeElement.blur();
+          }
+          engine.setTelaAbertaControle(false, true);
+          engine.setMenuOpen(false, true);
+          engine.refixarMouseAoVoltar(true);
+        }
       },
       // Tecla de inventário (padrão E, configurável): abre direto na
       // aba Inventário; apertar de novo fecha e o mouse refixa sozinho.
       onToggleInventory: () => {
         setMenuDefaultTab('blocos');
-        setMenuOpen((prev) => {
-          const next = !prev;
-          engine.setMenuOpen(next);
-          if (next) engine.exitPointerLock();
-          return next;
-        });
+        const next = !menuOpenRef.current;
+        menuOpenRef.current = next;
+        setMenuOpen(next);
+        if (next) {
+          engine.setMenuOpen(true);
+          engine.exitPointerLock();
+        } else {
+          if (document.activeElement instanceof HTMLElement && document.activeElement.tagName !== 'CANVAS') {
+            document.activeElement.blur();
+          }
+          engine.setTelaAbertaControle(false, true);
+          engine.setMenuOpen(false, true);
+          engine.refixarMouseAoVoltar(true);
+        }
       },
       onFocusChat: () => {
         setChatOpen(true);
@@ -2001,7 +2026,7 @@ export default function App() {
     // depois de morrer e apertar Jogar de novo.
     const algumaTelaAberta = Boolean(
       menuOpen || chatOpen || activeChest || activeBau || livroPagina !== null ||
-      trocaAberta || fusaoAberta || dormindo || causaMorte || fimBedWars || caixaoAbertoId ||
+      trocaAberta || fusaoAberta || lojaBedWarsAberta || dormindo || causaMorte || fimBedWars || caixaoAbertoId ||
       mapaAberto || painelDonoAberto || creditsOpen || victoryOpen ||
       mesaAberta || mesaEncantamentoAberta || lojaAberta || recargaAberta ||
       nickAberto || amizadeAberta || hudEditMode,
@@ -2013,13 +2038,14 @@ export default function App() {
     }
     // Captura-firme: nenhuma tela aberta = menu/chat do motor
     // tambem fechados, sem dessincronia segurando o desejo de
-    // captura desligado no mundo (print dele: desejo NAO jogando,
-    // so voltava abrindo Configuracoes com a mao).
+    // captura desligado no mundo.
     engineRef.current?.setMenuOpen(false);
     engineRef.current?.setChatFocused(false);
-    // Voltou ao jogo: cursor some e a visao gira de novo na hora.
-    engineRef.current?.refixarMouseAoVoltar();
-  }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina, trocaAberta, fusaoAberta, dormindo, causaMorte, caixaoAbertoId, mapaAberto, painelDonoAberto, creditsOpen, victoryOpen, mesaAberta, mesaEncantamentoAberta, lojaAberta, recargaAberta, nickAberto, amizadeAberta, hudEditMode, fimBedWars]);
+    // Voltou ao jogo: só dispara se o retorno ainda não estiver preso nem em andamento.
+    if (!engineRef.current?.mousePreso) {
+      engineRef.current?.refixarMouseAoVoltar();
+    }
+  }, [entered, menuOpen, chatOpen, activeChest, activeBau, livroPagina, trocaAberta, fusaoAberta, lojaBedWarsAberta, dormindo, causaMorte, caixaoAbertoId, mapaAberto, painelDonoAberto, creditsOpen, victoryOpen, mesaAberta, mesaEncantamentoAberta, lojaAberta, recargaAberta, nickAberto, amizadeAberta, hudEditMode, fimBedWars]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2343,7 +2369,6 @@ export default function App() {
   // Servidores (pedido do Gilberto): Bed Wars PVP e One Block entram
   // como mundos separados (save/inventario proprios), sem tocar no
   // mundo normal dele.
-  const [lojaBedWarsAberta, setLojaBedWarsAberta] = useState<false | 'equipamentos' | 'blocos'>(false);
   const enterServidor = useCallback((modo: 'bedwars' | 'oneblock') => {
     // ONLINE de verdade no servidor dele: sala Bed Wars / One Block
     // com jogadores reais (bot completa vaga). Se o servidor cair,
@@ -2406,6 +2431,7 @@ export default function App() {
     setMesaAberta(false);
     setMesaEncantamentoAberta(false);
     setMenuDefaultTab(tab);
+    menuOpenRef.current = true;
     setMenuOpen(true);
     if (engineRef.current) {
       engineRef.current.setMenuOpen(true);
@@ -2877,15 +2903,35 @@ export default function App() {
     });
   }, [ensureInHotbar]);
 
+  const retomarJogoComGesto = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (document.activeElement instanceof HTMLElement && document.activeElement.tagName !== 'CANVAS') {
+      document.activeElement.blur();
+    }
+    engine.setTelaAbertaControle(false, true);
+    engine.setMenuOpen(false, true);
+    engine.setChatFocused(false, true);
+    engine.refixarMouseAoVoltar(true);
+  }, []);
+
   const handleToggleMenu = useCallback(() => {
-    setMenuOpen((prev) => {
-      const next = !prev;
-      if (engineRef.current) {
-        engineRef.current.setMenuOpen(next);
-        if (next) engineRef.current.exitPointerLock();
+    const next = !menuOpenRef.current;
+    menuOpenRef.current = next;
+    setMenuOpen(next);
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (next) {
+      engine.setMenuOpen(true);
+      engine.exitPointerLock();
+    } else {
+      if (document.activeElement instanceof HTMLElement && document.activeElement.tagName !== 'CANVAS') {
+        document.activeElement.blur();
       }
-      return next;
-    });
+      engine.setTelaAbertaControle(false, true);
+      engine.setMenuOpen(false, true);
+      engine.refixarMouseAoVoltar(true);
+    }
   }, []);
 
   // --- Livro de Construção/Farms: prévia fantasma e construção ---
@@ -3377,7 +3423,8 @@ export default function App() {
     setChatDraft('');
     setChatOpen(false);
     if (engineRef.current) {
-      engineRef.current.setChatFocused(false);
+      engineRef.current.setTelaAbertaControle(false, true);
+      engineRef.current.setChatFocused(false, true);
     }
   };
 
@@ -4220,7 +4267,7 @@ export default function App() {
                 );
               })}
             </div>
-            <button onClick={() => { setTrocaAberta(false); engineRef.current?.setMenuOpen(false); }}
+            <button onClick={() => { setTrocaAberta(false); retomarJogoComGesto(); }}
               className="mt-4 h-11 w-full rounded-xl bg-slate-800 font-black">Fechar</button>
           </div>
         </div>
@@ -4269,7 +4316,7 @@ export default function App() {
               })}
             </div>
             {!fusaoEquip && <p className="mt-2 text-sm text-amber-300">Escolhe um equipamento primeiro.</p>}
-            <button onClick={() => { setFusaoAberta(false); engineRef.current?.setMenuOpen(false); }}
+            <button onClick={() => { setFusaoAberta(false); retomarJogoComGesto(); }}
               className="mt-4 h-11 w-full rounded-xl bg-slate-800 font-black">Fechar</button>
           </div>
         </div>
@@ -4296,8 +4343,7 @@ export default function App() {
               onClick={() => {
                 engineRef.current?.renascerAposMorte();
                 setCausaMorte(null);
-                // Cursor some e visão gira de novo sem clicar.
-                engineRef.current?.refixarMouseAoVoltar();
+                retomarJogoComGesto();
               }}
               className="h-14 rounded-xl border-2 border-emerald-300 bg-emerald-600 text-lg font-black text-white shadow-2xl active:scale-95"
             >
@@ -4422,7 +4468,7 @@ export default function App() {
             <div className="mb-16 text-xl">Obrigado por jogar!</div>
           </div>
           <button
-            onClick={() => setCreditsOpen(false)}
+            onClick={() => { setCreditsOpen(false); retomarJogoComGesto(); }}
             className="absolute bottom-4 right-4 rounded-lg border border-white/20 bg-slate-900/80 px-4 py-2 text-sm font-semibold"
           >
             Voltar ao jogo
@@ -4514,7 +4560,7 @@ export default function App() {
                 {lojaBedWarsAberta === 'blocos' ? '🧱 Aldeão de Blocos' : '⚔️ Aldeão de Equipamentos'}
               </h2>
               <button
-                onClick={() => { setLojaBedWarsAberta(false); engineRef.current?.setMenuOpen(false); }}
+                onClick={() => { setLojaBedWarsAberta(false); retomarJogoComGesto(); }}
                 aria-label="Sair da loja"
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-black/70 bg-red-600 text-white shadow-lg active:translate-y-[1px]"
               >
@@ -4818,7 +4864,7 @@ export default function App() {
       {entered && mapaAberto && (
         <div
           className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 p-3"
-          onClick={() => setMapaAberto(false)}
+          onClick={() => { setMapaAberto(false); retomarJogoComGesto(); }}
           data-mapa-grande="1"
         >
           <div className="flex flex-col items-center gap-2" onClick={(e) => e.stopPropagation()}>
@@ -4833,10 +4879,10 @@ export default function App() {
               collectedTrophies={hud.collectedTrophies}
               tamanho={340}
               alcance={260}
-              onClick={() => setMapaAberto(false)}
+              onClick={() => { setMapaAberto(false); retomarJogoComGesto(); }}
             />
             <button
-              onClick={() => setMapaAberto(false)}
+              onClick={() => { setMapaAberto(false); retomarJogoComGesto(); }}
               className="rounded-lg border border-white/20 bg-slate-900 px-4 py-2 text-sm font-bold text-white"
             >
               Fechar mapa
@@ -4901,8 +4947,11 @@ export default function App() {
                     e.preventDefault();
                     e.stopPropagation();
                     setChatOpen(false);
-                    if (engineRef.current) engineRef.current.setChatFocused(false);
                     (e.target as HTMLInputElement).blur();
+                    if (engineRef.current) {
+                      engineRef.current.setTelaAbertaControle(false, true);
+                      engineRef.current.setChatFocused(false, true);
+                    }
                   }
                 }}
                 placeholder="Chat ou comando: /tpa <usuário> · /ajuda"
@@ -4986,7 +5035,6 @@ export default function App() {
         onOffsetChange={handleHudOffsetChange}
         onMove={(mx, my) => engineRef.current?.setTouchInput(mx, my)}
         onBreakHold={(held) => engineRef.current?.setMiningHeld(held)}
-        onShieldHold={(held) => engineRef.current?.setTouchShieldHeld(held)}
         onVirtualKey={(code, pressed) => engineRef.current?.setVirtualKey(code, pressed)}
         onAction={(action) => engineRef.current?.triggerTouchAction(action)}
         diagToque={hud.diagToque}
@@ -6248,7 +6296,7 @@ export default function App() {
                 </div>
               </div>
               <button
-                onClick={() => setActiveChest(null)}
+                onClick={() => { setActiveChest(null); retomarJogoComGesto(); }}
                 className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 text-slate-300 hover:bg-white/10"
               >
                 <X className="h-4 w-4" />
@@ -6320,7 +6368,7 @@ export default function App() {
                 {PAGINAS_LIVRO_PORTAIS[livroPagina].titulo}
               </h3>
               <button
-                onClick={() => setLivroPagina(null)}
+                onClick={() => { setLivroPagina(null); retomarJogoComGesto(); }}
                 aria-label="Fechar livro"
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-700/40 text-amber-900 hover:bg-amber-200"
               >
@@ -6360,7 +6408,7 @@ export default function App() {
                 </button>
               ) : (
                 <button
-                  onClick={() => setLivroPagina(null)}
+                  onClick={() => { setLivroPagina(null); retomarJogoComGesto(); }}
                   className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white hover:bg-emerald-500"
                 >
                   <Check className="h-4 w-4" /> Fechar livro
@@ -6387,7 +6435,7 @@ export default function App() {
                 </p>
               </div>
               <button
-                onClick={() => setActiveBau(null)}
+                onClick={() => { setActiveBau(null); retomarJogoComGesto(); }}
                 aria-label="Fechar baú"
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-300 hover:bg-white/10"
               >
@@ -6477,7 +6525,7 @@ export default function App() {
 
             <div className="mt-4 flex items-center justify-end border-t border-white/10 pt-3">
               <button
-                onClick={() => setActiveBau(null)}
+                onClick={() => { setActiveBau(null); retomarJogoComGesto(); }}
                 className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400"
               >
                 Fechar baú
@@ -6507,7 +6555,7 @@ export default function App() {
                   </p>
                 </div>
                 <button
-                  onClick={() => setCaixaoAbertoId(null)}
+                  onClick={() => { setCaixaoAbertoId(null); retomarJogoComGesto(); }}
                   aria-label="Fechar caixãozinho"
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-300 hover:bg-white/10"
                 >
@@ -6557,7 +6605,7 @@ export default function App() {
                 ⚰️ Pegar todos os itens{totalCaixao > 0 ? ` (${totalCaixao})` : ''}
               </button>
               <button
-                onClick={() => setCaixaoAbertoId(null)}
+                onClick={() => { setCaixaoAbertoId(null); retomarJogoComGesto(); }}
                 className="mt-2 flex min-h-[44px] w-full shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-slate-800 px-4 py-2 text-base font-extrabold text-white active:scale-[0.98]"
               >
                 Fechar

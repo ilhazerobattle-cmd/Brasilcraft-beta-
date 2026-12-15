@@ -14,3 +14,5 @@ services:
     envVars:
       - key: OWNER_KEY
         sync: false
+      - key: VITE_BRASILCRAFT_FLAVOR
+        value: auto

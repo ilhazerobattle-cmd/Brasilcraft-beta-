@@ -233,12 +233,17 @@ public class MainActivity extends Activity {
         public boolean setMouseCapture(boolean on) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
             desejoCaptura = on;
-            // Soltou (menu/bau/morte/lobby): cursor volta na hora,
-            // sem depender da segunda chamada setCursorHidden do JS.
-            if (!on) cursorEscondido = false;
+            if (on) {
+                capturaPausadaToque = false;
+                ultimaTentativaCapturaMs = 0;
+            } else {
+                // Soltou (menu/bau/morte/lobby): cursor volta na hora,
+                // sem depender da segunda chamada setCursorHidden do JS.
+                cursorEscondido = false;
+            }
             runOnUiThread(() -> {
                 if (webView == null) return;
-                if (on) {
+                if (desejoCaptura && !capturaPausadaToque) {
                     tentarCapturarMouse();
                 } else {
                     liberarCapturaMouse();
@@ -252,9 +257,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean setMouseCapturePausada(boolean on) {
             capturaPausadaToque = on;
+            if (!on) ultimaTentativaCapturaMs = 0;
             runOnUiThread(() -> {
                 if (webView == null) return;
-                if (on) liberarCapturaMouse();
+                if (capturaPausadaToque) liberarCapturaMouse();
                 else if (desejoCaptura) tentarCapturarMouse();
                 aplicarCursorNativo();
             });
@@ -910,20 +916,16 @@ public class MainActivity extends Activity {
         return super.dispatchTouchEvent(e);
     }
 
-    /** Icone transparente reutilizavel (24x24: bitmap 1x1 era
-     *  ignorado/escalado em alguns aparelhos). */
+    /** Icone transparente reutilizavel (24x24: bitmap transparente esconde
+     *  o cursor mesmo em aparelhos onde TYPE_NULL desenha setinha). */
     private PointerIcon iconeInvisivel() {
         if (iconeCursorInvisivel == null) {
             try {
-                // TYPE_NULL e o icone nulo documentado do Android
-                // (sem bitmap = sem setinha). O bitmap transparente
-                // customizado podia ser desenhado/escalado pelo
-                // sistema; o nulo nao tem o que desenhar.
-                iconeCursorInvisivel = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL);
+                Bitmap transparente = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888);
+                iconeCursorInvisivel = PointerIcon.create(transparente, 0, 0);
             } catch (Exception ignored) {
                 try {
-                    Bitmap transparente = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888);
-                    iconeCursorInvisivel = PointerIcon.create(transparente, 0, 0);
+                    iconeCursorInvisivel = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL);
                 } catch (Exception ignored2) {}
             }
         }
@@ -1186,25 +1188,24 @@ public class MainActivity extends Activity {
         if (hasCapture && !mouseCapturado) diagCapturasOk++;
         if (!hasCapture && mouseCapturado) diagCapturasPerdidas++;
         mouseCapturado = hasCapture;
+        ultimoMouseX = -1;
+        ultimoMouseY = -1;
         synchronized (mouseEventos) {
             mouseDxAcumulado = 0;
             mouseDyAcumulado = 0;
             if (!hasCapture) mouseEventos.setLength(0);
         }
         aplicarCursorNativo();
-        // Captura-firme (print dele: pegou 10x, perdeu 10x): perdeu
-        // a captura com o desejo ainda ligado (jogando no mundo, sem
-        // menu) = o sistema soltou sozinho. Recaptura sozinho e
-        // rapido, sem ele precisar abrir Configuracoes com a mao.
-        // Com menu/bau/chat aberto o desejo esta desligado e nada
-        // recaptura por tras da tela.
         if (!hasCapture && desejoCaptura && !capturaPausadaToque && webView != null) {
-            webView.postDelayed(() -> {
-                if (desejoCaptura && !mouseCapturado && !capturaPausadaToque) {
-                    aplicarCursorNativo();
-                    tentarCapturarMouse();
-                }
-            }, 250);
+            for (int delayMs : new int[]{120, 450}) {
+                webView.postDelayed(() -> {
+                    if (desejoCaptura && !mouseCapturado && !capturaPausadaToque) {
+                        ultimaTentativaCapturaMs = 0;
+                        aplicarCursorNativo();
+                        tentarCapturarMouse();
+                    }
+                }, delayMs);
+            }
         }
     }
 
@@ -1254,11 +1255,16 @@ public class MainActivity extends Activity {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             hideSystemUI();
-            if (desejoCaptura) {
+            if (desejoCaptura && !capturaPausadaToque) {
+                ultimaTentativaCapturaMs = 0;
                 aplicarCursorNativo();
                 tentarCapturarMouse();
                 if (webView != null) webView.postDelayed(() -> {
-                    if (desejoCaptura) { aplicarCursorNativo(); tentarCapturarMouse(); }
+                    if (desejoCaptura && !capturaPausadaToque) {
+                        ultimaTentativaCapturaMs = 0;
+                        aplicarCursorNativo();
+                        tentarCapturarMouse();
+                    }
                 }, 400);
             }
         } else {
