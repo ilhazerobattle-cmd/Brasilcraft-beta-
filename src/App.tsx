@@ -541,6 +541,23 @@ export default function App() {
   // Worlds & Seed State
   const [savedWorlds, setSavedWorlds] = useState<SavedWorldMeta[]>(loadSavedWorlds);
   const [playMode, setPlayMode] = useState<'offline' | 'online'>('offline');
+  // Sem internet: o modo Online fica desligado e o jogo segue só offline
+  // (mundos salvos e criação de mundo não dependem da rede).
+  const [semRede, setSemRede] = useState(
+    () => typeof navigator !== 'undefined' && !navigator.onLine,
+  );
+  useEffect(() => {
+    const atualizar = () => setSemRede(!navigator.onLine);
+    window.addEventListener('online', atualizar);
+    window.addEventListener('offline', atualizar);
+    return () => {
+      window.removeEventListener('online', atualizar);
+      window.removeEventListener('offline', atualizar);
+    };
+  }, []);
+  useEffect(() => {
+    if (semRede && playMode === 'online') setPlayMode('offline');
+  }, [semRede, playMode]);
   const [draftGameMode, setDraftGameMode] = useState<GameMode>('survival');
   const [draftWorldName, setDraftWorldName] = useState('Nova Aventura');
   const [draftSeed, setDraftSeed] = useState(() => generateRandomSeed());
@@ -6272,15 +6289,23 @@ export default function App() {
                       <span>Jogar Offline</span>
                     </button>
                     <button
-                      onClick={() => setPlayMode('online')}
+                      onClick={() => { if (!semRede) setPlayMode('online'); }}
+                      disabled={semRede}
+                      title={semRede ? 'Sem internet: jogue offline' : undefined}
                       className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-bold transition-colors sm:text-sm ${
-                        playMode === 'online'
-                          ? 'border-sky-400 bg-sky-600/25 text-white'
-                          : 'border-white/10 bg-slate-950 text-slate-300'
+                        semRede
+                          ? 'cursor-not-allowed border-white/5 bg-slate-950 text-slate-500 opacity-60'
+                          : playMode === 'online'
+                            ? 'border-sky-400 bg-sky-600/25 text-white'
+                            : 'border-white/10 bg-slate-950 text-slate-300'
                       }`}
                     >
                       <Globe className="h-4 w-4 text-sky-400" />
-                      <span>Jogar Online ({hud.connected ? `${hud.playerCount} online` : 'Multiplayer'})</span>
+                      <span>
+                        {semRede
+                          ? 'Online (sem internet)'
+                          : `Jogar Online (${hud.connected ? `${hud.playerCount} online` : 'Multiplayer'})`}
+                      </span>
                     </button>
                   </div>
 

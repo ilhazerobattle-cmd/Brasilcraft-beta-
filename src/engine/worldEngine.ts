@@ -1298,6 +1298,8 @@ export class BrasilWorldEngine {
   private ultimaTentativaFixarMouse = 0;
   private saidaMouseProgramaticaAte = 0;
   private cursorEscondidoAplicado = false;
+  /** Última vez que o JS avisou o Android sobre o cursor (reenvio periódico). */
+  private ultimoEnvioCursorNativoEm = 0;
   private ultimoReaplicarCursorEm = 0;
   private cicloMobCaverna = 0;
   private ultimoSinalMouseEm = 0;
@@ -1652,9 +1654,15 @@ export class BrasilWorldEngine {
     // e o mouse livre ainda nao religou (era a setinha piscando/
     // ficando na tela depois de menu, morte e dimensao).
     const esconder = Boolean(this.deveCapturarMouse() && this.temMouseOuTeclado());
-    if (!force && esconder === this.cursorEscondidoAplicado) return;
+    // Autocura: se o aviso ao Android se perder (WebView redefine o
+    // icone, ponte ainda nao pronta), reenvia a cada 500 ms enquanto
+    // o cursor deve estar escondido, em vez de confiar so na transicao.
+    const agora = performance.now();
+    const reenviar = esconder && agora - this.ultimoEnvioCursorNativoEm > 500;
+    if (!force && esconder === this.cursorEscondidoAplicado && !reenviar) return;
     this.cursorEscondidoAplicado = esconder;
     document.documentElement.classList.toggle('bc-mouse-sem-cursor', esconder);
+    this.ultimoEnvioCursorNativoEm = agora;
     try { this.ponteAndroid()?.setCursorHidden(esconder); } catch { /* ponte antiga */ }
   }
 
