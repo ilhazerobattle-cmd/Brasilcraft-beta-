@@ -1,6 +1,6 @@
 {
-  "versionCode": 2026121236,
-  "marca": "escudo-agachar · 14/12",
+  "versionCode": 2026121237,
+  "marca": "pirata-cristal · 14/12",
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "novidades": "ESCUDO PROTEGE AO AGACHAR igual Minecraft: com escudo na mao esquerda, agachou = escudo levantado bloqueando golpe de player/bot/mob e flecha que vem de frente (dano bem menor, som de bloqueio); levantou, para de defender. Botao Agachar vira Defendendo com escudo. Recursos novos do zip do dono: mouse refixa melhor ao fechar menu/inventario, captura recaptura sozinha, e chave do dono no servidor mais segura. Detector, PvP igual Minecraft, tela de vitoria e atualizacao automatica continuam. Instala por cima sem apagar teu mundo."
+  "novidades": "NAVIO PIRATA no mar (Viajar Rápido): capitão fantasma guarda o baú de ouro — derrota ele e ganha a Espada do Capitão. CAVERNA DE CRISTAL na praia: arco de cristal, rampa descendo pro salão brilhante com Cristal Luminoso e o novo Minério Estrela (4 Cristais Estelares + ferro = lampião forte). CIDADE FANTASMA DO SERTÃO: de dia vazia, à noite loot raro nos baús e mobs acordam. CHUVA DE METEOROS à noite: aviso na tela, meteoro cai perto e pousa como Minério Estrela coletável, sem quebrar tua construção. Escudo ao agachar, detector, PvP e atualização automática continuam. Instala por cima sem apagar teu mundo."
 }

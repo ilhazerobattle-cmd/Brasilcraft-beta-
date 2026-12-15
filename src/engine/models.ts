@@ -2735,7 +2735,7 @@ export function createAquaticModel(kind: AquaticKind): {
   return { group: grupoExterno, tail, fins };
 }
 
-export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss' | 'goldboss' | 'vultrox' | 'sombra';
+export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss' | 'goldboss' | 'vultrox' | 'sombra' | 'capitao';
 
 // Tamanho dos chefões serpente (pedido do Gilberto: bem maior, e o Rei
 // de 500 de vida BEM maior que o Boitatá comum). O modelo tem ~3,9
@@ -2939,6 +2939,106 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
           barreira.scale.set(bp, 1.45 * bp, bp);
           barreiraFio.scale.set(bp, 1.45 * bp, bp);
         }
+      },
+    };
+  }
+
+
+  // CAPITÃO FANTASMA do Navio Pirata (pedido do Gilberto): pirata
+  // translúcido ciano/esverdeado flutuando, chapéu pirata preto com
+  // caveira branca, casaco escuro, espada brilhante na mão e rabo
+  // de fantasma dissolvendo em vez de pernas.
+  if (kind === 'capitao') {
+    const fantasma = new THREE.MeshStandardMaterial({
+      color: '#a5f3fc', transparent: true, opacity: 0.72,
+      emissive: '#0891b2', emissiveIntensity: 0.55, roughness: 0.4, depthWrite: false,
+    });
+    const casaco = new THREE.MeshStandardMaterial({
+      color: '#164e63', transparent: true, opacity: 0.82,
+      emissive: '#0e7490', emissiveIntensity: 0.4, roughness: 0.7, depthWrite: false,
+    });
+    const preto = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.85 });
+    const branco = new THREE.MeshBasicMaterial({ color: '#f8fafc' });
+    const ouro = new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#a16207', emissiveIntensity: 0.7, roughness: 0.3 });
+    const lamina = new THREE.MeshStandardMaterial({ color: '#e0f2fe', emissive: '#38bdf8', emissiveIntensity: 1.1, roughness: 0.25 });
+    flashMaterials.push(fantasma, casaco);
+    const caixa = (pai: THREE.Object3D, sx: number, sy: number, sz: number, mat: THREE.Material, x: number, y: number, z: number, rz = 0, rx = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      m.position.set(x, y, z); m.rotation.z = rz; m.rotation.x = rx;
+      pai.add(m); return m;
+    };
+    const corpo = new THREE.Group(); group.add(corpo);
+    // Rabo de fantasma dissolvendo.
+    caixa(corpo, 0.5, 0.4, 0.34, casaco, 0, 0.95, 0);
+    caixa(corpo, 0.4, 0.34, 0.28, fantasma, 0, 0.62, 0);
+    caixa(corpo, 0.28, 0.3, 0.2, fantasma, 0, 0.34, 0);
+    caixa(corpo, 0.16, 0.24, 0.13, fantasma, 0, 0.12, 0);
+    // Casaco com fivela de ouro e faixa vermelha.
+    caixa(corpo, 0.62, 0.72, 0.38, casaco, 0, 1.5, 0);
+    caixa(corpo, 0.66, 0.16, 0.42, preto, 0, 1.22, 0);
+    caixa(corpo, 0.18, 0.12, 0.05, ouro, 0, 1.22, 0.22);
+    caixa(corpo, 0.64, 0.14, 0.4, new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.7 }), 0, 1.78, 0);
+    // Cabeça fantasma, olhos ciano acesos, barba.
+    const cabeca = new THREE.Group(); cabeca.position.set(0, 2.12, 0); corpo.add(cabeca);
+    caixa(cabeca, 0.46, 0.48, 0.42, fantasma, 0, 0, 0);
+    caixa(cabeca, 0.4, 0.22, 0.1, casaco, 0, -0.3, 0.18);
+    for (const sx of [-1, 1]) {
+      caixa(cabeca, 0.09, 0.09, 0.04, branco, sx * 0.11, 0.05, 0.22);
+    }
+    // Chapéu pirata: aba larga, copa e caveira branca na frente.
+    caixa(cabeca, 0.86, 0.09, 0.72, preto, 0, 0.28, 0);
+    caixa(cabeca, 0.52, 0.3, 0.48, preto, 0, 0.45, 0);
+    caixa(cabeca, 0.2, 0.18, 0.05, branco, 0, 0.45, 0.26);
+    caixa(cabeca, 0.05, 0.05, 0.055, preto, -0.05, 0.47, 0.27);
+    caixa(cabeca, 0.05, 0.05, 0.055, preto, 0.05, 0.47, 0.27);
+    // Braços: um com espada brilhante, outro com gancho de ouro.
+    const bracos: THREE.Group[] = [];
+    for (const sx of [-1, 1]) {
+      const braco = new THREE.Group(); braco.position.set(sx * 0.4, 1.78, 0); corpo.add(braco);
+      caixa(braco, 0.19, 0.62, 0.21, casaco, sx * 0.05, -0.3, 0, sx * 0.12);
+      caixa(braco, 0.17, 0.2, 0.19, fantasma, sx * 0.1, -0.68, 0);
+      bracos.push(braco);
+    }
+    const espada = new THREE.Group(); espada.position.set(0.5, 1.02, 0.08); corpo.add(espada);
+    caixa(espada, 0.07, 0.95, 0.03, lamina, 0, 0.55, 0);
+    caixa(espada, 0.3, 0.07, 0.07, ouro, 0, 0.06, 0);
+    caixa(espada, 0.07, 0.22, 0.07, preto, 0, -0.08, 0);
+    caixa(corpo, 0.07, 0.3, 0.07, ouro, -0.52, 0.92, 0.08, 0.5);
+    // Brilho ciano no chão + partículas de névoa.
+    const brilho = new THREE.Mesh(
+      new THREE.CircleGeometry(0.85, 24),
+      new THREE.MeshBasicMaterial({ color: '#22d3ee', transparent: true, opacity: 0.28, depthWrite: false }),
+    );
+    brilho.rotation.x = -Math.PI / 2; brilho.position.y = 0.03;
+    group.add(brilho);
+    const nevoa: THREE.Mesh[] = [];
+    for (let i = 0; i < 10; i++) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.09),
+        new THREE.MeshBasicMaterial({ color: '#a5f3fc', transparent: true, opacity: 0.65 }));
+      group.add(p); nevoa.push(p);
+    }
+    return {
+      group,
+      kind,
+      setBurning: () => {},
+      animate: (elapsed, walking, hitFlash, aim = 0) => {
+        fantasma.emissive.setHex(hitFlash ? 0xef4444 : 0x0891b2);
+        casaco.emissive.setHex(hitFlash ? 0xef4444 : 0x0e7490);
+        corpo.position.y = 0.22 + Math.sin(elapsed * 2.3) * 0.1;
+        corpo.rotation.z = Math.sin(elapsed * 1.5) * 0.05;
+        corpo.rotation.x = walking ? 0.14 : Math.sin(elapsed * 1.9) * 0.03;
+        cabeca.rotation.y = Math.sin(elapsed * 0.8) * 0.16;
+        const balanco = Math.sin(elapsed * (walking ? 4.4 : 1.7)) * (walking ? 0.32 : 0.09);
+        bracos[0].rotation.x = balanco;
+        bracos[1].rotation.x = -balanco - aim * 1.6;
+        espada.rotation.x = -0.3 - aim * 1.9 + Math.sin(elapsed * 2.6) * 0.08;
+        espada.position.y = 1.02 + Math.sin(elapsed * 2.3) * 0.1;
+        nevoa.forEach((p, i) => {
+          const a = elapsed * 0.9 + i * 0.63;
+          p.position.set(Math.cos(a) * 0.62, 0.25 + (i % 5) * 0.38 + Math.sin(elapsed * 1.7 + i) * 0.1, Math.sin(a) * 0.62);
+          p.rotation.set(elapsed + i, elapsed * 1.2 + i, 0);
+        });
+        (brilho.material as THREE.MeshBasicMaterial).opacity = 0.24 + Math.sin(elapsed * 3) * 0.06;
       },
     };
   }

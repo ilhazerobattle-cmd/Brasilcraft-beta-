@@ -212,6 +212,8 @@ export const TILE_INDEX = {
   LA_BRANCA: 171, LA_PRETA: 172, LA_MARROM: 173,
   LA_CINZA: 174, LA_ROSA: 175, LA_DOURADA: 176,
   MINERIO_CAIPIRA: 177,
+  CRISTAL_LUMINOSO: 178,
+  MINERIO_ESTRELA: 179,
 } as const;
 
 export const TELHADO_TILES = {
@@ -246,6 +248,8 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
   }
   if (blockId === BLOCK_IDS.BRASA_VIVA_ORE) return TILE_INDEX.BRASA_VIVA_ORE;
   if (blockId === BLOCK_IDS.MINERIO_CAIPIRA_ORE) return TILE_INDEX.MINERIO_CAIPIRA;
+  if (blockId === BLOCK_IDS.CRISTAL_LUMINOSO) return TILE_INDEX.CRISTAL_LUMINOSO;
+  if (blockId === BLOCK_IDS.MINERIO_ESTRELA_ORE) return TILE_INDEX.MINERIO_ESTRELA;
   if (ehPistao(blockId) || ehCabecaPistao(blockId)) {
     const grudento = infoPistao(blockId)?.grudento ??
       blockId >= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N;
@@ -2114,6 +2118,25 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
   drawOreTile(ctx, TILE_INDEX.BRASA_VIVA_ORE, '#39ff14', '#8aff5a', 14, '#15803d', '#eaffb0');
   // Minerio Caipira: pedra cinza-marrom com dourado brilhando.
   drawOreTile(ctx, TILE_INDEX.MINERIO_CAIPIRA, '#facc15', '#fde68a', 21, '#92400e', '#fff7cc');
+  // Minério Estrela: pedra profunda escura com estrela ciano/rosa.
+  drawOreTile(ctx, TILE_INDEX.MINERIO_ESTRELA, '#22d3ee', '#a5f3fc', 23, '#f0abfc', '#ffffff');
+  // Cristal Luminoso: pontas de cristal ciano/rosa brilhando sobre
+  // pedra profunda, fundo escuro pra destacar na caverna.
+  drawTile(ctx, TILE_INDEX.CRISTAL_LUMINOSO, (x, y) => {
+    const pontas: [number, number, number][] = [
+      [3, 2, 9], [8, 0, 12], [12, 3, 8], [5, 6, 6], [10, 7, 5],
+    ];
+    for (const [px, topo, altura] of pontas) {
+      const larg = Math.max(1, Math.round((y - topo) / 4));
+      if (y >= topo && y < topo + altura && Math.abs(x - px) <= larg) {
+        if (x === px) return '#ffffff';
+        return (x + y) % 3 === 0 ? '#f0abfc' : '#22d3ee';
+      }
+    }
+    const r = noiseByte(x, y, 181);
+    if (r > 0.9) return '#155e75';
+    return y > 12 ? '#334155' : '#1e293b';
+  });
   // Placas de pressao iguais as do Minecraft: madeira clara em
   // tabuas horizontais e pedra cinza lisa, sem desenho no meio.
   drawTile(ctx, TILE_INDEX.PLACA_MADEIRA, (x, y) => {

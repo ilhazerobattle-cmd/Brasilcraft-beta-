@@ -110,6 +110,9 @@ import {
   blocosMuralhaVila,
   WATER_LEVEL,
   WORLD_HEIGHT,
+  NAVIO_PIRATA,
+  CIDADE_FANTASMA,
+  CAVERNA_CRISTAL,
   WORLD_Y_MIN,
 } from './noise.ts';
 import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, JACARE_SPAWNS, type NpcProfile } from './npcs.ts';
@@ -880,7 +883,7 @@ export class BrasilWorldEngine {
   // outro jogador, VULTROX): piscina fixa criada no inicio para nao
   // recompilar shader mudando o numero de luzes. Poucas, pro Moto G9.
   private luzesMundo: THREE.PointLight[] = [];
-  private fontesLuz: { x: number; y: number; z: number; tipo: 'tocha' | 'lampiao' | 'lava' }[] = [];
+  private fontesLuz: { x: number; y: number; z: number; tipo: 'tocha' | 'lampiao' | 'lava' | 'cristal' }[] = [];
   private luzScanTimer = 0;
   private chamaTimer = 0;
   // Tochas apagadas pelo VULTROX: "x,y,z" -> instante de reacender.
@@ -1116,6 +1119,15 @@ export class BrasilWorldEngine {
   private mobs: NightMobEntity[] = [];
   private flechas: FlechaEntity[] = [];
   private mobSpawnTimer = 2.5;
+  // Pirata e Cristal: capitão fantasma, cidade fantasma e meteoros.
+  private capitaoRespawnAte = 0;
+  private capitaoAvisado = false;
+  private fantasmaSpawnTimer = 0;
+  private fantasmaAvisoNoite = false;
+  private meteoroTimer = 90 + Math.random() * 120;
+  private meteoroAtivoAte = 0;
+  private meteoroQuedaTimer = 0;
+  private meteorosCaindo: { mesh: THREE.Mesh; vx: number; vy: number; vz: number }[] = [];
   private ambienteProximoEm = 0;
   private ambienteSeq = 0;
   private shipwrecks: { info: ShipwreckInfo; rig: ShipwreckRig }[] = [];
@@ -4866,7 +4878,201 @@ export class BrasilWorldEngine {
     );
   }
 
+
+  /**
+   * Baú de ouro do Navio Pirata (loot forte, uma vez por mundo) e
+   * baús da Cidade Fantasma: loot raro só à noite — de dia a cidade
+   * está vazia e o baú não enche (volta à noite!). Uma vez por baú.
+   */
+  private semearLootPirataCristal(bauKey: string): void {
+    const partes = bauKey.split(':');
+    if (partes[0] !== 'overworld' || !partes[1]) return;
+    const [x, y, z] = partes[1].split(',').map(Number);
+    const ehNavio = x === NAVIO_PIRATA.bau.x && y === NAVIO_PIRATA.bau.y && z === NAVIO_PIRATA.bau.z;
+    const ehFantasma = CIDADE_FANTASMA.baus.some((b) => b.x === x && b.y === y && b.z === z);
+    if (!ehNavio && !ehFantasma) return;
+    if (ehFantasma) {
+      const t = this.getTimeOfDay();
+      const noite = t >= 0.77 || t < 0.25;
+      if (!noite) {
+        this.callbacks.onPlayerStatusMsg?.('🌵 Cidade Fantasma de dia: baú vazio e cidade vazia... Volta à noite, que o loot raro aparece (e o perigo também)!');
+        return;
+      }
+    }
+    const chave = `brasilcraft_pirata_cristal_${this.worldId}`;
+    let semeados: string[] = [];
+    try {
+      const raw = localStorage.getItem(chave);
+      if (raw) semeados = JSON.parse(raw) as string[];
+    } catch { /* segue sem registro */ }
+    if (semeados.includes(bauKey)) return;
+    semeados.push(bauKey);
+    try { localStorage.setItem(chave, JSON.stringify(semeados)); } catch { /* storage cheio */ }
+    const atual = { ...(this.bausGuardados.get(bauKey) || {}) };
+    const por = (id: number, qtd: number) => { atual[id] = (atual[id] || 0) + qtd; };
+    if (ehNavio) {
+      por(ITEM_IDS.GOLD_COIN, 60);
+      por(ITEM_IDS.GOLD_INGOT, 8);
+      por(ITEM_IDS.DIAMOND, 3);
+      por(ITEM_IDS.EMERALD, 4);
+      por(ITEM_IDS.CRISTAL_ESTELAR, 3);
+      por(ITEM_IDS.MACA_DOURADA, 2);
+      this.callbacks.onPlayerStatusMsg?.('🏴‍☠️ BAÚ DE OURO DO NAVIO PIRATA: 60 moedas, ouro, diamante, esmeralda e Cristal Estelar!');
+    } else {
+      por(ITEM_IDS.GOLD_COIN, 18);
+      por(ITEM_IDS.DIAMOND, 1);
+      por(ITEM_IDS.CRISTAL_ESTELAR, 2);
+      por(ITEM_IDS.TOPAZ, 2);
+      por(ITEM_IDS.POCAO_CURAR, 1);
+      this.callbacks.onPlayerStatusMsg?.('👻 Loot raro da Cidade Fantasma! Pega e sai antes que os mobs te cerquem...');
+    }
+    this.bausGuardados.set(bauKey, atual);
+    this.salvarBaus();
+  }
+
+  /**
+   * Pirata e Cristal: capitão fantasma guardando o navio, perigo
+   * noturno na Cidade Fantasma e Chuva de Meteoros (evento noturno
+   * ocasional com aviso: meteoro cai perto, sem destruir construção
+   * — pousa como Minério Estrela coletável em cima do chão).
+   */
+  private updatePirataCristal(dt: number, daylight: number) {
+    if (this.menuOpen || this.dimension !== 'overworld' || this.morto) return;
+    const agora = performance.now();
+    const t = this.getTimeOfDay();
+    const noite = daylight < 0.32 || t >= 0.8 || t < 0.22;
+
+    // --- Capitão Fantasma defende o Navio Pirata ---
+    const distNavio = Math.hypot(this.pos.x - NAVIO_PIRATA.x, this.pos.z - NAVIO_PIRATA.z);
+    if (distNavio < 42 && !this.mobs.some((m) => m.kind === 'capitao')
+        && agora >= this.capitaoRespawnAte) {
+      const rig = createNightMobModel('capitao');
+      const { x, y, z } = NAVIO_PIRATA.capitao;
+      rig.group.position.set(x, y, z);
+      this.scene.add(rig.group);
+      this.mobs.push({
+        id: `capitao-${Math.random().toString(36).slice(2, 9)}`,
+        kind: 'capitao', rig, x, y, z,
+        yaw: Math.atan2(this.pos.x - x, this.pos.z - z),
+        hp: 60, maxHp: 60, vx: 0, vz: 0,
+        attackCd: 0, hitFlashUntil: 0, burnTimer: 0, ataqueAnim: 0,
+      });
+      if (!this.capitaoAvisado) {
+        this.capitaoAvisado = true;
+        this.callbacks.onPlayerStatusMsg?.('🏴‍☠️ O Capitão Fantasma guarda o baú de ouro do Navio Pirata! Derrota ele pra pegar o tesouro.');
+      }
+    }
+
+    // --- Cidade Fantasma: à noite o perigo acorda ---
+    const distCidade = Math.hypot(this.pos.x - CIDADE_FANTASMA.x, this.pos.z - CIDADE_FANTASMA.z);
+    if (noite && distCidade < 34 && !this.creativeMode) {
+      if (!this.fantasmaAvisoNoite) {
+        this.fantasmaAvisoNoite = true;
+        this.callbacks.onPlayerStatusMsg?.('👻 A Cidade Fantasma acordou... loot raro nos baús, mas os mobs vêm junto!');
+      }
+      this.fantasmaSpawnTimer -= dt;
+      const pertoCidade = this.mobs.filter((m) =>
+        Math.hypot(m.x - CIDADE_FANTASMA.x, m.z - CIDADE_FANTASMA.z) < 30).length;
+      if (this.fantasmaSpawnTimer <= 0 && pertoCidade < 4 && this.mobs.length < 10) {
+        this.fantasmaSpawnTimer = 16;
+        const a = Math.random() * Math.PI * 2;
+        const sx = CIDADE_FANTASMA.x + Math.cos(a) * (10 + Math.random() * 8);
+        const sz = CIDADE_FANTASMA.z + Math.sin(a) * (10 + Math.random() * 8);
+        const kind: NightMobKind = (['zombie', 'skeleton', 'spider'] as NightMobKind[])[Math.floor(Math.random() * 3)];
+        const maxHp = kind === 'spider' ? 14 : kind === 'skeleton' ? 16 : 20;
+        const rig = createNightMobModel(kind);
+        rig.group.position.set(sx, CIDADE_FANTASMA.y + 1, sz);
+        this.scene.add(rig.group);
+        this.mobs.push({
+          id: `fantasma-${Math.random().toString(36).slice(2, 9)}`,
+          kind, rig, x: sx, y: CIDADE_FANTASMA.y + 1, z: sz,
+          yaw: 0, hp: maxHp, maxHp, vx: 0, vz: 0,
+          attackCd: 0, hitFlashUntil: 0, burnTimer: 0,
+        });
+      }
+    } else if (!noite) {
+      this.fantasmaAvisoNoite = false;
+    }
+
+    // --- Chuva de Meteoros à noite ---
+    if (noite && !this.creativeMode && this.pos.y > WATER_LEVEL) {
+      if (agora < this.meteoroAtivoAte) {
+        this.meteoroQuedaTimer -= dt;
+        if (this.meteoroQuedaTimer <= 0 && this.meteorosCaindo.length < 6) {
+          this.meteoroQuedaTimer = 1.6 + Math.random() * 2.2;
+          const a = Math.random() * Math.PI * 2;
+          const dist = 10 + Math.random() * 22;
+          const mx = this.pos.x + Math.cos(a) * dist;
+          const mz = this.pos.z + Math.sin(a) * dist;
+          const mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.55, 0.55, 0.55),
+            new THREE.MeshBasicMaterial({ color: '#67e8f9' }),
+          );
+          mesh.position.set(mx - 7, this.pos.y + 26, mz - 4);
+          this.scene.add(mesh);
+          this.meteorosCaindo.push({ mesh, vx: 4.6, vy: -13, vz: 2.6 });
+        }
+      } else {
+        this.meteoroTimer -= dt;
+        if (this.meteoroTimer <= 0) {
+          // Evento ocasional: ~35% de chance a cada sorteio noturno.
+          if (Math.random() < 0.35) {
+            this.meteoroAtivoAte = agora + 45000;
+            this.meteoroQuedaTimer = 0;
+            this.callbacks.onPlayerStatusMsg?.('☄️ CHUVA DE METEOROS! Olha pro céu: Minério Estrela caindo perto de você — coleta antes que suma!');
+            soundEngine.playVultroxGrito();
+          }
+          this.meteoroTimer = 150 + Math.random() * 180;
+        }
+      }
+    }
+    // Meteoros caindo: pousam como Minério Estrela em cima do chão,
+    // sem quebrar nada (só onde o bloco de cima está livre).
+    for (let i = this.meteorosCaindo.length - 1; i >= 0; i--) {
+      const met = this.meteorosCaindo[i];
+      met.mesh.position.x += met.vx * dt;
+      met.mesh.position.y += met.vy * dt;
+      met.mesh.position.z += met.vz * dt;
+      met.mesh.rotation.x += dt * 5;
+      met.mesh.rotation.y += dt * 7;
+      if (Math.random() < 0.7) {
+        this.particulaQuadrada(
+          met.mesh.position.x, met.mesh.position.y + 0.4, met.mesh.position.z,
+          Math.random() < 0.5 ? '#f0abfc' : '#67e8f9', 0.35,
+          -met.vx * 0.25, 1.2, -met.vz * 0.25, 0.55,
+        );
+      }
+      const bx = Math.floor(met.mesh.position.x);
+      const bz = Math.floor(met.mesh.position.z);
+      const by = Math.floor(met.mesh.position.y);
+      const pousou = this.isSolidAt(bx, by, bz) || met.mesh.position.y <= WATER_LEVEL + 0.4;
+      if (!pousou && met.mesh.position.y > WORLD_Y_MIN + 2) continue;
+      this.scene.remove(met.mesh);
+      this.meteorosCaindo.splice(i, 1);
+      // Acha o topo livre da coluna e pousa o minério em cima.
+      for (let y = Math.min(WORLD_HEIGHT - 2, by + 2); y > WORLD_Y_MIN + 1; y--) {
+        if (this.isSolidAt(bx, y, bz)) {
+          const acima = this.getBlockAtSemGerar(bx, y + 1, bz);
+          if (acima === BLOCK_IDS.AIR) {
+            this.setBlockLocal(bx, y + 1, bz, BLOCK_IDS.MINERIO_ESTRELA_ORE);
+            this.sendWs({ type: 'block:set', x: bx, y: y + 1, z: bz, blockId: BLOCK_IDS.MINERIO_ESTRELA_ORE });
+            this.callbacks.onPlayerStatusMsg?.(`☄️ Um meteoro pousou em X ${bx}, Z ${bz}! Minério Estrela esperando a picareta.`);
+          }
+          break;
+        }
+      }
+      for (let k = 0; k < 10; k++) {
+        this.particulaQuadrada(
+          bx + 0.5 + (Math.random() - 0.5), by + 0.6, bz + 0.5 + (Math.random() - 0.5),
+          k % 2 ? '#f0abfc' : '#a5f3fc', 0.4,
+          (Math.random() - 0.5) * 2.4, 2 + Math.random() * 2, (Math.random() - 0.5) * 2.4, 0.7,
+        );
+      }
+    }
+  }
+
   public abrirBau(bauKey: string): void {
+    this.semearLootPirataCristal(bauKey);
     this.semearLootDaMina(bauKey);
     this.semearLivroNasCasas(bauKey);
     this.semearDiscosExploracao(bauKey);
@@ -9120,6 +9326,7 @@ export class BrasilWorldEngine {
     this.alvoBar = {
       name: hitMob.kind === 'vultrox' ? '👾 VULTROX — Guardião da Escuridão'
         : hitMob.kind === 'sombra' ? 'Sombra do Vultrox'
+        : hitMob.kind === 'capitao' ? '🏴‍☠️ Capitão Fantasma'
         : hitMob.kind === 'skeleton' ? 'Esqueleto' : hitMob.kind === 'spider' ? 'Aranha'
         : hitMob.kind === 'zombie' ? 'Zumbi' : 'Mob',
       hp: hitMob.hp, maxHp: hitMob.maxHp ?? hitMob.hp, ate: performance.now() + 4000,
@@ -9130,7 +9337,7 @@ export class BrasilWorldEngine {
     const klen = Math.max(0.1, Math.hypot(kx, kz));
     // Chefão gigante quase não sai do lugar com empurrão (senão era
     // jogado para dentro da parede da arena).
-    const pesoBoss = hitMob.kind === 'finalboss' ? 0.1 : hitMob.kind === 'boss' ? 0.22 : hitMob.kind === 'goldboss' ? 0.4 : hitMob.kind === 'vultrox' ? 0.35 : 1;
+    const pesoBoss = hitMob.kind === 'finalboss' ? 0.1 : hitMob.kind === 'boss' ? 0.22 : hitMob.kind === 'goldboss' ? 0.4 : hitMob.kind === 'vultrox' ? 0.35 : hitMob.kind === 'capitao' ? 0.45 : 1;
     const kbForce = ((isCrit ? 9.2 : 6.6) + kbExtra) * pesoBoss;
     hitMob.vx = (kx / klen) * kbForce;
     hitMob.vz = (kz / klen) * kbForce;
@@ -9141,6 +9348,7 @@ export class BrasilWorldEngine {
         : hitMob.kind === 'boss' ? 100
         : hitMob.kind === 'goldboss' ? 150
         : hitMob.kind === 'vultrox' ? 50
+        : hitMob.kind === 'capitao' ? 60
         : hitMob.kind === 'sombra' ? 3 : 5;
       this.callbacks.onGanharXp?.(xpMob, 'mob');
       this.particulasXp(hitMob.x, hitMob.y + 0.9, hitMob.z);
@@ -9152,7 +9360,9 @@ export class BrasilWorldEngine {
       // Boss já dropa o prêmio dele no handle*Defeated — sem item genérico junto.
       const ehBoss = hitMob.kind === 'boss' || hitMob.kind === 'finalboss' || hitMob.kind === 'goldboss';
       const dropId =
-        hitMob.kind === 'vultrox'
+        hitMob.kind === 'capitao'
+          ? ITEM_IDS.GOLD_COIN
+          : hitMob.kind === 'vultrox'
           ? ITEM_IDS.FRAGMENTO_SOMBRIO
           : hitMob.kind === 'sombra'
             ? 0
@@ -9193,6 +9403,17 @@ export class BrasilWorldEngine {
         this.mobs = this.mobs.filter((m) => m.donoSombraId !== hitMob.id);
       }
       if (hitMob.kind === 'sombra') this.explodirRoxo(hitMob.x, hitMob.y, hitMob.z, 12);
+      if (hitMob.kind === 'capitao') {
+        // Capitão derrotado: espada dele + moedas, e ele só volta
+        // a guardar o navio depois de 5 minutos.
+        this.capitaoRespawnAte = performance.now() + 5 * 60 * 1000;
+        this.capitaoAvisado = false;
+        this.spawnDroppedItem(ITEM_IDS.ESPADA_CAPITAO, 1,
+          hitMob.x, hitMob.y + 1, hitMob.z, 0.4, 3.6, 0.2, true);
+        this.spawnDroppedItem(ITEM_IDS.GOLD_COIN, 25,
+          hitMob.x - 0.4, hitMob.y + 1, hitMob.z, -0.6, 3.8, -0.2, true);
+        this.callbacks.onPlayerStatusMsg?.('🏴‍☠️ Você derrotou o Capitão Fantasma! Ele dropou a Espada do Capitão e 25 moedas de ouro. O baú do navio é teu!');
+      }
       this.aplicarRemendo();
       if (hitMob.kind === 'skeleton') {
         // Esqueleto arqueiro dropa flechas e, de vez em quando, o arco.
@@ -13374,6 +13595,7 @@ export class BrasilWorldEngine {
         this.updateWorldProps(dtEnt, elapsed);
         this.updateNightMobs(dtEnt, elapsed, daylight);
         this.updateGuardioes(dtEnt, elapsed);
+        this.updatePirataCristal(dtEnt, daylight);
       }
       this.updatePlantacoes(dt);
       this.updateServidores(dt, elapsed);
@@ -14735,6 +14957,7 @@ export class BrasilWorldEngine {
             const b = this.getBlockAtSemGerar(px + dx, py + dy, pz + dz);
             if (ehTochaAcesa(b)) fontes.push({ x: px + dx + 0.5, y: py + dy + 0.85, z: pz + dz + 0.5, tipo: 'tocha' });
             else if (b === BLOCK_IDS.LANTERN) fontes.push({ x: px + dx + 0.5, y: py + dy + 0.6, z: pz + dz + 0.5, tipo: 'lampiao' });
+            else if (b === BLOCK_IDS.CRISTAL_LUMINOSO && ((px + dx) % 3 === 0) && ((pz + dz) % 3 === 0)) fontes.push({ x: px + dx + 0.5, y: py + dy + 0.7, z: pz + dz + 0.5, tipo: 'cristal' });
             else if (b === BLOCK_IDS.LAVA && ((px + dx) % 3 === 0) && ((pz + dz) % 3 === 0) &&
               this.getBlockAtSemGerar(px + dx, py + dy + 1, pz + dz) === BLOCK_IDS.AIR) {
               fontes.push({ x: px + dx + 0.5, y: py + dy + 1.1, z: pz + dz + 0.5, tipo: 'lava' });
@@ -14750,8 +14973,8 @@ export class BrasilWorldEngine {
         x: f.x, y: f.y, z: f.z,
         // Tocha colocada com a mesma luz viva da mao: laranja
         // quente, mais forte e alcance maior (decay menor).
-        cor: f.tipo === 'lava' ? 0xff7a1a : f.tipo === 'lampiao' ? 0xffedd5 : 0xffa63d,
-        forca: f.tipo === 'lampiao' ? 2.7 : f.tipo === 'lava' ? 2.5 : 3.7,
+        cor: f.tipo === 'lava' ? 0xff7a1a : f.tipo === 'lampiao' ? 0xffedd5 : f.tipo === 'cristal' ? 0x67e8f9 : 0xffa63d,
+        forca: f.tipo === 'lampiao' ? 2.7 : f.tipo === 'lava' ? 2.5 : f.tipo === 'cristal' ? 2.9 : 3.7,
         dist: f.tipo === 'lampiao' ? 15 : f.tipo === 'lava' ? 14 : 18,
         decay: f.tipo === 'tocha' ? 1.25 : 1.6,
         d: Math.hypot(f.x - this.pos.x, f.y - this.pos.y, f.z - this.pos.z),
@@ -14851,6 +15074,7 @@ export class BrasilWorldEngine {
           if (dx * dx + dz * dz > raio * raio) continue;
           const b = this.getBlockAtSemGerar(bx + dx, by + dy, bz + dz);
           if (b === BLOCK_IDS.LANTERN || b === BLOCK_IDS.FRUTA_BRILHANTE ||
+              b === BLOCK_IDS.CRISTAL_LUMINOSO ||
               b === BLOCK_IDS.LAVA || ehTochaAcesa(b)) return true;
         }
       }
@@ -15458,7 +15682,7 @@ export class BrasilWorldEngine {
         if (m.kind === 'vultrox') this.habilidadesVultrox(m, stepDt, distPlayer);
         else m.ataqueAnim = Math.max(0, (m.ataqueAnim || 0) - stepDt * 2.2);
       }
-      if (Math.hypot(distPlayer, this.pos.y - m.y) > 44 && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss') {
+      if (Math.hypot(distPlayer, this.pos.y - m.y) > 44 && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss' && m.kind !== 'capitao') {
         this.scene.remove(m.rig.group); descartarGrupo(m.rig.group);
         this.mobs.splice(i, 1);
         continue;
@@ -15934,7 +16158,7 @@ export class BrasilWorldEngine {
       }
 
       // Melee attack against player (mitigated by Shield Blocking + equipped Armor)
-      if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 7.0 : m.kind === 'finalboss' ? 11.0 : m.kind === 'goldboss' ? 3.4 : m.kind === 'vultrox' ? 2.35 : m.kind === 'sombra' ? 1.7 : 1.65) && Math.abs(this.pos.y - m.y) < (m.kind === 'finalboss' ? 9 : m.kind === 'boss' ? 6 : 2.2) && m.attackCd <= 0 && this.damageCooldown <= 0) {
+      if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && distPlayer < (m.kind === 'boss' ? 7.0 : m.kind === 'finalboss' ? 11.0 : m.kind === 'goldboss' ? 3.4 : m.kind === 'vultrox' ? 2.35 : m.kind === 'sombra' ? 1.7 : m.kind === 'capitao' ? 2.1 : 1.65) && Math.abs(this.pos.y - m.y) < (m.kind === 'finalboss' ? 9 : m.kind === 'boss' ? 6 : 2.2) && m.attackCd <= 0 && this.damageCooldown <= 0) {
         m.attackCd = m.kind === 'vultrox' ? 1.4 : 1.25;
         if (m.kind === 'vultrox' || m.kind === 'sombra') {
           m.ataqueAnim = 1;
@@ -15952,6 +16176,7 @@ export class BrasilWorldEngine {
         const rawDmg = m.kind === 'finalboss' ? 12 : m.kind === 'goldboss' ? 9 : m.kind === 'boss' ? 7
           : m.kind === 'vultrox' ? (furiaAtk ? 8 : 6)
           : m.kind === 'sombra' ? 3
+          : m.kind === 'capitao' ? 5
           : m.kind === 'zombie' ? 3 : 2;
         // Espinhos: quem bate apanha de volta.
         const nvEspinhos = this.nivelEncArmadura('espinhos');

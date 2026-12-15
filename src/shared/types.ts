@@ -232,6 +232,11 @@ export const BLOCK_IDS = {
   // Minerio Caipira (imagem do Gilberto): pedra com dourado, usado
   // pra criar/melhorar o Guardiao Caipira e o Escudo Caipira.
   MINERIO_CAIPIRA_ORE: 651,
+  // Pirata e Cristal (pedido do Gilberto): cristal luminoso da
+  // Caverna de Cristal (ilumina e segura spawn) e Minério Estrela,
+  // que nasce na caverna e cai do céu na Chuva de Meteoros.
+  CRISTAL_LUMINOSO: 652,
+  MINERIO_ESTRELA_ORE: 653,
 } as const;
 
 /** Funil colocado (qualquer direcao)? */
@@ -700,6 +705,8 @@ export const ITEM_IDS = {
   MUDA_UMBUZEIRO: 352,
   MINERIO_CAIPIRA: 353,
   ESCUDO_CAIPIRA: 354,
+  CRISTAL_ESTELAR: 355,
+  ESPADA_CAPITAO: 356,
 } as const;
 
 export const ITENS_TELHADO = [
@@ -2053,6 +2060,15 @@ ITEM_DEFS[ITEM_IDS.ESCUDO_CAIPIRA] = {
   id: ITEM_IDS.ESCUDO_CAIPIRA, name: 'Escudo Caipira', kind: 'shield', tier: 3,
   miningSpeed: 1, placeable: false, previewColor: '#92400e', accentColor: '#facc15',
 };
+ITEM_DEFS[ITEM_IDS.CRISTAL_ESTELAR] = {
+  id: ITEM_IDS.CRISTAL_ESTELAR, name: 'Cristal Estelar', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#67e8f9', accentColor: '#f0abfc',
+};
+ITEM_DEFS[ITEM_IDS.ESPADA_CAPITAO] = {
+  id: ITEM_IDS.ESPADA_CAPITAO, name: 'Espada do Capitão Fantasma', kind: 'sword', tier: 5,
+  materialTier: 'diamond', damage: 8, miningSpeed: 1, placeable: false,
+  previewColor: '#164e63', accentColor: '#67e8f9',
+};
 ITEM_DEFS[ITEM_IDS.FARINHA_OSSO] = {
   id: ITEM_IDS.FARINHA_OSSO, name: 'Farinha de Osso', kind: 'material', tier: 0,
   miningSpeed: 1, placeable: false, previewColor: '#f8fafc', accentColor: '#cbd5e1',
@@ -3142,6 +3158,29 @@ BLOCK_DEFS[BLOCK_IDS.MINERIO_CAIPIRA_ORE] = {
 BLOCK_MINING[BLOCK_IDS.MINERIO_CAIPIRA_ORE] = {
   hardness: 2.6, preferredTool: 'pickaxe', minPickaxeTier: 2,
   dropItemId: ITEM_IDS.MINERIO_CAIPIRA,
+};
+
+// Cristal Luminoso: cluster brilhante da Caverna de Cristal. Solido,
+// emissivo, ilumina em volta e segura spawn de mob (worldEngine).
+BLOCK_DEFS[BLOCK_IDS.CRISTAL_LUMINOSO] = {
+  id: BLOCK_IDS.CRISTAL_LUMINOSO, name: 'Cristal Luminoso', category: 'minerio',
+  transparent: true, solid: true, emissive: true,
+  previewColor: '#67e8f9', accentColor: '#f0abfc',
+};
+BLOCK_MINING[BLOCK_IDS.CRISTAL_LUMINOSO] = {
+  hardness: 1.4, preferredTool: 'pickaxe', minPickaxeTier: 1,
+  dropItemId: ITEM_IDS.CRISTAL_ESTELAR,
+};
+// Minério Estrela: pedra profunda com estrela ciano/rosa brilhando.
+// Nasce na Caverna de Cristal e cai do céu na Chuva de Meteoros.
+BLOCK_DEFS[BLOCK_IDS.MINERIO_ESTRELA_ORE] = {
+  id: BLOCK_IDS.MINERIO_ESTRELA_ORE, name: 'Minério Estrela', category: 'minerio',
+  transparent: false, solid: true, emissive: true,
+  previewColor: '#334155', accentColor: '#67e8f9',
+};
+BLOCK_MINING[BLOCK_IDS.MINERIO_ESTRELA_ORE] = {
+  hardness: 3.0, preferredTool: 'pickaxe', minPickaxeTier: 2,
+  dropItemId: ITEM_IDS.CRISTAL_ESTELAR,
 };
 
 // Vitrola de forro: caixa de madeira encorpada, solida; tocar nela

@@ -67,6 +67,18 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCount: 1,
   },
   {
+    id: 'rec-lampiao-cristal',
+    name: 'Lampião de Cristal Estelar',
+    description: '4 Cristais Estelares (da Caverna de Cristal ou da Chuva de Meteoros) + 1 barra de ferro = lampião que ilumina forte e segura mob noturno em volta, igual tocha. Cristal também cai do Minério Estrela.',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.CRISTAL_ESTELAR, count: 4 },
+      { blockId: ITEM_IDS.IRON_INGOT, count: 1 },
+    ],
+    outputBlockId: BLOCK_IDS.LANTERN,
+    outputCount: 1,
+  },
+  {
     id: 'rec-graveto',
     name: 'Gravetos (x4)',
     description: 'Cabos de madeira essenciais para picaretas, machados e espadas.',

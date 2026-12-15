@@ -1,4 +1,4 @@
-import { BLOCK_IDS, type BlockId } from '../shared/types.ts';
+import { BLOCK_IDS, ITEM_IDS, type BlockId } from '../shared/types.ts';
 
 export const CHUNK_SIZE = 16;
 /** Teto do mundo (Y máximo, exclusivo). A superfície continua onde
@@ -2606,6 +2606,12 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
     }
   }
 
+  // Pirata e Cristal por último: navio, cidade fantasma e caverna
+  // de cristal nascem inteiros, sem árvore/decoração por cima.
+  stampNavioPirata(blocks, cx, cz);
+  stampCidadeFantasma(blocks, cx, cz);
+  stampCavernaCristal(blocks, cx, cz);
+
   return blocks;
 }
 
@@ -3227,6 +3233,247 @@ function stampMinasEspalhadas(blocks: Uint16Array, cx: number, cz: number) {
   }
 }
 
+
+// =====================================================================
+// Pirata e Cristal (pedido do Gilberto, 14/12): Navio Pirata com
+// capitão fantasma e baú de ouro, Caverna de Cristal brilhante com
+// Minério Estrela, Cidade Fantasma do Sertão com loot raro à noite.
+// (A Chuva de Meteoros é evento do motor, em worldEngine.ts.)
+// =====================================================================
+export const NAVIO_PIRATA = {
+  x: 168, z: -64, deckY: 17,
+  bau: { x: 158, y: 17, z: -64 },
+  capitao: { x: 165, y: 17, z: -64 },
+};
+export const CIDADE_FANTASMA = {
+  x: -160, z: 40, y: 19,
+  baus: [
+    { x: -170, y: 20, z: 32 },
+    { x: -150, y: 20, z: 34 },
+    { x: -160, y: 20, z: 50 },
+  ],
+};
+export const CAVERNA_CRISTAL = {
+  x: 38, z: 110, chaoY: 2,
+  entrada: { x: 38, z: 80 },
+};
+
+function stampNavioPirata(blocks: Uint16Array, cx: number, cz: number) {
+  const { x: cxNavio, z: czNavio } = NAVIO_PIRATA;
+  // Casco: proa a leste (x+), popa a oeste. Convés em y16 (pisa y17).
+  for (let x = cxNavio - 15; x <= cxNavio + 15; x++) {
+    const t = (x - (cxNavio - 15)) / 30; // 0 popa .. 1 proa
+    const meiaLargura = t > 0.82 ? Math.max(1, Math.round(5 * (1 - (t - 0.82) / 0.18))) : 5;
+    for (let dz = -meiaLargura; dz <= meiaLargura; dz++) {
+      const z = czNavio + dz;
+      const borda = Math.abs(dz) === meiaLargura || x === cxNavio - 15 || x === cxNavio + 15;
+      for (let y = 12; y <= 15; y++) {
+        if (borda || y === 12) setLocal(blocks, cx, cz, x, y, z, BLOCK_IDS.TABUA_ESCURA);
+        else setLocal(blocks, cx, cz, x, y, z, BLOCK_IDS.AIR);
+      }
+      setLocal(blocks, cx, cz, x, 16, z, BLOCK_IDS.WOOD_PLANKS);
+      // Amurada com cerca, menos no meio (entrada de quem nada).
+      if (borda && !(Math.abs(x - cxNavio) <= 1 && Math.abs(dz) === meiaLargura)) {
+        setLocal(blocks, cx, cz, x, 17, z, BLOCK_IDS.CERCA);
+      }
+    }
+  }
+  // Escadinha de embarque dos dois lados (sobe nadando).
+  for (const lado of [-1, 1]) {
+    setLocal(blocks, cx, cz, cxNavio, 14, czNavio + lado * 7, BLOCK_IDS.WOOD_PLANKS);
+    setLocal(blocks, cx, cz, cxNavio, 15, czNavio + lado * 6, BLOCK_IDS.WOOD_PLANKS);
+  }
+  // Cabine da popa com o baú de ouro dentro (porta aberta pro convés).
+  for (let x = cxNavio - 14; x <= cxNavio - 9; x++) {
+    for (let dz = -4; dz <= 4; dz++) {
+      const z = czNavio + dz;
+      const parede = x === cxNavio - 14 || x === cxNavio - 9 || Math.abs(dz) === 4;
+      for (let y = 17; y <= 19; y++) {
+        if (parede && !(x === cxNavio - 9 && dz === 0 && y <= 18)) {
+          setLocal(blocks, cx, cz, x, y, z, y === 19 ? BLOCK_IDS.TABUA_ESCURA : BLOCK_IDS.WOOD_PLANKS);
+        } else {
+          setLocal(blocks, cx, cz, x, y, z, BLOCK_IDS.AIR);
+        }
+      }
+      setLocal(blocks, cx, cz, x, 20, z, BLOCK_IDS.TABUA_ESCURA);
+    }
+  }
+  setLocal(blocks, cx, cz, NAVIO_PIRATA.bau.x, NAVIO_PIRATA.bau.y, NAVIO_PIRATA.bau.z, BLOCK_IDS.CHEST);
+  setLocal(blocks, cx, cz, cxNavio - 13, 17, czNavio - 3, BLOCK_IDS.LANTERN);
+  setLocal(blocks, cx, cz, cxNavio - 13, 17, czNavio + 3, BLOCK_IDS.LANTERN);
+  // Mastro grande com vela branca e bandeira preta pirata.
+  for (let y = 17; y <= 29; y++) setLocal(blocks, cx, cz, cxNavio, y, czNavio, BLOCK_IDS.LOG_PAU_BRASIL);
+  for (let dz = -4; dz <= 4; dz++) {
+    for (let y = 21; y <= 26; y++) {
+      if (dz === 0) continue;
+      const rasgo = (dz === 3 && y === 21) || (dz === -4 && y === 26);
+      setLocal(blocks, cx, cz, cxNavio - 1, y, czNavio + dz,
+        rasgo ? BLOCK_IDS.AIR : (ITEM_IDS.LA_BRANCA as BlockId));
+    }
+  }
+  for (let dz = -2; dz <= 0; dz++) {
+    setLocal(blocks, cx, cz, cxNavio, 29, czNavio + dz, ITEM_IDS.LA_PRETA as BlockId);
+    setLocal(blocks, cx, cz, cxNavio, 28, czNavio + dz, (dz === -1 ? ITEM_IDS.LA_BRANCA : ITEM_IDS.LA_PRETA) as BlockId);
+  }
+  // Mastro da proa menor + lampiões no convés + barris.
+  for (let y = 17; y <= 23; y++) setLocal(blocks, cx, cz, cxNavio + 10, y, czNavio, BLOCK_IDS.LOG_PAU_BRASIL);
+  for (const [lx, lz] of [[-6, -4], [-6, 4], [6, -4], [6, 4], [13, 0]] as const) {
+    setLocal(blocks, cx, cz, cxNavio + lx, 17, czNavio + lz, BLOCK_IDS.LANTERN);
+  }
+  for (const [bx, bz] of [[-7, -3], [-7, 3], [4, -4], [8, 4]] as const) {
+    setLocal(blocks, cx, cz, cxNavio + bx, 17, czNavio + bz, BLOCK_IDS.LOG_PALM);
+  }
+}
+
+function stampCidadeFantasma(blocks: Uint16Array, cx: number, cz: number) {
+  const { x: cxCidade, z: czCidade, y: chaoY } = CIDADE_FANTASMA;
+  // Chão plano de terra rachada/areia, rua de calçada em cruz,
+  // tudo acima limpo (cidade abandonada, sem árvore no meio).
+  for (let x = cxCidade - 19; x <= cxCidade + 19; x++) {
+    for (let z = czCidade - 17; z <= czCidade + 17; z++) {
+      const rua = Math.abs(z - czCidade) <= 1 || Math.abs(x - cxCidade) <= 1;
+      const r = hash2D(x * 3, z * 3);
+      setLocal(blocks, cx, cz, x, chaoY, z,
+        rua ? BLOCK_IDS.CALCADA : r > 0.55 ? BLOCK_IDS.TERRA_RACHADA : r > 0.3 ? BLOCK_IDS.SAND : BLOCK_IDS.TERRA_VERMELHA);
+      for (let y = chaoY - 3; y < chaoY; y++) setLocal(blocks, cx, cz, x, y, z, BLOCK_IDS.DIRT);
+      for (let y = chaoY + 1; y <= chaoY + 12; y++) setLocal(blocks, cx, cz, x, y, z, BLOCK_IDS.AIR);
+    }
+  }
+  // Casinhas em ruína: parede de taipa/tábua com buraco, telha caída.
+  const casas: [number, number, number, number][] = [
+    // x, z, largura, profundidade
+    [-172, 30, 7, 6], [-152, 30, 7, 6], [-172, 46, 7, 6],
+    [-152, 46, 7, 6], [-166, 52, 6, 5], [-148, 38, 5, 7],
+  ];
+  casas.forEach(([hx, hz, larg, prof], idx) => {
+    for (let x = hx; x < hx + larg; x++) {
+      for (let z = hz; z < hz + prof; z++) {
+        const parede = x === hx || x === hx + larg - 1 || z === hz || z === hz + prof - 1;
+        if (!parede) continue;
+        const altura = 2 + Math.floor(hash2D(x * 7 + idx, z * 7) * 3); // 2..4, ruína
+        for (let y = chaoY + 1; y <= chaoY + altura; y++) {
+          const buraco = hash3D(x * 5, y * 3, z * 5) > 0.82;
+          const porta = z === hz + prof - 1 && x === hx + Math.floor(larg / 2) && y <= chaoY + 2;
+          if (buraco || porta) continue;
+          setLocal(blocks, cx, cz, x, y, z,
+            idx % 2 ? BLOCK_IDS.PAREDE_TAIPA : BLOCK_IDS.TABUA_ESCURA);
+        }
+        // Restos de telhado só num canto.
+        if (hash2D(x * 11, z * 11) > 0.62) {
+          setLocal(blocks, cx, cz, x, chaoY + 5, z, BLOCK_IDS.CLAY_TILE);
+        }
+      }
+    }
+  });
+  // Igrejinha com torre quebrada no fundo da rua.
+  for (let x = cxCidade - 4; x <= cxCidade + 4; x++) {
+    for (let z = czCidade - 15; z <= czCidade - 9; z++) {
+      const parede = x === cxCidade - 4 || x === cxCidade + 4 || z === czCidade - 15 || z === czCidade - 9;
+      if (!parede) continue;
+      for (let y = chaoY + 1; y <= chaoY + 5; y++) {
+        const porta = z === czCidade - 9 && x === cxCidade && y <= chaoY + 3;
+        const janela = Math.abs(x - cxCidade) === 4 && z === czCidade - 12 && y === chaoY + 4;
+        if (porta || janela) continue;
+        setLocal(blocks, cx, cz, x, y, z, BLOCK_IDS.PEDRA_CLARA);
+      }
+    }
+  }
+  for (let y = chaoY + 6; y <= chaoY + 10; y++) {
+    setLocal(blocks, cx, cz, cxCidade - 4, y, czCidade - 15, BLOCK_IDS.PEDRA_CLARA);
+    setLocal(blocks, cx, cz, cxCidade - 3, y, czCidade - 15, BLOCK_IDS.PEDRA_CLARA);
+    setLocal(blocks, cx, cz, cxCidade - 4, y, czCidade - 14, BLOCK_IDS.PEDRA_CLARA);
+  }
+  setLocal(blocks, cx, cz, cxCidade - 4, chaoY + 11, czCidade - 15, BLOCK_IDS.TELHA_AZUL);
+  // Poço seco no meio da praça + tochas apagadas + arbusto seco.
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+    if (dx === 0 && dz === 0) continue;
+    setLocal(blocks, cx, cz, cxCidade + 5 + dx, chaoY + 1, czCidade + 5 + dz, BLOCK_IDS.PEDRA_QUEBRADA);
+  }
+  for (const [tx, tz] of [[-168, 38], [-152, 38], [-168, 44], [-152, 44], [-160, 30]] as const) {
+    setLocal(blocks, cx, cz, tx, chaoY + 1, tz, BLOCK_IDS.TOCHA_APAGADA);
+  }
+  for (let i = 0; i < 26; i++) {
+    const ax = cxCidade - 18 + Math.floor(hash2D(i * 13, 71) * 37);
+    const az = czCidade - 16 + Math.floor(hash2D(73, i * 17) * 33);
+    if (Math.abs(az - czCidade) <= 1 || Math.abs(ax - cxCidade) <= 1) continue;
+    setLocal(blocks, cx, cz, ax, chaoY + 1, az,
+      i % 5 === 0 ? BLOCK_IDS.XIQUE_XIQUE : BLOCK_IDS.ARBUSTO_SECO, false);
+  }
+  for (const bau of CIDADE_FANTASMA.baus) {
+    setLocal(blocks, cx, cz, bau.x, bau.y, bau.z, BLOCK_IDS.CHEST);
+  }
+}
+
+function stampCavernaCristal(blocks: Uint16Array, cx: number, cz: number) {
+  const { x: cxCav, z: czCav, chaoY } = CAVERNA_CRISTAL;
+  // Salão oval brilhante: chão/teto/parede de pedra profunda com
+  // cristal luminoso e Minério Estrela espalhados (determinístico).
+  for (let dx = -12; dx <= 12; dx++) {
+    for (let dz = -10; dz <= 10; dz++) {
+      const d = (dx / 11) ** 2 + (dz / 9) ** 2;
+      if (d > 1.18) continue;
+      const x = cxCav + dx;
+      const z = czCav + dz;
+      const borda = d > 0.82;
+      const rChao = hash2D(x * 3 + 9, z * 3 + 4);
+      setLocal(blocks, cx, cz, x, chaoY, z,
+        rChao > 0.9 ? BLOCK_IDS.MINERIO_ESTRELA_ORE
+          : rChao > 0.8 ? BLOCK_IDS.CRISTAL_LUMINOSO
+            : BLOCK_IDS.PEDRA_PROFUNDA);
+      setLocal(blocks, cx, cz, x, chaoY + 8, z,
+        hash2D(x * 5, z * 5) > 0.86 ? BLOCK_IDS.CRISTAL_LUMINOSO : BLOCK_IDS.PEDRA_PROFUNDA);
+      for (let y = chaoY + 1; y <= chaoY + 7; y++) {
+        if (borda) {
+          const r = hash3D(x * 7, y * 3, z * 7);
+          setLocal(blocks, cx, cz, x, y, z,
+            r > 0.88 ? BLOCK_IDS.CRISTAL_LUMINOSO
+              : r > 0.78 ? BLOCK_IDS.MINERIO_ESTRELA_ORE
+                : BLOCK_IDS.PEDRA_PROFUNDA);
+        } else {
+          setLocal(blocks, cx, cz, x, y, z, BLOCK_IDS.AIR);
+        }
+      }
+      // Cristais brotando do chão nas beiradas (sem travar o meio).
+      if (d > 0.45 && d <= 0.82 && hash2D(x * 13, z * 13) > 0.72) {
+        setLocal(blocks, cx, cz, x, chaoY + 1, z, BLOCK_IDS.CRISTAL_LUMINOSO);
+        if (hash2D(x * 17, z * 17) > 0.6) {
+          setLocal(blocks, cx, cz, x, chaoY + 2, z, BLOCK_IDS.CRISTAL_LUMINOSO);
+        }
+      }
+      // Pontas de cristal penduradas no teto.
+      if (!borda && hash2D(x * 19 + 3, z * 19) > 0.8) {
+        setLocal(blocks, cx, cz, x, chaoY + 7, z, BLOCK_IDS.CRISTAL_LUMINOSO);
+      }
+    }
+  }
+  // Rampa de entrada: desce 1 por passo da praia (z84) até o salão.
+  for (let passo = 0; passo <= 17; passo++) {
+    const z = 84 + passo;
+    const pisoY = 16 - passo; // 16 .. -1, encosta no chão do salão
+    for (let dx = -1; dx <= 1; dx++) {
+      const x = cxCav + dx;
+      setLocal(blocks, cx, cz, x, pisoY, z, BLOCK_IDS.PEDRA_QUEBRADA);
+      for (let y = pisoY + 1; y <= pisoY + 3; y++) {
+        setLocal(blocks, cx, cz, x, y, z, BLOCK_IDS.AIR);
+      }
+      if (passo % 4 === 0 && dx !== 0) {
+        setLocal(blocks, cx, cz, x, pisoY + 1, z, BLOCK_IDS.CRISTAL_LUMINOSO);
+      }
+    }
+  }
+  // Arco de cristal na boca da caverna, pra achar de longe.
+  for (const lado of [-2, 2]) {
+    for (let y = 17; y <= 20; y++) {
+      setLocal(blocks, cx, cz, cxCav + lado, y, 83, BLOCK_IDS.CRISTAL_LUMINOSO);
+    }
+  }
+  for (let dx = -2; dx <= 2; dx++) {
+    setLocal(blocks, cx, cz, cxCav + dx, 21, 83, BLOCK_IDS.CRISTAL_LUMINOSO);
+  }
+  setLocal(blocks, cx, cz, cxCav, 17, 82, BLOCK_IDS.LANTERN);
+}
+
+
 export const TELEPORT_LOCATIONS = [
   { name: 'Vila Brasilis', x: 2, z: 2, desc: 'Praça central e casinhas' },
   { name: 'Capital do Brasil', x: 0, z: -128, desc: 'Cidade grande com castelo, rei e cidadãos ao norte' },
@@ -3242,6 +3489,9 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Vulcão do Sertão', x: -170, z: 150, desc: 'Bioma vulcânico com lava, cratera e pedra vulcânica' },
   { name: 'Mina Abandonada', x: -50, z: 52, desc: 'Galeria subterrânea com minérios novos do Brasil' },
   { name: 'Farm da Vila Brasilis', x: -34, z: 31, desc: 'Cercado com vaca, porco, galinha e ovelha, do lado da plantação' },
+  { name: 'Navio Pirata', x: 168, z: -64, desc: 'Navio no mar com capitão fantasma e baú de ouro — cuidado!' },
+  { name: 'Caverna de Cristal', x: 38, z: 79, desc: 'Arco de cristal na praia: desce a rampa até o salão brilhante' },
+  { name: 'Cidade Fantasma do Sertão', x: -160, z: 58, desc: 'Cidade abandonada: de dia vazia, à noite loot raro e perigo' },
 ];
 
 /**
