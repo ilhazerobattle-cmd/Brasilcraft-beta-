@@ -1208,6 +1208,8 @@ export class BrasilWorldEngine {
   // Minecraft de celular (toque rápido continua usando/abindo).
   private toqueQuebrando = false;
   private toqueQuebrarTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Dedo segurando o botão Quebrar do HUD (ver limparEntradasPresas). */
+  private hudQuebrarSegurado = false;
   public menuOpen = false;
   // Setinha do controle Bluetooth nas telas (inventario/mochila/
   // grade/bau/configuracoes), igual ao Minecraft de console.
@@ -1385,7 +1387,7 @@ export class BrasilWorldEngine {
 
   /** App avisa entrar/sair do mundo: no lobby o mouse e livre nos menus. */
   public setEnteredWorld(on: boolean) {
-    this.limparEntradasPresas();
+    this.limparEntradasPresas(true);
     this.enteredWorld = on;
     if (on) {
       // Entrou no mundo direto (sem abrir Configuracoes com a mao):
@@ -1560,7 +1562,7 @@ export class BrasilWorldEngine {
   public setMenuOpen(on: boolean, fromUserGesture = false) {
     const mudou = this.menuOpen !== on;
     this.menuOpen = on;
-    if (on) this.limparEntradasPresas();
+    if (on) this.limparEntradasPresas(true);
     if (on) {
       this.exitPointerLock();
     } else if (mudou || (fromUserGesture && !this.mousePreso)) {
@@ -3361,6 +3363,7 @@ export class BrasilWorldEngine {
     if (held) {
       this.tryAttackMob();
     }
+    this.hudQuebrarSegurado = held;
     this.miningHeld = held;
     if (!held && !this.toqueQuebrando) {
       this.mineracaoGracaAte = performance.now() + 450;
@@ -6011,7 +6014,7 @@ export class BrasilWorldEngine {
    *  aberto, HUD desmontado ou na troca de mundo nunca manda o
    *  "soltou" — sem limpar, o estado fica preso e o personagem
    *  pula/anda sozinho pra sempre (bug do pulo, 15/12). */
-  private limparEntradasPresas() {
+  private limparEntradasPresas(forcar = false) {
     this.keys = {};
     this.touchAct = {};
     this.touchMove.x = 0;
@@ -6021,7 +6024,13 @@ export class BrasilWorldEngine {
     this.gpBoost = false;
     this.gpMoveX = 0;
     this.gpMoveY = 0;
-    this.miningHeld = false;
+    // Dedo ainda em cima do botão Quebrar: blur/visibilidade do navegador
+    // no celular não podem cortar a quebra no meio (era o "para de
+    // quebrar" no HUD). Só menu/mundo/morte forçam a limpeza.
+    if (forcar || !this.hudQuebrarSegurado) {
+      this.miningHeld = false;
+    }
+    if (forcar) this.hudQuebrarSegurado = false;
   }
 
   // Controles configuráveis: uma ação está pressionada se qualquer tecla/botão ligado a ela estiver.
