@@ -38,6 +38,10 @@ export const VOLCANO_CENTER = { x: -170, z: 150 };
 export const VOLCANO_RADIUS = 30;
 export const VOLCANO_PEAK_Y = 48;
 
+// Vila do Deserto (pedido do Gilberto 16/12): vila de arenito dentro
+// do deserto fixo, a oeste do oasis. Centro da pracinha/poço:
+export const VILA_DESERTO = { x: -292, z: -24, y: 20 } as const;
+
 export interface BiomeInfo {
   id: BiomeId;
   name: string;
@@ -334,43 +338,43 @@ function getBiomeAtSemCache(x: number, z: number): BiomeId {
   else if (x - warp < -28) base = 'sertao';
   else if (z - warp > 26) base = 'serra';
 
-  // BIOMAS LONGE (pedido do Gilberto): bem longe do centro, os
-  // biomas ficam GRANDES e bem espalhados, com distancia grande
-  // entre um e outro, cada um com suas arvores e mudas. So vale
-  // alem de 320 blocos do centro: vila, Capital e o mundo ja
-  // explorado/construido perto do spawn nao mudam nada (save seguro).
   // TERRAS LONGES (mapa maior, pedido do Gilberto 15/12): regioes
   // novas bem longe do centro, cada uma com bioma proprio, no
   // Viajar Rapido. Nada perto do spawn muda (save seguro).
   if (Math.hypot(x - 520, z - 640) < 130) return 'amazonia';
   if (Math.hypot(x + 650, z - 520) < 130) return 'serra';
   if (Math.hypot(x + 720, z + 380) < 140) return 'deserto';
+  // Faixa seca em volta dos desertos fixos: a transicao e caatinga,
+  // nunca mata/pantanal colado na areia.
+  if (Math.hypot(x + 720, z + 380) < 195) return 'caatinga';
+  if (x <= -188 && z >= -242 && z <= 116 && distCore > 150) return x <= -200 ? 'caatinga' : 'sertao';
   if (Math.hypot(x - 680, z + 520) < 130) return 'cerrado';
-  if (distCore > 320) {
-    const patchLonge = fbm2D((x + seedOffsetX) * 0.0026 + 900, (z + seedOffsetZ) * 0.0026 - 700, 2);
-    if (patchLonge < 0.22) return 'amazonia';
-    if (patchLonge < 0.32) return 'pantanal';
-    if (patchLonge < 0.42) return 'cerrado';
-    if (patchLonge < 0.5) return 'caatinga';
-    if (patchLonge < 0.57) return 'deserto';
-    if (patchLonge < 0.66) return 'mata-atlantica';
-    if (patchLonge < 0.74) return 'serra';
-    if (patchLonge < 0.82) return 'sertao';
-    if (patchLonge < 0.9) return 'pampa';
-    return 'praia';
-  }
-  // Longe do spawn, manchas de biomas brasileiros cortam as regiões externas (costa fica como praia)
-  if (distCore > 150 && base !== 'praia') {
-    const patch = fbm2D((x + seedOffsetX) * 0.012 + 500, (z + seedOffsetZ) * 0.012 - 300, 2);
-    if (patch < 0.27) return 'pantanal';
-    if (patch < 0.33) return 'cerrado';
-    if (patch < 0.37) return 'caatinga';
-    if (patch < 0.4) return 'deserto';
-    if (patch >= 0.62 && patch <= 0.7) return 'mata-atlantica';
-    if (patch > 0.72) return 'pampa';
-  }
-  // Pântano dedicado (zona fixa): sempre pantanal, independente do patch/noise
+  // Pantano dedicado (zona fixa): sempre pantanal.
   if (x >= 160 && x <= 230 && z >= 140 && z <= 210) return 'pantanal';
+  // Cidade Fantasma continua no sertao dela (local com nome nao muda).
+  if (Math.hypot(x + 160, z - 58) < 42) return 'sertao';
+  // BIOMAS SEPARADOS (pedido do Gilberto 16/12: "biomas separados
+  // separados nao juntos"): alem de 150 blocos do centro, nada de
+  // manchinha de noise misturando tudo. O bioma vem de CLIMA macro
+  // (temperatura x umidade em escala bem grande, ~500 blocos por
+  // regiao): cada bioma mora numa regiao propria enorme e so
+  // encosta em vizinho de clima parecido (deserto encosta em
+  // caatinga/cerrado, nunca no meio da Amazonia). A costa leste
+  // continua praia/mar. So geracao nova muda: construcao salva do
+  // jogador continua por cima na carga, como sempre.
+  if (distCore > 150) {
+    // Costa leste e praia/mar, mas so na faixa da costa: longe
+    // pra norte/sul/leste o clima macro manda (terra firme).
+    if (base === 'praia' && x > 34 && x < 430 && Math.abs(z) < 430) return 'praia';
+    const temperatura = fbm2D((x + seedOffsetX) * 0.0011 + 310.7, (z + seedOffsetZ) * 0.0011 - 129.3, 2);
+    const umidade = fbm2D((x + seedOffsetX) * 0.0013 - 517.1, (z + seedOffsetZ) * 0.0013 + 263.9, 2);
+    if (temperatura < 0.37) return 'serra';
+    if (umidade < 0.3) return temperatura > 0.6 ? 'deserto' : 'caatinga';
+    if (umidade < 0.42) return temperatura > 0.6 ? 'sertao' : temperatura > 0.5 ? 'caatinga' : 'cerrado';
+    if (umidade < 0.54) return temperatura > 0.62 ? 'sertao' : temperatura > 0.46 ? 'cerrado' : 'pampa';
+    if (umidade < 0.67) return temperatura > 0.6 ? 'amazonia' : temperatura > 0.47 ? 'mata-atlantica' : 'pampa';
+    return temperatura > 0.52 ? 'amazonia' : 'pantanal';
+  }
   return base;
 }
 
@@ -413,6 +417,22 @@ function getTerrainHeightSemCache(x: number, z: number): number {
     const dx = x - 129;
     const dz = z - 4;
     if (dx * dx + dz * dz <= 72) return 17;
+  }
+
+  // Plato da Vila do Deserto: chao plano de arenito/areia (y=20)
+  // com rampa suave de duna em volta, pra casa nao nascer torta.
+  {
+    const dxV = Math.max(-318 - x, 0, x + 266);
+    const dzV = Math.max(-52 - z, 0, z - 4);
+    const distVilaDeserto = Math.hypot(dxV, dzV);
+    if (distVilaDeserto === 0) return VILA_DESERTO.y;
+    if (distVilaDeserto < 10) {
+      const duna = BASE_GROUND_Y + 1.5
+        + Math.sin(x * 0.055 + Math.sin(z * 0.021) * 2.4) * 2.6
+        + Math.sin(z * 0.037 + x * 0.012) * 1.7;
+      const t = distVilaDeserto / 10;
+      return Math.round(lerp(VILA_DESERTO.y, duna, t * t * (3 - 2 * t)));
+    }
   }
 
   // Smooth blend distance outside flat vila zone
@@ -646,6 +666,8 @@ function isProtectedFromCaves(wx: number, wz: number): boolean {
   if (wx >= 120 && wx <= 138 && wz >= -6 && wz <= 14) return true;
   if (wx >= -4 && wx <= 3 && wz >= -112 && wz <= 122) return true;
   if (wz >= 5 && wz <= 10 && wx >= -120 && wx <= 73) return true;
+  // Vila do Deserto: caverna/ravina nao fura as casas nem o poco.
+  if (wx >= -322 && wx <= -262 && wz >= -56 && wz <= 8) return true;
   return false;
 }
 
@@ -1734,7 +1756,9 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             // e verde so na beira do oasis.
             const oasisDist = Math.hypot(wx + 238, wz + 24);
             if (oasisDist < 11 && h <= WATER_LEVEL + 2) {
-              block = oasisDist < 8.5 ? BLOCK_IDS.SAND : BLOCK_IDS.GRASS;
+              // Deserto sem arvore e sem grama (pedido do Gilberto):
+              // oasis e agua + areia + cana na beira, nada de verde.
+              block = BLOCK_IDS.SAND;
             } else {
               block = hash2D(wx * 3, wz * 3) > 0.93 ? BLOCK_IDS.ARENITO : BLOCK_IDS.SAND;
             }
@@ -2456,7 +2480,20 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       const h = getTerrainHeight(jx, jz);
       if (h <= WATER_LEVEL + 1 || h >= 39) continue;
 
-      const treeType = getTreeTypeForBiome(biome, jx, jz);
+      // Arvore nao vaza pro bioma vizinho: tronco sorteado com
+      // jitter pode cair do outro lado da fronteira e a copa
+      // pendurava no deserto. Se o tronco ou a copa (raio 3)
+      // encostam em deserto/vulcao/Vila do Deserto, nao nasce.
+      if (jx >= -322 && jx <= -262 && jz >= -56 && jz <= 8) continue;
+      const biomaTronco = getBiomeAt(jx, jz);
+      if (biomaTronco === 'deserto' || biomaTronco === 'vulcao') continue;
+      let copaNoDeserto = false;
+      for (const [ox, oz] of [[3, 0], [-3, 0], [0, 3], [0, -3]] as const) {
+        const bViz = getBiomeAt(jx + ox, jz + oz);
+        if (bViz === 'deserto' || bViz === 'vulcao') { copaNoDeserto = true; break; }
+      }
+      if (copaNoDeserto) continue;
+      const treeType = getTreeTypeForBiome(biomaTronco, jx, jz);
       if (treeType) {
         stampTree(blocks, cx, cz, jx, h, jz, treeType);
       }
@@ -2678,10 +2715,15 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
     }
   }
 
-  // 3d. Palmeiras do oasis do deserto e do acude do sertao.
+  // 3d. Oasis do deserto SEM arvore (pedido do Gilberto 16/12:
+  // deserto sem arvores): no lugar das palmeiras, cacto alto e
+  // pedra de arenito na beira da agua. Palmeiras ficam so no
+  // acude do sertao (abaixo), que nao e deserto.
   if (startX + CHUNK_SIZE >= -252 && startX <= -224 && startZ + CHUNK_SIZE >= -38 && startZ <= -10) {
     for (const [px, pz] of [[-246, -30], [-231, -31], [-247, -17], [-230, -16], [-239, -34]] as const) {
-      stampTree(blocks, cx, cz, px, getTerrainHeight(px, pz), pz, 'coqueiro');
+      const ph = getTerrainHeight(px, pz);
+      if (ph > WATER_LEVEL) stampCactoDeserto(blocks, cx, cz, px, ph, pz);
+      setLocal(blocks, cx, cz, px + 1, ph + 1, pz, BLOCK_IDS.ARENITO, false);
     }
   }
   if (startX + CHUNK_SIZE >= -120 && startX <= -92 && startZ + CHUNK_SIZE >= 8 && startZ <= 36) {
@@ -2745,6 +2787,10 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       }
     }
   }
+
+  // Vila do Deserto por cima da vegetacao (casa inteira, sem
+  // cacto/arbusto nascendo dentro dela).
+  stampVilaDeserto(blocks, cx, cz);
 
   // Pirata e Cristal por último: navio, cidade fantasma e caverna
   // de cristal nascem inteiros, sem árvore/decoração por cima.
@@ -3375,6 +3421,139 @@ function stampMinasEspalhadas(blocks: Uint16Array, cx: number, cz: number) {
 }
 
 
+
+/** Vila do Deserto (pedido do Gilberto 16/12): vila de arenito/adobe
+ *  dentro do deserto fixo, a oeste do oasis — pracinha com poco,
+ *  casas de teto plano, forja do ferreiro e barraca de loja.
+ *  Aldeoes do deserto moram aqui (npcs.ts). Deterministica: a mesma
+ *  vila em qualquer chunk, sem costura. */
+function stampVilaDeserto(blocks: Uint16Array, cx: number, cz: number) {
+  const startX = cx * CHUNK_SIZE;
+  const startZ = cz * CHUNK_SIZE;
+  if (startX + CHUNK_SIZE < -322 || startX > -262 || startZ + CHUNK_SIZE < -56 || startZ > 8) return;
+  const Y = VILA_DESERTO.y; // piso da vila (superficie do plato)
+  const S = (wx: number, wy: number, wz: number, id: BlockId) =>
+    setLocal(blocks, cx, cz, wx, wy, wz, id);
+  // Limpa o ar da vila (cacto/arbusto nao nasce dentro de casa).
+  for (let wx = Math.max(startX, -320); wx < Math.min(startX + CHUNK_SIZE, -264); wx++) {
+    for (let wz = Math.max(startZ, -54); wz < Math.min(startZ + CHUNK_SIZE, 6); wz++) {
+      for (let y = Y + 1; y <= Y + 12; y++) S(wx, y, wz, BLOCK_IDS.AIR);
+    }
+  }
+  // Ruas de arenito cruzando a pracinha.
+  for (let wz = -50; wz <= 2; wz++) {
+    for (let wx = -293; wx <= -291; wx++) S(wx, Y, wz, BLOCK_IDS.ARENITO);
+  }
+  for (let wx = -316; wx <= -268; wx++) {
+    for (let wz = -25; wz <= -23; wz++) S(wx, Y, wz, BLOCK_IDS.ARENITO);
+  }
+  // Pracinha quadriculada em volta do poco.
+  for (let wx = -299; wx <= -285; wx++) {
+    for (let wz = -31; wz <= -17; wz++) {
+      S(wx, Y, wz, (wx + wz) % 2 === 0 ? BLOCK_IDS.CALCADA : BLOCK_IDS.ARENITO);
+    }
+  }
+  // Casa do deserto: parede de arenito/taipa, teto PLANO com
+  // platibanda, porta, janela, lampiao, bau e fornalha dentro.
+  const casa = (hx: number, hz: number, w: number, d: number, parede: BlockId, portaNorte: boolean) => {
+    const baseY = Y + 1;
+    for (let dx = 0; dx < w; dx++) {
+      for (let dz = 0; dz < d; dz++) {
+        S(hx + dx, Y, hz + dz, BLOCK_IDS.ARENITO); // piso
+        for (let y = 0; y < 4; y++) {
+          const borda = dx === 0 || dx === w - 1 || dz === 0 || dz === d - 1;
+          if (!borda) { S(hx + dx, baseY + y, hz + dz, BLOCK_IDS.AIR); continue; }
+          const dzPorta = portaNorte ? 0 : d - 1;
+          if (dz === dzPorta && dx === Math.floor(w / 2) && y <= 1) {
+            S(hx + dx, baseY + y, hz + dz, y === 0 ? BLOCK_IDS.PORTA : BLOCK_IDS.PORTA_CIMA);
+            continue;
+          }
+          if (y === 1 && (dx === 1 || dx === w - 2) && (dz === 0 || dz === d - 1)) {
+            S(hx + dx, baseY + y, hz + dz, BLOCK_IDS.GLASS);
+            continue;
+          }
+          S(hx + dx, baseY + y, hz + dz, parede);
+        }
+        S(hx + dx, baseY + 4, hz + dz, BLOCK_IDS.ARENITO); // teto plano
+      }
+    }
+    for (let dx = -1; dx <= w; dx++) {
+      for (const dz of [-1, d]) S(hx + dx, baseY + 4, hz + dz, BLOCK_IDS.TABUA_ESCURA);
+    }
+    for (let dz = -1; dz <= d; dz++) {
+      for (const dx of [-1, w]) S(hx + dx, baseY + 4, hz + dz, BLOCK_IDS.TABUA_ESCURA);
+    }
+    for (let dx = 0; dx < w; dx++) {
+      for (const dz of [0, d - 1]) S(hx + dx, baseY + 5, hz + dz, parede);
+    }
+    for (let dz = 0; dz < d; dz++) {
+      for (const dx of [0, w - 1]) S(hx + dx, baseY + 5, hz + dz, parede);
+    }
+    S(hx + Math.floor(w / 2), baseY + 3, hz + Math.floor(d / 2), BLOCK_IDS.LANTERN);
+    S(hx + 1, baseY, hz + 1, BLOCK_IDS.CHEST);
+    S(hx + w - 2, baseY, hz + 1, BLOCK_IDS.FURNACE);
+  };
+  casa(-315, -48, 7, 6, BLOCK_IDS.ARENITO, false);
+  casa(-303, -48, 6, 5, BLOCK_IDS.PAREDE_TAIPA, false);
+  casa(-285, -48, 7, 6, BLOCK_IDS.ARENITO, false);
+  casa(-273, -48, 6, 5, BLOCK_IDS.PAREDE_TAIPA, false);
+  casa(-315, -8, 7, 6, BLOCK_IDS.PAREDE_TAIPA, true);
+  casa(-303, -8, 6, 5, BLOCK_IDS.ARENITO, true);
+  casa(-285, -8, 7, 6, BLOCK_IDS.PAREDE_TAIPA, true);
+  casa(-273, -8, 6, 5, BLOCK_IDS.ARENITO, true);
+  casa(-315, -36, 7, 6, BLOCK_IDS.ARENITO, false); // ferreiro
+  casa(-276, -36, 7, 6, BLOCK_IDS.ARENITO, false); // loja
+  // Quintal do ferreiro: fornalhas, churrasqueira e mesa.
+  S(-307, Y + 1, -34, BLOCK_IDS.FURNACE);
+  S(-307, Y + 1, -32, BLOCK_IDS.FURNACE);
+  S(-307, Y + 1, -30, BLOCK_IDS.GRILL);
+  S(-306, Y + 1, -34, BLOCK_IDS.MESA_CONSTRUCAO);
+  S(-306, Y + 1, -30, BLOCK_IDS.CHEST);
+  // Barraca da loja na pracinha.
+  for (let dx = 0; dx < 4; dx++) S(-286 + dx, Y + 1, -20, BLOCK_IDS.TABUA_ESCURA);
+  for (const [px, pz] of [[-286, -22], [-283, -22], [-286, -19], [-283, -19]] as const) {
+    for (let y = 1; y <= 3; y++) S(px, Y + y, pz, BLOCK_IDS.CERCA);
+  }
+  for (let dx = -1; dx <= 4; dx++) {
+    for (let dz = -1; dz <= 2; dz++) S(-286 + dx, Y + 4, -21 + dz, BLOCK_IDS.CLAY_TILE);
+  }
+  S(-285, Y + 1, -21, BLOCK_IDS.CHEST);
+  S(-284, Y + 1, -21, BLOCK_IDS.GRILL);
+  // Poco da pracinha: anel de arenito, agua dentro, telhadinho.
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+      const borda = Math.abs(dx) === 2 || Math.abs(dz) === 2;
+      if (borda) {
+        S(VILA_DESERTO.x + dx, Y + 1, VILA_DESERTO.z + dz, BLOCK_IDS.ARENITO);
+        S(VILA_DESERTO.x + dx, Y + 2, VILA_DESERTO.z + dz, BLOCK_IDS.ARENITO);
+      } else {
+        // Agua em Y+1 (acima do terreno): em Y a regra da caverna
+        // seca apagava o poco por causa do telhadinho por cima.
+        S(VILA_DESERTO.x + dx, Y, VILA_DESERTO.z + dz, BLOCK_IDS.ARENITO);
+        S(VILA_DESERTO.x + dx, Y + 1, VILA_DESERTO.z + dz, BLOCK_IDS.WATER);
+      }
+    }
+  }
+  for (const [px, pz] of [[-294, -26], [-290, -26], [-294, -22], [-290, -22]] as const) {
+    for (let y = 3; y <= 5; y++) S(px, Y + y, pz, BLOCK_IDS.TABUA_ESCURA);
+  }
+  for (let dx = -3; dx <= 3; dx++) {
+    for (let dz = -3; dz <= 3; dz++) {
+      S(VILA_DESERTO.x + dx, Y + 6, VILA_DESERTO.z + dz, BLOCK_IDS.CLAY_TILE);
+    }
+  }
+  S(VILA_DESERTO.x, Y + 5, VILA_DESERTO.z, BLOCK_IDS.LANTERN);
+  for (const [px, pz] of [[-299, -31], [-285, -31], [-299, -17], [-285, -17],
+      [-293, -44], [-291, -4], [-310, -24], [-274, -24]] as const) {
+    S(px, Y + 1, pz, BLOCK_IDS.CERCA);
+    S(px, Y + 2, pz, BLOCK_IDS.CERCA);
+    S(px, Y + 3, pz, BLOCK_IDS.LANTERN);
+  }
+  for (const [px, pz] of [[-318, -50], [-267, -50], [-318, 1], [-267, 1], [-300, -40], [-284, -40]] as const) {
+    stampCactoDeserto(blocks, cx, cz, px, Y, pz);
+  }
+}
+
 // =====================================================================
 // Pirata e Cristal (pedido do Gilberto, 14/12): Navio Pirata com
 // capitão fantasma e baú de ouro, Caverna de Cristal brilhante com
@@ -3656,6 +3835,7 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Rio Amazonas & Ponte', x: 4, z: -74, desc: 'Ponte amazônica, porto e floresta' },
   { name: 'Chapada do Sertão', x: -112, z: 12, desc: 'Caatinga, mandacaru, terra rachada e açude' },
   { name: 'Deserto de Areia', x: -230, z: -16, desc: 'Dunas, cactos e oásis escondido a oeste do sertão' },
+  { name: 'Vila do Deserto', x: -292, z: -16, desc: 'Vila de arenito no deserto: poço, ferreiro, loja e aldeões do deserto' },
   { name: 'Mirante da Serra', x: 2, z: 122, desc: 'Montanhas nevadas e araucárias' },
   { name: 'Pântano do Jacaré', x: 195, z: 175, desc: 'Pântano alagado com jacarés e capivaras' },
   { name: 'Vulcão do Sertão', x: -170, z: 150, desc: 'Bioma vulcânico: Baú Guardião de Lava no santuário ao pé do vulcão (leste)' },

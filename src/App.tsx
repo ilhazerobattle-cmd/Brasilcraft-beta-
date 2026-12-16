@@ -354,6 +354,8 @@ const PROFISSAO_DO_ALDEAO: Record<string, string> = {
   'Pastor': 'Pastor',
   'Sapateiro': 'Sapateiro',
   'Minerador': 'Minerador',
+  'Ferreiro do Deserto': 'Ferreiro',
+  'Comerciante do Deserto': 'Comerciante',
 };
 const NIVEIS_ALDEAO = ['Novato', 'Aprendiz', 'Oficial', 'Especialista', 'Mestre'];
 const XP_NIVEL_ALDEAO = [0, 10, 30, 60, 100];

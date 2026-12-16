@@ -328,6 +328,38 @@ export const BRAZILIAN_NPCS: NpcProfile[] = [
       'Desco nas cavernas fundas atras de minerio. Leva tocha na mao esquerda que ilumina andando!',
     ],
   },
+  {
+    id: 'npc-ferreiro-deserto', name: 'Ferreiro do Deserto', role: 'Forja da Vila do Deserto', homeX: -306, homeZ: -32, patrolRadius: 4,
+    skin: { presetName: 'Ferreiro do Deserto', skinTone: '#8d5a3b', hairColor: '#1c1917', hatStyle: 'cangaceiro', shirtStyle: 'camisa_xadrez', pantsColor: '#292524' },
+    dialogues: [
+      'Bem-vindo a Vila do Deserto! Forjo ferramenta e arma aqui na forja de arenito. Aperte E em mim para trocar!',
+      'No deserto nao tem arvore: so areia, duna e cacto. Agua boa e no poco da pracinha e no oasis a leste.',
+    ],
+  },
+  {
+    id: 'npc-comerciante-deserto', name: 'Comerciante do Deserto', role: 'Loja da Vila do Deserto', homeX: -284, homeZ: -18, patrolRadius: 4,
+    skin: { presetName: 'Comerciante do Deserto', skinTone: '#b07a4f', hairColor: '#2b1c10', hatStyle: 'palha', shirtStyle: 'floral', pantsColor: '#7c2d12' },
+    dialogues: [
+      'Loja da Vila do Deserto aberta! Aperte E em mim para ver as trocas.',
+      'Atravessou o deserto inteiro? Descansa na pracinha, bebe agua do poco e depois segue viagem.',
+    ],
+  },
+  {
+    id: 'npc-moradora-deserto', name: 'Dona Areia', role: 'Moradora da Vila do Deserto', homeX: -292, homeZ: -38, patrolRadius: 6,
+    skin: { presetName: 'Dona Areia', skinTone: '#9c623b', hairColor: '#2b1c10', hatStyle: 'palha', shirtStyle: 'blusa_rosa', pantsColor: '#7c2d12' },
+    dialogues: [
+      'Nossa vila e de arenito, com teto plano pra aguentar o sol do deserto.',
+      'De dia faz um calorão, mas de noite o deserto esfria que e uma beleza.',
+    ],
+  },
+  {
+    id: 'npc-guia-deserto', name: 'Guia das Dunas', role: 'Guia da Vila do Deserto', homeX: -292, homeZ: -12, patrolRadius: 6,
+    skin: { presetName: 'Guia das Dunas', skinTone: '#7d4d31', hairColor: '#111111', hatStyle: 'cangaceiro', shirtStyle: 'explorador', pantsColor: '#5c4028' },
+    dialogues: [
+      'O oasis fica a leste da vila, depois das dunas. Leva agua do poco antes de sair!',
+      'Cada bioma no seu lugar agora: deserto aqui, mata longe daqui, sem misturar tudo.',
+    ],
+  },
 ];
 
 export const CAPYBARA_SPAWNS: { id: string; x: number; z: number }[] = [
