@@ -35,6 +35,7 @@ function criarTexturaAnimada(
   corReserva: string,
   turquesa: boolean,
   fps: number,
+  ehAgua = false,
 ): TexturaAnimada {
   const canvas = document.createElement('canvas');
   canvas.width = 16;
@@ -62,18 +63,27 @@ function criarTexturaAnimada(
       c.height = 16;
       const cctx = c.getContext('2d')!;
       cctx.drawImage(img, 0, i * 16, 16, 16, 0, 0, 16, 16);
-      if (turquesa) {
-        // Oceano Tropical: azul -> turquesa claro e brilhante,
-        // mantendo o desenho das ondinhas da textura original.
+      if (ehAgua) {
+        // Agua clara igual Minecraft (16/12, teste por cima: a
+        // superficie estava azul forte e opaca, fundo de areia nao
+        // aparecia atraves dela). Clareia a textura mantendo as
+        // ondinhas: normal vira azul clarinho, Oceano Tropical
+        // continua turquesa, so mais claro e brilhante.
         const dados = cctx.getImageData(0, 0, 16, 16);
         const px = dados.data;
         for (let j = 0; j < px.length; j += 4) {
           const r = px[j];
           const g = px[j + 1];
           const b = px[j + 2];
-          px[j] = Math.min(255, r * 0.35 + 10);
-          px[j + 1] = Math.min(255, g * 1.35 + 55);
-          px[j + 2] = Math.min(255, b * 0.98 + 18);
+          if (turquesa) {
+            px[j] = Math.min(255, r * 0.3 + 28);
+            px[j + 1] = Math.min(255, g * 1.3 + 78);
+            px[j + 2] = Math.min(255, b * 0.92 + 42);
+          } else {
+            px[j] = Math.min(255, r * 0.5 + 72);
+            px[j + 1] = Math.min(255, g * 0.72 + 78);
+            px[j + 2] = Math.min(255, b * 0.88 + 38);
+          }
         }
         cctx.putImageData(dados, 0, 0);
       }
@@ -98,10 +108,10 @@ function criarTexturaAnimada(
 }
 
 export function criarAguaAnimada(oceano: boolean): TexturaAnimada {
-  return criarTexturaAnimada(AGUA_FONTE_B64, oceano ? '#0fb5cf' : '#1a7fdf', oceano, 7);
+  return criarTexturaAnimada(AGUA_FONTE_B64, oceano ? '#19c2d8' : '#3d9be9', oceano, 7, true);
 }
 export function criarAguaEscorrendoAnimada(oceano: boolean): TexturaAnimada {
-  return criarTexturaAnimada(AGUA_ESCORRENDO_B64, oceano ? '#0fb5cf' : '#1a7fdf', oceano, 9);
+  return criarTexturaAnimada(AGUA_ESCORRENDO_B64, oceano ? '#19c2d8' : '#3d9be9', oceano, 9, true);
 }
 export function criarLavaAnimada(): TexturaAnimada {
   return criarTexturaAnimada(LAVA_FONTE_B64, '#d64a08', false, 5);

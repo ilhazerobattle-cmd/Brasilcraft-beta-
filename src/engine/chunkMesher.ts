@@ -261,6 +261,20 @@ function* buildChunkMeshSteps(
     BLOCK_IDS.CORAL, BLOCK_IDS.ALGA_MARINHA, BLOCK_IDS.ESTRELA_DO_MAR,
   ]);
 
+  // Planta/mato e pecinha que NAO enche o bloco (cruzada em X ou
+  // baixinha): a agua encosta nela como se ela estivesse DENTRO
+  // d'agua (waterlogged igual Minecraft), sem parede lateral azul
+  // em volta do mato e sem folha azul por baixo da agua de cima.
+  // Antes cada alga/coral/cana na margem ganhava uma caixa de
+  // parede de agua em volta = "blocos de agua nos matos d'agua"
+  // (pedido do Gilberto 16/12: tirar isso, planta limpa).
+  const semParedeFluido = (id: number): boolean =>
+    IDS_PLANTAS.has(id) ||
+    id === BLOCK_IDS.CANA_ACUCAR_BLOCO ||
+    id === BLOCK_IDS.TEIA ||
+    id === BLOCK_IDS.TRILHO ||
+    ehTocha(id) || ehPlacaPressao(id) || ehFioBrasaViva(id);
+
 
 
   // Find highest non-air voxel Y in this chunk to skip upper empty sky rows
@@ -352,6 +366,28 @@ function* buildChunkMeshSteps(
              [lx + m, y + altura, lz + 1 - m], [lx + 1 - m, y + altura, lz + m]],
             tile, 0.9, [0, 1, 0], undefined, true,
           );
+          // Planta aquatica (coral/alga/estrela) na celula da
+          // superficie: a folha da agua passa POR CIMA dela, igual
+          // Minecraft (waterlogged), sem buraco na superficie e
+          // sem caixa de parede em volta. So quando tem agua do
+          // lado no mesmo nivel e ar em cima.
+          if ((blockId === BLOCK_IDS.CORAL ||
+               blockId === BLOCK_IDS.ALGA_MARINHA ||
+               blockId === BLOCK_IDS.ESTRELA_DO_MAR) &&
+              blocoVizinho(wx, y + 1, wz) === BLOCK_IDS.AIR &&
+              (blocoVizinho(wx + 1, y, wz) === BLOCK_IDS.WATER ||
+               blocoVizinho(wx - 1, y, wz) === BLOCK_IDS.WATER ||
+               blocoVizinho(wx, y, wz + 1) === BLOCK_IDS.WATER ||
+               blocoVizinho(wx, y, wz - 1) === BLOCK_IDS.WATER)) {
+            const baseAgua = watPos.length / 3;
+            const cantosAgua: [number, number][] = [[0, 1], [1, 1], [1, 0], [0, 0]];
+            for (const [cxq, czq] of cantosAgua) {
+              watPos.push(lx + cxq, y + 0.86, lz + czq);
+              watNorm.push(0, 1, 0);
+              watUv.push((wx + cxq) * 0.5, (wz + czq) * 0.5);
+            }
+            watIdx.push(baseAgua, baseAgua + 1, baseAgua + 2, baseAgua, baseAgua + 2, baseAgua + 3);
+          }
           continue;
         }
         if (ehTocha(blockId)) {
@@ -1282,6 +1318,10 @@ function* buildChunkMeshSteps(
             const alturaViz = vizMesmoFluido
               ? alturaFluido(getFluidLevel?.(nx, ny, nz, blockId) ?? 0)
               : 0;
+            // Mato/planta d'agua vizinha: sem parede lateral e sem
+            // folha por baixo (a planta esta dentro da agua, nao e
+            // parede). A superficie de cima continua aparecendo.
+            if (semParedeFluido(neighbor) && face.dir[1] !== 1) continue;
             if (face.dir[1] !== 0) {
               // Superfície do fluido aparece para o ar E para bloco
               // transparente (vidro/folha/teia/planta): antes só

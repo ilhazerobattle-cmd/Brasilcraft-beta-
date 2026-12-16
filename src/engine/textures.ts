@@ -2656,10 +2656,12 @@ export function createWorldMaterials(
   const lavaTexture = lavaAnimada.texture;
   lavaTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
+  // Superficie clara e transparente igual Minecraft (16/12): por
+  // cima da pra ver fundo de areia, coral e peixe atraves dela.
   const waterMaterial = new THREE.MeshLambertMaterial({
     map: waterTexture,
     transparent: true,
-    opacity: 0.8,
+    opacity: 0.55,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
@@ -2670,7 +2672,7 @@ export function createWorldMaterials(
   const waterFlowMaterial = new THREE.MeshLambertMaterial({
     map: aguaEscorrendoAnimada.texture,
     transparent: true,
-    opacity: 0.8,
+    opacity: 0.65,
     depthWrite: false,
     side: THREE.DoubleSide,
   });

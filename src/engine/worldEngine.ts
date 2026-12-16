@@ -3629,12 +3629,16 @@ export class BrasilWorldEngine {
     // Água bonita = transparente com brilho; simples = opaca e barata.
     if (this.materials?.waterMaterial) {
       const bonita = cfg.aguaBonita && nivel < 2;
-      // Calma (com ondas) e escorrendo (sem ondas) acompanham juntas.
-      for (const agua of [this.materials.waterMaterial, this.materials.waterFlowMaterial]) {
-        agua.transparent = bonita;
-        agua.opacity = bonita ? 0.78 : 1;
-        agua.needsUpdate = true;
-      }
+      // Calma bem transparente igual Minecraft (fundo de areia
+      // aparece por cima); escorrendo um pouquinho mais fechada.
+      // NUNCA opaca: qualidade automatica caindo no aparelho
+      // deixava a superficie azul forte e fechada por cima (16/12).
+      this.materials.waterMaterial.transparent = true;
+      this.materials.waterMaterial.opacity = bonita ? 0.55 : 0.7;
+      this.materials.waterMaterial.needsUpdate = true;
+      this.materials.waterFlowMaterial.transparent = true;
+      this.materials.waterFlowMaterial.opacity = bonita ? 0.65 : 0.75;
+      this.materials.waterFlowMaterial.needsUpdate = true;
       // Raio de sol na água: qualidade Leve/otimização mantém só o
       // reflexo simples (sem cintilação/feixes); normal/alto completo.
       this.uniformesAguaSol.uQualidadeAgua.value =
@@ -3794,16 +3798,20 @@ export class BrasilWorldEngine {
     return id === BLOCK_IDS.WATER ? 200 : 1000;
   }
 
-  /** Bloco que a água/lava pode ocupar ao escorrer (ar e plantinha). */
+  /** Bloco que a água/lava pode ocupar ao escorrer (ar e plantinha
+   *  de terra). Planta D'AGUA (coral/alga/estrela) e cana da margem
+   *  NAO: elas vivem dentro/na beira da agua (waterlogged igual
+   *  Minecraft) e a agua escorrendo nao pode trocar a planta por
+   *  bloco de agua — era isso que botava "blocos de agua nos matos
+   *  d'agua" e apagava a alga/cana perto do jogador (16/12). */
   private fluidoPodeOcupar(id: number): boolean {
     return id === BLOCK_IDS.AIR || id === BLOCK_IDS.BROTO ||
       ehTocha(id) || id === BLOCK_IDS.TRILHO ||
       ehPlacaPressao(id) || ehFioBrasaViva(id) ||
-      id === BLOCK_IDS.CANA_ACUCAR_BLOCO || id === BLOCK_IDS.ARBUSTO_SECO ||
+      id === BLOCK_IDS.ARBUSTO_SECO ||
       CROP_BY_BLOCK[id] !== undefined ||
       id === BLOCK_IDS.PLANTA_DOURADA || id === BLOCK_IDS.COGUMELO_DOURADO ||
-      id === BLOCK_IDS.PLANTA_SOMBRIA || id === BLOCK_IDS.COGUMELO_SOMBRIO ||
-      id === BLOCK_IDS.CORAL || id === BLOCK_IDS.ALGA_MARINHA || id === BLOCK_IDS.ESTRELA_DO_MAR;
+      id === BLOCK_IDS.PLANTA_SOMBRIA || id === BLOCK_IDS.COGUMELO_SOMBRIO;
   }
 
   private agendarFluido(x: number, y: number, z: number, id?: number, atrasoMs?: number) {
