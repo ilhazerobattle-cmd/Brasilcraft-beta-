@@ -2709,12 +2709,20 @@ const AQUATIC_VISUAL: Record<AquaticKind, AquaticVisual> = {
   lula: { body: [0.4, 0.7, 0.4], bodyColor: '#e879f9', tail: 'tentacles', tailColor: '#c026d3', pectoral: true },
 };
 
-export function createAquaticModel(kind: AquaticKind): {
+export function createAquaticModel(kind: AquaticKind, variante = 0): {
   group: THREE.Group;
   tail: THREE.Mesh | null;
   fins: THREE.Mesh[];
 } {
-  const v = AQUATIC_VISUAL[kind];
+  const vBase = AQUATIC_VISUAL[kind];
+  // Cardume colorido: peixe tropical muda de cor por variante.
+  const coresPeixe: [string, string][] = [
+    ['#fb923c', '#f97316'], ['#38bdf8', '#0284c7'], ['#facc15', '#eab308'],
+    ['#f472b6', '#db2777'], ['#4ade80', '#16a34a'], ['#a78bfa', '#7c3aed'],
+  ];
+  const v = kind === 'peixe'
+    ? { ...vBase, bodyColor: coresPeixe[variante % coresPeixe.length][0], tailColor: coresPeixe[variante % coresPeixe.length][1] }
+    : vBase;
   const group = new THREE.Group();
   const [bw, bh, bl] = v.body;
   const desenhoAq = PADRAO_AQUATICO[kind] ?? { padrao: 'escamas' as PadraoAnimal };

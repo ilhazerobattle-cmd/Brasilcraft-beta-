@@ -240,6 +240,10 @@ export const BLOCK_IDS = {
   // Addon Sobrevivência no Oceano (addon-oceano · 15/12): purificador
   // de água do mar, bloco colocável que destila água potável.
   PURIFICADOR_AGUA: 654,
+  // Mar vivo (pedido do Gilberto 16/12): fundo do mar bonito.
+  CORAL: 655,
+  ALGA_MARINHA: 656,
+  ESTRELA_DO_MAR: 657,
 } as const;
 
 /** Funil colocado (qualquer direcao)? */
@@ -2385,6 +2389,9 @@ BLOCK_MINING[BLOCK_IDS.CACTO] = { hardness: 0.4, preferredTool: 'any', minPickax
 BLOCK_MINING[BLOCK_IDS.MANDACARU] = { hardness: 0.4, preferredTool: 'any', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.XIQUE_XIQUE] = { hardness: 0.35, preferredTool: 'any', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.ARBUSTO_SECO] = { hardness: 0.15, preferredTool: 'any', minPickaxeTier: 0, dropItemId: ITEM_IDS.STICK };
+BLOCK_MINING[BLOCK_IDS.CORAL] = { hardness: 0.2, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.CORAL };
+BLOCK_MINING[BLOCK_IDS.ALGA_MARINHA] = { hardness: 0.1, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.ALGA_MARINHA };
+BLOCK_MINING[BLOCK_IDS.ESTRELA_DO_MAR] = { hardness: 0.1, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.ESTRELA_DO_MAR };
 BLOCK_MINING[BLOCK_IDS.ARENITO] = { hardness: 0.9, preferredTool: 'pickaxe', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.TERRA_RACHADA] = { hardness: 0.55, preferredTool: 'shovel', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.TERRA_VERMELHA] = { hardness: 0.5, preferredTool: 'shovel', minPickaxeTier: 0 };
@@ -3111,6 +3118,9 @@ for (const crop of CROPS) {
     [BLOCK_IDS.TERRA_VERMELHA, 'Terra Vermelha', false, true, '#a34d2a', '#77331a'],
     [BLOCK_IDS.FOLHA_SECA, 'Folha Seca da Caatinga', true, true, '#7a8c3f', '#55652a'],
     [BLOCK_IDS.PAREDE_TAIPA, 'Parede de Taipa', false, true, '#b98a5a', '#7c5a36'],
+    [BLOCK_IDS.CORAL, 'Coral', true, false, '#fb7185', '#e11d48'],
+    [BLOCK_IDS.ALGA_MARINHA, 'Alga Marinha', true, false, '#22c55e', '#15803d'],
+    [BLOCK_IDS.ESTRELA_DO_MAR, 'Estrela-do-Mar', true, false, '#f97316', '#c2410c'],
   ];
   for (const [id, name, transparent, solid, previewColor, accentColor] of novos) {
     BLOCK_DEFS[id] = {

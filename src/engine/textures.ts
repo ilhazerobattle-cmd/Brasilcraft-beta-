@@ -217,6 +217,9 @@ export const TILE_INDEX = {
   MINERIO_ESTRELA: 179,
   PURIFICADOR_LADO: 180,
   PURIFICADOR_TOPO: 181,
+  CORAL: 182,
+  ALGA_MARINHA: 183,
+  ESTRELA_DO_MAR: 184,
 } as const;
 
 export const TELHADO_TILES = {
@@ -256,6 +259,9 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
   if (blockId === BLOCK_IDS.PURIFICADOR_AGUA) {
     return faceDir === 'side' ? TILE_INDEX.PURIFICADOR_LADO : TILE_INDEX.PURIFICADOR_TOPO;
   }
+  if (blockId === BLOCK_IDS.CORAL) return TILE_INDEX.CORAL;
+  if (blockId === BLOCK_IDS.ALGA_MARINHA) return TILE_INDEX.ALGA_MARINHA;
+  if (blockId === BLOCK_IDS.ESTRELA_DO_MAR) return TILE_INDEX.ESTRELA_DO_MAR;
   if (ehPistao(blockId) || ehCabecaPistao(blockId)) {
     const grudento = infoPistao(blockId)?.grudento ??
       blockId >= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N;
@@ -2312,6 +2318,30 @@ export function createWorldMaterials(
       (y >= 11 - Math.abs(x - 11) && y <= 12 - Math.abs(x - 11) && x >= 7);
     if (!galho) return 'rgba(0,0,0,0)';
     return noiseByte(x, y, 320) > 0.55 ? '#9a7b4f' : '#6b532f';
+  });
+  // Mar vivo: coral rosa ramificado, alga verde ondulada e
+  // estrela-do-mar laranja, fundo transparente (cruz de planta).
+  drawTile(ctx, TILE_INDEX.CORAL, (x, y) => {
+    const tronco = Math.abs(x - 7.5) <= 1.2 && y >= 6;
+    const galhoE = y >= 12 - Math.abs(x - 3.5) * 1.2 && y <= 13.5 - Math.abs(x - 3.5) * 1.2 && x <= 8;
+    const galhoD = y >= 10 - Math.abs(x - 11.5) * 1.2 && y <= 11.5 - Math.abs(x - 11.5) * 1.2 && x >= 7;
+    const ponta = (Math.hypot(x - 3.5, y - 11) <= 1.6) || (Math.hypot(x - 11.5, y - 9) <= 1.6) || (Math.hypot(x - 7.5, y - 5) <= 1.8);
+    if (!tronco && !galhoE && !galhoD && !ponta) return 'rgba(0,0,0,0)';
+    return noiseByte(x, y, 410) > 0.5 ? '#fb7185' : '#f43f5e';
+  });
+  drawTile(ctx, TILE_INDEX.ALGA_MARINHA, (x, y) => {
+    const onda = 7.5 + Math.sin(y * 0.55) * 2.2;
+    const folha = Math.abs(x - onda) <= 1.1 || Math.abs(x - (onda - 4.5)) <= 0.8 || Math.abs(x - (onda + 4.5)) <= 0.8;
+    if (!folha) return 'rgba(0,0,0,0)';
+    return noiseByte(x, y, 411) > 0.5 ? '#22c55e' : '#16a34a';
+  });
+  drawTile(ctx, TILE_INDEX.ESTRELA_DO_MAR, (x, y) => {
+    const dx = x - 7.5, dy = y - 8;
+    const d = Math.hypot(dx, dy);
+    const ang = Math.atan2(dy, dx);
+    const braco = d <= 3.2 + Math.max(0, Math.cos(ang * 5 + Math.PI / 2)) * 3.4;
+    if (!braco) return 'rgba(0,0,0,0)';
+    return noiseByte(x, y, 412) > 0.72 ? '#fdba74' : '#f97316';
   });
   // Arenito: camadas de areia prensada com faixa esculpida no meio.
   drawTile(ctx, TILE_INDEX.ARENITO, (x, y) => {

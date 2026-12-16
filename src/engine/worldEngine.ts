@@ -1159,6 +1159,8 @@ export class BrasilWorldEngine {
     dir: number;
     phase: number;
     ambiente: boolean;
+    mordidaCd: number;
+    susto: number;
   }[] = [];
   private mobs: NightMobEntity[] = [];
   private flechas: FlechaEntity[] = [];
@@ -2285,6 +2287,8 @@ export class BrasilWorldEngine {
         dir: 1,
         phase: idx * 0.9,
         ambiente: false,
+        mordidaCd: 0,
+        susto: 0,
       });
     });
 
@@ -3739,7 +3743,8 @@ export class BrasilWorldEngine {
       id === BLOCK_IDS.CANA_ACUCAR_BLOCO || id === BLOCK_IDS.ARBUSTO_SECO ||
       CROP_BY_BLOCK[id] !== undefined ||
       id === BLOCK_IDS.PLANTA_DOURADA || id === BLOCK_IDS.COGUMELO_DOURADO ||
-      id === BLOCK_IDS.PLANTA_SOMBRIA || id === BLOCK_IDS.COGUMELO_SOMBRIO;
+      id === BLOCK_IDS.PLANTA_SOMBRIA || id === BLOCK_IDS.COGUMELO_SOMBRIO ||
+      id === BLOCK_IDS.CORAL || id === BLOCK_IDS.ALGA_MARINHA || id === BLOCK_IDS.ESTRELA_DO_MAR;
   }
 
   private agendarFluido(x: number, y: number, z: number, id?: number, atrasoMs?: number) {
@@ -8958,7 +8963,7 @@ export class BrasilWorldEngine {
     }
 
     // Aquáticos ambiente: só se tiver água de verdade por perto.
-    const aqAlvo = this.modoOtimizacao || this.autoNivel >= 2 ? 4 : 6;
+    const aqAlvo = this.modoOtimizacao || this.autoNivel >= 2 ? 6 : 10;
     const aqVivos = this.aquatics.filter((a) => a.ambiente).length;
     let aqNascer = Math.min(1, aqAlvo - aqVivos);
     for (let tentativa = 0; tentativa < 8 && aqNascer > 0; tentativa++) {
@@ -8972,10 +8977,14 @@ export class BrasilWorldEngine {
       const rio = bioma === 'amazonia' || bioma === 'pantanal' || bioma === 'mata-atlantica';
       const lista: AquaticKind[] = rio
         ? ['piranha', 'dourado', 'tucunare', 'peixeBoi', 'camarao', 'tartaruga']
-        : ['peixe', 'tartaruga', 'golfinho', 'arraia', 'polvo', 'caranguejo', 'cavaloMarinho', 'lula'];
+        : ['peixe', 'peixe', 'tartaruga', 'golfinho', 'arraia', 'polvo', 'caranguejo', 'cavaloMarinho', 'lula', 'tubarao'];
       const kind = lista[Math.floor(Math.random() * lista.length)];
       const behavior = AQUATIC_BEHAVIOR[kind];
-      const rig = createAquaticModel(kind);
+      // Mar vivo: peixe nasce em CARDUME colorido (5 juntos, mesma
+      // casa, fases vizinhas) — um spawn ambiente vira o cardume.
+      const cardume = kind === 'peixe' || kind === 'piranha' ? 5 : 1;
+      for (let ci = 0; ci < cardume; ci++) {
+      const rig = createAquaticModel(kind, ci + Math.floor(Math.random() * 4));
       const homeY = behavior.floorWalker
         ? spot.floorY + 0.3
         : Math.max(spot.floorY + 0.5, Math.min(WATER_LEVEL - behavior.depth, WATER_LEVEL - 0.6));
@@ -8991,9 +9000,12 @@ export class BrasilWorldEngine {
         yaw: Math.random() * Math.PI * 2,
         angle: Math.random() * Math.PI * 2,
         dir: 1,
-        phase: Math.random() * 6,
+        phase: Math.random() * 6 + ci * 0.35,
         ambiente: true,
+        mordidaCd: 0,
+        susto: 0,
       });
+      }
       aqNascer -= 1;
     }
   }
@@ -15419,7 +15431,30 @@ export class BrasilWorldEngine {
       this.sombraRigPorDistancia(aq.rig.group, Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z));
       if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > 24 && (this.frameContador + i) % 4 !== 0) continue;
       const behavior = AQUATIC_BEHAVIOR[aq.kind];
-      const nextAngle = aq.angle + stepDt * behavior.speed * aq.dir;
+      // Mar vivo: tubarao perigoso persegue jogador na agua e morde;
+      // peixe/tartaruga/polvo fogem de perto; golfinho pula.
+      const distJog = Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z);
+      const jogadorNaAgua = this.pos.y <= WATER_LEVEL + 0.6 && !this.creativeMode && !this.modoEspectador;
+      aq.mordidaCd = Math.max(0, aq.mordidaCd - stepDt);
+      if (aq.kind === 'tubarao' && jogadorNaAgua && distJog < 9) {
+        aq.homeX += (this.pos.x - aq.homeX) * Math.min(1, stepDt * 1.3);
+        aq.homeZ += (this.pos.z - aq.homeZ) * Math.min(1, stepDt * 1.3);
+        aq.homeY = Math.max(aq.floorY + 0.6, Math.min(this.pos.y + 0.4, WATER_LEVEL - 0.7));
+        if (distJog < 2.1 && Math.abs(this.pos.y + 0.5 - aq.y) < 1.6 && aq.mordidaCd <= 0) {
+          aq.mordidaCd = 1.6;
+          const kx = (this.pos.x - aq.x) / Math.max(0.3, distJog) * 4;
+          const kz = (this.pos.z - aq.z) / Math.max(0.3, distJog) * 4;
+          this.receberDanoPvP(5, kx, kz, 1.5, '🦈 Tubarão', aq.x, aq.z);
+        }
+      } else if ((aq.kind === 'peixe' || aq.kind === 'tartaruga' || aq.kind === 'polvo' || aq.kind === 'cavaloMarinho' || aq.kind === 'camarao') && distJog < 4) {
+        aq.susto = 1.2;
+        aq.homeX += (aq.x - this.pos.x) * stepDt * 0.8;
+        aq.homeZ += (aq.z - this.pos.z) * stepDt * 0.8;
+      } else {
+        aq.susto = Math.max(0, aq.susto - stepDt);
+      }
+      const velExtra = aq.susto > 0 ? 2.4 : aq.kind === 'tubarao' && jogadorNaAgua && distJog < 9 ? 1.9 : 1;
+      const nextAngle = aq.angle + stepDt * behavior.speed * velExtra * aq.dir;
       const nx = aq.homeX + Math.cos(nextAngle) * behavior.radius;
       const nz = aq.homeZ + Math.sin(nextAngle * 0.85) * (behavior.radius * 0.85);
       const floorNext = this.getSurfaceY(nx, nz);
@@ -15432,15 +15467,27 @@ export class BrasilWorldEngine {
         aq.z = nz;
         aq.floorY = floorNext;
       }
-      const swimY = behavior.floorWalker
+      let swimY = behavior.floorWalker
         ? aq.floorY + 0.3
         : Math.max(
             aq.floorY + 0.5,
             Math.min(aq.homeY + Math.sin(elapsed * 0.9 + aq.phase) * behavior.bob, WATER_LEVEL - 0.6),
           );
+      // Golfinho pulando fora d'agua em arco; tartaruga sobe pra respirar.
+      let inclinacao = 0;
+      if (aq.kind === 'golfinho') {
+        const salto = Math.max(0, Math.sin(elapsed * 0.55 + aq.phase));
+        swimY += salto * salto * salto * 1.7;
+        inclinacao = Math.cos(elapsed * 0.55 + aq.phase) * salto * 0.7;
+      } else if (aq.kind === 'tartaruga') {
+        swimY = Math.max(swimY, WATER_LEVEL - 0.55 - Math.abs(Math.sin(elapsed * 0.22 + aq.phase)) * 1.6);
+      } else if (aq.kind === 'polvo') {
+        swimY = Math.max(aq.floorY + 0.45, Math.min(swimY, aq.floorY + 1.1));
+      }
       aq.y = swimY;
       aq.rig.group.position.set(aq.x, aq.y, aq.z);
       aq.rig.group.rotation.y = aq.yaw;
+      aq.rig.group.rotation.x = inclinacao;
       const wag = Math.sin(elapsed * 4.2 + aq.phase) * 0.45;
       if (aq.rig.tail) {
         const axis = (aq.rig.tail.userData.wagAxis as 'x' | 'y') ?? 'y';

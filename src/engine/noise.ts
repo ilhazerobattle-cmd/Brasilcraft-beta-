@@ -1675,6 +1675,9 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
           // Rocha-mãe (bedrock) no fundo novo do mundo (Y -24),
           // inquebrável. Antes ela ficava em Y 0.
           block = BLOCK_IDS.ROCHA_MAE;
+        } else if (y <= 0 && h <= WATER_LEVEL && y >= h - 2 && biome !== 'pantanal' && biome !== 'vulcao') {
+          // Fundo fundo do mar: areia por cima mesmo abaixo do Y 0.
+          block = BLOCK_IDS.SAND;
         } else if (y <= 0) {
           // Parte funda nova (Y -23..0): pedra profunda escura
           // (deepslate) igual ao fundo do Minecraft. Y 0, que era a
@@ -1699,6 +1702,10 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
           } else if (biome === 'deserto') {
             // Areia fofa por cima, arenito prensado embaixo.
             block = y >= h - 2 ? BLOCK_IDS.SAND : BLOCK_IDS.ARENITO;
+          } else if (h <= WATER_LEVEL && biome !== 'pantanal') {
+            // Mar vivo: areia debaixo d'agua (fundo do mar/rio/lago),
+            // nao terra/pedra feia onde e praia/mar.
+            block = BLOCK_IDS.SAND;
           } else {
             block = biome === 'praia' ? BLOCK_IDS.SAND
               : (biome === 'sertao' || biome === 'caatinga') && hash2D(wx, wz + y) > 0.4
@@ -1716,8 +1723,12 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             block = BLOCK_IDS.SAND;
           } else if (biome === 'praia') {
             block = xIslandGrass(wx, wz, h) ? BLOCK_IDS.GRASS : BLOCK_IDS.SAND;
+          } else if (h <= WATER_LEVEL && biome !== 'pantanal') {
+            // Fundo de areia debaixo d'agua em todo mar/rio/lago
+            // (mundo infinito: vale nas terras longe tambem).
+            block = BLOCK_IDS.SAND;
           } else if (biome === 'pantanal' && h < WATER_LEVEL) {
-            block = BLOCK_IDS.DIRT;
+            block = hash2D(wx * 3, wz * 3) > 0.45 ? BLOCK_IDS.SAND : BLOCK_IDS.DIRT;
           } else if (biome === 'deserto') {
             // Duna de areia; afloramento de arenito de vez em quando
             // e verde so na beira do oasis.
@@ -1905,9 +1916,14 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
           const nlz = lz + dz;
           if (nlx < 0 || nlx >= CHUNK_SIZE || nlz < 0 || nlz >= CHUNK_SIZE) continue;
           const nIdx = ((ny - WORLD_Y_MIN) * CHUNK_SIZE + nlz) * CHUNK_SIZE + nlx;
-          if (blocks[nIdx] === BLOCK_IDS.STONE || blocks[nIdx] === BLOCK_IDS.DIRT ||
+          // Mar vivo: nao converte a areia do fundo do mar/rio em
+          // pedra profunda por causa da caverna embaixo dela.
+          const fundoDeAreia = blocks[nIdx] === BLOCK_IDS.SAND &&
+            getTerrainHeight(wx + dx, wz + dz) <= WATER_LEVEL &&
+            ny >= getTerrainHeight(wx + dx, wz + dz) - 2;
+          if (!fundoDeAreia && (blocks[nIdx] === BLOCK_IDS.STONE || blocks[nIdx] === BLOCK_IDS.DIRT ||
               blocks[nIdx] === BLOCK_IDS.TERRA_VERMELHA || blocks[nIdx] === BLOCK_IDS.TERRA_RACHADA ||
-              blocks[nIdx] === BLOCK_IDS.ARENITO || blocks[nIdx] === BLOCK_IDS.SAND) {
+              blocks[nIdx] === BLOCK_IDS.ARENITO || blocks[nIdx] === BLOCK_IDS.SAND)) {
             if (ny <= 8) blocks[nIdx] = BLOCK_IDS.PEDRA_PROFUNDA;
             else if (ny === 9 && hash3D(wx + dx, ny, wz + dz) > 0.45) blocks[nIdx] = BLOCK_IDS.PEDRA_PROFUNDA;
             else if (fbm3D((wx + dx) * 0.07 + 9.4, ny * 0.07, (wz + dz) * 0.07 - 3.1) > 0.62) blocks[nIdx] = BLOCK_IDS.DIRT;
@@ -2099,10 +2115,13 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
     const wx = startX + lx;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = startZ + lz;
+      const hCol = getTerrainHeight(wx, wz);
       for (let y = 1; y <= 9; y++) {
         const idx = ((y - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
         const b = blocks[idx];
-        if ((b === BLOCK_IDS.STONE || b === BLOCK_IDS.DIRT ||
+        // Mar vivo: areia do fundo do mar/rio nao vira pedra profunda.
+        const fundoDeAreia = b === BLOCK_IDS.SAND && hCol <= WATER_LEVEL && y >= hCol - 2;
+        if (!fundoDeAreia && (b === BLOCK_IDS.STONE || b === BLOCK_IDS.DIRT ||
             b === BLOCK_IDS.TERRA_VERMELHA || b === BLOCK_IDS.TERRA_RACHADA ||
             b === BLOCK_IDS.ARENITO || b === BLOCK_IDS.SAND) &&
             (y <= 8 || hash3D(wx, y, wz) > 0.55)) {
@@ -2550,6 +2569,29 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       } else if (biome === 'vulcao') {
         if (r < 0.035) por(BLOCK_IDS.BASALT); // pedra vulcanica solta
       }
+    }
+  }
+
+  // 3f. Mar vivo (pedido do Gilberto 16/12): coral, alga e
+  // estrela-do-mar no fundo de areia, deterministico por coluna,
+  // so debaixo d'agua rasa/media. Nasce na geracao: custo zero
+  // de FPS, sem entidade nova.
+  for (let wx = startX - 1; wx < startX + CHUNK_SIZE + 1; wx++) {
+    yield; // fatia anti-congelamento
+    for (let wz = startZ - 1; wz < startZ + CHUNK_SIZE + 1; wz++) {
+      const h = getTerrainHeight(wx, wz);
+      if (h > WATER_LEVEL - 1 || h < WATER_LEVEL - 7) continue;
+      const biome = getBiomeAt(wx, wz);
+      if (biome === 'vulcao') continue;
+      const r = hash2D(wx * 31 + 13, wz * 37 - 8);
+      const mar = biome === 'praia';
+      if (mar && r < 0.035) setLocal(blocks, cx, cz, wx, h + 1, wz, BLOCK_IDS.CORAL);
+      else if (r < (mar ? 0.09 : 0.05)) {
+        const altura = 1 + Math.floor(hash2D(wx + 5, wz - 3) * 2);
+        for (let i = 1; i <= altura && h + i <= WATER_LEVEL; i++) {
+          setLocal(blocks, cx, cz, wx, h + i, wz, BLOCK_IDS.ALGA_MARINHA);
+        }
+      } else if (mar && r < 0.115) setLocal(blocks, cx, cz, wx, h + 1, wz, BLOCK_IDS.ESTRELA_DO_MAR);
     }
   }
 
