@@ -342,7 +342,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setCursorHidden(boolean on) {
             cursorEscondido = on;
-            runOnUiThread(() -> aplicarCursorNativo());
+            // CURSOR-FIXO (16/12): cursor escondido SO e pedido jogando
+            // no mundo com mouse real - entao ele MANDA no desejo de
+            // captura. Antes eram duas flags separadas e o desejo
+            // podia ficar desligado com o cursor devendo sumir (fechar
+            // inventario pelo toque): setinha aparecendo fora do
+            // inventario e ninguem recapturava. Agora um estado so:
+            // esconder = capturar e fixar; mostrar = soltar.
+            desejoCaptura = on;
+            runOnUiThread(() -> {
+                aplicarCursorNativo();
+                if (desejoCaptura && !capturaPausadaToque) tentarCapturarMouse();
+            });
         }
 
         /** "capturado,dx,dy,eventos" - eventos: "0:1;2:0;w:1;" (botao:apertou). */
@@ -660,6 +671,9 @@ public class MainActivity extends Activity {
     /** Registra delta/botao do mouse sem captura (hover livre): o jogo
      *  gira a visao com esse delta mesmo se a captura nunca pegar. */
     private void registrarMouseLivre(MotionEvent e) {
+        // Autocura nativa: mouse mexendo com cursor devendo sumir =
+        // desejo de captura ligado, sem depender do JS religar.
+        if (cursorEscondido && !desejoCaptura) desejoCaptura = true;
         diagEventosMouse++;
         diagUltimaFonte = "mouse";
         int acao = e.getActionMasked();

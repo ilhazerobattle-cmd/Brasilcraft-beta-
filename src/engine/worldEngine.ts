@@ -1418,7 +1418,13 @@ export class BrasilWorldEngine {
    *  timer, promise, vigia) consulta AQUI - flag solta dessincronizada
    *  era o que recapturava na tela de morte/bau ou soltava no mundo. */
   private deveCapturarMouse(): boolean {
-    if (this.modoManualToque) return false;
+    // CURSOR-FIXO (16/12, Gilberto: "totalmente fixo, nao quero ele
+    // saindo bugando aparecendo"): modo Manual salvo NAO pode deixar
+    // o cursor solto quando um mouse/teclado de verdade ja deu sinal.
+    // Manual so vale sem periferico detectado; mexeu o mouse com fio,
+    // o cursor fixa no centro e some, igual Minecraft. Dedo na tela
+    // continua funcionando (pausa a captura enquanto toca).
+    if (this.modoManualToque && !this.mouseDetectado && !this.tecladoDetectado) return false;
     return this.enteredWorld && !this.menuOpen && !this.chatFocused &&
       !this.morto && !this.telaAbertaControle;
   }
@@ -1619,6 +1625,17 @@ export class BrasilWorldEngine {
     if (!this.mouseFixoDesejado && this.deveCapturarMouse() && this.temMouseOuTeclado()) {
       this.fixarMouseAutomatico();
     }
+    // CURSOR-FIXO: autocura do deadlock pos-inventario. Fechar a tela
+    // pelo toque deixava capturaPausadaToque=true com desejo=true e
+    // fonte=mouse: nenhum caminho despausava (o vigia so olhava o
+    // desejo) e o cursor ficava aparecendo fora do inventario. Agora
+    // o frame confere o ESTADO INTEIRO: jogando com mouse ativo e
+    // sem captura, refixa sozinho no mesmo frame.
+    if (this.deveCapturarMouse() && this.temMouseOuTeclado() &&
+        this.fonteEhMouseTeclado() && !this.mousePreso &&
+        (this.capturaPausadaToque || !this.nativeMouseWanted && this.ponteAndroid())) {
+      this.fixarMouseAutomatico();
+    }
     // Reaplica o cursor invisível de tempos em tempos jogando: o
     // WebView/Android devolve o ícone ao voltar de permissão, mapa
     // ou tela de morte, e sem reaplicar a setinha ficava na tela.
@@ -1780,7 +1797,9 @@ export class BrasilWorldEngine {
       // Delta que chegou NUNCA e descartado: se o desejo de fixar
       // ainda nao estava ligado, liga agora e gira com este mesmo
       // delta (antes ele era consumido e jogado fora).
-      if (!this.mouseFixoDesejado) this.fixarMouseAutomatico();
+      if (!this.mouseFixoDesejado || this.capturaPausadaToque || !this.nativeMouseWanted) {
+        this.fixarMouseAutomatico();
+      }
       if (!capturado && !this.mouseFreeActive) {
         this.mouseFreeActive = true;
         this.atualizarCursorMouse();
@@ -2652,21 +2671,36 @@ export class BrasilWorldEngine {
   public setModoManualToque(ligado: boolean) {
     this.modoManualToque = ligado;
     if (ligado) {
+      // Escolha explicita nas Configuracoes vale ate o mouse mexer de
+      // novo: zera o sinal antigo pra nao recapturar na mesma hora.
+      this.mouseDetectado = false;
+      this.tecladoDetectado = false;
       this.isTouch = true;
       this.setInputSource('toque');
-      this.exitPointerLock();
+      this.exitPointerLock(true);
     }
   }
 
   private setInputSource(src: 'toque' | 'mouse' | 'teclado' | 'controle') {
-    if (this.modoManualToque && src !== 'toque') return;
+    // CURSOR-FIXO: mouse/teclado de verdade detectado manda mesmo com
+    // Manual salvo (era o cursor solto aparecendo no jogo). Sem sinal
+    // real, Manual continua so toque.
+    if (this.modoManualToque && src !== 'toque' &&
+        !this.mouseDetectado && !this.tecladoDetectado) return;
+    const anterior = this.inputSource;
+    // A fonte nova entra ANTES de pausar/despausar: antes o
+    // pausarCapturaParaToque(false) chamava fixarMouseAutomatico com
+    // a fonte ainda 'toque', ele re-pausava e retornava, e depois a
+    // fonte virava 'mouse' com a captura pausada pra sempre - o
+    // deadlock do cursor aparecendo depois do inventario.
+    this.inputSource = src;
     if (src === 'toque' || src === 'controle') {
       this.pausarCapturaParaToque(true);
     } else {
       this.pausarCapturaParaToque(false);
     }
     if (src !== 'toque') this.isTouch = false;
-    if (src !== 'controle' && this.inputSource !== 'controle') {
+    if (src !== 'controle' && anterior !== 'controle') {
       this.fonteAntesControle = src;
     }
     if (src === 'toque' || src === 'controle') {
@@ -2679,9 +2713,7 @@ export class BrasilWorldEngine {
       }
       this.atualizarCursorMouse(true);
     }
-    if (this.inputSource === src) return;
-    this.inputSource = src;
-    this.pushHudSnapshot(true);
+    if (anterior !== src) this.pushHudSnapshot(true);
   }
 
   /** Mouse de verdade se mexendo (não é toque emulado): detecta e, sem
@@ -2706,7 +2738,9 @@ export class BrasilWorldEngine {
     // Sem delta nativo provado, o web gira (reserva): mouse que o
     // Android nao classifica nao deixa o mobilador sem virar a visao.
     if (this.ponteAndroid() && this.deltaNativoVisto) {
-      if (!this.mouseFixoDesejado && this.deveCapturarMouse()) this.fixarMouseAutomatico();
+      if ((!this.mouseFixoDesejado || this.capturaPausadaToque) && this.deveCapturarMouse()) {
+        this.fixarMouseAutomatico();
+      }
       return;
     }
     if (!this.deveCapturarMouse() || this.pointerLocked) return;
@@ -2715,7 +2749,7 @@ export class BrasilWorldEngine {
     // emulador), sem precisar clicar — igual ao Minecraft. Enquanto
     // o lock nao pega (cooldown do Esc, sem gesto), o mouse livre
     // gira a visao e o vigia tenta o lock de novo sozinho.
-    if (!this.mouseFixoDesejado) this.fixarMouseAutomatico();
+    if (!this.mouseFixoDesejado || this.capturaPausadaToque) this.fixarMouseAutomatico();
     if (!this.mouseFreeActive && this.isDraggingLook) return;
     if (!dx && !dy) return;
     if (!this.mouseFreeActive) {
@@ -2996,7 +3030,7 @@ export class BrasilWorldEngine {
       // Delta vem do nativo, sem duplicar - mas o movimento web
       // tambem religa o desejo se ele tiver caido (buraco antigo:
       // hover no WebView trocava a fonte e ninguem pedia captura).
-      if (!this.mouseFixoDesejado) this.fixarMouseAutomatico();
+      if (!this.mouseFixoDesejado || this.capturaPausadaToque) this.fixarMouseAutomatico();
       return;
     }
     const sens = this.sensMouse();
