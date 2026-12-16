@@ -29,7 +29,16 @@ export type AnimalKind =
   | 'veado'
   | 'loboGuara'
   | 'tamandua'
-  | 'anta';
+  | 'anta'
+  | 'leao'
+  | 'elefante'
+  | 'girafa'
+  | 'zebra'
+  | 'hipopotamo'
+  | 'crocodilo'
+  | 'urso'
+  | 'lobo'
+  | 'raposa';
 
 export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   porco: 'Porco',
@@ -50,6 +59,15 @@ export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   loboGuara: 'Lobo-guará',
   tamandua: 'Tamanduá-bandeira',
   anta: 'Anta',
+  leao: 'Leão',
+  elefante: 'Elefante',
+  girafa: 'Girafa',
+  zebra: 'Zebra',
+  hipopotamo: 'Hipopótamo',
+  crocodilo: 'Crocodilo',
+  urso: 'Urso',
+  lobo: 'Lobo',
+  raposa: 'Raposa',
 };
 
 // Cores de lã das ovelhas (pedido do Gilberto): branca, preta, marrom,
@@ -100,6 +118,15 @@ export const ANIMAL_TAMANHO: Record<AnimalKind, { escala: number; raio: number; 
   loboGuara: { escala: 1.45, raio: 0.4, alturaMira: 0.8 }, // perna comprida do cerrado
   tamandua: { escala: 1.4, raio: 0.44, alturaMira: 0.7 },
   anta: { escala: 1.55, raio: 0.5, alturaMira: 0.85 },
+  leao: { escala: 1.55, raio: 0.48, alturaMira: 0.8 },
+  elefante: { escala: 2.0, raio: 0.7, alturaMira: 1.3 },
+  girafa: { escala: 1.9, raio: 0.48, alturaMira: 1.5 },
+  zebra: { escala: 1.45, raio: 0.45, alturaMira: 0.95 },
+  hipopotamo: { escala: 1.8, raio: 0.65, alturaMira: 0.9 },
+  crocodilo: { escala: 1.5, raio: 0.5, alturaMira: 0.45 },
+  urso: { escala: 1.6, raio: 0.55, alturaMira: 0.95 },
+  lobo: { escala: 1.35, raio: 0.4, alturaMira: 0.7 },
+  raposa: { escala: 1.15, raio: 0.32, alturaMira: 0.5 },
 };
 
 export interface AnimalSpawn {
@@ -129,6 +156,15 @@ export const ANIMAL_BEHAVIOR: Record<AnimalKind, { speed: number; radius: number
   loboGuara: { speed: 0.7, radius: 7 },
   tamandua: { speed: 0.38, radius: 4 },
   anta: { speed: 0.42, radius: 5 },
+  leao: { speed: 0.55, radius: 7 },
+  elefante: { speed: 0.34, radius: 6 },
+  girafa: { speed: 0.5, radius: 6 },
+  zebra: { speed: 0.58, radius: 6 },
+  hipopotamo: { speed: 0.36, radius: 4 },
+  crocodilo: { speed: 0.3, radius: 3 },
+  urso: { speed: 0.45, radius: 6 },
+  lobo: { speed: 0.68, radius: 7 },
+  raposa: { speed: 0.66, radius: 5 },
 };
 
 export const ANIMAL_SPAWNS: AnimalSpawn[] = [
@@ -210,6 +246,29 @@ export const ANIMAL_SPAWNS: AnimalSpawn[] = [
   { id: 'vac-5', kind: 'vaca', x: -52, z: 70 },
   { id: 'ove-7', kind: 'ovelha', x: -30, z: 78 },
   { id: 'ove-12', kind: 'ovelha', x: -38, z: 66 },
+  // --- Savana (pampa/cerrado): leão, elefante, girafa e zebra ---
+  { id: 'leo-1', kind: 'leao', x: 96, z: 88 },
+  { id: 'leo-2', kind: 'leao', x: 102, z: 82 },
+  { id: 'leo-3', kind: 'leao', x: -66, z: 84 },
+  { id: 'ele-1', kind: 'elefante', x: 88, z: 96 },
+  { id: 'ele-2', kind: 'elefante', x: -72, z: 76 },
+  { id: 'gir-1', kind: 'girafa', x: 92, z: 76 },
+  { id: 'gir-2', kind: 'girafa', x: -60, z: 90 },
+  { id: 'zeb-1', kind: 'zebra', x: 98, z: 94 },
+  { id: 'zeb-2', kind: 'zebra', x: 104, z: 90 },
+  { id: 'zeb-3', kind: 'zebra', x: -64, z: 70 },
+  // --- Pantanal: hipopótamo e crocodilo na água ---
+  { id: 'hip-1', kind: 'hipopotamo', x: 192, z: 182 },
+  { id: 'hip-2', kind: 'hipopotamo', x: 184, z: 168 },
+  { id: 'cro-1', kind: 'crocodilo', x: 198, z: 176 },
+  { id: 'cro-2', kind: 'crocodilo', x: 178, z: 186 },
+  // --- Serra/cerrado: urso, lobo e raposa ---
+  { id: 'urs-1', kind: 'urso', x: 16, z: 128 },
+  { id: 'urs-2', kind: 'urso', x: -18, z: 124 },
+  { id: 'lob-3', kind: 'lobo', x: 22, z: 118 },
+  { id: 'lob-4', kind: 'lobo', x: 66, z: 98 },
+  { id: 'rap-1', kind: 'raposa', x: -24, z: 70 },
+  { id: 'rap-2', kind: 'raposa', x: 14, z: 108 },
   // --- Farm da Vila Brasilis: cercado a oeste da plantação
   // (x -40..-28, z 24..38, com cerca e portão — ver noise.ts).
   // Os animais daqui moram dentro do cercado e não fogem. ---
@@ -249,6 +308,15 @@ export const ANIMAL_HP: Record<AnimalKind, number> = {
   loboGuara: 14,
   tamandua: 16,
   anta: 24,
+  leao: 26,
+  elefante: 40,
+  girafa: 22,
+  zebra: 16,
+  hipopotamo: 34,
+  crocodilo: 24,
+  urso: 30,
+  lobo: 16,
+  raposa: 10,
 };
 
 export interface AnimalDrop {
@@ -304,6 +372,33 @@ export const ANIMAL_DROPS: Record<AnimalKind, AnimalDrop[]> = {
     { itemId: ITEM_IDS.RAW_MEAT, min: 2, max: 4, chance: 1 },
     { itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 1 },
   ],
+  leao: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 3, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 1 },
+  ],
+  elefante: [{ itemId: ITEM_IDS.COURO, min: 2, max: 4, chance: 1 }],
+  girafa: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 3, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 },
+  ],
+  zebra: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 2, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 1 },
+  ],
+  hipopotamo: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 2, max: 4, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 1, max: 3, chance: 1 },
+  ],
+  crocodilo: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 3, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 1 },
+  ],
+  urso: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 2, max: 4, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 1 },
+  ],
+  lobo: [{ itemId: ITEM_IDS.COURO, min: 0, max: 1, chance: 1 }],
+  raposa: [{ itemId: ITEM_IDS.COURO, min: 0, max: 1, chance: 1 }],
 };
 
 /** Carne crua -> assada quando o animal morre queimando (fogo/lava/
@@ -337,4 +432,11 @@ export const ANIMAL_ATRACT_FOOD: Partial<Record<AnimalKind, number[]>> = {
   tucano: [ITEM_IDS.SEMENTE_MILHO],
   veado: [ITEM_IDS.CENOURA, ITEM_IDS.TRIGO],
   anta: [ITEM_IDS.CENOURA, ITEM_IDS.MILHO],
+  elefante: [ITEM_IDS.MILHO, ITEM_IDS.CENOURA],
+  girafa: [ITEM_IDS.CENOURA, ITEM_IDS.TRIGO],
+  zebra: [ITEM_IDS.CENOURA, ITEM_IDS.TRIGO],
+  hipopotamo: [ITEM_IDS.MILHO],
+  urso: [ITEM_IDS.MILHO, ITEM_IDS.CENOURA],
+  lobo: [ITEM_IDS.BONE, ITEM_IDS.RAW_MEAT],
+  raposa: [ITEM_IDS.RAW_MEAT],
 };
