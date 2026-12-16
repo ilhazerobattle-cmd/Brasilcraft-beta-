@@ -4380,7 +4380,7 @@ export default function App() {
 
       {/* Underwater Blue Atmosphere Tint */}
       {entered && hud.underwater && (
-        <div className="pointer-events-none fixed inset-0 z-10 bg-sky-900/40 ring-inset ring-8 ring-cyan-500/20" />
+        <div className="pointer-events-none fixed inset-0 z-10 bg-sky-500/10 ring-inset ring-8 ring-cyan-300/10" />
       )}
 
       {/* Dentro da lava: brilho laranja de queimadura na tela */}

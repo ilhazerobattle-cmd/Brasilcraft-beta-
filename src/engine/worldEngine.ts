@@ -439,8 +439,8 @@ const _corBioma = new THREE.Color(0x9fd0f2);
 const _stormCol = new THREE.Color(0x3d4c63);
 const _flashCol = new THREE.Color(0xdbeafe);
 const _skyCol = new THREE.Color();
-const _aguaFundoCol = new THREE.Color(0x0b3d91); // azul fundo debaixo d'agua (dia)
-const _aguaFundoNoiteCol = new THREE.Color(0x041e3d); // azul quase preto (noite)
+const _aguaFundoCol = new THREE.Color(0x3d7fc4); // azul claro debaixo d'agua igual Minecraft (dia) - pedido do Gilberto 16/12: "agua ta muito azul"
+const _aguaFundoNoiteCol = new THREE.Color(0x102f52); // azul escuro mas enxergavel (noite)
 const _corAguaTmp = new THREE.Color();
 
 interface SmokeParticle {
@@ -14913,15 +14913,18 @@ export class BrasilWorldEngine {
       targetFog = Math.max(targetFog, 0.012 + (1 - caveDim) * 0.015);
     }
 
-    // Debaixo d'agua igual Minecraft: nevoa azul fechada e fundo
-    // azul (antes so um veu azul na tela e a cena continuava com
-    // ceu/nevoa de fora, enxergando longe demais). A visibilidade
-    // cai pra poucos blocos e clareia com o sol; de noite, azul
-    // bem escuro. Vale em mar, rio, lagoa e agua de balde.
+    // Debaixo d'agua igual Minecraft: nevoa azul CLARA e visao
+    // aberta o bastante pra ver fundo de areia, coral e peixes
+    // (16/12 o Gilberto mandou print: "agua ta muito azul" - a
+    // nevoa fechada 0,032 + fundo azul-forte + veu na tela
+    // pintava tudo de azul). Agora: cor clara, mistura menor com
+    // o ceu e densidade ~0,017 de dia (enxerga dezenas de
+    // blocos, longe some no azul igual Minecraft); de noite
+    // fecha mais. Vale em mar, rio, lagoa e agua de balde.
     if (!this.morto && this.isHeadUnderwater()) {
       _corAguaTmp.lerpColors(_aguaFundoNoiteCol, _aguaFundoCol, daylight);
-      _skyCol.lerp(_corAguaTmp, 0.92);
-      targetFog = Math.max(targetFog, 0.040 - daylight * 0.008);
+      _skyCol.lerp(_corAguaTmp, 0.72);
+      targetFog = Math.max(targetFog, 0.030 - daylight * 0.013);
     }
 
     if (this.lightningFlash > 0) {
