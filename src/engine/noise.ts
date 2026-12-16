@@ -42,6 +42,28 @@ export const VOLCANO_PEAK_Y = 48;
 // do deserto fixo, a oeste do oasis. Centro da pracinha/poço:
 export const VILA_DESERTO = { x: -292, z: -24, y: 20 } as const;
 
+// Piramide Grande e Tumba do Farao (imagem/missao do Gilberto
+// 16/12): piramide escalonada de arenito ao sul da Vila do Deserto,
+// com corredores, salas secretas, salao dos guardioes, sala do
+// trono do Farao Supremo e tumba secreta atras do trono.
+export const PIRAMIDE_FARAO = {
+  x: -292, z: 36, y: 20, meiaBase: 21,
+  entrada: { x: -292, y: 21, z: 60 },
+  salaoGuardioes: { x: -292, y: 21, z: 38 },
+  trono: { x: -292, y: 21, z: 22 },
+  farao: { x: -292, y: 21, z: 24 },
+  tumba: { x: -292, y: 21, z: 15 },
+  bausSecretos: [
+    { x: -305, y: 21, z: 37 },
+    { x: -279, y: 21, z: 37 },
+  ],
+  mumias: [
+    { x: -298, y: 21, z: 40 }, { x: -286, y: 21, z: 40 },
+    { x: -298, y: 21, z: 35 }, { x: -286, y: 21, z: 35 },
+    { x: -300, y: 21, z: 25 }, { x: -284, y: 21, z: 25 },
+  ],
+} as const;
+
 export interface BiomeInfo {
   id: BiomeId;
   name: string;
@@ -432,6 +454,22 @@ function getTerrainHeightSemCache(x: number, z: number): number {
         + Math.sin(z * 0.037 + x * 0.012) * 1.7;
       const t = distVilaDeserto / 10;
       return Math.round(lerp(VILA_DESERTO.y, duna, t * t * (3 - 2 * t)));
+    }
+  }
+
+  // Plato da Piramide Grande: chao plano y=20 com rampa de duna,
+  // pra piramide nao nascer torta nem flutuando.
+  {
+    const dxP = Math.max(-320 - x, 0, x + 264);
+    const dzP = Math.max(8 - z, 0, z - 64);
+    const distPiramide = Math.hypot(dxP, dzP);
+    if (distPiramide === 0) return PIRAMIDE_FARAO.y;
+    if (distPiramide < 10) {
+      const duna = BASE_GROUND_Y + 1.5
+        + Math.sin(x * 0.055 + Math.sin(z * 0.021) * 2.4) * 2.6
+        + Math.sin(z * 0.037 + x * 0.012) * 1.7;
+      const t = distPiramide / 10;
+      return Math.round(lerp(PIRAMIDE_FARAO.y, duna, t * t * (3 - 2 * t)));
     }
   }
 
@@ -2798,6 +2836,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
   stampCidadeFantasma(blocks, cx, cz);
   stampCavernaCristal(blocks, cx, cz);
   stampBausGuardiao(blocks, cx, cz);
+  stampPiramideFarao(blocks, cx, cz);
 
   return blocks;
 }
@@ -3662,7 +3701,7 @@ function stampNavioPirata(blocks: Uint16Array, cx: number, cz: number) {
         rasgo ? BLOCK_IDS.AIR : (ITEM_IDS.LA_BRANCA as BlockId));
     }
   }
-  for (let dz = -2; dz <= 0; dz++) {
+  for (let dz = -2; dz <= -1; dz++) {
     setLocal(blocks, cx, cz, cxNavio, 29, czNavio + dz, ITEM_IDS.LA_PRETA as BlockId);
     setLocal(blocks, cx, cz, cxNavio, 28, czNavio + dz, (dz === -1 ? ITEM_IDS.LA_BRANCA : ITEM_IDS.LA_PRETA) as BlockId);
   }
@@ -3825,6 +3864,162 @@ function stampCavernaCristal(blocks: Uint16Array, cx: number, cz: number) {
 }
 
 
+/** Piramide Grande do Farao (missao do Gilberto 16/12): casca
+ *  escalonada de arenito com friso ouro/azul, entrada ao sul,
+ *  corredor, salao dos guardioes, duas salas secretas com bau,
+ *  sala do trono e tumba secreta atras do trono (bau trancado:
+ *  so abre com a Chave Dourada da Tumba, drop do Farao Supremo). */
+function stampPiramideFarao(blocks: Uint16Array, cx: number, cz: number) {
+  const { x: px, z: pz, y: baseY, meiaBase } = PIRAMIDE_FARAO;
+  const S = (x: number, y: number, z: number, id: BlockId) => setLocal(blocks, cx, cz, x, y, z, id);
+  // Chao do plato em volta: areia com caminho de arenito pra entrada.
+  for (let x = px - 27; x <= px + 27; x++) {
+    for (let z = pz - 27; z <= pz + 28; z++) {
+      const caminho = Math.abs(x - px) <= 2 && z >= pz + meiaBase;
+      S(x, baseY, z, caminho ? BLOCK_IDS.ARENITO : BLOCK_IDS.SAND);
+      for (let y = baseY - 3; y < baseY; y++) S(x, y, z, BLOCK_IDS.SAND);
+    }
+  }
+  // Limpa vegetacao do plato (cacto nao nasce na fachada nem
+  // dentro da piramide); a casca e os detalhes nascem depois.
+  for (let x = px - 27; x <= px + 27; x++) {
+    for (let z = pz - 27; z <= pz + 28; z++) {
+      for (let y = baseY + 1; y <= baseY + 6; y++) S(x, y, z, BLOCK_IDS.AIR);
+    }
+  }
+  // Casca escalonada: cada camada encolhe 1 de cada lado.
+  for (let camada = 0; camada <= meiaBase; camada++) {
+    const meia = meiaBase - camada;
+    const y = baseY + 1 + camada;
+    for (let dx = -meia; dx <= meia; dx++) {
+      for (let dz = -meia; dz <= meia; dz++) {
+        const borda = Math.abs(dx) === meia || Math.abs(dz) === meia;
+        if (!borda && camada < meiaBase) continue;
+        const canto = Math.abs(dx) === meia && Math.abs(dz) === meia;
+        const friso = camada % 5 === 4;
+        S(px + dx, y, pz + dz,
+          camada === meiaBase ? BLOCK_IDS.ARENITO
+            : canto ? BLOCK_IDS.TELHA_AZUL
+            : friso && (dx + dz) % 2 === 0 ? BLOCK_IDS.TELHA_AZUL
+            : BLOCK_IDS.ARENITO);
+      }
+    }
+  }
+  // Topo dourado: piramidezinha de arenito com ponta azul.
+  S(px, baseY + meiaBase + 2, pz, BLOCK_IDS.TELHA_AZUL);
+  S(px, baseY + meiaBase + 3, pz, BLOCK_IDS.LANTERN);
+  // Piso interno de arenito com desenho azul/ouro.
+  for (let dx = -meiaBase + 1; dx <= meiaBase - 1; dx++) {
+    for (let dz = -meiaBase + 1; dz <= meiaBase - 1; dz++) {
+      const desenho = (Math.abs(dx) === 6 || Math.abs(dz) === 6) && (dx + dz) % 2 === 0;
+      S(px + dx, baseY, pz + dz, desenho ? BLOCK_IDS.TELHA_AZUL : BLOCK_IDS.ARENITO);
+    }
+  }
+  // Interior macico de arenito ate o teto das salas: sem cacto
+  // nascendo dentro, sem ceu vazando e sala secreta fechada de
+  // verdade. Os comodos sao escavados depois, um por um.
+  for (let y = baseY + 1; y <= baseY + 9; y++) {
+    const meiaY = meiaBase - (y - baseY - 1) - 1;
+    for (let dx = -meiaY; dx <= meiaY; dx++) {
+      for (let dz = -meiaY; dz <= meiaY; dz++) {
+        S(px + dx, y, pz + dz, BLOCK_IDS.ARENITO);
+      }
+    }
+  }
+  // Laje do teto sobre trono e tumba (a encosta da piramide ali
+  // ja encolheu e deixaria o ceu vazando pra dentro).
+  for (let x = px - 11; x <= px + 11; x++) {
+    for (let z = pz - 25; z <= pz - 8; z++) {
+      S(x, baseY + 9, z, BLOCK_IDS.ARENITO);
+      S(x, baseY + 10, z, BLOCK_IDS.ARENITO);
+    }
+  }
+  const escavar = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => {
+    for (let x = x0; x <= x1; x++)
+      for (let y = y0; y <= y1; y++)
+        for (let z = z0; z <= z1; z++) S(x, y, z, BLOCK_IDS.AIR);
+  };
+  // Entrada ao sul + corredor ate o salao.
+  escavar(px - 1, px + 1, baseY + 1, baseY + 4, pz + 8, pz + meiaBase);
+  // Salao dos guardioes.
+  escavar(px - 8, px + 8, baseY + 1, baseY + 6, pz - 2, pz + 7);
+  // Salas secretas laterais (portinha estreita no salao).
+  escavar(px - 16, px - 10, baseY + 1, baseY + 4, pz - 2, pz + 6);
+  escavar(px + 10, px + 16, baseY + 1, baseY + 4, pz - 2, pz + 6);
+  escavar(px - 9, px - 9, baseY + 1, baseY + 3, pz + 1, pz + 2);
+  escavar(px + 9, px + 9, baseY + 1, baseY + 3, pz + 1, pz + 2);
+  // Corredor norte + sala do trono.
+  escavar(px - 1, px + 1, baseY + 1, baseY + 4, pz - 8, pz - 3);
+  escavar(px - 9, px + 9, baseY + 1, baseY + 8, pz - 18, pz - 9);
+  // Tumba secreta atras do trono: parede com porta dourada aberta
+  // (o bau la dentro e que fica trancado sem a chave).
+  escavar(px - 4, px + 4, baseY + 1, baseY + 5, pz - 24, pz - 20);
+  escavar(px, px, baseY + 1, baseY + 3, pz - 19, pz - 19);
+  for (let y = baseY + 1; y <= baseY + 4; y++) {
+    S(px - 1, y, pz - 19, BLOCK_IDS.TELHA_AZUL);
+    S(px + 1, y, pz - 19, BLOCK_IDS.TELHA_AZUL);
+  }
+  S(px, baseY + 4, pz - 19, BLOCK_IDS.LANTERN);
+  // Pilares do salao e do trono com lampiao em cima.
+  for (const [qx, qz] of [
+    [px - 7, pz + 6], [px + 7, pz + 6], [px - 7, pz - 1], [px + 7, pz - 1],
+    [px - 8, pz - 10], [px + 8, pz - 10], [px - 8, pz - 17], [px + 8, pz - 17],
+  ] as const) {
+    for (let y = baseY + 1; y <= baseY + 5; y++) S(qx, y, qz, BLOCK_IDS.ARENITO);
+    S(qx, baseY + 6, qz, BLOCK_IDS.LANTERN);
+  }
+  // Trono do Farao: escadaria, assento alto azul/ouro e encosto.
+  for (let dx = -3; dx <= 3; dx++) {
+    S(px + dx, baseY + 1, pz - 15, BLOCK_IDS.ARENITO);
+    if (Math.abs(dx) <= 2) S(px + dx, baseY + 2, pz - 16, BLOCK_IDS.ARENITO);
+  }
+  S(px, baseY + 3, pz - 16, BLOCK_IDS.TELHA_AZUL);
+  for (let y = baseY + 3; y <= baseY + 7; y++) {
+    S(px - 1, y, pz - 17, BLOCK_IDS.TELHA_AZUL);
+    S(px, y, pz - 17, y === baseY + 7 ? BLOCK_IDS.LANTERN : BLOCK_IDS.ARENITO);
+    S(px + 1, y, pz - 17, BLOCK_IDS.TELHA_AZUL);
+  }
+  // Sarcófago da tumba: caixa azul/ouro com tampa de arenito.
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -2; dz <= 0; dz++) {
+      S(px + dx, baseY + 1, pz - 22 + dz, dx === 0 ? BLOCK_IDS.TELHA_AZUL : BLOCK_IDS.ARENITO);
+      S(px + dx, baseY + 2, pz - 22 + dz, BLOCK_IDS.ARENITO);
+    }
+  }
+  S(px, baseY + 3, pz - 23, BLOCK_IDS.LANTERN);
+  // Baus: secretos laterais + bau da tumba atras do sarcofago.
+  for (const bau of PIRAMIDE_FARAO.bausSecretos) S(bau.x, bau.y, bau.z, BLOCK_IDS.CHEST);
+  S(PIRAMIDE_FARAO.tumba.x, PIRAMIDE_FARAO.tumba.y, PIRAMIDE_FARAO.tumba.z, BLOCK_IDS.CHEST);
+  // Lampioes dos corredores e salas secretas.
+  for (const [lx, ly, lz] of [
+    [px - 2, baseY + 4, pz + 16], [px + 2, baseY + 4, pz + 16],
+    [px - 2, baseY + 4, pz + 10], [px + 2, baseY + 4, pz + 10],
+    [px - 13, baseY + 4, pz + 2], [px + 13, baseY + 4, pz + 2],
+    [px - 3, baseY + 5, pz - 22], [px + 3, baseY + 5, pz - 22],
+  ] as const) S(lx, ly, lz, BLOCK_IDS.LANTERN);
+  // Obeliscos da entrada + estatuas guardias de arenito/ouro.
+  for (const lado of [-1, 1]) {
+    const ox = px + lado * 6;
+    const oz = pz + meiaBase + 4;
+    for (let y = baseY + 1; y <= baseY + 7; y++) S(ox, y, oz, BLOCK_IDS.ARENITO);
+    S(ox, baseY + 8, oz, BLOCK_IDS.TELHA_AZUL);
+    S(ox, baseY + 9, oz, BLOCK_IDS.LANTERN);
+    const gx = px + lado * 3;
+    const gz = pz + meiaBase + 2;
+    S(gx, baseY + 1, gz, BLOCK_IDS.ARENITO);
+    S(gx, baseY + 2, gz, BLOCK_IDS.ARENITO);
+    S(gx, baseY + 3, gz, BLOCK_IDS.TELHA_AZUL);
+    S(gx, baseY + 4, gz, BLOCK_IDS.ARENITO);
+  }
+  // Portal da entrada com friso azul.
+  for (let y = baseY + 1; y <= baseY + 5; y++) {
+    S(px - 2, y, pz + meiaBase, BLOCK_IDS.TELHA_AZUL);
+    S(px + 2, y, pz + meiaBase, BLOCK_IDS.TELHA_AZUL);
+  }
+  for (let dx = -2; dx <= 2; dx++) S(px + dx, baseY + 5, pz + meiaBase, BLOCK_IDS.TELHA_AZUL);
+}
+
+
 export const TELEPORT_LOCATIONS = [
   { name: 'Vila Brasilis', x: 2, z: 2, desc: 'Praça central e casinhas' },
   { name: 'Capital do Brasil', x: 0, z: -128, desc: 'Cidade grande com castelo, rei e cidadãos ao norte' },
@@ -3836,6 +4031,7 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Chapada do Sertão', x: -112, z: 12, desc: 'Caatinga, mandacaru, terra rachada e açude' },
   { name: 'Deserto de Areia', x: -230, z: -16, desc: 'Dunas, cactos e oásis escondido a oeste do sertão' },
   { name: 'Vila do Deserto', x: -292, z: -16, desc: 'Vila de arenito no deserto: poço, ferreiro, loja e aldeões do deserto' },
+  { name: 'Pirâmide do Faraó', x: -292, z: 62, desc: 'Pirâmide grande no deserto: múmias, Faraó Supremo e a Tumba Secreta — missão!' },
   { name: 'Mirante da Serra', x: 2, z: 122, desc: 'Montanhas nevadas e araucárias' },
   { name: 'Pântano do Jacaré', x: 195, z: 175, desc: 'Pântano alagado com jacarés e capivaras' },
   { name: 'Vulcão do Sertão', x: -170, z: 150, desc: 'Bioma vulcânico: Baú Guardião de Lava no santuário ao pé do vulcão (leste)' },

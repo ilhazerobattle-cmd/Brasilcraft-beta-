@@ -715,6 +715,16 @@ export const ITEM_IDS = {
   CRISTAL_ESTELAR: 355,
   ESPADA_CAPITAO: 356,
   CHAVE_GUARDIAO: 357,
+  // Mumie e Piramide (imagem do Gilberto 16/12): drops da mumia,
+  // chave da tumba e recompensas do Farao Supremo.
+  TECIDO_ANTIGO: 358,
+  FRAGMENTO_MAGICO: 359,
+  CHAVE_DOURADA_TUMBA: 360,
+  ESPADA_ANCESTRAL: 361,
+  CAPACETE_FARAO: 362,
+  PEITORAL_FARAO: 363,
+  CALCA_FARAO: 364,
+  BOTAS_FARAO: 365,
   // Itens do addon Sobrevivência no Oceano. IDs 655+ porque item e
   // bloco dividem o mesmo espaço numérico (chunk guarda 16 bits).
   VARA_PESCA: 655,
@@ -2086,6 +2096,43 @@ ITEM_DEFS[ITEM_IDS.ESPADA_CAPITAO] = {
 ITEM_DEFS[ITEM_IDS.CHAVE_GUARDIAO] = {
   id: ITEM_IDS.CHAVE_GUARDIAO, name: 'Chave do Baú Guardião', kind: 'material', tier: 0,
   miningSpeed: 1, placeable: false, previewColor: '#f59e0b', accentColor: '#22d3ee',
+};
+ITEM_DEFS[ITEM_IDS.TECIDO_ANTIGO] = {
+  id: ITEM_IDS.TECIDO_ANTIGO, name: 'Tecido Antigo', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#d6c7a8', accentColor: '#8a6d3b',
+};
+ITEM_DEFS[ITEM_IDS.FRAGMENTO_MAGICO] = {
+  id: ITEM_IDS.FRAGMENTO_MAGICO, name: 'Fragmento Mágico', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#a855f7', accentColor: '#facc15',
+};
+ITEM_DEFS[ITEM_IDS.CHAVE_DOURADA_TUMBA] = {
+  id: ITEM_IDS.CHAVE_DOURADA_TUMBA, name: 'Chave Dourada da Tumba', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#facc15', accentColor: '#1d4ed8',
+};
+ITEM_DEFS[ITEM_IDS.ESPADA_ANCESTRAL] = {
+  id: ITEM_IDS.ESPADA_ANCESTRAL, name: 'Espada Ancestral do Faraó', kind: 'sword', tier: 6,
+  materialTier: 'gold', damage: 24, miningSpeed: 1, placeable: false,
+  previewColor: '#facc15', accentColor: '#1d4ed8',
+};
+ITEM_DEFS[ITEM_IDS.CAPACETE_FARAO] = {
+  id: ITEM_IDS.CAPACETE_FARAO, name: 'Capacete do Faraó', kind: 'armor', tier: 6,
+  materialTier: 'gold', armorSlot: 'helmet', defense: 9,
+  miningSpeed: 1, placeable: false, previewColor: '#facc15', accentColor: '#1d4ed8',
+};
+ITEM_DEFS[ITEM_IDS.PEITORAL_FARAO] = {
+  id: ITEM_IDS.PEITORAL_FARAO, name: 'Peitoral do Faraó', kind: 'armor', tier: 6,
+  materialTier: 'gold', armorSlot: 'chestplate', defense: 13,
+  miningSpeed: 1, placeable: false, previewColor: '#f59e0b', accentColor: '#1d4ed8',
+};
+ITEM_DEFS[ITEM_IDS.CALCA_FARAO] = {
+  id: ITEM_IDS.CALCA_FARAO, name: 'Calça do Faraó', kind: 'armor', tier: 6,
+  materialTier: 'gold', armorSlot: 'leggings', defense: 11,
+  miningSpeed: 1, placeable: false, previewColor: '#facc15', accentColor: '#92400e',
+};
+ITEM_DEFS[ITEM_IDS.BOTAS_FARAO] = {
+  id: ITEM_IDS.BOTAS_FARAO, name: 'Botas do Faraó', kind: 'armor', tier: 6,
+  materialTier: 'gold', armorSlot: 'boots', defense: 8,
+  miningSpeed: 1, placeable: false, previewColor: '#f59e0b', accentColor: '#1d4ed8',
 };
 ITEM_DEFS[ITEM_IDS.VARA_PESCA] = {
   id: ITEM_IDS.VARA_PESCA, name: 'Vara de Pesca', kind: 'material', tier: 0,

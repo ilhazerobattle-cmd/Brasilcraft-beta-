@@ -117,6 +117,7 @@ import {
   CIDADE_FANTASMA,
   CAVERNA_CRISTAL,
   BAUS_GUARDIAO,
+  PIRAMIDE_FARAO,
   WORLD_Y_MIN,
 } from './noise.ts';
 import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, JACARE_SPAWNS, type NpcProfile } from './npcs.ts';
@@ -515,6 +516,8 @@ interface NightMobEntity {
   invisivelAtivo?: boolean;
   barreiraAtiva?: boolean;
   presoTimer?: number;
+  // Mumie: recarga pra chamar outras mumias.
+  chamarCd?: number;
 }
 
 interface FlechaEntity {
@@ -1180,6 +1183,13 @@ export class BrasilWorldEngine {
   private capitaoRespawnAte = 0;
   private capitaoAvisado = false;
   private fantasmaSpawnTimer = 0;
+  // Piramide do Farao: respawn das mumias/Farao, etapa da missao e
+  // Maldicao do Deserto (lentidao + veneno) no jogador.
+  private mumiaRespawn = new Map<number, number>();
+  private faraoRespawnAte = 0;
+  private etapaMissaoPiramide = 0;
+  private maldicaoAte = 0;
+  private maldicaoTick = 0;
   private fantasmaAvisoNoite = false;
   private meteoroTimer = 90 + Math.random() * 120;
   private meteoroAtivoAte = 0;
@@ -5275,8 +5285,172 @@ export class BrasilWorldEngine {
     }
   }
 
+
+  /** Piramide do Farao (missao do Gilberto 16/12): mumias guardam
+   *  o salao e o trono em grupo e chamam outras; o Farao Supremo
+   *  espera na sala do trono. Etapas avisadas na tela conforme o
+   *  jogador avanca: entrar, salao, trono, derrotar, tumba. */
+  private updatePiramideFarao(dt: number) {
+    if (this.menuOpen || this.dimension !== 'overworld' || this.morto) return;
+    const agora = performance.now();
+    // Maldicao do Deserto: veneno tira 1 de vida por segundo sem
+    // matar (para em 2 de vida), lentidao aplicada na velocidade.
+    if (agora < this.maldicaoAte && !this.creativeMode && !this.modoEspectador) {
+      this.maldicaoTick -= dt;
+      if (this.maldicaoTick <= 0) {
+        this.maldicaoTick = 1;
+        if (this.hp > 2) this.applyPlayerDamage(1, 'A Maldição do Deserto te derrubou! 🟣');
+      }
+    }
+    const distPiramide = Math.hypot(this.pos.x - PIRAMIDE_FARAO.x, this.pos.z - PIRAMIDE_FARAO.z);
+    if (distPiramide > 70) { this.etapaMissaoPiramide = 0; return; }
+    const dentro = Math.abs(this.pos.x - PIRAMIDE_FARAO.x) <= 20
+      && this.pos.z >= PIRAMIDE_FARAO.z - 24 && this.pos.z <= PIRAMIDE_FARAO.z + 21
+      && this.pos.y < PIRAMIDE_FARAO.y + 12;
+    // Etapas da missao dele, avisadas uma vez por visita.
+    const etapa = !dentro ? (distPiramide < 46 ? 1 : 0)
+      : this.pos.z <= PIRAMIDE_FARAO.z - 9 ? 4
+      : this.pos.z <= PIRAMIDE_FARAO.z + 7 ? 3 : 2;
+    if (etapa > this.etapaMissaoPiramide) {
+      this.etapaMissaoPiramide = etapa;
+      const avisos: Record<number, string> = {
+        1: '🏺 PIRÂMIDE DO FARAÓ! Missão: entrar na pirâmide, explorar corredores e salas secretas, enfrentar os guardiões e derrotar o Faraó Supremo!',
+        2: '🏺 Você entrou na pirâmide! Cuidado: as múmias atacam em grupo e chamam outras. Maldição do Deserto deixa lento e envenenado!',
+        3: '🏺 Salão dos Guardiões! Derrota as múmias e procura as salas secretas dos lados antes de seguir pro norte.',
+        4: '👑 SALA DO TRONO! O FARAÓ SUPREMO te espera — derrota ele pra conquistar a Chave Dourada da Tumba!',
+      };
+      if (avisos[etapa]) this.callbacks.onPlayerStatusMsg?.(avisos[etapa]);
+    }
+    if (this.servidor) return;
+    // Mumias nos postos (salao + guardas do trono), 100 HP da imagem.
+    PIRAMIDE_FARAO.mumias.forEach((posto, i) => {
+      if (this.mobs.some((m) => m.id.startsWith(`mumia-${i}-`))) return;
+      if (agora < (this.mumiaRespawn.get(i) || 0)) return;
+      if (distPiramide > 56) return;
+      const rig = createNightMobModel('mumia');
+      rig.group.position.set(posto.x, posto.y, posto.z);
+      this.scene.add(rig.group);
+      this.mobs.push({
+        id: `mumia-${i}-${Math.random().toString(36).slice(2, 9)}`,
+        kind: 'mumia', rig, x: posto.x, y: posto.y, z: posto.z,
+        yaw: Math.atan2(this.pos.x - posto.x, this.pos.z - posto.z),
+        hp: 100, maxHp: 100, vx: 0, vz: 0,
+        attackCd: 0, hitFlashUntil: 0, burnTimer: 0, ataqueAnim: 0, chamarCd: 12,
+      });
+    });
+    // Farao Supremo no trono (boss da missao).
+    if (distPiramide < 56 && agora >= this.faraoRespawnAte
+        && !this.mobs.some((m) => m.kind === 'farao')) {
+      const { x, y, z } = PIRAMIDE_FARAO.farao;
+      const rig = createNightMobModel('farao');
+      rig.group.position.set(x, y, z);
+      this.scene.add(rig.group);
+      this.mobs.push({
+        id: `farao-${Math.random().toString(36).slice(2, 9)}`,
+        kind: 'farao', rig, x, y, z,
+        yaw: Math.atan2(this.pos.x - x, this.pos.z - z),
+        hp: 320, maxHp: 320, vx: 0, vz: 0,
+        attackCd: 0, hitFlashUntil: 0, burnTimer: 0, ataqueAnim: 0, chamarCd: 18,
+      });
+    }
+    // Mumie/Farao chamam outras mumias quando o jogador esta perto
+    // (comportamento da imagem), com teto pra nao travar o celular.
+    for (const m of this.mobs) {
+      if (m.kind !== 'mumia' && m.kind !== 'farao') continue;
+      m.chamarCd = Math.max(0, (m.chamarCd ?? 0) - dt);
+      const distJogador = Math.hypot(this.pos.x - m.x, this.pos.z - m.z);
+      const totalMumias = this.mobs.filter((x) => x.kind === 'mumia').length;
+      if ((m.chamarCd ?? 0) <= 0 && distJogador < 17 && totalMumias < 9 && !this.creativeMode) {
+        m.chamarCd = m.kind === 'farao' ? 22 : 26;
+        const posto = PIRAMIDE_FARAO.mumias[Math.floor(Math.random() * PIRAMIDE_FARAO.mumias.length)];
+        const rig = createNightMobModel('mumia');
+        rig.group.position.set(posto.x, posto.y, posto.z);
+        this.scene.add(rig.group);
+        this.mobs.push({
+          id: `mumia-extra-${Math.random().toString(36).slice(2, 9)}`,
+          kind: 'mumia', rig, x: posto.x, y: posto.y, z: posto.z,
+          yaw: Math.atan2(this.pos.x - posto.x, this.pos.z - posto.z),
+          hp: 100, maxHp: 100, vx: 0, vz: 0,
+          attackCd: 0, hitFlashUntil: 0, burnTimer: 0, ataqueAnim: 0, chamarCd: 30,
+        });
+        this.callbacks.onPlayerStatusMsg?.(m.kind === 'farao'
+          ? '👑 O Faraó Supremo chamou mais múmias pra te cercar!'
+          : '🏺 A múmia chamou outras múmias!');
+      }
+    }
+  }
+
+  private temChaveDouradaNaMao(): boolean {
+    return this.heldBlock === ITEM_IDS.CHAVE_DOURADA_TUMBA
+      || this.offhandItem === ITEM_IDS.CHAVE_DOURADA_TUMBA;
+  }
+
+  /** Bau da Tumba Secreta: so abre com a Chave Dourada na mao
+   *  (recompensa de derrotar o Farao Supremo). */
+  private tentarAbrirTumbaFarao(bauKey: string): boolean {
+    const partes = bauKey.split(':');
+    if (partes[0] !== 'overworld' || !partes[1]) return true;
+    const [x, y, z] = partes[1].split(',').map(Number);
+    const t = PIRAMIDE_FARAO.tumba;
+    if (x !== t.x || y !== t.y || z !== t.z) return true;
+    if (this.creativeMode || this.temChaveDouradaNaMao()) {
+      this.semearLootPiramide(bauKey);
+      this.etapaMissaoPiramide = 6;
+      this.callbacks.onPlayerStatusMsg?.('🔑 A Chave Dourada abriu a TUMBA SECRETA! Armadura do Faraó, Espada Ancestral e tesouros antigos são teus! 👑');
+      return true;
+    }
+    this.callbacks.onPlayerStatusMsg?.(
+      '🔒 TUMBA SECRETA TRANCADA! Só abre com a Chave Dourada da Tumba na mão — derrota o Faraó Supremo na sala do trono pra conquistar a chave.');
+    return false;
+  }
+
+  /** Loot uma vez por mundo: salas secretas e tesouro da tumba. */
+  private semearLootPiramide(bauKey: string): void {
+    const partes = bauKey.split(':');
+    if (partes[0] !== 'overworld' || !partes[1]) return;
+    const [x, y, z] = partes[1].split(',').map(Number);
+    const ehTumba = x === PIRAMIDE_FARAO.tumba.x && y === PIRAMIDE_FARAO.tumba.y && z === PIRAMIDE_FARAO.tumba.z;
+    const ehSecreto = PIRAMIDE_FARAO.bausSecretos.some((b) => b.x === x && b.y === y && b.z === z);
+    if (!ehTumba && !ehSecreto) return;
+    const chave = `brasilcraft_piramide_farao_${this.worldId}`;
+    let semeados: string[] = [];
+    try {
+      const raw = localStorage.getItem(chave);
+      if (raw) semeados = JSON.parse(raw) as string[];
+    } catch { /* segue */ }
+    if (semeados.includes(bauKey)) return;
+    semeados.push(bauKey);
+    try { localStorage.setItem(chave, JSON.stringify(semeados)); } catch { /* cheio */ }
+    const atual = { ...(this.bausGuardados.get(bauKey) || {}) };
+    const por = (id: number, qtd: number) => { atual[id] = (atual[id] || 0) + qtd; };
+    if (ehTumba) {
+      por(ITEM_IDS.CAPACETE_FARAO, 1);
+      por(ITEM_IDS.PEITORAL_FARAO, 1);
+      por(ITEM_IDS.CALCA_FARAO, 1);
+      por(ITEM_IDS.BOTAS_FARAO, 1);
+      por(ITEM_IDS.ESPADA_ANCESTRAL, 1);
+      por(ITEM_IDS.GOLD_COIN, 300);
+      por(ITEM_IDS.GOLD_INGOT, 24);
+      por(ITEM_IDS.DIAMOND, 10);
+      por(ITEM_IDS.EMERALD, 12);
+      por(ITEM_IDS.FRAGMENTO_MAGICO, 8);
+      por(ITEM_IDS.TECIDO_ANTIGO, 6);
+      por(ITEM_IDS.MACA_DOURADA, 4);
+    } else {
+      por(ITEM_IDS.GOLD_COIN, 60);
+      por(ITEM_IDS.GOLD_INGOT, 6);
+      por(ITEM_IDS.FRAGMENTO_MAGICO, 2);
+      por(ITEM_IDS.TECIDO_ANTIGO, 3);
+      por(ITEM_IDS.POCAO_CURAR, 1);
+    }
+    this.bausGuardados.set(bauKey, atual);
+    this.salvarBaus();
+  }
+
   public abrirBau(bauKey: string): void {
     if (!this.tentarAbrirBauGuardiao(bauKey)) return;
+    if (!this.tentarAbrirTumbaFarao(bauKey)) return;
+    this.semearLootPiramide(bauKey);
     this.semearLootPirataCristal(bauKey);
     this.semearLootDaMina(bauKey);
     this.semearLivroNasCasas(bauKey);
@@ -10028,6 +10202,8 @@ export class BrasilWorldEngine {
       name: hitMob.kind === 'vultrox' ? '👾 VULTROX — Guardião da Escuridão'
         : hitMob.kind === 'sombra' ? 'Sombra do Vultrox'
         : hitMob.kind === 'capitao' ? '🏴‍☠️ Capitão Fantasma'
+        : hitMob.kind === 'farao' ? '👑 FARAÓ SUPREMO'
+        : hitMob.kind === 'mumia' ? '🏺 Múmia da Pirâmide'
         : hitMob.kind === 'skeleton' ? 'Esqueleto' : hitMob.kind === 'spider' ? 'Aranha'
         : hitMob.kind === 'zombie' ? 'Zumbi' : 'Mob',
       hp: hitMob.hp, maxHp: hitMob.maxHp ?? hitMob.hp, ate: performance.now() + 4000,
@@ -10038,7 +10214,7 @@ export class BrasilWorldEngine {
     const klen = Math.max(0.1, Math.hypot(kx, kz));
     // Chefão gigante quase não sai do lugar com empurrão (senão era
     // jogado para dentro da parede da arena).
-    const pesoBoss = hitMob.kind === 'finalboss' ? 0.1 : hitMob.kind === 'boss' ? 0.22 : hitMob.kind === 'goldboss' ? 0.4 : hitMob.kind === 'vultrox' ? 0.35 : hitMob.kind === 'capitao' ? 0.45 : 1;
+    const pesoBoss = hitMob.kind === 'finalboss' ? 0.1 : hitMob.kind === 'boss' ? 0.22 : hitMob.kind === 'goldboss' ? 0.4 : hitMob.kind === 'vultrox' ? 0.35 : hitMob.kind === 'capitao' ? 0.45 : hitMob.kind === 'farao' ? 0.3 : hitMob.kind === 'mumia' ? 0.6 : 1;
     const kbForce = ((isCrit ? 9.2 : 6.6) + kbExtra) * pesoBoss;
     hitMob.vx = (kx / klen) * kbForce;
     hitMob.vz = (kz / klen) * kbForce;
@@ -10049,6 +10225,8 @@ export class BrasilWorldEngine {
         : hitMob.kind === 'boss' ? 100
         : hitMob.kind === 'goldboss' ? 150
         : hitMob.kind === 'vultrox' ? 50
+        : hitMob.kind === 'farao' ? 250
+        : hitMob.kind === 'mumia' ? 40
         : hitMob.kind === 'capitao' ? 60
         : hitMob.kind === 'sombra' ? 3 : 5;
       this.callbacks.onGanharXp?.(xpMob, 'mob');
@@ -10114,6 +10292,31 @@ export class BrasilWorldEngine {
         this.spawnDroppedItem(ITEM_IDS.GOLD_COIN, 25,
           hitMob.x - 0.4, hitMob.y + 1, hitMob.z, -0.6, 3.8, -0.2, true);
         this.callbacks.onPlayerStatusMsg?.('🏴‍☠️ Você derrotou o Capitão Fantasma! Ele dropou a Espada do Capitão e 25 moedas de ouro. O baú do navio é teu!');
+      }
+      if (hitMob.kind === 'mumia') {
+        // Drop da imagem: ouro, Tecido Antigo e Fragmentos Magicos.
+        const posto = Number(hitMob.id.split('-')[1]);
+        if (Number.isFinite(posto)) this.mumiaRespawn.set(posto, performance.now() + 5 * 60 * 1000);
+        this.spawnDroppedItem(ITEM_IDS.TECIDO_ANTIGO, 1 + Math.floor(Math.random() * 2),
+          hitMob.x, hitMob.y + 0.9, hitMob.z, 0.3, 3.4, 0.1, true);
+        this.spawnDroppedItem(ITEM_IDS.GOLD_INGOT, 1 + Math.floor(Math.random() * 3),
+          hitMob.x - 0.3, hitMob.y + 0.9, hitMob.z, -0.5, 3.6, -0.1, true);
+        if (Math.random() < 0.6) {
+          this.spawnDroppedItem(ITEM_IDS.FRAGMENTO_MAGICO, 1,
+            hitMob.x + 0.2, hitMob.y + 1, hitMob.z, 0.7, 3.8, 0.2, true);
+        }
+        this.callbacks.onPlayerStatusMsg?.('🏺 Múmia derrotada! Ela dropou ouro, Tecido Antigo e Fragmentos Mágicos.');
+      }
+      if (hitMob.kind === 'farao') {
+        this.faraoRespawnAte = performance.now() + 10 * 60 * 1000;
+        this.etapaMissaoPiramide = Math.max(this.etapaMissaoPiramide, 5);
+        this.spawnDroppedItem(ITEM_IDS.CHAVE_DOURADA_TUMBA, 1,
+          hitMob.x, hitMob.y + 1.2, hitMob.z, 0.2, 3.8, 0.1, true);
+        this.spawnDroppedItem(ITEM_IDS.GOLD_COIN, 150,
+          hitMob.x - 0.4, hitMob.y + 1.1, hitMob.z, -0.6, 3.8, -0.2, true);
+        this.spawnDroppedItem(ITEM_IDS.FRAGMENTO_MAGICO, 3,
+          hitMob.x + 0.4, hitMob.y + 1.1, hitMob.z, 0.7, 3.8, 0.2, true);
+        this.callbacks.onPlayerStatusMsg?.('👑 FARAÓ SUPREMO DERROTADO! Ele dropou a CHAVE DOURADA DA TUMBA — pega, bota na mão e abre a tumba secreta atrás do trono!');
       }
       this.aplicarRemendo();
       if (hitMob.kind === 'skeleton') {
@@ -14372,6 +14575,7 @@ export class BrasilWorldEngine {
         this.updateGuardioes(dtEnt, elapsed);
         this.updateBauGuardioes(dtEnt, elapsed);
         this.updatePirataCristal(dtEnt, daylight);
+        this.updatePiramideFarao(dtEnt);
         // Fisica na agua dos mobs (empuxo/balanco/correnteza/queda):
         // depois da IA decidir o rumo, a agua decide a altura.
         this.aplicarFisicaAguaNosMobs(dtEnt, elapsed);
@@ -17078,7 +17282,7 @@ export class BrasilWorldEngine {
         if (m.kind === 'vultrox') this.habilidadesVultrox(m, stepDt, distPlayer);
         else m.ataqueAnim = Math.max(0, (m.ataqueAnim || 0) - stepDt * 2.2);
       }
-      if (Math.hypot(distPlayer, this.pos.y - m.y) > 44 && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss' && m.kind !== 'capitao') {
+      if (Math.hypot(distPlayer, this.pos.y - m.y) > 44 && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss' && m.kind !== 'capitao' && m.kind !== 'mumia' && m.kind !== 'farao') {
         this.scene.remove(m.rig.group); descartarGrupo(m.rig.group);
         this.mobs.splice(i, 1);
         continue;
@@ -17279,12 +17483,12 @@ export class BrasilWorldEngine {
         // Chefão gigante para com a cabeça perto do jogador, sem
         // enfiar o corpo inteiro em cima dele.
         const distanciaParada = m.kind === 'finalboss' ? 8.4 : m.kind === 'boss' ? 5.0
-          : m.kind === 'vultrox' ? 1.9 : m.kind === 'sombra' ? 1.15 : 1.35;
+          : m.kind === 'vultrox' ? 1.9 : m.kind === 'sombra' ? 1.15 : m.kind === 'farao' ? 2.0 : m.kind === 'mumia' ? 1.5 : 1.35;
         if (distPlayer > distanciaParada) {
           const furia = this.weather === 'tempestade' || this.weather === 'chuva';
           const speed = m.kind === 'vultrox' ? (furia ? 4.5 : 3.55)
             : m.kind === 'sombra' ? 3.95
-            : m.kind === 'spider' ? 3.8 : m.kind === 'boss' ? 2.7 : m.kind === 'finalboss' ? 3.6 : m.kind === 'goldboss' ? 2.8 : 3.05;
+            : m.kind === 'spider' ? 3.8 : m.kind === 'boss' ? 2.7 : m.kind === 'finalboss' ? 3.6 : m.kind === 'goldboss' ? 2.8 : m.kind === 'mumia' ? 3.2 : m.kind === 'farao' ? 3.0 : 3.05;
           const ux = dx / Math.max(0.1, distPlayer);
           const uz = dz / Math.max(0.1, distPlayer);
           moveX += ux * speed * stepDt;
@@ -17554,7 +17758,7 @@ export class BrasilWorldEngine {
       }
 
       // Melee attack against player (mitigated by Shield Blocking + equipped Armor)
-      if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && !this.modoEspectador && distPlayer < (m.kind === 'boss' ? 7.0 : m.kind === 'finalboss' ? 11.0 : m.kind === 'goldboss' ? 3.4 : m.kind === 'vultrox' ? 2.35 : m.kind === 'sombra' ? 1.7 : m.kind === 'capitao' ? 2.1 : 1.65) && Math.abs(this.pos.y - m.y) < (m.kind === 'finalboss' ? 9 : m.kind === 'boss' ? 6 : 2.2) && m.attackCd <= 0 && this.damageCooldown <= 0) {
+      if (m.kind !== 'skeleton' && !this.activeVehicleId && !this.creativeMode && !this.modoEspectador && distPlayer < (m.kind === 'boss' ? 7.0 : m.kind === 'finalboss' ? 11.0 : m.kind === 'goldboss' ? 3.4 : m.kind === 'vultrox' ? 2.35 : m.kind === 'sombra' ? 1.7 : m.kind === 'capitao' ? 2.1 : m.kind === 'farao' ? 2.7 : m.kind === 'mumia' ? 2.05 : 1.65) && Math.abs(this.pos.y - m.y) < (m.kind === 'finalboss' ? 9 : m.kind === 'boss' ? 6 : 2.2) && m.attackCd <= 0 && this.damageCooldown <= 0) {
         m.attackCd = m.kind === 'vultrox' ? 1.4 : 1.25;
         if (m.kind === 'vultrox' || m.kind === 'sombra') {
           m.ataqueAnim = 1;
@@ -17573,7 +17777,19 @@ export class BrasilWorldEngine {
           : m.kind === 'vultrox' ? (furiaAtk ? 8 : 6)
           : m.kind === 'sombra' ? 3
           : m.kind === 'capitao' ? 5
+          // Mumie da imagem: dano 8-15 (armadura/escudo reduzem,
+          // nao mata em 1 golpe); Farao Supremo bate mais forte.
+          : m.kind === 'mumia' ? 8 + Math.floor(Math.random() * 8)
+          : m.kind === 'farao' ? 12 + Math.floor(Math.random() * 7)
           : m.kind === 'zombie' ? 3 : 2;
+        if (m.kind === 'mumia' || m.kind === 'farao') {
+          m.ataqueAnim = 1;
+          const jaAmaldicoado = performance.now() < this.maldicaoAte;
+          this.maldicaoAte = performance.now() + (m.kind === 'farao' ? 8000 : 6000);
+          if (!jaAmaldicoado) {
+            this.callbacks.onPlayerStatusMsg?.('🟣 MALDIÇÃO DO DESERTO! Você ficou lento e envenenado por alguns segundos!');
+          }
+        }
         // Espinhos: quem bate apanha de volta.
         const nvEspinhos = this.nivelEncArmadura('espinhos');
         if (nvEspinhos > 0 && Math.random() < 0.35 + nvEspinhos * 0.15) {
@@ -17623,7 +17839,7 @@ export class BrasilWorldEngine {
         this.sombraRigPorDistancia(m.rig.group, distPlayer);
         m.rig.animate(elapsed, walking, nowMs < m.hitFlashUntil,
           m.kind === 'skeleton' ? (m.aimBlend ?? 0)
-          : (m.kind === 'vultrox' || m.kind === 'sombra') ? (m.ataqueAnim ?? 0) : 0);
+          : (m.kind === 'vultrox' || m.kind === 'sombra' || m.kind === 'mumia' || m.kind === 'farao') ? (m.ataqueAnim ?? 0) : 0);
       }
     }
   }
@@ -18333,7 +18549,8 @@ export class BrasilWorldEngine {
     const nvVel = Math.max(this.nivelEnc(this.armor.boots, 'velocidade'), this.nivelEnc(this.heldBlock, 'velocidade'));
     const encantoVelMult = 1 + nvVel * 0.12;
     // Agachado anda devagarinho (pontezinha com calma), igual Minecraft.
-    const maxSpeed = (boosted ? baseSpd * 1.45 : baseSpd) * bootsBonus * potionSpeedMult * encantoVelMult * (this.agachado ? 0.34 : 1);
+    const maldicaoMult = performance.now() < this.maldicaoAte ? 0.55 : 1;
+    const maxSpeed = (boosted ? baseSpd * 1.45 : baseSpd) * bootsBonus * potionSpeedMult * encantoVelMult * maldicaoMult * (this.agachado ? 0.34 : 1);
 
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);

@@ -2985,7 +2985,7 @@ export function createAquaticModel(kind: AquaticKind, variante = 0): {
   return { group: grupoExterno, tail, fins };
 }
 
-export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss' | 'goldboss' | 'vultrox' | 'sombra' | 'capitao';
+export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss' | 'goldboss' | 'vultrox' | 'sombra' | 'capitao' | 'mumia' | 'farao';
 
 // Tamanho dos chefões serpente (pedido do Gilberto: bem maior, e o Rei
 // de 500 de vida BEM maior que o Boitatá comum). O modelo tem ~3,9
@@ -3198,6 +3198,154 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   // translúcido ciano/esverdeado flutuando, chapéu pirata preto com
   // caveira branca, casaco escuro, espada brilhante na mão e rabo
   // de fantasma dissolvendo em vez de pernas.
+
+  // MUMIA e FARAO SUPREMO (imagem do Gilberto 16/12): faixa bege
+  // enrolada, ouro e azul egipcio, olho vermelho aceso. A mumia e
+  // o guardiao da piramide; o Farao e a versao maior, com nemes
+  // listrado, barba postica, cajado dourado e capa azul.
+  if (kind === 'mumia' || kind === 'farao') {
+    const farao = kind === 'farao';
+    const faixa = new THREE.MeshStandardMaterial({ color: '#d9c49a', roughness: 0.95 });
+    const faixaEscura = new THREE.MeshStandardMaterial({ color: '#b89a6b', roughness: 0.95 });
+    const faixaClara = new THREE.MeshStandardMaterial({ color: '#efe0bd', roughness: 0.9 });
+    const ouro = new THREE.MeshStandardMaterial({ color: '#f5b921', emissive: '#92600a', emissiveIntensity: 0.65, roughness: 0.3 });
+    const azul = new THREE.MeshStandardMaterial({ color: '#1d4ed8', emissive: '#172554', emissiveIntensity: 0.5, roughness: 0.45 });
+    const olho = new THREE.MeshStandardMaterial({ color: '#ff1744', emissive: '#ff1744', emissiveIntensity: 2.4, roughness: 0.2 });
+    const roxo = new THREE.MeshStandardMaterial({ color: '#a855f7', emissive: '#7e22ce', emissiveIntensity: 1.6, roughness: 0.3 });
+    flashMaterials.push(faixa, faixaEscura, ouro);
+    const caixa = (pai: THREE.Object3D, sx: number, sy: number, sz: number, mat: THREE.Material, x: number, y: number, z: number, rz = 0, rx = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      m.position.set(x, y, z); m.rotation.z = rz; m.rotation.x = rx;
+      pai.add(m); return m;
+    };
+    const corpo = new THREE.Group(); group.add(corpo);
+    if (farao) group.scale.setScalar(1.45);
+    // Pernas enroladas em faixas alternadas + pes grandes.
+    const pernas: THREE.Group[] = [];
+    for (const sx of [-1, 1]) {
+      const perna = new THREE.Group(); perna.position.set(sx * 0.17, 0.92, 0); corpo.add(perna);
+      for (let i = 0; i < 4; i++) {
+        caixa(perna, 0.3, 0.24, 0.34, i % 2 ? faixaEscura : faixa, 0, -0.13 - i * 0.23, 0, sx * 0.04);
+      }
+      caixa(perna, 0.34, 0.16, 0.5, faixaClara, 0, -0.98, 0.08);
+      caixa(perna, 0.36, 0.08, 0.52, ouro, 0, -1.08, 0.08);
+      pernas.push(perna);
+    }
+    // Saia egipcia azul/ouro com ankh dourado na frente.
+    caixa(corpo, 0.72, 0.5, 0.46, azul, 0, 1.08, 0);
+    caixa(corpo, 0.76, 0.12, 0.5, ouro, 0, 1.32, 0);
+    caixa(corpo, 0.34, 0.44, 0.06, azul, 0, 1.02, 0.25);
+    caixa(corpo, 0.07, 0.3, 0.07, ouro, 0, 1.0, 0.29);
+    caixa(corpo, 0.2, 0.06, 0.07, ouro, 0, 1.06, 0.29);
+    caixa(corpo, 0.11, 0.13, 0.07, ouro, 0, 1.22, 0.29);
+    // Tronco de faixas com colar largo ouro/azul.
+    for (let i = 0; i < 3; i++) {
+      caixa(corpo, 0.66 - i * 0.04, 0.26, 0.42, i % 2 ? faixaEscura : faixa, 0, 1.5 + i * 0.25, 0, i % 2 ? 0.05 : -0.05);
+    }
+    caixa(corpo, 0.86, 0.18, 0.52, ouro, 0, 2.2, 0);
+    caixa(corpo, 0.78, 0.16, 0.48, azul, 0, 2.08, 0);
+    caixa(corpo, 0.7, 0.14, 0.44, ouro, 0, 1.97, 0);
+    for (let i = -2; i <= 2; i++) caixa(corpo, 0.12, 0.2, 0.05, i % 2 ? azul : ouro, i * 0.17, 1.86, 0.24);
+    if (farao) {
+      // Capa azul atras + cristal roxo da maldicao no peito.
+      caixa(corpo, 0.8, 1.5, 0.08, azul, 0, 1.55, -0.3, 0, 0.08);
+      caixa(corpo, 0.18, 0.24, 0.08, roxo, 0, 1.78, 0.26, Math.PI / 4);
+    }
+    // Cabeca enrolada, olhos vermelhos acesos, faixa ouro/azul.
+    const cabeca = new THREE.Group(); cabeca.position.set(0, 2.58, 0); corpo.add(cabeca);
+    caixa(cabeca, 0.52, 0.56, 0.5, faixa, 0, 0, 0);
+    caixa(cabeca, 0.54, 0.14, 0.52, faixaEscura, 0, -0.18, 0);
+    caixa(cabeca, 0.54, 0.12, 0.52, faixaClara, 0, 0.16, 0);
+    for (const sx of [-1, 1]) {
+      caixa(cabeca, 0.15, 0.1, 0.05, olho, sx * 0.13, 0.02, 0.26);
+      caixa(cabeca, 0.17, 0.05, 0.05, azul, sx * 0.13, 0.13, 0.26);
+    }
+    caixa(cabeca, 0.2, 0.07, 0.05, faixaEscura, 0, -0.14, 0.26);
+    if (farao) {
+      // Nemes listrado ouro/azul caindo dos lados + cobra dourada.
+      for (let i = 0; i < 5; i++) {
+        caixa(cabeca, 0.6, 0.13, 0.58, i % 2 ? azul : ouro, 0, 0.34 + i * 0.02, -0.02 - i * 0.015);
+      }
+      for (const sx of [-1, 1]) {
+        for (let i = 0; i < 4; i++) {
+          caixa(cabeca, 0.16, 0.22, 0.5, i % 2 ? ouro : azul, sx * (0.34 + i * 0.02), 0.12 - i * 0.24, -0.04);
+        }
+      }
+      caixa(cabeca, 0.1, 0.22, 0.08, ouro, 0, 0.48, 0.24);
+      caixa(cabeca, 0.16, 0.1, 0.08, ouro, 0, 0.62, 0.24);
+      caixa(cabeca, 0.12, 0.34, 0.1, azul, 0, -0.44, 0.2);
+      caixa(cabeca, 0.14, 0.1, 0.12, ouro, 0, -0.64, 0.2);
+    } else {
+      for (let i = -2; i <= 2; i++) caixa(cabeca, 0.12, 0.16, 0.54, i % 2 ? azul : ouro, i * 0.13, 0.32, 0);
+      caixa(cabeca, 0.12, 0.3, 0.06, faixaClara, -0.3, -0.3, 0.1, 0.25);
+      caixa(cabeca, 0.1, 0.24, 0.06, faixa, 0.31, -0.28, -0.06, -0.3);
+    }
+    // Bracos grossos enrolados, bracelete ouro/azul, mao grande.
+    const bracos: THREE.Group[] = [];
+    for (const sx of [-1, 1]) {
+      const braco = new THREE.Group(); braco.position.set(sx * 0.44, 2.14, 0); corpo.add(braco);
+      caixa(braco, 0.3, 0.5, 0.34, faixa, sx * 0.06, -0.26, 0, sx * 0.1);
+      caixa(braco, 0.32, 0.16, 0.36, ouro, sx * 0.1, -0.56, 0, sx * 0.1);
+      caixa(braco, 0.28, 0.44, 0.32, faixaEscura, sx * 0.13, -0.86, 0.02, sx * 0.08);
+      caixa(braco, 0.3, 0.14, 0.34, azul, sx * 0.16, -1.12, 0.03, sx * 0.08);
+      const mao = new THREE.Group(); mao.position.set(sx * 0.18, -1.3, 0.06); braco.add(mao);
+      caixa(mao, 0.36, 0.3, 0.18, faixaClara, 0, 0, 0);
+      for (let d = 0; d < 4; d++) {
+        caixa(mao, 0.07, 0.26, 0.07, faixa, -0.13 + d * 0.09, -0.26, 0.03, (-0.13 + d * 0.09) * 1.2, 0.3);
+      }
+      bracos.push(braco);
+    }
+    let cajado: THREE.Group | null = null;
+    if (farao) {
+      cajado = new THREE.Group(); cajado.position.set(0.72, 1.15, 0.18); corpo.add(cajado);
+      caixa(cajado, 0.08, 2.3, 0.08, ouro, 0, 0.35, 0);
+      caixa(cajado, 0.3, 0.34, 0.1, roxo, 0, 1.68, 0, Math.PI / 4);
+      caixa(cajado, 0.36, 0.08, 0.1, ouro, 0, 1.42, 0);
+      caixa(cajado, 0.08, 0.3, 0.08, azul, 0, -0.85, 0);
+    }
+    // Poeira roxa da maldicao flutuando + brilho no chao.
+    const poeira: THREE.Mesh[] = [];
+    for (let i = 0; i < (farao ? 16 : 9); i++) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08),
+        new THREE.MeshBasicMaterial({ color: i % 3 ? '#a855f7' : '#facc15', transparent: true, opacity: 0.75 }));
+      group.add(p); poeira.push(p);
+    }
+    const brilho = new THREE.Mesh(
+      new THREE.CircleGeometry(farao ? 1.15 : 0.8, 24),
+      new THREE.MeshBasicMaterial({ color: '#a855f7', transparent: true, opacity: 0.24, depthWrite: false }),
+    );
+    brilho.rotation.x = -Math.PI / 2; brilho.position.y = 0.03;
+    group.add(brilho);
+    return {
+      group,
+      kind,
+      setBurning: () => {},
+      animate: (elapsed, walking, hitFlash, aim = 0) => {
+        faixa.emissive.setHex(hitFlash ? 0xef4444 : 0x000000);
+        faixa.emissiveIntensity = hitFlash ? 0.55 : 0;
+        olho.emissiveIntensity = 2.1 + Math.sin(elapsed * 5) * 0.7;
+        const passo = Math.sin(elapsed * (walking ? 5.2 : 1.6));
+        corpo.position.y = Math.abs(Math.sin(elapsed * (walking ? 5.2 : 1.6))) * (walking ? 0.07 : 0.02);
+        corpo.rotation.z = passo * (walking ? 0.07 : 0.015);
+        corpo.rotation.x = walking ? 0.12 : Math.sin(elapsed * 1.4) * 0.02;
+        cabeca.rotation.y = Math.sin(elapsed * 0.9) * 0.14;
+        cabeca.rotation.z = Math.sin(elapsed * 1.3) * 0.05;
+        pernas[0].rotation.x = passo * (walking ? 0.55 : 0.03);
+        pernas[1].rotation.x = -passo * (walking ? 0.55 : 0.03);
+        // Bracos pra frente igual mumia, levantando no ataque (aim).
+        bracos[0].rotation.x = -0.85 - aim * 1.1 + passo * (walking ? 0.18 : 0.04);
+        bracos[1].rotation.x = -0.85 - aim * 1.35 - passo * (walking ? 0.18 : 0.04);
+        if (cajado) cajado.rotation.x = -aim * 0.9 + Math.sin(elapsed * 2) * 0.06;
+        poeira.forEach((p, i) => {
+          const a = elapsed * 1.1 + i * 0.72;
+          p.position.set(Math.cos(a) * 0.75, 0.35 + (i % 6) * 0.42 + Math.sin(elapsed * 2 + i) * 0.09, Math.sin(a) * 0.75);
+          p.rotation.set(elapsed + i, elapsed * 1.3 + i, 0);
+        });
+        (brilho.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(elapsed * 3.2) * 0.07;
+      },
+    };
+  }
+
   if (kind === 'capitao') {
     const fantasma = new THREE.MeshStandardMaterial({
       color: '#a5f3fc', transparent: true, opacity: 0.72,
