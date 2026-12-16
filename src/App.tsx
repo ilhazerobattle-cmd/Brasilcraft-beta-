@@ -2165,7 +2165,7 @@ export default function App() {
   }, [showToast]);
 
   const enterWorld = useCallback(
-    (world: { mode: 'offline' | 'online'; seed: string; id: string; name: string; gameMode?: GameMode; servidor?: 'bedwars' | 'oneblock'; addons?: string[]; textura?: string }) => {
+    (world: { mode: 'offline' | 'online'; seed: string; id: string; name: string; gameMode?: GameMode; servidor?: 'bedwars' | 'oneblock'; addons?: string[]; textura?: string; sementeV2?: boolean }) => {
       soundEngine.unlockAudio();
       pararMusicaLobby();
       if (landscapeLock) {
@@ -2347,6 +2347,7 @@ export default function App() {
             (id) => world.mode === 'online' || addonLiberadoPara(clean, id),
           ),
           textura: world.textura ?? 'padrao',
+          spawnDaSemente: Boolean(world.sementeV2) && !world.servidor,
         });
         engineRef.current.setTimeConfig(timePreset);
         engineRef.current.setAutoWeather(autoWeather);
@@ -2432,7 +2433,11 @@ export default function App() {
     const newWorld: SavedWorldMeta = {
       id: `world-${Date.now()}`,
       name: cleanName,
-      seed: playMode === 'online' ? 'BRASIL2026' : cleanSeed,
+      // Semente aleatoria igual Minecraft (16/12): vale offline e
+      // online (online, quem entra primeiro define a do servidor e
+      // todo mundo gera o mesmo mundo por ela).
+      seed: cleanSeed,
+      sementeV2: true,
       mode: playMode,
       gameMode: draftGameMode,
       createdAt: Date.now(),
@@ -2441,6 +2446,8 @@ export default function App() {
       textura: draftTextura,
     };
     setSavedWorlds((prev) => [newWorld, ...prev.slice(0, 11)]);
+    // Proximo mundo ja nasce com outra semente sorteada.
+    setDraftSeed(generateRandomSeed());
     enterWorld(newWorld);
   }, [draftAddons, draftGameMode, draftSeed, draftTextura, draftWorldName, enterWorld, playMode, playerName, savedWorlds.length, showToast]);
 
@@ -6374,13 +6381,12 @@ export default function App() {
                         <input
                           type="text"
                           maxLength={18}
-                          disabled={playMode === 'online'}
-                          value={playMode === 'online' ? 'BRASIL2026' : draftSeed}
+                          value={draftSeed}
                           onChange={(e) => setDraftSeed(e.target.value.toUpperCase())}
-                          placeholder="Semente (Seed)"
-                          className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 font-mono-hud text-xs text-amber-200 outline-none focus:border-emerald-500 disabled:opacity-60"
+                          placeholder="Semente do mundo (vazio = aleatória)"
+                          className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 font-mono-hud text-xs text-amber-200 outline-none focus:border-emerald-500"
                         />
-                        {playMode === 'offline' && (
+                        {(
                           <button
                             type="button"
                             onClick={() => setDraftSeed(generateRandomSeed())}
@@ -6397,6 +6403,9 @@ export default function App() {
                       >
                         {playMode === 'offline' ? 'Criar & Jogar' : 'Conectar & Jogar'}
                       </button>
+                    </div>
+                    <div className="mt-1.5 text-[11px] font-semibold text-amber-200/90">
+                      🌱 Mundo novo nasce num bioma da semente (deserto, mata, serra, praia...). Mesma semente = mesmo mundo. Vazio sorteia uma.
                     </div>
                     <AddonsMundo
                       nick={playerName.trim() || 'Brasuca10'}

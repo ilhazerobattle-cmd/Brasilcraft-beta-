@@ -214,10 +214,56 @@ export function getWorldSeed(): string {
 }
 
 export function generateRandomSeed(): string {
-  const prefixes = ['BRASIL', 'AMAZONIA', 'SERRA', 'SERTAO', 'IPÊ', 'CARNAVAL', 'TUCANO', 'COPA'];
+  const prefixes = ['BRASIL', 'AMAZONIA', 'SERRA', 'SERTAO', 'IPE', 'CARNAVAL', 'TUCANO', 'COPA'];
   const p = prefixes[Math.floor(Math.random() * prefixes.length)];
-  const num = Math.floor(1000 + Math.random() * 8999);
+  const num = Math.floor(100000 + Math.random() * 899999);
   return `${p}-${num}`;
+}
+
+/**
+ * Spawn do mundo pela semente (pedido do Gilberto 16/12: semente
+ * aleatoria igual Minecraft, cai num bioma daquela semente).
+ * Mesma semente = mesmo ponto, sempre. A semente padrao antiga
+ * (BRASIL2026) mantem o spawn historico na Amazonia (-70,-70),
+ * entao mundo salvo antigo nao muda de lugar. Semente nova nasce
+ * num anel de 190-430 blocos do centro, onde o clima macro dos
+ * biomas separados ja manda: pode cair em deserto, mata, serra
+ * (neve), praia, pantanal, cerrado... O ponto e procurado de
+ * forma deterministica (so funcao da semente) ate achar terra
+ * firme e nao muito inclinada: nunca nasce dentro d'agua, no
+ * vulcao nem na vila.
+ */
+export function spawnDaSementeAtual(): { x: number; z: number; biome: BiomeId } {
+  if (worldSeedText.trim().toUpperCase() === 'BRASIL2026') {
+    return { x: -70, z: -70, biome: 'amazonia' };
+  }
+  let estado = seedHash >>> 0;
+  const sorteio = () => {
+    estado ^= estado << 13; estado ^= estado >>> 17; estado ^= estado << 5;
+    return (estado >>> 0) / 4294967296;
+  };
+  let melhor: { x: number; z: number; biome: BiomeId; nota: number } | null = null;
+  for (let i = 0; i < 240; i++) {
+    const angulo = sorteio() * Math.PI * 2;
+    const raio = 190 + sorteio() * 240;
+    const x = Math.round(Math.cos(angulo) * raio);
+    const z = Math.round(Math.sin(angulo) * raio);
+    const biome = getBiomeAt(x, z);
+    if (biome === 'vulcao' || biome === 'vila') continue;
+    const h = getTerrainHeight(x, z);
+    if (h < WATER_LEVEL + 1 || h > 42) continue;
+    const inclinacao = Math.max(
+      Math.abs(getTerrainHeight(x + 3, z) - h),
+      Math.abs(getTerrainHeight(x - 3, z) - h),
+      Math.abs(getTerrainHeight(x, z + 3) - h),
+      Math.abs(getTerrainHeight(x, z - 3) - h),
+    );
+    const nota = inclinacao * 10 + Math.abs(h - (BASE_GROUND_Y + 2));
+    if (!melhor || nota < melhor.nota) melhor = { x, z, biome, nota };
+    if (inclinacao <= 2) return { x, z, biome };
+  }
+  if (melhor) return { x: melhor.x, z: melhor.z, biome: melhor.biome };
+  return { x: -70, z: -70, biome: 'amazonia' };
 }
 
 function limparCacheTerreno() {

@@ -120,6 +120,16 @@ const vehicles = new Map<string, VehicleState>();
 // reseta, pra próximo dono do mundo definir de novo. Bed Wars/One
 // Block não usam isto.
 let mundoConfig: { addons: string[]; textura: string } = { addons: [], textura: 'padrao' };
+// Semente do mundo aberto (16/12): quem entra primeiro com a sala
+// vazia define (igual addons/textura); quem entra depois recebe a
+// mesma no init e gera o mesmo mundo, nascendo no bioma dela.
+// Sala vazia reseta pra padrao historica BRASIL2026.
+let mundoSeed = 'BRASIL2026';
+function sanitizarMundoSeed(seed: unknown): string {
+  if (typeof seed !== 'string') return 'BRASIL2026';
+  const limpa = seed.trim().toUpperCase().slice(0, 24).replace(/[^A-Z0-9\-]/g, '');
+  return limpa || 'BRASIL2026';
+}
 const ADDONS_CONHECIDOS = new Set(['sobrevivencia-oceano']);
 function sanitizarMundoConfig(addons: unknown, textura: unknown) {
   const lista = Array.isArray(addons)
@@ -283,6 +293,7 @@ wss.on('connection', (ws) => {
       // primeiro vira a config do mundo pra todo mundo.
       if (modoSala === 'mundo' && jogadoresDaSala('mundo').length === 0) {
         mundoConfig = sanitizarMundoConfig(msg.mundoAddons, msg.mundoTextura);
+        mundoSeed = sanitizarMundoSeed(msg.mundoSeed);
       }
       const skin = msg.skin || SKIN_PRESETS[0];
       const spawnOffset = (players.size % 5) * 2.2;
@@ -313,7 +324,7 @@ wss.on('connection', (ws) => {
       sendTo(ws, {
         type: 'init',
         playerId,
-        worldSeed: 'BRASIL2026',
+        worldSeed: modoSala === 'mundo' ? mundoSeed : 'BRASIL2026',
         players: jogadoresDaSala(modoSala),
         vehicles: modoSala === 'mundo' ? Array.from(vehicles.values()) : [],
         blockEdits: Array.from(editsPorSala[modoSala].values()),

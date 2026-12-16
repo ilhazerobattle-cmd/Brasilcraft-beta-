@@ -3440,6 +3440,9 @@ export interface SavedWorldMeta {
   addons?: string[];
   /** Pacote de textura deste mundo ('padrao' | 'oceano'). */
   textura?: string;
+  /** Mundo criado com semente aleatoria (16/12): nasce num bioma
+   *  da semente. Mundo antigo sem a marca mantem o spawn de sempre. */
+  sementeV2?: boolean;
 }
 
 export interface ShipwreckChestLoot {
@@ -3783,7 +3786,7 @@ export interface DroppedItemState {
 }
 
 export type ClientMessage =
-  | { type: 'join'; name: string; skin: SkinConfig; modo?: 'mundo' | 'bedwars' | 'oneblock'; mundoAddons?: string[]; mundoTextura?: string }
+  | { type: 'join'; name: string; skin: SkinConfig; modo?: 'mundo' | 'bedwars' | 'oneblock'; mundoAddons?: string[]; mundoTextura?: string; mundoSeed?: string }
   | {
       type: 'player:move';
       x: number;

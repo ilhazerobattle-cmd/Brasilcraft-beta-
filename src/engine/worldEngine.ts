@@ -109,6 +109,7 @@ import {
   getTerrainHeight,
   getWorldSeed,
   setWorldSeed,
+  spawnDaSementeAtual,
   dentroDaVilaProtegida,
   blocosMuralhaVila,
   WATER_LEVEL,
@@ -1868,6 +1869,9 @@ export class BrasilWorldEngine {
   private playMode: 'offline' | 'online' = 'offline';
   private worldId = 'default-offline';
   private worldSeed = 'BRASIL2026';
+  // Mundo novo com semente aleatoria nasce num bioma da semente;
+  // mundo antigo (sem a marca) mantem o spawn historico.
+  private usarSpawnDaSemente = false;
   private serverUrl = '';
   private offlineSaveTimer: number | null = null;
   private ws: WebSocket | null = null;
@@ -5568,6 +5572,15 @@ export class BrasilWorldEngine {
     }
   }
 
+  /** Ponto de nascimento/renascimento deste mundo. */
+  private pontoSpawnMundo(): { x: number; z: number } {
+    if (this.usarSpawnDaSemente) {
+      const s = spawnDaSementeAtual();
+      return { x: s.x, z: s.z };
+    }
+    return { x: DIM_SPAWN.overworld.x, z: DIM_SPAWN.overworld.z };
+  }
+
   public configureWorld(opts: {
     mode: 'offline' | 'online';
     seed: string;
@@ -5577,6 +5590,7 @@ export class BrasilWorldEngine {
     servidor?: 'bedwars' | 'oneblock';
     addons?: string[];
     textura?: string;
+    spawnDaSemente?: boolean;
   }) {
     this.aplicarConfigMundo(opts.addons ?? [], opts.textura ?? 'padrao', false);
     this.playMode = opts.mode;
@@ -5601,6 +5615,7 @@ export class BrasilWorldEngine {
     }
     const cleanSeed = (opts.seed || 'BRASIL2026').trim() || 'BRASIL2026';
     this.worldSeed = cleanSeed;
+    this.usarSpawnDaSemente = Boolean(opts.spawnDaSemente) && !opts.servidor;
     setWorldSeed(cleanSeed);
     if (opts.gameMode) {
       this.setGameMode(opts.gameMode);
@@ -5715,8 +5730,12 @@ export class BrasilWorldEngine {
     this.cacheBlocoData = null;
     this.cacheBlocoEdicoes = null;
 
-    // Spawn na Amazônia, longe da vila (o jogador nasce em (-70,-70)).
-    this.pos.set(DIM_SPAWN.overworld.x, BASE_GROUND_Y + 2, DIM_SPAWN.overworld.z);
+    // Spawn do mundo: mundo antigo nasce na Amazonia (-70,-70) como
+    // sempre; mundo novo com semente aleatoria cai num bioma da
+    // semente (mesma semente = mesmo lugar). Save com posicao
+    // gravada sobrescreve isto logo depois (restaurarDoSave).
+    const spawnMundo = this.pontoSpawnMundo();
+    this.pos.set(spawnMundo.x, BASE_GROUND_Y + 2, spawnMundo.z);
     this.vel.set(0, 0, 0);
     this.updateChunksAround(this.pos.x, this.pos.z, true);
     this.pos.y = this.getSurfaceY(this.pos.x, this.pos.z) + 0.2;
@@ -6479,7 +6498,7 @@ export class BrasilWorldEngine {
     if (target === 'overworld') {
       // Volta ao overworld sem ponto de retorno gravado: vai para o
       // spawn na Amazônia, não para a praça da vila (0.5, 0.5).
-      arrival = this.overworldReturn ?? { x: DIM_SPAWN.overworld.x, z: DIM_SPAWN.overworld.z };
+      arrival = this.overworldReturn ?? this.pontoSpawnMundo();
     } else {
       if (this.dimension === 'overworld') {
         // Guarda onde ele estava (x/y/z + direção): voltar pelo
@@ -12363,14 +12382,16 @@ export class BrasilWorldEngine {
     this.oxygen = this.maxOxygen;
     this.vel.set(0, 0, 0);
     // Se o spawn está marcado numa cama, renasce na cama; senão volta
-    // ao spawn na Amazônia (-70,-70), não à vila. (Regra de sempre.)
+    // ao spawn do mundo (Amazonia no mundo antigo, bioma da semente
+    // no mundo novo), não à vila. (Regra de sempre.)
     if (this.dimension !== 'overworld') {
       this.enterDimension('overworld', Math.floor(this.pos.x), Math.floor(this.pos.z));
     }
     if (this.spawnNaCama) {
       this.irParaSpawnNaCama();
     } else {
-      this.teleportTo(DIM_SPAWN.overworld.x, DIM_SPAWN.overworld.z);
+      const spawnMundo = this.pontoSpawnMundo();
+      this.teleportTo(spawnMundo.x, spawnMundo.z);
     }
     this.refixarMouseAoVoltar();
     this.fallPeakY = this.pos.y;
@@ -13961,7 +13982,7 @@ export class BrasilWorldEngine {
         return;
       }
       this.connected = true;
-      this.sendWs({ type: 'join', name: this.playerName, skin: this.skin, modo: this.servidorOnlinePendente ?? this.servidor ?? 'mundo', mundoAddons: this.addonsDoMundo, mundoTextura: this.texturaDoMundo });
+      this.sendWs({ type: 'join', name: this.playerName, skin: this.skin, modo: this.servidorOnlinePendente ?? this.servidor ?? 'mundo', mundoAddons: this.addonsDoMundo, mundoTextura: this.texturaDoMundo, mundoSeed: this.worldSeed });
       this.pushHudSnapshot(true);
     };
 
@@ -14007,8 +14028,36 @@ export class BrasilWorldEngine {
     if (msg.type === 'init') {
       this.localPlayerId = msg.playerId;
       if (msg.worldSeed && msg.worldSeed !== getWorldSeed()) {
+        // Semente do servidor manda: troca a geracao e remonta os
+        // chunks ja gerados com a semente local (senao o terreno
+        // ficava da semente errada ate sair e voltar).
         this.worldSeed = msg.worldSeed;
         setWorldSeed(msg.worldSeed);
+        if (!this.servidor && !this.servidorOnlinePendente) {
+          this.usarSpawnDaSemente = msg.worldSeed.trim().toUpperCase() !== 'BRASIL2026';
+          for (const cm of this.chunkMeshes.values()) {
+            this.scene.remove(cm.group);
+            disposeChunkMesh(cm);
+          }
+          this.chunkMeshes.clear();
+          this.chunkData.clear();
+          this.cacheBlocoCx = Number.NaN;
+          this.cacheBlocoData = null;
+          this.cacheBlocoEdicoes = null;
+          this.chunkQueue = [];
+          this.remeshQueue.clear();
+          this.lastCenterCx = 9999;
+          this.lastCenterCz = 9999;
+          const spawnMundo = this.pontoSpawnMundo();
+          this.pos.set(spawnMundo.x, BASE_GROUND_Y + 2, spawnMundo.z);
+          this.vel.set(0, 0, 0);
+          this.updateChunksAround(this.pos.x, this.pos.z, true);
+          this.pos.y = this.getSurfaceY(this.pos.x, this.pos.z) + 0.2;
+          this.fallPeakY = this.pos.y;
+          this.callbacks.onPlayerStatusMsg?.(
+            `🌱 Semente do servidor: ${msg.worldSeed} — mundo gerado por ela.`,
+          );
+        }
       }
       this.voice.setLocalId(msg.playerId);
       this.worldTimeOffset = msg.serverTimeOffset - Date.now();
