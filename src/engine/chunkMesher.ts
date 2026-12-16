@@ -80,6 +80,8 @@ export interface ChunkMeshGroup {
   // Lava (malha própria, textura borbulhando que anda devagar).
   lavaMesh: THREE.Mesh | null;
   glassMesh: THREE.Mesh | null;
+  cx: number;
+  cz: number;
 }
 
 export function buildChunkMesh(
@@ -1501,7 +1503,7 @@ function* buildChunkMeshSteps(
     if (m) { m.matrixAutoUpdate = false; m.updateMatrix(); }
   }
 
-  return { group, opaqueMesh, waterMesh, flowWaterMesh, lavaMesh, glassMesh };
+  return { group, opaqueMesh, waterMesh, flowWaterMesh, lavaMesh, glassMesh, cx, cz };
 }
 
 export function disposeChunkMesh(cm: ChunkMeshGroup) {

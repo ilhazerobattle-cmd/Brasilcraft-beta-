@@ -2032,7 +2032,11 @@ export class BrasilWorldEngine {
 
     this.offhandLight = new THREE.PointLight(0xffedd5, 0, 15, 1.5);
     this.scene.add(this.offhandLight);
-    for (let i = 0; i < 5; i++) {
+    // Fluido 16/12: pool de 3 luzes (era 5). Toda luz pontual da cena
+    // entra no shader de cada material, mesmo apagada — no Adreno 610
+    // eram 6 luzes pagas em cada pixel da tela. 3 tochas/lanternas
+    // mais perto continuam acendendo igual.
+    for (let i = 0; i < 3; i++) {
       const luz = new THREE.PointLight(0xffb45e, 0, 14, 1.6);
       luz.userData.base = 0;
       this.scene.add(luz);
@@ -4222,7 +4226,7 @@ export class BrasilWorldEngine {
               }
             }
           }
-          if (performance.now() - inicioScan > 1) break;
+          if (performance.now() - inicioScan > 0.6) break;
         }
         if (this.fluidScanColuna >= totalColunas) {
           this.fluidScanColuna = -1;
@@ -4237,8 +4241,10 @@ export class BrasilWorldEngine {
       const agora = performance.now();
       let processadas = 0;
       for (const [key, cel] of this.fluidQueue) {
-        if (processadas >= 160) break;
-        if (processadas > 0 && performance.now() - agora > 2.5) break;
+        if (processadas >= 96) break;
+        // Fluido 16/12: teto menor — na caverna o fluido deu pico de
+        // 41 ms num frame so (engasgo sentido nas 3 cameras).
+        if (processadas > 0 && performance.now() - agora > 1.4) break;
         if (cel.at > agora) continue;
         this.fluidQueue.delete(key);
         this.atualizarCelulaFluido(cel.x, cel.y, cel.z);
@@ -4309,6 +4315,13 @@ export class BrasilWorldEngine {
       // Travando de verdade: alivia de uma vez, mas sem virar borrao.
       this.autoNivel = 2;
       this.escalaDinamica = Math.min(this.escalaDinamica, 0.85);
+      this.fpsJanelasBoas = 0;
+      this.aplicarQualidade();
+    } else if (fps < 30 && this.frameMsEma > 36 && this.escalaDinamica > 0.8) {
+      // Fluido 16/12: FPS medio ok mas frame engasgando (o relato dele
+      // a 37 FPS no print) tambem alivia um degrau, sem passar do piso
+      // nitido de 0.8.
+      this.escalaDinamica = Math.max(0.8, this.escalaDinamica - 0.05);
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
     } else if (fps < 22) {
@@ -14052,10 +14065,19 @@ export class BrasilWorldEngine {
       // montar chunk comia um quarto do frame e a virada em 1a
       // pessoa engasgava no Moto G9. O anel longe completa um
       // tiquinho depois; perto (3x3 ao teleportar) continua na hora.
+      // Fluido 16/12 (mecanismo novo): orcamento ADAPTATIVO ao frame.
+      // A otimizacao de 15/12 cortou triangulo/orcamento fixo e o
+      // travamento continuou nas 3 cameras: era ENGASGO (frame ruim
+      // empilhando chunk+fluido+entidade), nao FPS medio. Se o frame
+      // recente ja esta pesado, chunk cede a vez e o anel completa
+      // nos frames bons; buraco perto (anel<=1) mantem prioridade.
+      const fatorFrame = this.frameMsEma > 42 ? 0.35
+        : this.frameMsEma > 32 ? 0.6
+        : this.frameMsEma > 25 ? 0.8 : 1;
       this.processChunkQueue(
-        anelCabeca <= 1 ? 5 : anelCabeca === 2 ? 3.5
+        (anelCabeca <= 1 ? 5 : anelCabeca === 2 ? 3.5
           : velAtual > 45 ? 2.2 : velAtual > 24 ? 2.8
-          : this.modoOtimizacao || this.autoNivel >= 1 ? 2.0 : 2.4,
+          : this.modoOtimizacao || this.autoNivel >= 1 ? 2.0 : 2.4) * fatorFrame,
       );
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
@@ -14066,7 +14088,7 @@ export class BrasilWorldEngine {
       // Modo de Otimizacao), bichos/NPCs/mobs tambem vao em frames
       // alternados com tempo dobrado — ritmo igual, metade do custo
       // justamente quando o aparelho esta sofrendo.
-      const entidadesAlternadas = velAtual > 24 || this.modoOtimizacao || this.autoNivel >= 2;
+      const entidadesAlternadas = velAtual > 24 || this.modoOtimizacao || this.autoNivel >= 2 || this.frameMsEma > 32;
       if (!entidadesAlternadas || this.frameContador % 2 === 0) {
         const dtEnt = entidadesAlternadas ? dt * 2 : dt;
         this.updateWorldProps(dtEnt, elapsed);
@@ -14165,7 +14187,7 @@ export class BrasilWorldEngine {
 
       // HUD (React) atualizado com menos frequência: re-renderizar a tela
       // inteira 10x por segundo pesava no celular.
-      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel >= 1 ? 900 : 800)) {
+      if (now - this.lastHudSend > (this.modoOtimizacao || this.autoNivel >= 1 ? 1200 : 1000)) {
         this.lastHudSend = now;
         this.pushHudSnapshot(false);
       }
@@ -14174,7 +14196,7 @@ export class BrasilWorldEngine {
       // qualidade automática aliviou, a cada 6; fundo na caverna, onde
       // a sombra do sol nem aparece, não redesenha à toa.
       const intervaloSombra = velAtual > 24 ? 18
-        : this.autoNivel >= 2 ? 18 : this.autoNivel === 1 ? 12 : 8;
+        : this.autoNivel >= 2 ? 18 : this.autoNivel === 1 ? 14 : 10;
       if (!inCave && this.frameContador % intervaloSombra === 0) {
         this.renderer.shadowMap.needsUpdate = true;
       }
@@ -14556,10 +14578,11 @@ export class BrasilWorldEngine {
     const ez = this.camera.position.z;
     const pcx = Math.floor(this.pos.x / CHUNK_SIZE);
     const pcz = Math.floor(this.pos.z / CHUNK_SIZE);
-    for (const [key, cm] of this.chunkMeshes.entries()) {
-      const virgula = key.indexOf(',');
-      const cx = Number(key.slice(0, virgula));
-      const cz = Number(key.slice(virgula + 1));
+    for (const cm of this.chunkMeshes.values()) {
+      // Fluido 16/12: cx/cz guardados na malha — sem fatiar string e
+      // converter numero de 121 chunks a cada frame (lixo/GC).
+      const cx = cm.cx;
+      const cz = cm.cz;
       if (Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) <= 2) {
         if (!cm.group.visible) cm.group.visible = true;
         continue;
@@ -14602,10 +14625,14 @@ export class BrasilWorldEngine {
     // - peca media (manga, orelha, rabo, chapeu) some alem de 36 m,
     //   sobra o corpo/cabeca/pernas — o bicho continua reconhecivel
     //   de longe, com metade dos desenhos.
-    const perto = dist < 34;
-    const detalheCheio = !detalhe || dist <= 18;
-    const medioCheio = !detalhe || dist <= 36;
-    const nomeVisivel = dist <= 42;
+    // Fluido 16/12: aparelho sofrendo (qualidade aliviada ou frame
+    // pesado) aperta o LOD longe — pecinha some mais cedo e sobra
+    // draw call; perto continua igualzinho nas 3 cameras.
+    const sofrendo = this.modoOtimizacao || this.autoNivel >= 1 || this.frameMsEma > 32;
+    const perto = dist < (sofrendo ? 28 : 34);
+    const detalheCheio = !detalhe || dist <= (sofrendo ? 14 : 18);
+    const medioCheio = !detalhe || dist <= (sofrendo ? 28 : 36);
+    const nomeVisivel = dist <= (sofrendo ? 34 : 42);
     const estado = `${perto ? 1 : 0}${detalheCheio ? 1 : 0}${medioCheio ? 1 : 0}${nomeVisivel ? 1 : 0}`;
     if (group.userData.__lodEstado === estado) return;
     group.userData.__lodEstado = estado;
