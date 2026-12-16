@@ -14526,17 +14526,15 @@ export class BrasilWorldEngine {
       const z0 = cz * CHUNK_SIZE;
       // Maior projecao dos cantos na frente da camera: se nem o
       // canto mais "da frente" passa do plano, o chunk inteiro
-      // esta nas costas.
-      let maior = -Infinity;
-      for (const px of [x0, x0 + CHUNK_SIZE]) {
-        for (const py of [WORLD_Y_MIN, WORLD_HEIGHT]) {
-          for (const pz of [z0, z0 + CHUNK_SIZE]) {
-            const d = (px - ex) * fx + (py - ey) * fy + (pz - ez) * fz;
-            if (d > maior) maior = d;
-          }
-        }
-      }
-      cm.group.visible = maior > -1;
+      // esta nas costas. A projecao e linear, entao o maximo dos 8
+      // cantos e a soma dos maximos de cada eixo: sem criar arrays
+      // por chunk a cada frame (lixo que travava o celular).
+      const x1 = x0 + CHUNK_SIZE;
+      const z1 = z0 + CHUNK_SIZE;
+      const maiorX = Math.max((x0 - ex) * fx, (x1 - ex) * fx);
+      const maiorY = Math.max((WORLD_Y_MIN - ey) * fy, (WORLD_HEIGHT - ey) * fy);
+      const maiorZ = Math.max((z0 - ez) * fz, (z1 - ez) * fz);
+      cm.group.visible = maiorX + maiorY + maiorZ > -1;
     }
   }
 
