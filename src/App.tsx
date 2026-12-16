@@ -5858,7 +5858,7 @@ export default function App() {
                   </div>
                 )}
 
-                {hud.underwater && !creativeMode && (
+                {(hud.underwater || hud.oxygen < hud.maxOxygen) && !creativeMode && (
                   <div
                     className="flex items-center gap-0.5 border-l border-white/10 pl-2"
                     title={`Oxigênio: ${Math.round((hud.oxygen / hud.maxOxygen) * 100)}%`}

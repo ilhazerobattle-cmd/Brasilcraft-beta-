@@ -437,6 +437,9 @@ const _corBioma = new THREE.Color(0x9fd0f2);
 const _stormCol = new THREE.Color(0x3d4c63);
 const _flashCol = new THREE.Color(0xdbeafe);
 const _skyCol = new THREE.Color();
+const _aguaFundoCol = new THREE.Color(0x0b3d91); // azul fundo debaixo d'agua (dia)
+const _aguaFundoNoiteCol = new THREE.Color(0x041e3d); // azul quase preto (noite)
+const _corAguaTmp = new THREE.Color();
 
 interface SmokeParticle {
   mesh: THREE.Mesh;
@@ -548,9 +551,11 @@ const MOB_BURN_DPS = 2.2;
 // Duração de um dia completo (dia + noite) em segundos reais.
 // 1200 s = 20 min, igual à escala do Minecraft: cada hora do relógio dura 50 s.
 // Dia e noite seguem as horas reais (nascer do sol às 6h, pôr do sol às 18h).
-// Ciclo dia/noite bem mais devagar (pedido do Gilberto: nao ficar de
-// noite rapido): 30 minutos por dia inteiro, noite demora a chegar.
-const DAY_CYCLE_SEC = 1800;
+// Paridade Minecraft (igual-minecraft 16/12, autorizado pelo
+// Gilberto): dia inteiro de 20 min reais, ~10 min de dia e ~10 min
+// de noite, igual ao Minecraft. (Antes 30 min a pedido dele de nao
+// ficar de noite rapido; a paridade pedida agora manda.)
+const DAY_CYCLE_SEC = 1200;
 
 function createCrackTextures(): THREE.CanvasTexture[] {
   const stages: THREE.CanvasTexture[] = [];
@@ -825,6 +830,7 @@ export class BrasilWorldEngine {
   private wasInLava = false;
   private lavaBurnTimer = 0;
   private lavaBolhaTimer = 0;
+  private bolhaArTimer = 0; // bolhas de ar subindo do jogador mergulhado
   private fallPeakY = BASE_GROUND_Y + 2;
   private shieldBlocking = false;
   private rightMouseDown = false;
@@ -11003,6 +11009,10 @@ export class BrasilWorldEngine {
     // Eficiência: quebra bem mais rápido por nível.
     const nvEfic = this.nivelEnc(this.heldBlock, 'eficiencia');
     if (nvEfic > 0 && !this.creativeMode) speedMult *= 1 + nvEfic * 0.45;
+    // Igual Minecraft: debaixo d'agua (cabeca submersa) e no ar sem
+    // pisar no chao, quebrar e 5x mais lento. Criativo nao sofre.
+    if (!this.creativeMode && this.isHeadUnderwater()) speedMult /= 5;
+    else if (!this.creativeMode && !this.onGround && !this.isPlayerInWater() && !this.isFlying) speedMult /= 5;
     this.mineProgress += (dt * speedMult) / Math.max(0.18, spec.hardness);
     this.mineHitTimer -= dt;
     if (this.mineHitTimer <= 0) {
@@ -14151,7 +14161,17 @@ export class BrasilWorldEngine {
       // Underwater oxygen & drowning in Survival
       const underwater = !this.morto && !this.activeVehicleId && this.isHeadUnderwater();
       if (underwater && !this.creativeMode) {
-        this.oxygen = Math.max(0, this.oxygen - (28 / (1 + this.nivelEnc(this.armor.helmet, 'respiracao') * 0.8)) * dt);
+        // Respiracao igual Minecraft: 300 de ar / 20 por segundo =
+        // 15 s de folego (antes 28/s acabava em ~10,7 s). Encanto
+        // Respiracao estica; acabou o ar, 1 coracao/s de dano.
+        this.oxygen = Math.max(0, this.oxygen - (20 / (1 + this.nivelEnc(this.armor.helmet, 'respiracao') * 0.8)) * dt);
+        // Bolhas de ar subindo da cabeca, igual Minecraft (poucas,
+        // reaproveita particula de detrito: leve no Moto G9).
+        this.bolhaArTimer -= dt;
+        if (this.bolhaArTimer <= 0 && !this.menuOpen) {
+          this.bolhaArTimer = this.modoOtimizacao ? 0.5 : 0.28;
+          this.spawnBolhasAr();
+        }
         if (this.oxygen <= 0) {
           this.drownTimer += dt;
           if (this.drownTimer >= 1.0) {
@@ -14160,7 +14180,8 @@ export class BrasilWorldEngine {
           }
         }
       } else {
-        this.oxygen = Math.min(this.maxOxygen, this.oxygen + 90 * dt);
+        // Saiu da agua, o ar volta rapidinho (igual Minecraft).
+        this.oxygen = Math.min(this.maxOxygen, this.oxygen + 300 * dt);
         this.drownTimer = 0;
       }
 
@@ -14639,6 +14660,17 @@ export class BrasilWorldEngine {
       targetFog = Math.max(targetFog, 0.012 + (1 - caveDim) * 0.015);
     }
 
+    // Debaixo d'agua igual Minecraft: nevoa azul fechada e fundo
+    // azul (antes so um veu azul na tela e a cena continuava com
+    // ceu/nevoa de fora, enxergando longe demais). A visibilidade
+    // cai pra poucos blocos e clareia com o sol; de noite, azul
+    // bem escuro. Vale em mar, rio, lagoa e agua de balde.
+    if (!this.morto && this.isHeadUnderwater()) {
+      _corAguaTmp.lerpColors(_aguaFundoNoiteCol, _aguaFundoCol, daylight);
+      _skyCol.lerp(_corAguaTmp, 0.92);
+      targetFog = Math.max(targetFog, 0.040 - daylight * 0.008);
+    }
+
     if (this.lightningFlash > 0) {
       this.lightningFlash = Math.max(0, this.lightningFlash - dt * 4.5);
       _skyCol.lerp(_flashCol, this.lightningFlash * 0.7);
@@ -14655,10 +14687,16 @@ export class BrasilWorldEngine {
     (this.scene.background as THREE.Color).copy(_skyCol);
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.color.copy(_skyCol);
-      this.scene.fog.density = THREE.MathUtils.damp(this.scene.fog.density, targetFog, 2.5, dt);
+      // Mergulhou, a nevoa azul fecha rapidinho igual Minecraft;
+      // fora d'agua a transicao continua suave.
+      const lambdaNevoa = this.isHeadUnderwater() ? 7 : 2.5;
+      this.scene.fog.density = THREE.MathUtils.damp(this.scene.fog.density, targetFog, lambdaNevoa, dt);
     }
 
     // Céu bonito acompanhando o relógio, o clima e a dimensão
+    // Debaixo d'agua nao se ve ceu/nuvem/sol (igual Minecraft):
+    // so a nevoa azul. Saiu, o ceu volta.
+    if (this.ceu) this.ceu.group.visible = !this.isHeadUnderwater();
     this.ceu?.update(t, this.camera.position, this.weather, this.dimension, elapsed);
 
     const flashBoost = this.lightningFlash * 2.8;
@@ -17977,6 +18015,33 @@ export class BrasilWorldEngine {
     }
   }
 
+  // Bolhas de ar do jogador mergulhado: sobem da cabeca ate a
+  // superficie, igual Minecraft. Poucas e leves.
+  private spawnBolhasAr() {
+    const count = this.modoOtimizacao || this.configRender.particulas === 'baixo' ? 1 : 2;
+    for (let i = 0; i < count; i++) {
+      if (this.debrisParticles.length > 70) break;
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#bae6fd', transparent: true, opacity: 0.75,
+      });
+      const mesh = new THREE.Mesh(this.debrisGeo, mat);
+      mesh.scale.setScalar(0.32 + Math.random() * 0.25);
+      mesh.position.set(
+        this.pos.x + (Math.random() - 0.5) * 0.5,
+        this.pos.y + 1.45 + Math.random() * 0.2,
+        this.pos.z + (Math.random() - 0.5) * 0.5,
+      );
+      this.scene.add(mesh);
+      this.debrisParticles.push({
+        mesh,
+        vx: (Math.random() - 0.5) * 0.3,
+        vy: 1.6 + Math.random() * 0.7,
+        vz: (Math.random() - 0.5) * 0.3,
+        life: 0, maxLife: 0.9,
+      });
+    }
+  }
+
   // Respingo leve ao nadar na superfície: poucas gotinhas claras
   // reaproveitando as partículas de detrito, respeitando a
   // configuração de partículas / Modo de Otimização.
@@ -18272,8 +18337,16 @@ export class BrasilWorldEngine {
 
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);
-    const wishX = (-sinY * moveF + cosY * moveR) * maxSpeed;
-    const wishZ = (-cosY * moveF - sinY * moveR) * maxSpeed;
+    let wishX = (-sinY * moveF + cosY * moveR) * maxSpeed;
+    let wishZ = (-cosY * moveF - sinY * moveR) * maxSpeed;
+    // Correnteza empurra o JOGADOR tambem, igual Minecraft (antes
+    // so empurrava mob): agua escorrendo carrega quem esta dentro,
+    // e nadar contra ela e mais pesado. Agua parada nao empurra.
+    if (inWater && !this.isFlying) {
+      const cor = this.correntezaAgua(this.pos.x, this.pos.y, this.pos.z);
+      wishX += cor.vx * 3.4;
+      wishZ += cor.vz * 3.4;
+    }
 
     this.vel.x = THREE.MathUtils.damp(this.vel.x, wishX, 14, dt);
     this.vel.z = THREE.MathUtils.damp(this.vel.z, wishZ, 14, dt);
