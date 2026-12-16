@@ -161,6 +161,9 @@ const PADRAO_TERRESTRE: Record<string, { padrao: PadraoAnimal; cor?: string }> =
   burro: { padrao: 'pelagem' }, cachorro: { padrao: 'manchas', cor: '#451a03' },
   gato: { padrao: 'listras', cor: '#64748b' }, pato: { padrao: 'penas' },
   cabra: { padrao: 'manchas', cor: '#b45309' }, onca: { padrao: 'manchas', cor: '#451a03' },
+  arara: { padrao: 'penas', cor: '#facc15' }, tucano: { padrao: 'penas' },
+  veado: { padrao: 'manchas', cor: '#fff7ed' }, loboGuara: { padrao: 'pelagem' },
+  tamandua: { padrao: 'listras', cor: '#1c1917' }, anta: { padrao: 'pelagem' },
 };
 const PADRAO_AQUATICO: Record<string, { padrao: PadraoAnimal; cor?: string }> = {
   peixe: { padrao: 'escamas', cor: '#ffffff' }, tartaruga: { padrao: 'casco', cor: '#365314' },
@@ -2247,7 +2250,13 @@ const ANIMAL_VISUAL: Record<AnimalKind, AnimalVisual> = {
   gato: { body: [0.4, 0.34, 0.64], bodyColor: '#94a3b8', headColor: '#94a3b8', legColor: '#64748b', headPos: [0, 0.52, 0.36], headSize: [0.34, 0.32, 0.34], legSize: [0.09, 0.18, 0.09], legCount: 4, ears: 'pontuda', tail: 'comprida' },
   pato: { body: [0.44, 0.4, 0.56], bodyColor: '#f8fafc', headColor: '#f8fafc', legColor: '#f59e0b', headPos: [0, 0.66, 0.22], headSize: [0.3, 0.28, 0.3], legSize: [0.06, 0.18, 0.06], legCount: 2, beak: '#f97316', wings: true, tail: 'pena' },
   cabra: { body: [0.48, 0.46, 0.86], bodyColor: '#e7e5e4', headColor: '#e7e5e4', legColor: '#a8a29e', headPos: [0, 0.66, 0.44], headSize: [0.3, 0.32, 0.36], legSize: [0.11, 0.26, 0.11], legCount: 4, horns: '#78716c', ears: 'curta', tail: 'curta' },
-  onca: { body: [0.54, 0.52, 1.15], bodyColor: '#d97706', headColor: '#d97706', legColor: '#92400e', headPos: [0, 0.7, 0.62], headSize: [0.42, 0.38, 0.44], legSize: [0.13, 0.3, 0.13], legCount: 4, snout: '#78350f', ears: 'curta', tail: 'comprida' },
+  onca: { body: [0.58, 0.54, 1.22], bodyColor: '#d97706', headColor: '#d97706', legColor: '#b45309', headPos: [0, 0.72, 0.66], headSize: [0.46, 0.42, 0.46], legSize: [0.15, 0.32, 0.15], legCount: 4, snout: '#fff7ed', ears: 'curta', tail: 'comprida' },
+  arara: { body: [0.42, 0.48, 0.62], bodyColor: '#2563eb', headColor: '#2563eb', legColor: '#44403c', headPos: [0, 0.82, 0.24], headSize: [0.36, 0.36, 0.38], legSize: [0.07, 0.2, 0.07], legCount: 2, beak: '#1c1917', wings: true, tail: 'pena' },
+  tucano: { body: [0.44, 0.46, 0.6], bodyColor: '#18181b', headColor: '#18181b', legColor: '#64748b', headPos: [0, 0.8, 0.22], headSize: [0.36, 0.36, 0.38], legSize: [0.07, 0.2, 0.07], legCount: 2, beak: '#f97316', wings: true, tail: 'pena' },
+  veado: { body: [0.5, 0.54, 1.0], bodyColor: '#b45309', headColor: '#92400e', legColor: '#78350f', headPos: [0, 0.98, 0.56], headSize: [0.32, 0.38, 0.44], legSize: [0.11, 0.46, 0.11], legCount: 4, snout: '#451a03', ears: 'curta', horns: '#d6c7a8', tail: 'curta' },
+  loboGuara: { body: [0.46, 0.5, 1.0], bodyColor: '#c2410c', headColor: '#c2410c', legColor: '#1c1917', headPos: [0, 1.02, 0.56], headSize: [0.34, 0.38, 0.46], legSize: [0.1, 0.58, 0.1], legCount: 4, snout: '#1c1917', ears: 'pontuda', mane: '#7c2d12', tail: 'comprida' },
+  tamandua: { body: [0.56, 0.56, 1.1], bodyColor: '#78716c', headColor: '#a8a29e', legColor: '#44403c', headPos: [0, 0.72, 0.62], headSize: [0.3, 0.32, 0.52], legSize: [0.14, 0.34, 0.14], legCount: 4, snout: '#292524', ears: 'curta', tail: 'comprida' },
+  anta: { body: [0.68, 0.66, 1.2], bodyColor: '#44403c', headColor: '#44403c', legColor: '#292524', headPos: [0, 0.86, 0.68], headSize: [0.44, 0.46, 0.5], legSize: [0.16, 0.4, 0.16], legCount: 4, snout: '#292524', ears: 'curta', mane: '#1c1917', tail: 'curta' },
 };
 
 export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: string; woolRare?: boolean }) {
@@ -2281,7 +2290,7 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
 
 
   // Pescoço blocado inclinado ligando corpo e cabeça (silhueta Minecraft).
-  if (kind === 'cavalo' || kind === 'burro' || kind === 'cabra' || kind === 'vaca') {
+  if (kind === 'cavalo' || kind === 'burro' || kind === 'cabra' || kind === 'vaca' || kind === 'veado' || kind === 'loboGuara' || kind === 'anta') {
     const pescoco = new THREE.Mesh(new THREE.BoxGeometry(v.headSize[0] * 0.72, 0.42, 0.3), bodyMat);
     pescoco.position.set(0, (bodyY + v.headPos[1]) / 2 + 0.04, v.body[2] / 2 - 0.02);
     pescoco.rotation.x = -0.55;
@@ -2360,10 +2369,17 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
     mane.position.set(0, bodyY + v.body[1] * 0.25, -v.body[2] * 0.1);
     group.add(mane);
   }
+  const asas: THREE.Mesh[] = [];
   if (v.wings) {
+    const aveGrande = kind === 'arara' || kind === 'tucano';
     for (const sx of [-1, 1]) {
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.3), bodyMat);
-      wing.position.set(sx * (v.body[0] / 2 + 0.03), bodyY, -0.02);
+      const wing = new THREE.Mesh(
+        new THREE.BoxGeometry(aveGrande ? 0.62 : 0.05, aveGrande ? 0.06 : 0.22, aveGrande ? 0.34 : 0.3),
+        bodyMat,
+      );
+      wing.position.set(sx * (v.body[0] / 2 + (aveGrande ? 0.3 : 0.03)), bodyY + (aveGrande ? 0.16 : 0), -0.02);
+      wing.castShadow = true;
+      asas.push(wing);
       group.add(wing);
     }
   }
@@ -2487,6 +2503,51 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
     caixaBonita(group, [0.24, 0.14, 0.1], '#fff7ed', [0, v.headPos[1] - 0.12, faceZ + 0.08]);
     caixaBonita(group, [0.07, 0.05, 0.03], '#9d2c4a', [0, v.headPos[1] - 0.05, faceZ + 0.14]);
   }
+  else if (kind === 'arara') {
+    // Arara-azul: peito amarelo, cara branca, bico preto forte e rabo azul comprido.
+    caixaBonita(group, [0.32, 0.34, 0.05], '#facc15', [0, bodyY, v.body[2] / 2 + 0.01]);
+    caixaBonita(group, [0.28, 0.22, 0.04], '#ffffff', [0, v.headPos[1] - 0.02, faceZ - 0.005]);
+    caixaBonita(group, [0.16, 0.2, 0.24], '#1c1917', [0, v.headPos[1] - 0.08, faceZ + 0.1], [0.35, 0, 0]);
+    caixaBonita(group, [0.2, 0.05, 0.85], '#1d4ed8', [0, bodyY - 0.08, -v.body[2] / 2 - 0.42], [0.28, 0, 0]);
+    caixaBonita(group, [0.14, 0.04, 0.3], '#facc15', [0, bodyY + 0.2, -0.05]);
+  } else if (kind === 'tucano') {
+    // Tucano: peito amarelo, bico laranja gigante com ponta preta, rabo com azul.
+    caixaBonita(group, [0.34, 0.36, 0.05], '#facc15', [0, bodyY + 0.04, v.body[2] / 2 + 0.01]);
+    caixaBonita(group, [0.18, 0.2, 0.55], '#f97316', [0, v.headPos[1] - 0.02, faceZ + 0.24], [0.12, 0, 0]);
+    caixaBonita(group, [0.14, 0.14, 0.16], '#1c1917', [0, v.headPos[1] - 0.08, faceZ + 0.52]);
+    caixaBonita(group, [0.24, 0.05, 0.55], '#18181b', [0, bodyY - 0.06, -v.body[2] / 2 - 0.26], [0.3, 0, 0]);
+    caixaBonita(group, [0.2, 0.04, 0.16], '#2563eb', [0, bodyY - 0.16, -v.body[2] / 2 - 0.52], [0.3, 0, 0]);
+  } else if (kind === 'veado') {
+    // Veado-campeiro: galhada ramificada, pintas brancas e rabinho claro.
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.06, 0.55, 0.06], '#d6c7a8', [sx * 0.16, topoCabeca + 0.28, v.headPos[2] - 0.04], [0, 0, sx * -0.35]);
+      caixaBonita(group, [0.05, 0.3, 0.05], '#d6c7a8', [sx * 0.3, topoCabeca + 0.42, v.headPos[2] - 0.04], [0, 0, sx * 0.7]);
+      caixaBonita(group, [0.05, 0.26, 0.05], '#d6c7a8', [sx * 0.24, topoCabeca + 0.3, v.headPos[2] + 0.08], [0.6, 0, sx * -0.3]);
+      for (const [sy, sz] of [[0.16, 0.24], [-0.04, -0.02], [0.12, -0.3]] as [number, number][])
+        caixaBonita(group, [0.03, 0.11, 0.11], '#fff7ed', [sx * (v.body[0] / 2 + 0.01), bodyY + sy, sz]);
+    }
+    caixaBonita(group, [0.12, 0.22, 0.08], '#fff7ed', [0, bodyY + 0.1, -v.body[2] / 2 - 0.08]);
+  } else if (kind === 'loboGuara') {
+    // Lobo-guará: orelhão, focinho preto comprido, juba e ponta do rabo branca.
+    for (const sx of [-1, 1]) caixaBonita(group, [0.07, 0.2, 0.04], '#f9a8d4', [sx * 0.1, topoCabeca + 0.08, v.headPos[2] + 0.04]);
+    caixaBonita(group, [0.18, 0.16, 0.3], '#1c1917', [0, v.headPos[1] - 0.08, faceZ + 0.1]);
+    caixaBonita(group, [0.1, 0.34, 0.1], '#fff7ed', [0, bodyY + 0.02, -v.body[2] / 2 - 0.44], [-0.4, 0, 0]);
+  } else if (kind === 'tamandua') {
+    // Tamanduá-bandeira: focinho tubo, faixa preta no ombro, garras e rabão peludo.
+    caixaBonita(group, [0.16, 0.16, 0.55], '#a8a29e', [0, v.headPos[1] - 0.06, faceZ + 0.24]);
+    caixaBonita(group, [0.12, 0.12, 0.12], '#1c1917', [0, v.headPos[1] - 0.06, faceZ + 0.52]);
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.03, 0.42, 0.16], '#1c1917', [sx * (v.body[0] / 2 + 0.01), bodyY + 0.02, 0.28], [0.5, 0, 0]);
+      caixaBonita(group, [0.05, 0.16, 0.05], '#fff7ed', [sx * 0.18, 0.08, v.body[2] / 2 - 0.02], [0.5, 0, 0]);
+    }
+    caixaBonita(group, [0.34, 0.5, 0.85], '#57534e', [0, bodyY + 0.18, -v.body[2] / 2 - 0.42], [0.35, 0, 0]);
+  } else if (kind === 'anta') {
+    // Anta: trombinha curta, crina preta, orelha com ponta branca e corpo robusto.
+    caixaBonita(group, [0.2, 0.34, 0.24], '#292524', [0, v.headPos[1] - 0.18, faceZ + 0.1], [0.45, 0, 0]);
+    caixaBonita(group, [0.14, 0.1, 0.14], '#57534e', [0, v.headPos[1] - 0.34, faceZ + 0.2]);
+    for (const sx of [-1, 1]) caixaBonita(group, [0.09, 0.07, 0.05], '#ffffff', [sx * 0.1, topoCabeca + 0.05, v.headPos[2]]);
+    caixaBonita(group, [0.1, 0.3, 0.8], '#1c1917', [0, bodyY + v.body[1] / 2 + 0.08, 0.08]);
+  }
 
   const legs: THREE.Mesh[] = [];
   const legGeo = new THREE.BoxGeometry(...v.legSize);
@@ -2517,7 +2578,7 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
   const grupoExterno = new THREE.Group();
   group.scale.setScalar(ANIMAL_TAMANHO[kind].escala);
   grupoExterno.add(group);
-  return { group: grupoExterno, legs };
+  return { group: grupoExterno, legs, asas };
 }
 
 // ============================================================================

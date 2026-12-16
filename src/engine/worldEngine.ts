@@ -1038,6 +1038,8 @@ export class BrasilWorldEngine {
     yaw: number;
     angle: number;
     dir: number;
+    susto: number;
+    mortoTimer: number;
   }[] = [];
   private jacares: {
     rig: ReturnType<typeof createJacareModel>;
@@ -1050,6 +1052,7 @@ export class BrasilWorldEngine {
     yaw: number;
     angle: number;
     dir: number;
+    ataqueCd: number;
   }[] = [];
   // Animais do mundo (porco, macaco, galinha, cavalo, ovelha, vaca,
   // burro, cachorro, gato, pato, cabra, onça) — mesmo passeio manso das
@@ -1091,6 +1094,9 @@ export class BrasilWorldEngine {
     // Animal ambiente: nasce ao redor do jogador pelo mundo todo
     // (igual mob passivo do Minecraft) e some quando fica longe.
     ambiente: boolean;
+    estado: string;
+    estadoTimer: number;
+    alturaExtra: number;
   }[] = [];
   // Montaria atual (cavalo/burro): controlado só domado+selado; sem
   // domar, ele empina e derruba depois de uns segundos (doma igual
@@ -2162,6 +2168,8 @@ export class BrasilWorldEngine {
         yaw: 0,
         angle: idx * 1.7,
         dir: 1,
+        susto: 0,
+        mortoTimer: 0,
       });
     });
 
@@ -2182,6 +2190,7 @@ export class BrasilWorldEngine {
         yaw: 0,
         angle: idx * 1.7,
         dir: 1,
+        ataqueCd: 0,
       });
     });
 
@@ -2233,6 +2242,9 @@ export class BrasilWorldEngine {
         selaMesh: null,
         coleiraMesh: null,
         ambiente: false,
+        estado: 'passeio',
+        estadoTimer: Math.random() * 4,
+        alturaExtra: 0,
       });
       // Domado/sela/coleira salvos entram no init (worldId só é
       // conhecido lá) — ver aplicarPetsSalvos.
@@ -8876,15 +8888,15 @@ export class BrasilWorldEngine {
       const tipos: Record<string, AnimalKind[]> = {
         vila: ['galinha', 'porco', 'ovelha', 'cachorro', 'gato', 'vaca'],
         praia: ['galinha', 'pato', 'cachorro', 'porco'],
-        amazonia: ['macaco', 'onca', 'galinha', 'porco', 'pato'],
-        'mata-atlantica': ['macaco', 'galinha', 'porco', 'cachorro', 'pato'],
-        pampa: ['cavalo', 'vaca', 'ovelha', 'cabra', 'burro'],
-        cerrado: ['cavalo', 'vaca', 'ovelha', 'cabra', 'galinha'],
+        amazonia: ['macaco', 'onca', 'arara', 'tucano', 'veado', 'anta', 'tamandua', 'galinha'],
+        'mata-atlantica': ['macaco', 'arara', 'tucano', 'veado', 'galinha', 'pato'],
+        pampa: ['veado', 'loboGuara', 'cavalo', 'vaca', 'ovelha', 'cabra'],
+        cerrado: ['loboGuara', 'tamandua', 'veado', 'cavalo', 'vaca', 'ovelha', 'cabra'],
         serra: ['cabra', 'ovelha', 'burro', 'cavalo'],
         sertao: ['cabra', 'cabra', 'burro', 'galinha'],
         caatinga: ['cabra', 'cabra', 'burro', 'galinha'],
         deserto: ['cabra', 'burro'],
-        pantanal: ['pato', 'porco', 'cavalo', 'vaca', 'galinha'],
+        pantanal: ['anta', 'arara', 'tucano', 'veado', 'onca', 'pato', 'cavalo'],
         vulcao: ['cabra', 'burro'],
       };
       const lista = tipos[bioma] ?? tipos.cerrado;
@@ -8925,6 +8937,9 @@ export class BrasilWorldEngine {
         selaMesh: null,
         coleiraMesh: null,
         ambiente: true,
+        estado: 'passeio',
+        estadoTimer: Math.random() * 4,
+        alturaExtra: 0,
       });
       nascer -= 1;
     }
@@ -14851,17 +14866,42 @@ export class BrasilWorldEngine {
         cap.rig.group.visible = false;
         continue;
       }
+      if (cap.mortoTimer > 0) {
+        cap.mortoTimer -= stepDt;
+        cap.rig.group.visible = false;
+        if (cap.mortoTimer <= 0) { cap.x = cap.homeX; cap.z = cap.homeZ; cap.y = cap.homeY; }
+        continue;
+      }
       cap.rig.group.visible = true;
       this.sombraRigPorDistancia(cap.rig.group, Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z));
       // Longe do jogador, atualiza 1 em cada 3 frames (escalonado).
       if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > 24 && (this.frameContador + i) % 4 !== 0) continue;
-      const nextAngle = cap.angle + stepDt * 0.42 * cap.dir;
-      const nx = cap.homeX + Math.cos(nextAngle) * 2.6;
-      const nz = cap.homeZ + Math.sin(nextAngle * 0.85) * 2.2;
+      // Comportamento: grupo junto; assustou (jogador perto ou onça
+      // caçando), corre pra água da casa e boia até acalmar.
+      cap.susto = Math.max(0, cap.susto - stepDt);
+      const oncaPerto = this.animals.some((a) => a.kind === 'onca' && !a.morto && Math.hypot(a.x - cap.x, a.z - cap.z) < 13);
+      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) < 6.5 || oncaPerto) cap.susto = 3;
+      let nx: number; let nz: number;
+      if (cap.susto > 0) {
+        const dl = Math.max(0.1, Math.hypot(cap.homeX - cap.x, cap.homeZ - cap.z));
+        nx = cap.x + ((cap.homeX - cap.x) / dl) * 3.1 * stepDt;
+        nz = cap.z + ((cap.homeZ - cap.z) / dl) * 3.1 * stepDt;
+        if (dl < 0.6) { nx = cap.x; nz = cap.z; }
+      } else {
+        // Coesão do grupo: puxa pro centro das capivaras vizinhas.
+        let cx = 0; let cz = 0; let cn = 0;
+        for (const outra of this.capybaras) {
+          if (outra !== cap && outra.mortoTimer <= 0 && Math.hypot(outra.x - cap.x, outra.z - cap.z) < 22) { cx += outra.x; cz += outra.z; cn += 1; }
+        }
+        const nextAngle = cap.angle + stepDt * 0.42 * cap.dir;
+        nx = cap.homeX + Math.cos(nextAngle) * 2.6;
+        nz = cap.homeZ + Math.sin(nextAngle * 0.85) * 2.2;
+        if (cn > 0) { nx = nx * 0.6 + (cx / cn) * 0.4; nz = nz * 0.6 + (cz / cn) * 0.4; }
+        cap.angle = nextAngle;
+      }
       const stepY = this.tryEntityStepY(nx, nz, cap.y, cap.homeY, 0.32, { atualX: cap.x, atualZ: cap.z, modoAgua: 'boiar' });
       if (stepY !== null) {
-        cap.angle = nextAngle;
-        cap.yaw = Math.atan2(nx - cap.x, nz - cap.z);
+        if (Math.hypot(nx - cap.x, nz - cap.z) > 0.001) cap.yaw = Math.atan2(nx - cap.x, nz - cap.z);
         cap.x = nx;
         cap.z = nz;
         cap.y = stepY;
@@ -14887,13 +14927,31 @@ export class BrasilWorldEngine {
       jac.rig.group.visible = true;
       this.sombraRigPorDistancia(jac.rig.group, Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z));
       if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > 24 && (this.frameContador + i) % 4 !== 0) continue;
-      const nextAngle = jac.angle + stepDt * 0.42 * 0.5 * jac.dir;
-      const nx = jac.homeX + Math.cos(nextAngle) * 3.2;
-      const nz = jac.homeZ + Math.sin(nextAngle * 0.85) * 2.6;
+      // Comportamento: fica paradão tomando sol na margem; chegou
+      // perto demais, dá o bote e morde. Longe, quase não se mexe.
+      jac.ataqueCd = Math.max(0, jac.ataqueCd - stepDt);
+      const distJac = Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z);
+      let nx: number; let nz: number;
+      if (distJac < 4.2 && !this.creativeMode && !this.modoEspectador) {
+        const dl = Math.max(0.1, distJac);
+        nx = jac.x + ((this.pos.x - jac.x) / dl) * 3.4 * stepDt;
+        nz = jac.z + ((this.pos.z - jac.z) / dl) * 3.4 * stepDt;
+        if (distJac < 1.7 && jac.ataqueCd <= 0) {
+          jac.ataqueCd = 1.4;
+          this.applyPlayerDamage(3, 'O jacaré te mordeu na margem!');
+          this.callbacks.onPlayerStatusMsg?.('🐊 O jacaré deu o bote! Sai da margem dele!');
+        }
+      } else if (Math.sin(elapsed * 0.11 + i * 2.3) > 0.25) {
+        const nextAngle = jac.angle + stepDt * 0.1 * jac.dir;
+        jac.angle = nextAngle;
+        nx = jac.homeX + Math.cos(nextAngle) * 3.2;
+        nz = jac.homeZ + Math.sin(nextAngle * 0.85) * 2.6;
+      } else {
+        nx = jac.x; nz = jac.z; // paradão no sol
+      }
       const stepY = this.tryEntityStepY(nx, nz, jac.y, jac.homeY, 0.32, { atualX: jac.x, atualZ: jac.z, modoAgua: 'boiar' });
       if (stepY !== null) {
-        jac.angle = nextAngle;
-        jac.yaw = Math.atan2(nx - jac.x, nz - jac.z);
+        if (Math.hypot(nx - jac.x, nz - jac.z) > 0.001) jac.yaw = Math.atan2(nx - jac.x, nz - jac.z);
         jac.x = nx;
         jac.z = nz;
         jac.y = stepY;
@@ -15001,6 +15059,116 @@ export class BrasilWorldEngine {
           alvoX = this.pos.x; alvoZ = this.pos.z;
           velocidade = distJogador > 9 ? 6.2 : 4.3;
         }
+      } else if (!an.domado && ['onca','arara','tucano','veado','loboGuara','tamandua','anta','macaco'].includes(an.kind)) {
+        // ===== Comportamento de verdade (animais-vivos) =====
+        const hora = this.getTimeOfDay();
+        const ehDia = hora > 0.3 && hora < 0.78;
+        const infoMao = getItemInfo(this.heldBlock);
+        const jogadorArmado = infoMao?.kind === 'sword' || infoMao?.kind === 'axe';
+        an.estadoTimer -= stepDt;
+        an.alturaExtra = Math.max(0, an.alturaExtra - stepDt * 2.2);
+        const ficar = () => { alvoX = an.x; alvoZ = an.z; velocidade = 0.01; };
+        const fugirDe = (fx: number, fz: number, vel: number) => {
+          const dl = Math.max(0.1, Math.hypot(an.x - fx, an.z - fz));
+          alvoX = an.x + ((an.x - fx) / dl) * 6;
+          alvoZ = an.z + ((an.z - fz) / dl) * 6;
+          velocidade = vel;
+        };
+        if (an.kind === 'onca') {
+          // Caça capivara/veado: espreita agachada e lenta, perto
+          // dispara. Foge de jogador armado; encurralada, ataca.
+          let presaX = 0; let presaZ = 0; let presaDist = 999; let presaCap: (typeof this.capybaras)[number] | null = null; let presaVeado: (typeof this.animals)[number] | null = null;
+          for (const cap of this.capybaras) {
+            if (cap.mortoTimer > 0) continue;
+            const d = Math.hypot(cap.x - an.x, cap.z - an.z);
+            if (d < presaDist) { presaDist = d; presaX = cap.x; presaZ = cap.z; presaCap = cap; presaVeado = null; }
+          }
+          for (const outro of this.animals) {
+            if (outro.kind !== 'veado' || outro.morto) continue;
+            const d = Math.hypot(outro.x - an.x, outro.z - an.z);
+            if (d < presaDist) { presaDist = d; presaX = outro.x; presaZ = outro.z; presaVeado = outro; presaCap = null; }
+          }
+          if (jogadorArmado && distJogador < 14 && an.hp > 8) {
+            an.estado = 'fugindo'; fugirDe(this.pos.x, this.pos.z, 5.4);
+          } else if (an.hp <= 8 && distJogador < 5.5 && !this.creativeMode && !this.modoEspectador) {
+            an.estado = 'encurralada'; alvoX = this.pos.x; alvoZ = this.pos.z; velocidade = 5.0;
+            an.ataqueCd -= stepDt;
+            if (distJogador < 1.6 && an.ataqueCd <= 0) {
+              an.ataqueCd = 1.1;
+              this.applyPlayerDamage(4, 'A onça encurralada te atacou!');
+              this.callbacks.onPlayerStatusMsg?.('🐆 A onça encurralada atacou! Deixa ela fugir!');
+            }
+          } else if (presaDist < 30) {
+            alvoX = presaX; alvoZ = presaZ;
+            if (presaDist > 7) { an.estado = 'espreitando'; velocidade = 1.15; }
+            else { an.estado = 'cacando'; velocidade = 5.6; }
+            if (presaDist < 1.3) {
+              if (presaCap) { presaCap.mortoTimer = 70; presaCap.rig.group.visible = false; }
+              if (presaVeado) { presaVeado.hp -= 7; presaVeado.fleeTimer = 3; presaVeado.fleeX = presaVeado.x - an.x; presaVeado.fleeZ = presaVeado.z - an.z; if (presaVeado.hp <= 0) this.atacarAnimal(presaVeado, 99); }
+              an.estado = 'comeu'; an.estadoTimer = 8;
+            }
+          } else if (an.estado === 'comeu' && an.estadoTimer > 0) { ficar(); }
+          else { an.estado = 'passeio'; }
+        } else if (an.kind === 'arara' || an.kind === 'tucano') {
+          // Voa entre árvores: pousa, voa em círculo alto, foge voando.
+          if (distJogador < 6) {
+            an.estado = 'voando'; an.estadoTimer = Math.max(an.estadoTimer, 4);
+            fugirDe(this.pos.x, this.pos.z, 6.4); an.alturaExtra = 4.5;
+          } else if (an.estadoTimer <= 0) {
+            an.estado = an.estado === 'voando' ? 'pousado' : 'voando';
+            an.estadoTimer = an.estado === 'voando' ? 6 + Math.random() * 5 : 5 + Math.random() * 6;
+          }
+          if (an.estado === 'voando') {
+            an.alturaExtra = 3.6 + Math.sin(elapsed * 1.3 + i) * 0.7;
+            const a = elapsed * 0.35 + i * 1.7;
+            alvoX = an.homeX + Math.cos(a) * behavior.radius;
+            alvoZ = an.homeZ + Math.sin(a) * behavior.radius;
+            velocidade = 5.2;
+          } else { an.alturaExtra = 2.3; ficar(); }
+        } else if (an.kind === 'macaco') {
+          // Pula de galho em galho: saltos com altura, foge pra cima.
+          const onca = this.animals.some((a) => a.kind === 'onca' && !a.morto && Math.hypot(a.x - an.x, a.z - an.z) < 11);
+          if (distJogador < 5 || onca) { fugirDe(this.pos.x, this.pos.z, 4.6); an.alturaExtra = 1.6; }
+          else {
+            an.alturaExtra = Math.abs(Math.sin(elapsed * 3.4 + i * 2)) * 0.85;
+            const a = elapsed * 0.22 + i * 2.1;
+            alvoX = an.homeX + Math.cos(a) * behavior.radius;
+            alvoZ = an.homeZ + Math.sin(a) * behavior.radius;
+            velocidade = 2.6;
+          }
+        } else if (an.kind === 'veado') {
+          const onca = this.animals.find((a) => a.kind === 'onca' && !a.morto && Math.hypot(a.x - an.x, a.z - an.z) < 16);
+          if (onca) { an.estado = 'fugindo'; fugirDe(onca.x, onca.z, 6.0); an.alturaExtra = Math.abs(Math.sin(elapsed * 7 + i)) * 0.35; }
+          else if (distJogador < 8) { an.estado = 'fugindo'; fugirDe(this.pos.x, this.pos.z, 5.4); }
+          else if (Math.sin(elapsed * 0.13 + i * 3.1) > 0.55) { an.estado = 'pastando'; ficar(); }
+          else an.estado = 'passeio';
+        } else if (an.kind === 'loboGuara' || an.kind === 'tamandua' || an.kind === 'anta') {
+          // Rotina: lobo e tamanduá são da noite/entardecer (dormem de
+          // dia), anta descansa no sol forte e vai pra água.
+          const dormindo = an.kind === 'anta' ? (hora > 0.5 && hora < 0.68) : ehDia;
+          if (dormindo && distJogador > 7) { an.estado = 'dormindo'; ficar(); }
+          else if (distJogador < 6) { an.estado = 'fugindo'; fugirDe(this.pos.x, this.pos.z, an.kind === 'loboGuara' ? 5.2 : 3.4); }
+          else if (an.kind === 'tamandua' && Math.sin(elapsed * 0.17 + i * 2.7) > 0.35) {
+            an.estado = 'farejando'; ficar(); // para e fareja formigueiro
+          } else if (an.kind === 'anta') {
+            an.estado = 'agua'; alvoX = an.homeX; alvoZ = an.homeZ; velocidade = 1.1;
+            if (Math.hypot(an.homeX - an.x, an.homeZ - an.z) < 1.2) ficar();
+          } else if (an.kind === 'loboGuara') {
+            an.estado = 'trotando';
+            const a = elapsed * 0.16 + i * 2.4;
+            alvoX = an.homeX + Math.cos(a) * behavior.radius;
+            alvoZ = an.homeZ + Math.sin(a) * behavior.radius;
+            velocidade = 2.9;
+          } else an.estado = 'passeio';
+        }
+        if (alvoX === null && an.estado === 'passeio') {
+          // Passeio normal em volta de casa (mesmo do resto).
+          const a = an.angle + stepDt * behavior.speed * an.dir;
+          an.angle = a;
+          alvoX = an.homeX + Math.cos(a) * behavior.radius;
+          alvoZ = an.homeZ + Math.sin(a * 0.85) * behavior.radius * 0.85;
+          velocidade = behavior.speed * 1.6;
+        }
       } else if (an.fleeTimer > 0 && !an.domado) {
         an.fleeTimer -= stepDt;
         const fl = Math.max(0.1, Math.hypot(an.fleeX, an.fleeZ));
@@ -15031,8 +15199,8 @@ export class BrasilWorldEngine {
         // Física: pato boia, pet/fugindo nada atrás, o resto desvia
         // da margem. Parede/cerca/porta barram; encostado, desliza
         // pelo eixo livre em vez de atravessar ou ficar preso.
-        const modoAgua = an.kind === 'pato' ? 'boiar' as const
-          : ehPetDomado || an.fleeTimer > 0 ? 'nadar' as const
+        const modoAgua = an.kind === 'pato' || an.kind === 'anta' ? 'boiar' as const
+          : ehPetDomado || an.fleeTimer > 0 || an.kind === 'onca' ? 'nadar' as const
           : 'evitar' as const;
         const optsPasso = { atualX: an.x, atualZ: an.z, modoAgua, segueAlvo: true };
         const barrado = this.animalBarradoPorCerca(nx, nz, an.y, dx / dl, dz / dl, raioAnimal);
@@ -15081,14 +15249,20 @@ export class BrasilWorldEngine {
           an.dir *= -1;
         }
       }
-      an.rig.group.position.set(an.x, an.y, an.z);
+      an.rig.group.position.set(an.x, an.y + an.alturaExtra, an.z);
       an.rig.group.rotation.y = an.yaw;
       // Pet sentado: corpinho abaixado e inclinado pra trás.
-      an.rig.group.rotation.x = an.sentado ? -0.16 : 0;
+      an.rig.group.rotation.x = an.sentado ? -0.16 : an.estado === 'espreitando' ? 0.14 : 0;
+      const asas = (an.rig as { asas?: THREE.Mesh[] }).asas;
+      if (asas) {
+        const batida = an.estado === 'voando' ? Math.sin(elapsed * 11 + i) * 0.75 : 0.08;
+        if (asas[0]) asas[0].rotation.z = batida;
+        if (asas[1]) asas[1].rotation.z = -batida;
+      }
       // Pisca/pula rapidinho quando apanha.
       const apanhando = performance.now() < an.hitFlashUntil;
       const escalaFlash = apanhando ? 1.12 : 1;
-      an.rig.group.scale.set(escalaFlash, escalaFlash * (an.sentado ? 0.8 : 1), escalaFlash);
+      an.rig.group.scale.set(escalaFlash, escalaFlash * (an.sentado ? 0.8 : an.estado === 'dormindo' ? 0.72 : an.estado === 'espreitando' ? 0.78 : 1), escalaFlash);
       const swing = Math.sin(elapsed * 5.2 + i) * 0.32;
       const legs = an.rig.legs;
       for (let li = 0; li < legs.length; li++) {

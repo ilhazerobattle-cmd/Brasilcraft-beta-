@@ -23,7 +23,13 @@ export type AnimalKind =
   | 'gato'
   | 'pato'
   | 'cabra'
-  | 'onca';
+  | 'onca'
+  | 'arara'
+  | 'tucano'
+  | 'veado'
+  | 'loboGuara'
+  | 'tamandua'
+  | 'anta';
 
 export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   porco: 'Porco',
@@ -38,6 +44,12 @@ export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   pato: 'Pato',
   cabra: 'Cabra',
   onca: 'Onça-pintada',
+  arara: 'Arara-azul',
+  tucano: 'Tucano',
+  veado: 'Veado-campeiro',
+  loboGuara: 'Lobo-guará',
+  tamandua: 'Tamanduá-bandeira',
+  anta: 'Anta',
 };
 
 // Cores de lã das ovelhas (pedido do Gilberto): branca, preta, marrom,
@@ -82,6 +94,12 @@ export const ANIMAL_TAMANHO: Record<AnimalKind, { escala: number; raio: number; 
   pato: { escala: 1.1, raio: 0.27, alturaMira: 0.45 },
   cabra: { escala: 1.45, raio: 0.4, alturaMira: 0.75 }, // ~1,3 com os chifres
   onca: { escala: 1.45, raio: 0.45, alturaMira: 0.7 }, // onça grande e comprida
+  arara: { escala: 1.25, raio: 0.3, alturaMira: 0.55 },
+  tucano: { escala: 1.2, raio: 0.3, alturaMira: 0.55 },
+  veado: { escala: 1.4, raio: 0.42, alturaMira: 0.85 },
+  loboGuara: { escala: 1.45, raio: 0.4, alturaMira: 0.8 }, // perna comprida do cerrado
+  tamandua: { escala: 1.4, raio: 0.44, alturaMira: 0.7 },
+  anta: { escala: 1.55, raio: 0.5, alturaMira: 0.85 },
 };
 
 export interface AnimalSpawn {
@@ -105,6 +123,12 @@ export const ANIMAL_BEHAVIOR: Record<AnimalKind, { speed: number; radius: number
   pato: { speed: 0.4, radius: 2.4 },
   cabra: { speed: 0.5, radius: 3.0 },
   onca: { speed: 0.5, radius: 4.5 },
+  arara: { speed: 0.7, radius: 7 },
+  tucano: { speed: 0.65, radius: 6 },
+  veado: { speed: 0.55, radius: 5 },
+  loboGuara: { speed: 0.7, radius: 7 },
+  tamandua: { speed: 0.38, radius: 4 },
+  anta: { speed: 0.42, radius: 5 },
 };
 
 export const ANIMAL_SPAWNS: AnimalSpawn[] = [
@@ -139,6 +163,14 @@ export const ANIMAL_SPAWNS: AnimalSpawn[] = [
   { id: 'onc-1', kind: 'onca', x: -70, z: -90 },
   { id: 'onc-2', kind: 'onca', x: -45, z: -65 },
   { id: 'gal-5', kind: 'galinha', x: -62, z: -78 },
+  { id: 'ara-1', kind: 'arara', x: -55, z: -75 },
+  { id: 'ara-2', kind: 'arara', x: -82, z: -72 },
+  { id: 'tuc-1', kind: 'tucano', x: -66, z: -58 },
+  { id: 'tuc-2', kind: 'tucano', x: -48, z: -82 },
+  { id: 'vei-1', kind: 'veado', x: -58, z: -84 },
+  { id: 'vei-2', kind: 'veado', x: -74, z: -64 },
+  { id: 'ant-1', kind: 'anta', x: -84, z: -88 },
+  { id: 'tam-1', kind: 'tamandua', x: -42, z: -72 },
   // --- Pampa: cavalo, vaca e ovelha no campo aberto ---
   { id: 'cav-3', kind: 'cavalo', x: 60, z: 60 },
   { id: 'cav-4', kind: 'cavalo', x: 80, z: 80 },
@@ -165,6 +197,14 @@ export const ANIMAL_SPAWNS: AnimalSpawn[] = [
   { id: 'bur-3', kind: 'burro', x: -110, z: 20 },
   { id: 'cab-4', kind: 'cabra', x: -100, z: 8 },
   { id: 'por-5', kind: 'porco', x: -118, z: 26 },
+  // --- Cerrado/Pantanal: bichos novos do Brasil ---
+  { id: 'lob-1', kind: 'loboGuara', x: -34, z: 66 },
+  { id: 'lob-2', kind: 'loboGuara', x: -58, z: 58 },
+  { id: 'tam-2', kind: 'tamandua', x: -46, z: 74 },
+  { id: 'vei-3', kind: 'veado', x: -28, z: 62 },
+  { id: 'ant-2', kind: 'anta', x: 188, z: 176 },
+  { id: 'ara-3', kind: 'arara', x: 196, z: 162 },
+  { id: 'tuc-3', kind: 'tucano', x: 182, z: 188 },
   // --- Cerrado: cavalo e vaca no chapadão ---
   { id: 'cav-5', kind: 'cavalo', x: -40, z: 60 },
   { id: 'vac-5', kind: 'vaca', x: -52, z: 70 },
@@ -203,6 +243,12 @@ export const ANIMAL_HP: Record<AnimalKind, number> = {
   pato: 4,
   cabra: 10,
   onca: 20,
+  arara: 8,
+  tucano: 8,
+  veado: 12,
+  loboGuara: 14,
+  tamandua: 16,
+  anta: 24,
 };
 
 export interface AnimalDrop {
@@ -246,6 +292,18 @@ export const ANIMAL_DROPS: Record<AnimalKind, AnimalDrop[]> = {
     { itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 2, chance: 1 },
     { itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 },
   ],
+  arara: [{ itemId: ITEM_IDS.PENA, min: 1, max: 3, chance: 1 }],
+  tucano: [{ itemId: ITEM_IDS.PENA, min: 1, max: 2, chance: 1 }],
+  veado: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 3, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 },
+  ],
+  loboGuara: [{ itemId: ITEM_IDS.COURO, min: 0, max: 1, chance: 1 }],
+  tamandua: [{ itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 }],
+  anta: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 2, max: 4, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 1 },
+  ],
 };
 
 /** Carne crua -> assada quando o animal morre queimando (fogo/lava/
@@ -275,4 +333,8 @@ export const ANIMAL_ATRACT_FOOD: Partial<Record<AnimalKind, number[]>> = {
   burro: [ITEM_IDS.CENOURA, ITEM_IDS.MILHO],
   cachorro: [ITEM_IDS.BONE, ITEM_IDS.BIFE_CRU],
   gato: [ITEM_IDS.RAW_FISH],
+  arara: [ITEM_IDS.SEMENTE_MILHO, ITEM_IDS.COCO_VERDE],
+  tucano: [ITEM_IDS.SEMENTE_MILHO],
+  veado: [ITEM_IDS.CENOURA, ITEM_IDS.TRIGO],
+  anta: [ITEM_IDS.CENOURA, ITEM_IDS.MILHO],
 };
