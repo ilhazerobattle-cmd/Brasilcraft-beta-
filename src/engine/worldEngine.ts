@@ -1163,6 +1163,11 @@ export class BrasilWorldEngine {
     susto: number;
   }[] = [];
   private mobs: NightMobEntity[] = [];
+  // Fisica na agua dos mobs (pedido do Gilberto 16/12: nada de mob
+  // flutuando nela): velocidade vertical de cada entidade na agua
+  // (empuxo/gravidade), guardada fora das entidades pra nao mexer
+  // nos tipos nem no save.
+  private aguaVyPorEntidade = new WeakMap<object, number>();
   private flechas: FlechaEntity[] = [];
   private mobSpawnTimer = 2.5;
   // Pirata e Cristal: capitão fantasma, cidade fantasma e meteoros.
@@ -9115,6 +9120,203 @@ export class BrasilWorldEngine {
   }
 
   /**
+   * Superficie REAL da agua nesta coluna perto de refY (topo visual do
+   * bloco de agua mais alto, contando o nivel do fluido escorrendo),
+   * ou null se nao tem agua. Antes o passo do mob usava altura fixa
+   * do nivel do mar (WATER_LEVEL+0,45/+0,2): em rio/lagoa/piscina em
+   * outra altura o mob ficava flutuando acima da agua ou afundado, e
+   * parado sobre a agua ele nunca caia (sem gravidade).
+   */
+  private superficieAguaEm(x: number, z: number, refY: number): number | null {
+    const bx = Math.floor(x);
+    const bz = Math.floor(z);
+    const topo = Math.floor(refY) + 3;
+    for (let y = topo; y >= Math.floor(refY) - 10; y--) {
+      const b = this.getBlockAtSemGerar(bx, y, bz);
+      if (b === BLOCK_IDS.WATER) {
+        if (this.getBlockAtSemGerar(bx, y + 1, bz) === BLOCK_IDS.WATER) continue;
+        const cel = this.fluidCells.get(`${bx},${y},${bz}`);
+        const nivel = cel && cel.id === BLOCK_IDS.WATER ? cel.nivel : 0;
+        return y + (nivel >= 8 ? 1 : 0.86 - Math.min(7, Math.max(0, nivel)) * 0.107);
+      }
+      // Bloco solido acima da agua (ponte/telhado): nao e superficie
+      // livre pra boiar; continua procurando so se estiver abaixo
+      // dos pes (mob dentro da agua sob a ponte).
+      if (y > Math.floor(refY) && BLOCK_DEFS[b]?.solid) return null;
+    }
+    return null;
+  }
+
+  /** Correnteza da agua escorrendo neste ponto (empurra o mob). */
+  private correntezaAgua(x: number, y: number, z: number): { vx: number; vz: number } {
+    const bx = Math.floor(x);
+    const bz = Math.floor(z);
+    const by = Math.floor(y + 0.4);
+    const cel = this.fluidCells.get(`${bx},${by},${bz}`);
+    if (!cel || cel.id !== BLOCK_IDS.WATER) return { vx: 0, vz: 0 };
+    if (cel.caindo) return { vx: 0, vz: 0 };
+    let vx = 0;
+    let vz = 0;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const viz = this.fluidCells.get(`${bx + dx},${by},${bz + dz}`);
+      const blocoViz = this.getBlockAtSemGerar(bx + dx, by, bz + dz);
+      const abaixoViz = this.getBlockAtSemGerar(bx + dx, by - 1, bz + dz);
+      if (blocoViz === BLOCK_IDS.WATER) {
+        // Agua corre da fonte (nivel baixo) pro nivel alto.
+        const nivelViz = viz && viz.id === BLOCK_IDS.WATER ? viz.nivel : 0;
+        const forca = Math.max(0, nivelViz - cel.nivel) * 0.45;
+        vx += dx * forca;
+        vz += dz * forca;
+      } else if (!BLOCK_DEFS[blocoViz]?.solid && !BLOCK_DEFS[abaixoViz]?.solid && abaixoViz !== BLOCK_IDS.WATER) {
+        // Beirada com queda: a correnteza puxa pra borda.
+        vx += dx * 0.9;
+        vz += dz * 0.9;
+      }
+    }
+    const m = Math.hypot(vx, vz);
+    if (m > 1.6) { vx = (vx / m) * 1.6; vz = (vz / m) * 1.6; }
+    return { vx, vz };
+  }
+
+  /**
+   * Fisica na agua de UMA entidade (animal, capivara, jacare, NPC,
+   * guardiao, mob da noite): gravidade ate cair na agua, empuxo com
+   * mola ate a altura de nado (pes submersao abaixo da superficie,
+   * corpo dentro da agua e cabeca fora), balanco das ondinhas e
+   * correnteza empurrando. Devolve true se esta na agua.
+   */
+  private aplicarFisicaAguaEntidade(
+    ent: { x: number; y: number; z: number },
+    dt: number,
+    elapsed: number,
+    submersao: number,
+    fase: number,
+  ): boolean {
+    const superficie = this.superficieAguaEm(ent.x, ent.z, ent.y);
+    if (superficie === null) {
+      this.aguaVyPorEntidade.delete(ent);
+      return false;
+    }
+    let vy = this.aguaVyPorEntidade.get(ent) ?? 0;
+    const passo = Math.min(dt, 0.1);
+    if (ent.y > superficie + 0.35) {
+      // Acima da agua (caiu de margem/ponte/knockback): gravidade de
+      // verdade ate mergulhar — nada de ficar flutuando sobre ela.
+      // So cai se nao tem chao solido entre ele e a agua.
+      const chao = this.getWalkableGroundYStrict(ent.x, ent.z, ent.y);
+      if (chao !== null && chao > superficie + 0.1 && ent.y <= chao + 0.05) {
+        this.aguaVyPorEntidade.delete(ent);
+        return false;
+      }
+      vy = Math.max(-9, vy - 20 * passo);
+      ent.y += vy * passo;
+      if (ent.y <= superficie - submersao + 0.25) {
+        // Mergulhou: a agua freia a queda (resistencia) e o empuxo
+        // assume no proximo passo.
+        vy *= 0.25;
+        ent.y = Math.max(ent.y, superficie - submersao - 0.35);
+      }
+      this.aguaVyPorEntidade.set(ent, vy);
+      return ent.y <= superficie + 0.35;
+    }
+    // Dentro da agua: mola do empuxo ate a altura de nado + balanco.
+    const alvoY = superficie - submersao + Math.sin(elapsed * 2.1 + fase) * 0.055;
+    vy += ((alvoY - ent.y) * 16 - vy * 7) * passo;
+    vy = Math.max(-3.2, Math.min(3.2, vy));
+    ent.y += vy * passo;
+    // Nunca afunda sem parar nem sobe pra cima da superficie.
+    ent.y = Math.max(superficie - submersao - 0.45, Math.min(superficie - submersao + 0.3, ent.y));
+    this.aguaVyPorEntidade.set(ent, vy);
+    // Correnteza empurra (agua escorrendo), sem atravessar parede.
+    const cor = this.correntezaAgua(ent.x, ent.y, ent.z);
+    if (cor.vx !== 0 || cor.vz !== 0) {
+      const nx = ent.x + cor.vx * passo;
+      const nz = ent.z + cor.vz * passo;
+      const livre = (px: number, pz: number) =>
+        !this.isSolidAtSemGerar(Math.floor(px), Math.floor(ent.y + 0.4), Math.floor(pz)) &&
+        !this.isSolidAtSemGerar(Math.floor(px), Math.floor(ent.y + 1.1), Math.floor(pz));
+      if (livre(nx, ent.z)) ent.x = nx;
+      if (livre(ent.x, nz)) ent.z = nz;
+    }
+    return true;
+  }
+
+  /**
+   * Pos-passo de fisica na agua de todos os mobs, depois dos updates
+   * de IA (que decidem pra onde ir): quem esta na agua boia/nada na
+   * altura certa com balanco, quem caiu nela mergulha e sobe, e a
+   * correnteza empurra. Aquaticos ja nadam na profundidade deles
+   * (so o teto da superficie e garantido aqui). Custo: uma varredura
+   * curta de coluna por entidade perto do jogador (culling igual).
+   */
+  private aplicarFisicaAguaNosMobs(dt: number, elapsed: number) {
+    if (this.dimension !== 'overworld') return;
+    const perto = (x: number, z: number) =>
+      Math.hypot(this.pos.x - x, this.pos.z - z) <= this.distanciaCulling;
+    for (let i = 0; i < this.animals.length; i++) {
+      const an = this.animals[i];
+      if (an.morto || !perto(an.x, an.z)) continue;
+      if (this.montadoEm === an && this.montariaControlada) continue;
+      if (an.estado === 'voando') continue;
+      const sub = an.kind === 'pato' ? 0.38
+        : an.kind === 'hipopotamo' ? 0.95
+        : an.kind === 'anta' || an.kind === 'elefante' || an.kind === 'girafa' ? 0.85
+        : an.kind === 'crocodilo' ? 0.5
+        : 0.66;
+      if (this.aplicarFisicaAguaEntidade(an, dt, elapsed, sub, i * 1.7)) {
+        an.alturaExtra = 0;
+        an.rig.group.position.set(an.x, an.y, an.z);
+      }
+    }
+    for (let i = 0; i < this.capybaras.length; i++) {
+      const cap = this.capybaras[i];
+      if (cap.mortoTimer > 0 || !perto(cap.x, cap.z)) continue;
+      if (this.aplicarFisicaAguaEntidade(cap, dt, elapsed, 0.5, i * 2.3)) {
+        cap.rig.group.position.set(cap.x, cap.y, cap.z);
+      }
+    }
+    for (let i = 0; i < this.jacares.length; i++) {
+      const jac = this.jacares[i];
+      if (!perto(jac.x, jac.z)) continue;
+      if (this.aplicarFisicaAguaEntidade(jac, dt, elapsed, 0.48, i * 1.3)) {
+        jac.rig.group.position.set(jac.x, jac.y, jac.z);
+      }
+    }
+    for (let i = 0; i < this.npcs.length; i++) {
+      const npc = this.npcs[i];
+      if (!perto(npc.x, npc.z)) continue;
+      // Aldeao que caiu na agua nada com a cabeca fora (nao afunda
+      // nem anda sobre a superficie).
+      if (this.aplicarFisicaAguaEntidade(npc, dt, elapsed, 0.78, i * 1.1)) {
+        npc.rig.group.position.set(npc.x, npc.y, npc.z);
+      }
+    }
+    for (let i = 0; i < this.guardioes.length; i++) {
+      const g = this.guardioes[i];
+      if (!perto(g.x, g.z)) continue;
+      if (this.aplicarFisicaAguaEntidade(g, dt, elapsed, 0.8, i * 1.9)) {
+        g.rig.group.position.set(g.x, g.y, g.z);
+      }
+    }
+    for (let i = 0; i < this.bauGuardioes.length; i++) {
+      const g = this.bauGuardioes[i];
+      if (!perto(g.x, g.z)) continue;
+      if (this.aplicarFisicaAguaEntidade(g, dt, elapsed, 0.95, i * 2.7)) {
+        g.rig.group.position.set(g.x, g.y, g.z);
+      }
+    }
+    for (let i = 0; i < this.mobs.length; i++) {
+      const m = this.mobs[i];
+      if (!perto(m.x, m.z)) continue;
+      // Vultrox e bosses voam/flutuam por design; o resto nada.
+      if (m.kind === 'vultrox' || m.kind === 'boss' || m.kind === 'finalboss' || m.kind === 'goldboss') continue;
+      if (this.aplicarFisicaAguaEntidade(m, dt, elapsed, 0.78, i * 1.5)) {
+        m.rig.group.position.set(m.x, m.y, m.z);
+      }
+    }
+  }
+
+  /**
    * Física do animal/mob/NPC ao dar um passo para (nx, nz): devolve a
    * altura dos pés no destino, ou null se não pode ir — parede, cerca,
    * portão, porta fechada, buraco fundo ou água (conforme o modo).
@@ -9140,15 +9342,19 @@ export class BrasilWorldEngine {
       segueAlvo?: boolean;
     },
   ): number | null {
-    const modoAgua = opts?.modoAgua ?? 'evitar';
     const jaNaAgua =
       opts?.atualX !== undefined && opts?.atualZ !== undefined
         ? this.aguaNosPes(opts.atualX, currentY, opts.atualZ)
         : currentY <= WATER_LEVEL + 0.5;
+    // Quem ja caiu na agua NADA (mesmo animal de terra/NPC): sem isso
+    // ele ficava preso/flutuando sem conseguir sair pra margem.
+    const modoAgua = jaNaAgua ? 'nadar' : (opts?.modoAgua ?? 'evitar');
     // Água funda não tem chão perto: quem boia/nada (ou já caiu na
-    // água) atravessa nadando na altura da superfície, com o corpo
-    // dentro da água — mas parede/cerca/porta continuam barrando.
-    const pesNaAgua = modoAgua === 'boiar' ? WATER_LEVEL + 0.45 : WATER_LEVEL + 0.2;
+    // água) atravessa nadando na altura da superfície REAL daquela
+    // agua (rio/lagoa/mar), com o corpo dentro dela — mas
+    // parede/cerca/porta continuam barrando.
+    const superficieDestino = this.superficieAguaEm(nx, nz, currentY);
+    const pesNaAgua = (superficieDestino ?? WATER_LEVEL + 0.86) - (modoAgua === 'boiar' ? 0.41 : 0.66);
     if (
       (modoAgua !== 'evitar' || jaNaAgua) &&
       (this.aguaNosPes(nx, pesNaAgua, nz) || this.aguaNosPes(nx, currentY, nz))
@@ -9182,7 +9388,11 @@ export class BrasilWorldEngine {
 
     const centerY = this.getWalkableGroundYStrict(nx, nz, currentY);
     if (centerY === null) return null;
-    if (Math.abs(centerY - currentY) > 1.05 && centerY > currentY) return null;
+    // Saindo da agua pra margem, o mob sobe a beirada igual ao
+    // jogador pulando na agua (ate ~1,65): sem isso ele ficava
+    // preso nadando encostado na margem sem conseguir sair.
+    const subidaMax = jaNaAgua ? 1.65 : 1.05;
+    if (Math.abs(centerY - currentY) > subidaMax && centerY > currentY) return null;
     if (currentY - centerY > 1.65) return null;
     if (!opts?.segueAlvo && Math.abs(centerY - homeY) > 1.55) return null;
 
@@ -9227,19 +9437,18 @@ export class BrasilWorldEngine {
     if (!destinoNaAgua) return centerY;
 
     // Destino com água nos pés: nunca ficar em pé sobre a superfície.
-    const modo = opts?.modoAgua ?? 'evitar';
-    if (modo === 'boiar') {
-      // Boiando: corpo meio dentro da água, cabeça para fora.
-      return Math.max(centerY, WATER_LEVEL + 0.45);
+    // Altura pela superficie REAL daquela agua; no raso (chao perto
+    // da superficie) ele anda no fundo com o corpo na agua.
+    const superficie = this.superficieAguaEm(nx, nz, centerY) ?? WATER_LEVEL + 0.86;
+    if (modoAgua === 'boiar') {
+      return Math.max(centerY, superficie - 0.41);
     }
-    if (modo === 'nadar') {
-      // Nadando: pés bem abaixo da superfície, igual ao jogador.
-      return Math.max(centerY, WATER_LEVEL + 0.2);
+    if (modoAgua === 'nadar') {
+      return Math.max(centerY, superficie - 0.66);
     }
     // 'evitar': vindo da terra, não entra — desvia da margem. Quem já
-    // está dentro foi tratado no caminho de nadar lá em cima.
-    if (!jaNaAgua) return null;
-    return Math.max(centerY, WATER_LEVEL + 0.2);
+    // está dentro virou 'nadar' la em cima.
+    return null;
   }
 
   private canBallOccupy(nx: number, nz: number, floorY: number): boolean {
@@ -14142,6 +14351,9 @@ export class BrasilWorldEngine {
         this.updateGuardioes(dtEnt, elapsed);
         this.updateBauGuardioes(dtEnt, elapsed);
         this.updatePirataCristal(dtEnt, daylight);
+        // Fisica na agua dos mobs (empuxo/balanco/correnteza/queda):
+        // depois da IA decidir o rumo, a agua decide a altura.
+        this.aplicarFisicaAguaNosMobs(dtEnt, elapsed);
       }
       this.updatePlantacoes(dt);
       this.updateServidores(dt, elapsed);
@@ -15370,6 +15582,37 @@ export class BrasilWorldEngine {
         }
       }
 
+      // Animal de terra que caiu na agua: nada pra margem mais
+      // perto em vez de ficar flutuando/preso no meio (quem boia
+      // por natureza — pato/anta/hipopotamo/crocodilo — e predador
+      // que nada atras de presa continua no comportamento normal).
+      const superficieAqui = this.superficieAguaEm(an.x, an.z, an.y);
+      const ehBoiador = an.kind === 'pato' || an.kind === 'anta' || an.kind === 'hipopotamo' || an.kind === 'crocodilo';
+      if (
+        superficieAqui !== null && an.y < superficieAqui + 0.2 && !ehBoiador &&
+        an.kind !== 'onca' && an.kind !== 'leao' && !ehPetDomado && an.fleeTimer <= 0 &&
+        an.estado !== 'voando'
+      ) {
+        let melhor: { x: number; z: number; d: number } | null = null;
+        for (let r = 2; r <= 16 && !melhor; r += 2) {
+          for (let a = 0; a < 12; a++) {
+            const ang = (a / 12) * Math.PI * 2;
+            const mx = an.x + Math.cos(ang) * r;
+            const mz = an.z + Math.sin(ang) * r;
+            const gy = this.getWalkableGroundYStrict(mx, mz, superficieAqui);
+            if (gy !== null && gy > superficieAqui - 0.15 && !this.aguaNosPes(mx, gy, mz)) {
+              const d = Math.hypot(mx - an.x, mz - an.z);
+              if (!melhor || d < melhor.d) melhor = { x: mx, z: mz, d };
+            }
+          }
+        }
+        if (melhor) {
+          alvoX = melhor.x;
+          alvoZ = melhor.z;
+          velocidade = Math.max(velocidade, 3.1);
+          an.estado = 'nadando';
+        }
+      }
       if (alvoX !== null && alvoZ !== null) {
         const dx = alvoX - an.x;
         const dz = alvoZ - an.z;
@@ -15381,7 +15624,7 @@ export class BrasilWorldEngine {
         // da margem. Parede/cerca/porta barram; encostado, desliza
         // pelo eixo livre em vez de atravessar ou ficar preso.
         const modoAgua = an.kind === 'pato' || an.kind === 'anta' || an.kind === 'hipopotamo' ? 'boiar' as const
-          : ehPetDomado || an.fleeTimer > 0 || an.kind === 'onca' || an.kind === 'crocodilo' || an.kind === 'leao' ? 'nadar' as const
+          : ehPetDomado || an.fleeTimer > 0 || an.kind === 'onca' || an.kind === 'crocodilo' || an.kind === 'leao' || an.estado === 'nadando' ? 'nadar' as const
           : 'evitar' as const;
         const optsPasso = { atualX: an.x, atualZ: an.z, modoAgua, segueAlvo: true };
         const barrado = this.animalBarradoPorCerca(nx, nz, an.y, dx / dl, dz / dl, raioAnimal);
@@ -15414,7 +15657,7 @@ export class BrasilWorldEngine {
         const stepY = this.tryEntityStepY(nx, nz, an.y, an.homeY, raioAnimal, {
           atualX: an.x,
           atualZ: an.z,
-          modoAgua: an.kind === 'pato' ? 'boiar' : 'evitar',
+          modoAgua: an.kind === 'pato' || an.kind === 'anta' || an.kind === 'hipopotamo' ? 'boiar' : 'evitar',
         });
         const dlPasseio = Math.max(0.05, Math.hypot(nx - an.x, nz - an.z));
         const barrado = this.animalBarradoPorCerca(
@@ -15518,7 +15761,13 @@ export class BrasilWorldEngine {
       } else if (aq.kind === 'polvo') {
         swimY = Math.max(aq.floorY + 0.45, Math.min(swimY, aq.floorY + 1.1));
       }
-      aq.y = swimY;
+      // Altura suave com empuxo (sem pular de altura num frame) e
+      // teto na superficie: peixe nao flutua acima da agua; so o
+      // golfinho sai no arco do salto e a tartaruga sobe pra
+      // respirar com o casco na superficie.
+      const tetoAgua = aq.kind === 'golfinho' ? WATER_LEVEL + 1.6 : WATER_LEVEL - 0.28;
+      const alvoSwimY = Math.min(swimY, tetoAgua);
+      aq.y += (alvoSwimY - aq.y) * Math.min(1, stepDt * 2.6);
       aq.rig.group.position.set(aq.x, aq.y, aq.z);
       aq.rig.group.rotation.y = aq.yaw;
       aq.rig.group.rotation.x = inclinacao;
