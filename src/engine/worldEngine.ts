@@ -1208,6 +1208,8 @@ export class BrasilWorldEngine {
   // Minecraft de celular (toque rápido continua usando/abindo).
   private toqueQuebrando = false;
   private toqueQuebrarTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Dedo segurando o botão Quebrar do HUD (ver limparEntradasPresas). */
+  private hudQuebrarSegurado = false;
   public menuOpen = false;
   // Setinha do controle Bluetooth nas telas (inventario/mochila/
   // grade/bau/configuracoes), igual ao Minecraft de console.
@@ -1298,6 +1300,8 @@ export class BrasilWorldEngine {
   private ultimaTentativaFixarMouse = 0;
   private saidaMouseProgramaticaAte = 0;
   private cursorEscondidoAplicado = false;
+  /** Última vez que o JS avisou o Android sobre o cursor (reenvio periódico). */
+  private ultimoEnvioCursorNativoEm = 0;
   private ultimoReaplicarCursorEm = 0;
   private cicloMobCaverna = 0;
   private ultimoSinalMouseEm = 0;
@@ -1383,7 +1387,7 @@ export class BrasilWorldEngine {
 
   /** App avisa entrar/sair do mundo: no lobby o mouse e livre nos menus. */
   public setEnteredWorld(on: boolean) {
-    this.limparEntradasPresas();
+    this.limparEntradasPresas(true);
     this.enteredWorld = on;
     if (on) {
       // Entrou no mundo direto (sem abrir Configuracoes com a mao):
@@ -1558,7 +1562,7 @@ export class BrasilWorldEngine {
   public setMenuOpen(on: boolean, fromUserGesture = false) {
     const mudou = this.menuOpen !== on;
     this.menuOpen = on;
-    if (on) this.limparEntradasPresas();
+    if (on) this.limparEntradasPresas(true);
     if (on) {
       this.exitPointerLock();
     } else if (mudou || (fromUserGesture && !this.mousePreso)) {
@@ -1652,9 +1656,15 @@ export class BrasilWorldEngine {
     // e o mouse livre ainda nao religou (era a setinha piscando/
     // ficando na tela depois de menu, morte e dimensao).
     const esconder = Boolean(this.deveCapturarMouse() && this.temMouseOuTeclado());
-    if (!force && esconder === this.cursorEscondidoAplicado) return;
+    // Autocura: se o aviso ao Android se perder (WebView redefine o
+    // icone, ponte ainda nao pronta), reenvia a cada 500 ms enquanto
+    // o cursor deve estar escondido, em vez de confiar so na transicao.
+    const agora = performance.now();
+    const reenviar = esconder && agora - this.ultimoEnvioCursorNativoEm > 500;
+    if (!force && esconder === this.cursorEscondidoAplicado && !reenviar) return;
     this.cursorEscondidoAplicado = esconder;
     document.documentElement.classList.toggle('bc-mouse-sem-cursor', esconder);
+    this.ultimoEnvioCursorNativoEm = agora;
     try { this.ponteAndroid()?.setCursorHidden(esconder); } catch { /* ponte antiga */ }
   }
 
@@ -2109,7 +2119,9 @@ export class BrasilWorldEngine {
     // de conversa ao falar com eles, e jogador de verdade online
     // continua com o nome na cabeca (upsertRemotePlayer).
     for (const profile of BRAZILIAN_NPCS) {
-      const rig = createCharacterModel(profile.name, profile.skin, false);
+      // Excecao pedida pelo Gilberto (16/12): o Neymar do campinho
+      // tem o nome visivel na cabeca. Os outros NPCs continuam sem.
+      const rig = createCharacterModel(profile.name, profile.skin, profile.id === 'npc-pelezinho');
       rig.setHeldBlock(0);
       const gy = this.findSpawnGroundY(profile.homeX, profile.homeZ);
       rig.group.position.set(profile.homeX, gy, profile.homeZ);
@@ -3353,6 +3365,7 @@ export class BrasilWorldEngine {
     if (held) {
       this.tryAttackMob();
     }
+    this.hudQuebrarSegurado = held;
     this.miningHeld = held;
     if (!held && !this.toqueQuebrando) {
       this.mineracaoGracaAte = performance.now() + 450;
@@ -6003,7 +6016,7 @@ export class BrasilWorldEngine {
    *  aberto, HUD desmontado ou na troca de mundo nunca manda o
    *  "soltou" — sem limpar, o estado fica preso e o personagem
    *  pula/anda sozinho pra sempre (bug do pulo, 15/12). */
-  private limparEntradasPresas() {
+  private limparEntradasPresas(forcar = false) {
     this.keys = {};
     this.touchAct = {};
     this.touchMove.x = 0;
@@ -6013,7 +6026,13 @@ export class BrasilWorldEngine {
     this.gpBoost = false;
     this.gpMoveX = 0;
     this.gpMoveY = 0;
-    this.miningHeld = false;
+    // Dedo ainda em cima do botão Quebrar: blur/visibilidade do navegador
+    // no celular não podem cortar a quebra no meio (era o "para de
+    // quebrar" no HUD). Só menu/mundo/morte forçam a limpeza.
+    if (forcar || !this.hudQuebrarSegurado) {
+      this.miningHeld = false;
+    }
+    if (forcar) this.hudQuebrarSegurado = false;
   }
 
   // Controles configuráveis: uma ação está pressionada se qualquer tecla/botão ligado a ela estiver.
@@ -8488,6 +8507,22 @@ export class BrasilWorldEngine {
       return anel * 100 + dx * dx + dz * dz - (dx * frenteX + dz * frenteZ) * 3;
     };
     this.chunkQueue.sort((a, b) => nota(a) - nota(b));
+
+    // Mundo infinito leve (16/12): dado de chunk longe DESCARREGA
+    // da memoria. Antes so saia 1 chunk quando passava de 520 —
+    // andando milhares de blocos, centenas de chunks velhos
+    // ficavam na RAM do celular (53 KB cada) e o jogo ia pesando.
+    // Descarregar e seguro: o terreno regenera igual (deterministico
+    // pela seed) e bloco quebrado/colocado fica nas edicoes salvas,
+    // reaplicadas na volta. Fica so o anel do raio + margem (malha,
+    // borda e colisao perto do jogador).
+    for (const key of this.chunkData.keys()) {
+      const [kx, kz] = key.split(',').map(Number);
+      if (Math.max(Math.abs(kx - cx), Math.abs(kz - cz)) > raio + 3 &&
+          !this.chunkMeshes.has(key)) {
+        this.chunkData.delete(key);
+      }
+    }
 
     for (const [key, meshGroup] of this.chunkMeshes.entries()) {
       const [mx, mz] = key.split(',').map(Number);
@@ -14518,17 +14553,15 @@ export class BrasilWorldEngine {
       const z0 = cz * CHUNK_SIZE;
       // Maior projecao dos cantos na frente da camera: se nem o
       // canto mais "da frente" passa do plano, o chunk inteiro
-      // esta nas costas.
-      let maior = -Infinity;
-      for (const px of [x0, x0 + CHUNK_SIZE]) {
-        for (const py of [WORLD_Y_MIN, WORLD_HEIGHT]) {
-          for (const pz of [z0, z0 + CHUNK_SIZE]) {
-            const d = (px - ex) * fx + (py - ey) * fy + (pz - ez) * fz;
-            if (d > maior) maior = d;
-          }
-        }
-      }
-      cm.group.visible = maior > -1;
+      // esta nas costas. A projecao e linear, entao o maximo dos 8
+      // cantos e a soma dos maximos de cada eixo: sem criar arrays
+      // por chunk a cada frame (lixo que travava o celular).
+      const x1 = x0 + CHUNK_SIZE;
+      const z1 = z0 + CHUNK_SIZE;
+      const maiorX = Math.max((x0 - ex) * fx, (x1 - ex) * fx);
+      const maiorY = Math.max((WORLD_Y_MIN - ey) * fy, (WORLD_HEIGHT - ey) * fy);
+      const maiorZ = Math.max((z0 - ez) * fz, (z1 - ez) * fz);
+      cm.group.visible = maiorX + maiorY + maiorZ > -1;
     }
   }
 

@@ -75,7 +75,9 @@ export const BRAZILIAN_NPCS: NpcProfile[] = [
   },
   {
     id: 'npc-pelezinho',
-    name: 'Camisa 10',
+    // Neymar do campinho (pedido do Gilberto 16/12, pelo print
+    // dele): o jogador de camisa amarela do lado do gol.
+    name: 'Neymar',
     role: 'Craque do Campinho',
     homeX: -11,
     homeZ: -9,

@@ -293,7 +293,13 @@ const cacheAltura = new Map<number, number>();
 const cacheBioma = new Map<number, BiomeId>();
 // Coordenada float (posicao do jogador) vira coluna inteira: sem o
 // floor, cada posicao virava entrada nova e o cache nao servia.
-const chaveColuna = (x: number, z: number) => (Math.floor(x) + 4096) * 8192 + (Math.floor(z) + 4096);
+// Mundo infinito (16/12): a chave antiga (+4096 / *8192) COLIDIA
+// longe do centro — coluna (x+1, z-8192) tinha a mesma chave de
+// (x, z), entao altura/bioma de um lugar vazavam pra outro a
+// milhares de blocos. Agora a faixa e +-1.048.575 blocos sem
+// colisao (inteiro seguro), muito alem do que da pra andar.
+const chaveColuna = (x: number, z: number) =>
+  (Math.floor(x) + 1048576) * 2097152 + (Math.floor(z) + 1048576);
 
 export function getBiomeAt(x: number, z: number): BiomeId {
   x = Math.floor(x); z = Math.floor(z);
@@ -447,6 +453,21 @@ function getTerrainHeightSemCache(x: number, z: number): number {
     const islandNoise = Math.max(0, macro - 0.43) * 28 + Math.max(0, n1 - 0.52) * 16;
     const island = shoreDist > 36 ? islandNoise : 0;
     targetH = slope + island;
+    // Mundo infinito: mancha de praia MUITO longe (>900, alem das
+    // terras do mapa-grande) nao pode usar a distancia da costa
+    // original — a oeste/norte/sul ela virava montanha de areia
+    // ate o teto e a leste so fundo de oceano. Longe, praia e
+    // beira de verdade: areia encostada na agua, duna baixa e
+    // ilha de vez em quando, em qualquer direcao. Perto (<=900)
+    // nada muda: costa, ilhas e construcoes ficam iguais.
+    const distCentro = Math.hypot(x, z);
+    if (distCentro > 900) {
+      const beira = WATER_LEVEL + 1 + Math.max(0, n1 - 0.42) * 9 + (n2 - 0.5) * 1.6;
+      const ilhaLonge = Math.max(0, macro - 0.55) * 22;
+      const praiaLonge = Math.max(9, beira + ilhaLonge);
+      const t = Math.min(1, (distCentro - 900) / 200);
+      targetH = lerp(targetH, praiaLonge, t * t * (3 - 2 * t));
+    }
   } else if (biome === 'amazonia') {
     const riverWave = Math.sin(x * 0.035) * 12 - 72;
     const riverDist = Math.abs(z - riverWave);
@@ -467,6 +488,22 @@ function getTerrainHeightSemCache(x: number, z: number): number {
     } else if (riverDist < 8.5 || farRiverDist < 8.5) {
       targetH = Math.min(targetH, WATER_LEVEL + 3);
     }
+    // Rio longe (mundo infinito): os rios fixos acima moram perto
+    // do centro; a floresta a >900 blocos ganhava mata sem rio.
+    // Canal serpenteante por ruido (contorno do fbm), com margem
+    // baixa de areia/grama igual ao rio de perto. So >900: o mapa
+    // ja explorado nao muda.
+    if (Math.hypot(x, z) > 900) {
+      const canal = Math.abs(fbm2D(sx * 0.006 + 211.3, sz * 0.006 - 97.7, 2) - 0.5);
+      if (canal < 0.016) targetH = Math.min(targetH, WATER_LEVEL - 3);
+      else if (canal < 0.03) targetH = Math.max(WATER_LEVEL + 0.5, Math.min(targetH, WATER_LEVEL + 1.5));
+    }
+  } else if (biome === 'mata-atlantica' && Math.hypot(x, z) > 900) {
+    const morro = BASE_GROUND_Y + (n1 - 0.45) * 14 + ridgeSignal * 10;
+    const canal = Math.abs(fbm2D(sx * 0.007 - 151.9, sz * 0.007 + 63.1, 2) - 0.5);
+    targetH = canal < 0.014 ? Math.min(morro, WATER_LEVEL - 3)
+      : canal < 0.026 ? Math.max(WATER_LEVEL + 0.5, Math.min(morro, WATER_LEVEL + 1.5))
+      : morro;
   } else if (biome === 'sertao') {
     const raw = BASE_GROUND_Y + 1 + (n1 - 0.32) * 20 + (macro - 0.5) * 10 + ridgeSignal * 16;
     targetH = raw > 25 ? Math.floor(raw / 3) * 3 + 2 : raw;
@@ -2533,7 +2570,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         if (biomaCasa !== 'sertao' && biomaCasa !== 'caatinga') continue;
         if (hz >= -2 && hz <= 30 && hx >= -140 && hx <= -90) continue; // posto/estrada
         if (Math.hypot(hx + 106, hz - 22) < 26) continue; // acude
-        if (hx < -196) continue; // perto do deserto nao
+        if (hx < -196 && Math.hypot(hx, hz) <= 900) continue; // perto do deserto fixo nao; longe (mundo infinito) pode
         stampCasinhaTaipa(blocks, cx, cz, hx, hz);
       }
     }
@@ -2543,6 +2580,60 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
   // (para o Gilberto achar uma sem andar o mapa inteiro).
   if (startX + CHUNK_SIZE >= -196 && startX <= -178 && startZ + CHUNK_SIZE >= 24 && startZ <= 42) {
     stampCasinhaTaipa(blocks, cx, cz, -186, 32);
+  }
+
+  // 3c2. Vilinhas longe (mundo infinito, 16/12): andando pra
+  // muito longe (>900 blocos, alem das terras do mapa-grande) o
+  // mundo continua vivo — de vez em quando uma vilinha brasileira
+  // com 3-4 casinhas e lampiao, deterministica por celula grande
+  // (a mesma em qualquer chunk, sem costura). So longe: nada do
+  // mapa ja explorado/construido muda, e construcao salva do
+  // jogador continua por cima na carga.
+  {
+    const CEL = 176;
+    const celX0 = Math.floor((startX - 28) / CEL);
+    const celX1 = Math.floor((startX + CHUNK_SIZE + 28) / CEL);
+    const celZ0 = Math.floor((startZ - 28) / CEL);
+    const celZ1 = Math.floor((startZ + CHUNK_SIZE + 28) / CEL);
+    for (let celX = celX0; celX <= celX1; celX++) {
+      for (let celZ = celZ0; celZ <= celZ1; celZ++) {
+        if (hash2D(celX * 41 + 101, celZ * 37 - 53) > 0.42) continue;
+        const vx = celX * CEL + 40 + Math.floor(hash2D(celX * 3 + 7, celZ * 5 + 11) * 96);
+        const vz = celZ * CEL + 40 + Math.floor(hash2D(celX * 5 + 13, celZ * 3 + 17) * 96);
+        if (Math.hypot(vx, vz) <= 900) continue;
+        const biomaVila = getBiomeAt(vx, vz);
+        if (biomaVila === 'praia' || biomaVila === 'deserto' || biomaVila === 'vulcao' ||
+            biomaVila === 'pantanal' || biomaVila === 'vila') continue;
+        const hv = getTerrainHeight(vx, vz);
+        if (hv <= WATER_LEVEL + 1 || hv > 30) continue;
+        const giro = Math.floor(hash2D(celX * 7 + 23, celZ * 11 + 29) * 4);
+        const casas: [number, number][] = [[0, 0], [11, 2], [-10, 5], [2, 12]];
+        const quantas = 3 + (hash2D(celX * 13 + 31, celZ * 7 + 37) > 0.5 ? 1 : 0);
+        for (let i = 0; i < quantas; i++) {
+          let [ox, oz] = casas[i];
+          for (let g = 0; g < giro; g++) { const t = ox; ox = -oz; oz = t; }
+          const hx = vx + ox;
+          const hz = vz + oz;
+          const hCasa = getTerrainHeight(hx + 2, hz + 2);
+          if (hCasa <= WATER_LEVEL + 1 || hCasa > 31) continue;
+          const desnivel = Math.max(
+            Math.abs(getTerrainHeight(hx, hz) - hCasa),
+            Math.abs(getTerrainHeight(hx + 5, hz + 4) - hCasa),
+          );
+          if (desnivel > 2) continue;
+          if (biomaVila === 'sertao' || biomaVila === 'caatinga') {
+            stampCasinhaTaipa(blocks, cx, cz, hx, hz);
+          } else {
+            stampHouse(blocks, cx, cz, hx, hz, 6, 5,
+              i % 2 === 0 ? BLOCK_IDS.WOOD_PLANKS : BLOCK_IDS.PAREDE_TAIPA, hCasa + 1);
+          }
+        }
+        // Lampiao da pracinha no meio da vilinha.
+        setLocal(blocks, cx, cz, vx + 3, hv + 1, vz + 7, BLOCK_IDS.CERCA, false);
+        setLocal(blocks, cx, cz, vx + 3, hv + 2, vz + 7, BLOCK_IDS.CERCA, false);
+        setLocal(blocks, cx, cz, vx + 3, hv + 3, vz + 7, BLOCK_IDS.LANTERN, false);
+      }
+    }
   }
 
   // 3d. Palmeiras do oasis do deserto e do acude do sertao.
