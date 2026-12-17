@@ -406,6 +406,43 @@ const MENU_SPLASHES = [
 const mcButton =
   'flex h-11 w-full items-center justify-center border-2 border-black bg-[#7a7a7a] px-3 text-base font-black uppercase tracking-wide text-white [text-shadow:2px_2px_0_#3a3a3a] shadow-[inset_2px_2px_0_#b5b5b5,inset_-3px_-3px_0_#4a4a4a] transition-colors hover:bg-[#8f8f8f] hover:[text-shadow:2px_2px_0_#3a3a3a,0_0_6px_#ffffff] active:translate-y-px active:shadow-[inset_2px_2px_0_#4a4a4a,inset_-2px_-2px_0_#b5b5b5] disabled:opacity-50 sm:h-12';
 
+
+/** Listinha de recarga do ataque igual Minecraft Java: barrinha com
+ *  espadinha embaixo da mira, enchendo ate o dano ficar cheio.
+ *  Anima local com rAF so enquanto recarrega (HUD do motor e 1x/s). */
+function IndicadorAtaqueJava({ recarga }: { recarga: { inicioMs: number; duracaoMs: number } | null }) {
+  const [fracao, setFracao] = useState(1);
+  useEffect(() => {
+    if (!recarga) { setFracao(1); return; }
+    let raf = 0;
+    const passo = () => {
+      const f = Math.max(0, Math.min(1, (Date.now() - recarga.inicioMs) / Math.max(1, recarga.duracaoMs)));
+      setFracao(f);
+      if (f < 1) raf = requestAnimationFrame(passo);
+    };
+    passo();
+    return () => cancelAnimationFrame(raf);
+  }, [recarga]);
+  if (!recarga || fracao >= 1) {
+    return <div className="mt-1.5 h-[13px]" aria-hidden />;
+  }
+  return (
+    <div
+      data-ataque-java={Math.round(fracao * 100)}
+      className="mt-1.5 flex items-center gap-1"
+      title="Recarga do ataque: espera encher pra dano cheio"
+    >
+      <span className="text-[12px] leading-none" style={{ filter: 'drop-shadow(1px 1px 0 rgba(0,0,0,0.9))' }}>⚔️</span>
+      <div className="h-[6px] w-11 overflow-hidden rounded-sm border border-black/80 bg-slate-900/85">
+        <div
+          className="h-full bg-gradient-to-r from-amber-300 to-emerald-300"
+          style={{ width: `${Math.round(fracao * 100)}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<BrasilWorldEngine | null>(null);
@@ -1193,6 +1230,7 @@ export default function App() {
     voiceSpeaking: false,
     nearbySpeakers: [],
     miningProgress: 0,
+    ataqueRecarga: null,
     hp: 20,
     maxHp: 20,
     defense: 0,
@@ -5095,12 +5133,16 @@ export default function App() {
             );
           })}
 
-      {/* Center Crosshair */}
+      {/* Center Crosshair + listinha de ataque igual Minecraft Java:
+          a espadinha enche embaixo da mira; cheia = dano cheio. */}
       {entered && !menuOpen && !chatOpen && !hud.inVehicle && (
         <div className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center">
-          <div className="relative h-5 w-5">
-            <div className="absolute left-1/2 top-0 h-5 w-0.5 -translate-x-1/2 bg-white/80" />
-            <div className="absolute left-0 top-1/2 h-0.5 w-5 -translate-y-1/2 bg-white/80" />
+          <div className="flex flex-col items-center">
+            <div className="relative h-5 w-5">
+              <div className="absolute left-1/2 top-0 h-5 w-0.5 -translate-x-1/2 bg-white/80" />
+              <div className="absolute left-0 top-1/2 h-0.5 w-5 -translate-y-1/2 bg-white/80" />
+            </div>
+            <IndicadorAtaqueJava recarga={hud.ataqueRecarga} />
           </div>
         </div>
       )}
@@ -5370,7 +5412,7 @@ export default function App() {
       {/* Barra de vida do boss (Guardião Dourado / Boitatá / Rei Boitatá) */}
       {entered && hud.bossBar && (
         <div className="pointer-events-none fixed inset-x-0 top-[108px] z-20 flex justify-center px-4 lg:top-20">
-          <div className="w-full max-w-md rounded-md border-2 border-black/70 bg-slate-950/85 px-3 py-1.5 shadow-lg">
+          <div className="w-full max-w-sm rounded-md border border-black/70 bg-slate-950/85 px-2 py-1 shadow-lg">
             <div className="text-center text-[11px] font-black tracking-wide text-white [text-shadow:1px_1px_0_#000] sm:text-xs">
               {hud.bossBar.name} · {hud.bossBar.hp}/{hud.bossBar.maxHp}
             </div>
@@ -5390,7 +5432,7 @@ export default function App() {
       {/* Barra de vida do mob/animal atingido (combate igual Minecraft) */}
       {entered && hud.alvoBar && !hud.bossBar && (
         <div className="pointer-events-none fixed inset-x-0 top-[108px] z-20 flex justify-center px-4 lg:top-20">
-          <div className="w-full max-w-xs rounded-md border-2 border-black/70 bg-slate-950/85 px-3 py-1.5 shadow-lg">
+          <div className="w-full max-w-[240px] rounded-md border border-black/70 bg-slate-950/85 px-2 py-1 shadow-lg">
             <div className="text-center text-[11px] font-black tracking-wide text-white [text-shadow:1px_1px_0_#000]">
               ⚔️ {hud.alvoBar.name} · {hud.alvoBar.hp}/{hud.alvoBar.maxHp}
             </div>
@@ -6157,30 +6199,30 @@ export default function App() {
           {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_PORTAIS || offhandItem === ITEM_IDS.LIVRO_PORTAIS) && (
             <button
               onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); setLivroPagina(0); }}
-              className="pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
+              className="pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-2 py-1 text-[10px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
             >
               <BookOpen className="h-3.5 w-3.5 text-amber-400" />
-              <span>📖 Ler o Guia dos Portais e das Dimensões</span>
+              <span>📖 Guia dos Portais</span>
             </button>
           )}
 
           {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_CONSTRUCAO || offhandItem === ITEM_IDS.LIVRO_CONSTRUCAO) && (
             <button
               onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); openMenuTab('construcao'); }}
-              className="pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
+              className="pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-2 py-1 text-[10px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
             >
               <BookOpen className="h-3.5 w-3.5 text-amber-400" />
-              <span>📕 Abrir o Livro de Construção</span>
+              <span>📕 Livro de Construção</span>
             </button>
           )}
 
           {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_FARMS || offhandItem === ITEM_IDS.LIVRO_FARMS) && (
             <button
               onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); openMenuTab('farms'); }}
-              className="pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-950/95 px-3 py-1.5 text-[11px] font-extrabold text-emerald-200 shadow-lg hover:bg-emerald-900"
+              className="pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-950/95 px-2 py-1 text-[10px] font-extrabold text-emerald-200 shadow-lg hover:bg-emerald-900"
             >
               <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
-              <span>📗 Abrir o Livro de Farms</span>
+              <span>📗 Livro de Farms</span>
             </button>
           )}
 
@@ -6221,7 +6263,7 @@ export default function App() {
           ) : (
             <div className="flex flex-col items-center gap-1">
               {/* Survival Hearts, Armor Defense, Shield Guard, Hunger & Underwater Oxygen */}
-              <div className="pointer-events-none flex flex-nowrap items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-slate-950/88 px-2 py-0.5 shadow lg:gap-2.5 lg:px-2.5 lg:py-1">
+              <div className="pointer-events-none flex w-[min(94vw,284px)] flex-nowrap items-center gap-1 px-0.5 lg:w-[320px]">
                 {/* Criativo sem coracoes, igual Minecraft (fome, oxigenio
                     e XP ja sumiam; escudo fica porque e botao do menu). */}
                 {!creativeMode && (
@@ -6231,7 +6273,7 @@ export default function App() {
                     return (
                       <Heart
                         key={idx}
-                        className={`h-[10px] w-[10px] lg:h-3 lg:w-3 ${
+                        className={`h-[9px] w-[9px] lg:h-[11px] lg:w-[11px] ${
                           filled ? 'fill-rose-500 text-rose-400' : 'text-slate-700'
                         }`}
                       />
@@ -6242,7 +6284,7 @@ export default function App() {
 
                 {!creativeMode && (
                   <div
-                    className="flex items-center gap-0.5 border-l border-white/10 pl-2"
+                    className="ml-auto flex items-center gap-px"
                     title={`Fome: ${hud.hunger}/${hud.maxHunger} · Saturação ${hud.saturation.toFixed(1)}`}
                   >
                     {Array.from({ length: 10 }).map((_, idx) => {
@@ -6252,7 +6294,7 @@ export default function App() {
                       return (
                         <span
                           key={idx}
-                          className={`relative inline-block h-[10px] w-[10px] lg:h-3 lg:w-3 ${treme ? 'fome-treme' : ''}`}
+                          className={`relative inline-block h-[9px] w-[9px] lg:h-[11px] lg:w-[11px] ${treme ? 'fome-treme' : ''}`}
                           style={treme ? { animationDelay: `${idx * 0.05}s` } : undefined}
                         >
                           <Utensils className="absolute inset-0 h-full w-full text-slate-700" />
@@ -6272,13 +6314,13 @@ export default function App() {
 
                 {hud.addonOceano && !creativeMode && (
                   <div
-                    className="flex items-center gap-0.5 border-l border-white/10 pl-2"
+                    className="flex items-center gap-px"
                     title={`Sede: ${hud.sede}/${hud.maxSede} — beba água purificada`}
                   >
                     {Array.from({ length: 10 }).map((_, idx) => {
                       const fracao = Math.max(0, Math.min(1, (hud.sede - idx * 2) / 2));
                       return (
-                        <span key={idx} className="relative inline-block h-[10px] w-[10px] lg:h-3 lg:w-3">
+                        <span key={idx} className="relative inline-block h-[9px] w-[9px] lg:h-[11px] lg:w-[11px]">
                           <Droplets className="absolute inset-0 h-full w-full text-slate-700" />
                           {fracao > 0 && (
                             <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${fracao * 100}%` }}>
@@ -6293,7 +6335,7 @@ export default function App() {
 
                 {(hud.underwater || hud.oxygen < hud.maxOxygen) && !creativeMode && (
                   <div
-                    className="flex items-center gap-0.5 border-l border-white/10 pl-2"
+                    className="flex items-center gap-px"
                     title={`Oxigênio: ${Math.round((hud.oxygen / hud.maxOxygen) * 100)}%`}
                   >
                     {Array.from({ length: 10 }).map((_, idx) => {
@@ -6301,7 +6343,7 @@ export default function App() {
                       return (
                         <Droplets
                           key={idx}
-                          className={`h-[10px] w-[10px] lg:h-3 lg:w-3 ${
+                          className={`h-[9px] w-[9px] lg:h-[11px] lg:w-[11px] ${
                             filled ? 'fill-cyan-400 text-cyan-300' : 'text-slate-700'
                           }`}
                         />
@@ -6313,7 +6355,7 @@ export default function App() {
                 <button
                   onClick={() => openMenuTab('blocos')}
                   title="Abrir Armadura 3D & Modo de Jogo"
-                  className="flex items-center gap-1 border-l border-white/10 pl-2 text-[10px] font-bold text-sky-300 hover:text-sky-200 sm:text-xs"
+                  className="flex items-center gap-0.5 rounded bg-slate-950/70 px-1 py-px text-[9px] font-bold text-sky-300 hover:text-sky-200"
                 >
                   <Shield className="h-3 w-3 text-sky-400" />
                   <span className="font-mono-hud">+{hud.defense}</span>
@@ -6325,7 +6367,7 @@ export default function App() {
                 {creativeMode && (
                   <button
                     onClick={() => engineRef.current?.toggleFly()}
-                    className="flex items-center gap-1 border-l border-white/10 pl-2 text-[10px] font-bold text-sky-300"
+                    className="flex items-center gap-0.5 rounded bg-slate-950/70 px-1 py-px text-[9px] font-bold text-sky-300"
                   >
                     <Feather className="h-3 w-3" />
                     <span>{hud.isFlying ? 'Voando' : 'Criativo'}</span>
@@ -6335,11 +6377,11 @@ export default function App() {
 
               {/* Barra de XP verde + nivel, igual Minecraft */}
               {!creativeMode && (
-                <div className="pointer-events-none flex w-56 max-w-[70vw] items-center gap-1.5" title={`Nível ${xpJogador.nivel} · XP ${xpJogador.xp}/${xpProximoNivel(xpJogador.nivel)}`}>
+                <div className="pointer-events-none flex w-[min(94vw,284px)] items-center gap-1.5 lg:w-[320px]" title={`Nível ${xpJogador.nivel} · XP ${xpJogador.xp}/${xpProximoNivel(xpJogador.nivel)}`}>
                   <span className="rounded bg-slate-950/80 px-1 text-[11px] font-extrabold text-lime-300" style={{ textShadow: '1px 1px 0 rgba(0,0,0,0.9)' }}>
                     {xpJogador.nivel}
                   </span>
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full border border-black/60 bg-slate-800/90">
+                  <div className="h-1 flex-1 overflow-hidden rounded-full border border-black/60 bg-slate-800/90">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-lime-500 to-lime-300 transition-[width] duration-300"
                       style={{ width: `${Math.min(100, (xpJogador.xp / xpProximoNivel(xpJogador.nivel)) * 100)}%` }}
@@ -6349,7 +6391,7 @@ export default function App() {
               )}
 
               {/* Nome do item na mão (aparece ao pegar/trocar, igual ao Minecraft) */}
-              <div className="pointer-events-none flex h-6 items-end justify-center">
+              <div className="pointer-events-none flex h-5 items-end justify-center">
                 {nomeItemNaMao && (
                   <span
                     key={nomeItemNaMao.chave}
@@ -6362,11 +6404,11 @@ export default function App() {
               </div>
 
               {/* Left-Hand Offhand & 9 Hotbar Slots — tamanho médio único (32 px) */}
-              <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-white/15 bg-slate-950/92 p-1 shadow-xl sm:gap-1.5 sm:p-1.5">
+              <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-white/15 bg-slate-950/92 p-0.5 shadow-xl sm:gap-1 sm:p-1">
                 <button
                   onClick={handleSwapOffhand}
                   title={`Mão Esquerda (F): ${offhandInfo?.name || 'Vazia'}`}
-                  className="relative flex h-[27px] w-[27px] items-center justify-center rounded-md border border-sky-400/50 lg:h-[30px] lg:w-[30px] bg-slate-900 hover:border-sky-300"
+                  className="relative flex h-6 w-6 items-center justify-center rounded-md border border-sky-400/50 lg:h-7 lg:w-7 bg-slate-900 hover:border-sky-300"
                 >
                   {offhandItem ? (
                     <ItemIcon itemId={offhandItem} sizeClass="h-5 w-5" />
@@ -6400,7 +6442,7 @@ export default function App() {
                       key={idx}
                       onClick={() => setActiveSlot(idx)}
                       title={info ? `${info.name} (${count})` : `Slot ${idx + 1} (Vazio)`}
-                      className={`relative flex h-[27px] w-[27px] items-center justify-center rounded-md border transition-transform lg:h-[30px] lg:w-[30px] ${
+                      className={`relative flex h-6 w-6 items-center justify-center rounded-md border transition-transform lg:h-7 lg:w-7 ${
                         active
                           ? '-translate-y-1 border-emerald-400 bg-emerald-500/20'
                           : 'border-white/10 bg-slate-900 hover:border-white/25'

@@ -7,9 +7,9 @@ export type HudSize = 'pequeno' | 'medio' | 'grande';
 
 /** Escala aplicada ao analógico e aos botões de ação. */
 export const HUD_SIZE_SCALE: Record<HudSize, number> = {
-  pequeno: 0.78,
-  medio: 0.88,
-  grande: 1.05,
+  pequeno: 0.7,
+  medio: 0.8,
+  grande: 0.95,
 };
 
 export const HUD_SIZE_LABELS: Record<HudSize, string> = {

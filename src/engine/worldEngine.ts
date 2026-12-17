@@ -272,6 +272,9 @@ export interface HudSnapshot {
   voiceSpeaking: boolean;
   nearbySpeakers: { id: string; name: string; distance: number }[];
   miningProgress: number;
+  /** Recarga do ataque igual Minecraft Java: a listinha da espada
+   *  enche de inicioMs ate inicioMs+duracaoMs (null = carga cheia). */
+  ataqueRecarga: { inicioMs: number; duracaoMs: number } | null;
   hp: number;
   maxHp: number;
   defense: number;
@@ -865,6 +868,10 @@ export class BrasilWorldEngine {
   private hurtFlashAt = 0;
   private damageCooldown = 0;
   private attackCooldown = 0;
+  /** Tempo total de recarga da arma do ultimo golpe (Java). */
+  private attackCooldownTotal = 0.45;
+  /** Date.now() do ultimo golpe, pra listinha da HUD animar. */
+  private ultimoGolpeMs = 0;
   private regenTimer = 0;
   // Spawn do jogador: (-70,-70), na Amazônia, longe da vila.
   // É o mesmo ponto de DIM_SPAWN.overworld (noise.ts) — NÃO volte a
@@ -10152,7 +10159,38 @@ export class BrasilWorldEngine {
   /** Dano de PvP igual Minecraft (vida 20 = 10 coracoes): mao 1,
    *  espada madeira/ouro 4, pedra 5, ferro 6, diamante 7, especial 8.
    *  Antes a espada de diamante dava 15 e 2 golpes matavam. */
-  private danoPvP(): { dano: number; cooldown: number; crit: boolean } {
+  /** Tempo de recarga cheia por arma, igual Minecraft Java:
+   *  espada 0,625s (1,6/s), machado lento, picareta/pa medios. */
+  private tempoRecargaArma(): number {
+    const tool = getItemInfo(this.heldBlock);
+    if (tool?.kind === 'sword') return 0.625;
+    if (tool?.kind === 'axe') return 0.9;
+    if (tool?.kind === 'pickaxe') return 0.6;
+    if (tool?.kind === 'shovel') return 0.55;
+    return 0.45;
+  }
+
+  /** Carga do ataque 0..1 (1 = listinha cheia, dano cheio). */
+  private cargaAtaque(): number {
+    if (this.attackCooldownTotal <= 0) return 1;
+    return Math.max(0, Math.min(1, 1 - this.attackCooldown / this.attackCooldownTotal));
+  }
+
+  /** Fator de dano pela carga, formula do Java: 0,2 + 0,8*carga^2.
+   *  Bater com a listinha vazia da so 20% do dano. */
+  private fatorCarga(carga: number): number {
+    return 0.2 + 0.8 * carga * carga;
+  }
+
+  /** Registra o golpe: zera a carga e a listinha recomeca a encher. */
+  private registrarGolpe() {
+    this.attackCooldownTotal = this.tempoRecargaArma();
+    this.attackCooldown = this.attackCooldownTotal;
+    this.ultimoGolpeMs = Date.now();
+    this.handSwing = 1.0;
+  }
+
+  private danoPvP(carga = 1): { dano: number; cooldown: number; crit: boolean } {
     const tool = getItemInfo(this.heldBlock);
     let dano = 1;
     let cooldown = 0.45;
@@ -10174,8 +10212,11 @@ export class BrasilWorldEngine {
       cooldown = 0.55;
     }
     dano += Math.min(2, this.nivelEnc(this.heldBlock, 'afiacao'));
-    const crit = !this.onGround && this.vel.y < -0.35;
+    // Java: critico so com a carga quase cheia, caindo.
+    const crit = carga >= 0.9 && !this.onGround && this.vel.y < -0.35;
     if (crit) dano = Math.round(dano * 1.5);
+    // Dano cheio so com a listinha cheia; antes, dano menor.
+    dano = Math.max(1, Math.round(dano * this.fatorCarga(carga)));
     return { dano: Math.min(10, dano), cooldown, crit };
   }
 
@@ -10251,7 +10292,11 @@ export class BrasilWorldEngine {
   }
 
   private tryAttackMob(): boolean {
-    if (this.activeVehicleId || this.attackCooldown > 0) return false;
+    if (this.activeVehicleId) return false;
+    // Ataque igual Minecraft Java: pode bater antes da listinha
+    // encher, mas o dano cai pela carga (ver fatorCarga). A carga
+    // e lida ANTES de registrar o golpe novo.
+    const carga = this.cargaAtaque();
     // ===== PvP igual Minecraft (pedido do Gilberto 14/12) =====
     // Mira no corpo dentro do alcance, clique acerta na hora, dano
     // pela arma, empurrao, pisca vermelho, cooldown entre golpes,
@@ -10291,9 +10336,8 @@ export class BrasilWorldEngine {
       if (melhor && !this.paredeBloqueiaGolpe(
         this.pos.x, eyeYp, this.pos.z, fxp, fyp, fzp, melhor.t,
       )) {
-        const { dano, cooldown, crit } = this.danoPvP();
-        this.attackCooldown = cooldown;
-        this.handSwing = 1.0;
+        const { dano, crit } = this.danoPvP(carga);
+        this.registrarGolpe();
         this.addExhaustion(0.1);
         // Empurrao na direcao da mira (horizontal), igual Minecraft.
         const hl = Math.max(0.001, Math.hypot(fxp, fzp));
@@ -10393,14 +10437,15 @@ export class BrasilWorldEngine {
         if (d > 4.4 || d < 0.1) continue;
         const dot = (mx * fx + my * fy + mz * fz) / d;
         if (dot > 0.55 && (!hitMob || d < bestDist)) {
-          this.attackCooldown = 0.34;
-          this.handSwing = 1.0;
+          this.registrarGolpe();
           this.addExhaustion(0.1);
           const toolG = getItemInfo(this.heldBlock);
           let dmgG = toolG?.damage ?? 2;
           if (performance.now() < this.potionForcaUntil) dmgG = Math.round(dmgG * 2);
+          dmgG = Math.max(1, Math.round(dmgG * this.fatorCarga(carga)));
           this.gastarDurabilidade(this.heldBlock);
           this.baterBauGuardiao(g, dmgG);
+          this.pushHudSnapshot(true);
           return true;
         }
       }
@@ -10416,22 +10461,38 @@ export class BrasilWorldEngine {
         if (d > 4.1 || d < 0.1) continue;
         const dot = (mx * fx + my * fy + mz * fz) / d;
         if (dot > 0.62 && (!hitMob || d < bestDist)) {
-          this.attackCooldown = 0.34;
-          this.handSwing = 1.0;
+          this.registrarGolpe();
           this.addExhaustion(0.1);
           const toolG = getItemInfo(this.heldBlock);
           let dmgG = toolG?.damage ?? 2;
           if (performance.now() < this.potionForcaUntil) dmgG = Math.round(dmgG * 2);
+          dmgG = Math.max(1, Math.round(dmgG * this.fatorCarga(carga)));
           this.gastarDurabilidade(this.heldBlock);
           this.baterGuardiao(g, dmgG);
+          this.pushHudSnapshot(true);
           return true;
         }
       }
     }
-    if (!hitMob) return false;
-
-    this.attackCooldown = 0.34;
-    this.handSwing = 1.0;
+    if (!hitMob) {
+      // Golpe no ar (sem bloco na mira) zera a carga igual Java;
+      // minerando bloco, nao mexe na listinha.
+      if (!this.targetBlock) {
+        this.registrarGolpe();
+        this.pushHudSnapshot(true);
+      }
+      return false;
+    }
+    // Imunidade curta do mob (Java): spam de clique nao derrete
+    // o bicho; o golpe conta pra carga, mas nao tira vida de novo.
+    const agoraGolpe = performance.now();
+    const ultimoGolpeMob = (hitMob as unknown as { ultimoGolpeJogadorMs?: number }).ultimoGolpeJogadorMs ?? 0;
+    this.registrarGolpe();
+    if (agoraGolpe - ultimoGolpeMob < 420) {
+      this.pushHudSnapshot(true);
+      return true;
+    }
+    (hitMob as unknown as { ultimoGolpeJogadorMs?: number }).ultimoGolpeJogadorMs = agoraGolpe;
     this.addExhaustion(0.1);
     const tool = getItemInfo(this.heldBlock);
     let dmg = tool?.damage ?? 2;
@@ -10444,7 +10505,7 @@ export class BrasilWorldEngine {
     if (hitMob.kind === 'spider') dmg += this.nivelEnc(this.heldBlock, 'ruina') * 2;
     // Poção de Força: dano dobrado enquanto durar o efeito
     if (performance.now() < this.potionForcaUntil) dmg = Math.round(dmg * 2);
-    const isCrit = !this.onGround && this.vel.y < -0.35 && this.pos.y >= WATER_LEVEL - 0.1;
+    const isCrit = carga >= 0.9 && !this.onGround && this.vel.y < -0.35 && this.pos.y >= WATER_LEVEL - 0.1;
     if (isCrit) {
       dmg = Math.round(dmg * 1.5);
       soundEngine.playCritHit();
@@ -10470,6 +10531,8 @@ export class BrasilWorldEngine {
     } else {
       soundEngine.playHitMob();
     }
+    // Dano pela carga da listinha (Java): cheio so com carga cheia.
+    dmg = Math.max(1, Math.round(dmg * this.fatorCarga(carga)));
     this.gastarDurabilidade(this.heldBlock);
     const nvAspecto = this.nivelEnc(this.heldBlock, 'aspecto_flamejante');
     if (nvAspecto > 0) this.incendiarMob(hitMob, 2 + nvAspecto * 2);
@@ -10644,8 +10707,19 @@ export class BrasilWorldEngine {
 
   /** Golpeia um animal da farm; ao cair, dropa comida/lã e renasce depois. */
   private atacarAnimal(an: (typeof this.animals)[number], danoFixo?: number): boolean {
-    this.attackCooldown = 0.34;
-    this.handSwing = 1.0;
+    // Golpe do jogador (sem danoFixo): carga Java manda no dano e
+    // a listinha recomeca. Predador chamando com danoFixo nao mexe.
+    const cargaAnimal = danoFixo === undefined ? this.cargaAtaque() : 1;
+    if (danoFixo === undefined) {
+      const agoraAnimal = performance.now();
+      const ultimoAnimal = (an as unknown as { ultimoGolpeJogadorMs?: number }).ultimoGolpeJogadorMs ?? 0;
+      this.registrarGolpe();
+      if (agoraAnimal - ultimoAnimal < 420) {
+        this.pushHudSnapshot(true);
+        return true;
+      }
+      (an as unknown as { ultimoGolpeJogadorMs?: number }).ultimoGolpeJogadorMs = agoraAnimal;
+    }
     this.addExhaustion(0.1);
     const tool = getItemInfo(this.heldBlock);
     let dmg = danoFixo ?? tool?.damage ?? 2;
@@ -10654,6 +10728,7 @@ export class BrasilWorldEngine {
     const nvAspectoAnimal = this.nivelEnc(this.heldBlock, 'aspecto_flamejante');
     if (nvAspectoAnimal > 0 && danoFixo === undefined) dmg += nvAspectoAnimal;
     if (performance.now() < this.potionForcaUntil) dmg = Math.round(dmg * 2);
+    if (danoFixo === undefined) dmg = Math.max(1, Math.round(dmg * this.fatorCarga(cargaAnimal)));
     soundEngine.playHitMob();
     an.hp -= dmg;
     an.hitFlashUntil = performance.now() + 220;
@@ -19814,6 +19889,9 @@ export class BrasilWorldEngine {
           : (this.touchMove.x < 0 ? 'esquerda' : 'direita')
       } · Quebrar ${this.miningHeld || this.toqueQuebrando ? 'SEGURADO' : 'solto'} · alvo ${this.targetBlock ? `${this.targetBlock.x},${this.targetBlock.y},${this.targetBlock.z}` : 'nenhum'} · rachadura ${Math.round(this.mineProgress * 100)}% · fonte ${this.inputSource} · captura ${this.nativeMouseCaptured ? 'SIM' : this.capturaPausadaToque ? 'pausada-toque' : 'nao'}`,
       miningProgress: this.mineProgress,
+      ataqueRecarga: this.attackCooldown > 0 && this.ultimoGolpeMs > 0
+        ? { inicioMs: this.ultimoGolpeMs, duracaoMs: Math.round(this.attackCooldownTotal * 1000) }
+        : null,
       hp: this.hp,
       maxHp: this.maxHp,
       defense: this.getTotalDefense(),
