@@ -2428,7 +2428,10 @@ export default function App() {
       showToast('Você já tem 12 mundos! Apaga um mundo antigo pra criar outro — nenhum foi apagado sozinho.');
       return;
     }
-    const cleanSeed = (draftSeed || generateRandomSeed()).trim().toUpperCase();
+    // Semente so com numeros igual Minecraft: letra nao entra;
+    // vazio/invalido sorteia um numero grande.
+    const soNumeros = draftSeed.trim().replace(/(?!^-)[^0-9]/g, '');
+    const cleanSeed = /^-?\d+$/.test(soNumeros) ? soNumeros : generateRandomSeed();
     const cleanName = draftWorldName.trim() || `Mundo ${cleanSeed.slice(0, 4)}`;
     const newWorld: SavedWorldMeta = {
       id: `world-${Date.now()}`,
@@ -6380,10 +6383,11 @@ export default function App() {
                       <div className="flex items-center gap-1.5">
                         <input
                           type="text"
-                          maxLength={18}
+                          inputMode="numeric"
+                          maxLength={19}
                           value={draftSeed}
-                          onChange={(e) => setDraftSeed(e.target.value.toUpperCase())}
-                          placeholder="Semente do mundo (vazio = aleatória)"
+                          onChange={(e) => setDraftSeed(e.target.value.replace(/(?!^-)[^0-9]/g, ''))}
+                          placeholder="Semente só números (vazio = aleatória)"
                           className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 font-mono-hud text-xs text-amber-200 outline-none focus:border-emerald-500"
                         />
                         {(
@@ -6405,7 +6409,7 @@ export default function App() {
                       </button>
                     </div>
                     <div className="mt-1.5 text-[11px] font-semibold text-amber-200/90">
-                      🌱 Mundo novo nasce num bioma da semente (deserto, mata, serra, praia...). Mesma semente = mesmo mundo. Vazio sorteia uma.
+                      🌱 Semente só com números, igual Minecraft. Nasce longe das vilas, num bioma da semente. Mesma semente = mesmo mundo. Semente rara é bem difícil de cair no sorteio.
                     </div>
                     <AddonsMundo
                       nick={playerName.trim() || 'Brasuca10'}

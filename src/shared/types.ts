@@ -244,6 +244,23 @@ export const BLOCK_IDS = {
   CORAL: 655,
   ALGA_MARINHA: 656,
   ESTRELA_DO_MAR: 657,
+  // Biomas novos igual Minecraft + brasileiros (pedido do Gilberto
+  // 17/12): carvalho escuro, betula, cerejeira, selva de bambu,
+  // manguezal, campo de flores e mata de pinheiros.
+  LOG_CARVALHO_ESCURO: 658,
+  FOLHA_CARVALHO_ESCURO: 659,
+  LOG_BETULA: 660,
+  FOLHA_BETULA: 661,
+  LOG_CEREJEIRA: 662,
+  FOLHA_CEREJEIRA: 663,
+  BAMBU_GRANDE: 664,
+  FOLHA_SELVA: 665,
+  LOG_MANGUE: 666,
+  FOLHA_MANGUE: 667,
+  FLOR_CAMPO: 668,
+  LOG_PINHEIRO: 669,
+  FOLHA_PINHEIRO: 670,
+  GRAMA_FLORIDA: 671,
 } as const;
 
 /** Funil colocado (qualquer direcao)? */
@@ -2439,6 +2456,16 @@ BLOCK_MINING[BLOCK_IDS.ARBUSTO_SECO] = { hardness: 0.15, preferredTool: 'any', m
 BLOCK_MINING[BLOCK_IDS.CORAL] = { hardness: 0.2, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.CORAL };
 BLOCK_MINING[BLOCK_IDS.ALGA_MARINHA] = { hardness: 0.1, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.ALGA_MARINHA };
 BLOCK_MINING[BLOCK_IDS.ESTRELA_DO_MAR] = { hardness: 0.1, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.ESTRELA_DO_MAR };
+// Biomas novos: tronco no machado, folha/flor na mao, bambu rapido.
+for (const id of [BLOCK_IDS.LOG_CARVALHO_ESCURO, BLOCK_IDS.LOG_BETULA, BLOCK_IDS.LOG_CEREJEIRA, BLOCK_IDS.LOG_MANGUE, BLOCK_IDS.LOG_PINHEIRO]) {
+  BLOCK_MINING[id] = { hardness: 1.05, preferredTool: 'axe', minPickaxeTier: 0 };
+}
+for (const id of [BLOCK_IDS.FOLHA_CARVALHO_ESCURO, BLOCK_IDS.FOLHA_BETULA, BLOCK_IDS.FOLHA_CEREJEIRA, BLOCK_IDS.FOLHA_SELVA, BLOCK_IDS.FOLHA_MANGUE, BLOCK_IDS.FOLHA_PINHEIRO]) {
+  BLOCK_MINING[id] = { hardness: 0.22, preferredTool: 'any', minPickaxeTier: 0 };
+}
+BLOCK_MINING[BLOCK_IDS.BAMBU_GRANDE] = { hardness: 0.3, preferredTool: 'axe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.BAMBU_GRANDE };
+BLOCK_MINING[BLOCK_IDS.FLOR_CAMPO] = { hardness: 0.1, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.FLOR_CAMPO };
+BLOCK_MINING[BLOCK_IDS.GRAMA_FLORIDA] = { hardness: 0.55, preferredTool: 'shovel', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.ARENITO] = { hardness: 0.9, preferredTool: 'pickaxe', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.TERRA_RACHADA] = { hardness: 0.55, preferredTool: 'shovel', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.TERRA_VERMELHA] = { hardness: 0.5, preferredTool: 'shovel', minPickaxeTier: 0 };
@@ -3168,6 +3195,20 @@ for (const crop of CROPS) {
     [BLOCK_IDS.CORAL, 'Coral', true, false, '#fb7185', '#e11d48'],
     [BLOCK_IDS.ALGA_MARINHA, 'Alga Marinha', true, false, '#22c55e', '#15803d'],
     [BLOCK_IDS.ESTRELA_DO_MAR, 'Estrela-do-Mar', true, false, '#f97316', '#c2410c'],
+    [BLOCK_IDS.LOG_CARVALHO_ESCURO, 'Tronco de Carvalho Escuro', false, true, '#3a2a1c', '#241a10'],
+    [BLOCK_IDS.FOLHA_CARVALHO_ESCURO, 'Folha de Carvalho Escuro', true, true, '#2d5a27', '#1a3d17'],
+    [BLOCK_IDS.LOG_BETULA, 'Tronco de Bétula', false, true, '#e8e3d5', '#3a3a3a'],
+    [BLOCK_IDS.FOLHA_BETULA, 'Folha de Bétula', true, true, '#7fb069', '#4c7a3f'],
+    [BLOCK_IDS.LOG_CEREJEIRA, 'Tronco de Cerejeira', false, true, '#5a3a3a', '#3a2424'],
+    [BLOCK_IDS.FOLHA_CEREJEIRA, 'Folha de Cerejeira Rosa', true, true, '#f9a8c9', '#e56b9f'],
+    [BLOCK_IDS.BAMBU_GRANDE, 'Bambu Grande', true, true, '#7cb342', '#4e7a28'],
+    [BLOCK_IDS.FOLHA_SELVA, 'Folha da Selva', true, true, '#2e7d32', '#1b4d1e'],
+    [BLOCK_IDS.LOG_MANGUE, 'Tronco de Mangue', false, true, '#4a3626', '#2e2015'],
+    [BLOCK_IDS.FOLHA_MANGUE, 'Folha de Mangue', true, true, '#3e7a44', '#26502c'],
+    [BLOCK_IDS.FLOR_CAMPO, 'Flor do Campo', true, false, '#f472b6', '#eab308'],
+    [BLOCK_IDS.LOG_PINHEIRO, 'Tronco de Pinheiro', false, true, '#4e3421', '#2f1f12'],
+    [BLOCK_IDS.FOLHA_PINHEIRO, 'Folha de Pinheiro', true, true, '#1e5631', '#123a20'],
+    [BLOCK_IDS.GRAMA_FLORIDA, 'Grama Florida', false, true, '#66bb4a', '#f472b6'],
   ];
   for (const [id, name, transparent, solid, previewColor, accentColor] of novos) {
     BLOCK_DEFS[id] = {
@@ -3418,6 +3459,20 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.ESTALAGMITE,
   BLOCK_IDS.MUSGO_CAVERNA,
   BLOCK_IDS.FRUTA_BRILHANTE,
+  BLOCK_IDS.LOG_CARVALHO_ESCURO,
+  BLOCK_IDS.FOLHA_CARVALHO_ESCURO,
+  BLOCK_IDS.LOG_BETULA,
+  BLOCK_IDS.FOLHA_BETULA,
+  BLOCK_IDS.LOG_CEREJEIRA,
+  BLOCK_IDS.FOLHA_CEREJEIRA,
+  BLOCK_IDS.BAMBU_GRANDE,
+  BLOCK_IDS.FOLHA_SELVA,
+  BLOCK_IDS.LOG_MANGUE,
+  BLOCK_IDS.FOLHA_MANGUE,
+  BLOCK_IDS.FLOR_CAMPO,
+  BLOCK_IDS.LOG_PINHEIRO,
+  BLOCK_IDS.FOLHA_PINHEIRO,
+  BLOCK_IDS.GRAMA_FLORIDA,
 ];
 
 export type WeatherKind = 'sol' | 'chuva' | 'tempestade';

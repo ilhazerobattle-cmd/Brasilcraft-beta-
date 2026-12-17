@@ -220,6 +220,14 @@ export const TILE_INDEX = {
   CORAL: 182,
   ALGA_MARINHA: 183,
   ESTRELA_DO_MAR: 184,
+  // Biomas novos (17/12): troncos/folhas proprios de cada bioma.
+  LOG_ESCURO_LADO: 185, LOG_ESCURO_TOPO: 186, FOLHA_ESCURA: 187,
+  LOG_BETULA_LADO: 188, LOG_BETULA_TOPO: 189, FOLHA_BETULA: 190,
+  LOG_CEREJEIRA_LADO: 191, LOG_CEREJEIRA_TOPO: 192, FOLHA_CEREJEIRA: 193,
+  BAMBU_LADO: 194, BAMBU_TOPO: 195, FOLHA_SELVA: 196,
+  LOG_MANGUE_LADO: 197, FOLHA_MANGUE: 198, FLOR_CAMPO: 199,
+  LOG_PINHEIRO_LADO: 200, FOLHA_PINHEIRO: 201,
+  GRAMA_FLORIDA_TOPO: 202, GRAMA_FLORIDA_LADO: 203,
 } as const;
 
 export const TELHADO_TILES = {
@@ -262,6 +270,21 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
   if (blockId === BLOCK_IDS.CORAL) return TILE_INDEX.CORAL;
   if (blockId === BLOCK_IDS.ALGA_MARINHA) return TILE_INDEX.ALGA_MARINHA;
   if (blockId === BLOCK_IDS.ESTRELA_DO_MAR) return TILE_INDEX.ESTRELA_DO_MAR;
+  // Biomas novos: tronco com lado/topo proprios, folha com a cor dela.
+  if (blockId === BLOCK_IDS.LOG_CARVALHO_ESCURO) return faceDir === 'side' ? TILE_INDEX.LOG_ESCURO_LADO : TILE_INDEX.LOG_ESCURO_TOPO;
+  if (blockId === BLOCK_IDS.FOLHA_CARVALHO_ESCURO) return TILE_INDEX.FOLHA_ESCURA;
+  if (blockId === BLOCK_IDS.LOG_BETULA) return faceDir === 'side' ? TILE_INDEX.LOG_BETULA_LADO : TILE_INDEX.LOG_BETULA_TOPO;
+  if (blockId === BLOCK_IDS.FOLHA_BETULA) return TILE_INDEX.FOLHA_BETULA;
+  if (blockId === BLOCK_IDS.LOG_CEREJEIRA) return faceDir === 'side' ? TILE_INDEX.LOG_CEREJEIRA_LADO : TILE_INDEX.LOG_CEREJEIRA_TOPO;
+  if (blockId === BLOCK_IDS.FOLHA_CEREJEIRA) return TILE_INDEX.FOLHA_CEREJEIRA;
+  if (blockId === BLOCK_IDS.BAMBU_GRANDE) return faceDir === 'side' ? TILE_INDEX.BAMBU_LADO : TILE_INDEX.BAMBU_TOPO;
+  if (blockId === BLOCK_IDS.FOLHA_SELVA) return TILE_INDEX.FOLHA_SELVA;
+  if (blockId === BLOCK_IDS.LOG_MANGUE) return TILE_INDEX.LOG_MANGUE_LADO;
+  if (blockId === BLOCK_IDS.FOLHA_MANGUE) return TILE_INDEX.FOLHA_MANGUE;
+  if (blockId === BLOCK_IDS.FLOR_CAMPO) return TILE_INDEX.FLOR_CAMPO;
+  if (blockId === BLOCK_IDS.LOG_PINHEIRO) return TILE_INDEX.LOG_PINHEIRO_LADO;
+  if (blockId === BLOCK_IDS.FOLHA_PINHEIRO) return TILE_INDEX.FOLHA_PINHEIRO;
+  if (blockId === BLOCK_IDS.GRAMA_FLORIDA) return faceDir === 'top' ? TILE_INDEX.GRAMA_FLORIDA_TOPO : faceDir === 'bottom' ? TILE_INDEX.DIRT : TILE_INDEX.GRAMA_FLORIDA_LADO;
   if (ehPistao(blockId) || ehCabecaPistao(blockId)) {
     const grudento = infoPistao(blockId)?.grudento ??
       blockId >= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N;
@@ -2342,6 +2365,75 @@ export function createWorldMaterials(
     const braco = d <= 3.2 + Math.max(0, Math.cos(ang * 5 + Math.PI / 2)) * 3.4;
     if (!braco) return 'rgba(0,0,0,0)';
     return noiseByte(x, y, 412) > 0.72 ? '#fdba74' : '#f97316';
+  });
+  // Biomas novos (17/12): desenho proprio de cada tronco/folha.
+  const troncoTile = (tile: number, base: string, escuro: string, claro: string, seed: number, manchas?: string) => {
+    drawTile(ctx, tile, (x, y) => {
+      if (manchas && noiseByte(Math.floor(x / 3), Math.floor(y / 2), seed + 9) > 0.78) return manchas;
+      if (x % 4 === 0) return escuro;
+      const r = noiseByte(x, y, seed);
+      return r > 0.85 ? claro : r < 0.15 ? escuro : base;
+    });
+  };
+  const topoTile = (tile: number, base: string, anel: string, seed: number) => {
+    drawTile(ctx, tile, (x, y) => {
+      const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+      if (d > 6.5) return anel;
+      if (Math.floor(d) % 2 === 0) return anel;
+      return noiseByte(x, y, seed) > 0.8 ? base : '#c9a86a';
+    });
+  };
+  troncoTile(TILE_INDEX.LOG_ESCURO_LADO, '#3a2a1c', '#241a10', '#54402c', 420);
+  topoTile(TILE_INDEX.LOG_ESCURO_TOPO, '#8a6c4a', '#3a2a1c', 421);
+  copaFolhas(TILE_INDEX.FOLHA_ESCURA, ['#4a7a3a', '#2d5a27', '#1f4420', '#122b14'], 422);
+  troncoTile(TILE_INDEX.LOG_BETULA_LADO, '#e8e3d5', '#cfc7b2', '#f7f3e8', 423, '#3a3a3a');
+  topoTile(TILE_INDEX.LOG_BETULA_TOPO, '#e8dcc0', '#e8e3d5', 424);
+  copaFolhas(TILE_INDEX.FOLHA_BETULA, ['#a8d18a', '#7fb069', '#5c8f4a', '#3d6630'], 425);
+  troncoTile(TILE_INDEX.LOG_CEREJEIRA_LADO, '#5a3a3a', '#3a2424', '#7a5252', 426);
+  topoTile(TILE_INDEX.LOG_CEREJEIRA_TOPO, '#d9a8a8', '#5a3a3a', 427);
+  copaFolhas(TILE_INDEX.FOLHA_CEREJEIRA, ['#fcd3e4', '#f9a8c9', '#f07fae', '#d6538a'], 428);
+  // Bambu grande: gomos verdes com no amarelado a cada 5 pixels.
+  drawTile(ctx, TILE_INDEX.BAMBU_LADO, (x, y) => {
+    if (y % 5 === 4) return '#c9b458';
+    if (x <= 2 || x >= 13) return '#4e7a28';
+    if (x >= 6 && x <= 8) return '#9ccc65';
+    return noiseByte(x, y, 429) > 0.8 ? '#8bc34a' : '#7cb342';
+  });
+  drawTile(ctx, TILE_INDEX.BAMBU_TOPO, (x, y) => {
+    const d = Math.hypot(x - 7.5, y - 7.5);
+    if (d > 6.5) return '#4e7a28';
+    if (d < 3) return '#d7e8b0';
+    return '#7cb342';
+  });
+  copaFolhas(TILE_INDEX.FOLHA_SELVA, ['#5cb860', '#2e7d32', '#1f5c26', '#123d18'], 430);
+  troncoTile(TILE_INDEX.LOG_MANGUE_LADO, '#4a3626', '#2e2015', '#66503a', 431);
+  copaFolhas(TILE_INDEX.FOLHA_MANGUE, ['#6aa86e', '#3e7a44', '#2c5c33', '#1c4022'], 432);
+  // Flor do campo: haste verde com flor rosa/amarela/branca.
+  drawTile(ctx, TILE_INDEX.FLOR_CAMPO, (x, y) => {
+    const flor = (cx: number, cy: number) => Math.hypot(x - cx, y - cy) <= 2.2;
+    if (flor(7.5, 4)) return Math.hypot(x - 7.5, y - 4) <= 0.9 ? '#eab308' : '#f472b6';
+    if (flor(3, 7)) return Math.hypot(x - 3, y - 7) <= 0.9 ? '#f97316' : '#facc15';
+    if (flor(12, 8)) return Math.hypot(x - 12, y - 8) <= 0.9 ? '#eab308' : '#ffffff';
+    if (Math.abs(x - 7.5) <= 0.6 && y >= 6) return '#3e7a44';
+    if ((Math.abs(x - 3) <= 0.6 && y >= 9) || (Math.abs(x - 12) <= 0.6 && y >= 10)) return '#3e7a44';
+    if (y >= 12 && Math.abs(x - 5.5) <= 1.6) return '#55ad57';
+    return 'rgba(0,0,0,0)';
+  });
+  troncoTile(TILE_INDEX.LOG_PINHEIRO_LADO, '#4e3421', '#2f1f12', '#6b4a2f', 433);
+  copaFolhas(TILE_INDEX.FOLHA_PINHEIRO, ['#2e7a4a', '#1e5631', '#16402a', '#0d2b1a'], 434);
+  // Grama florida: topo verde com florzinhas coloridas.
+  drawTile(ctx, TILE_INDEX.GRAMA_FLORIDA_TOPO, (x, y) => {
+    const r = noiseByte(x, y, 435);
+    if (r > 0.93) return '#f472b6';
+    if (r > 0.88) return '#facc15';
+    if (r > 0.84) return '#ffffff';
+    if (r > 0.8) return '#c084fc';
+    return noiseByte(x, y, 436) > 0.6 ? '#66bb4a' : '#55a63e';
+  });
+  drawTile(ctx, TILE_INDEX.GRAMA_FLORIDA_LADO, (x, y) => {
+    if (y <= 3) return noiseByte(x, y, 437) > 0.85 ? '#f472b6' : '#55a63e';
+    if (y === 4 && noiseByte(x, y, 438) > 0.5) return '#55a63e';
+    return noiseByte(x, y, 439) > 0.7 ? '#8a5a33' : '#75502c';
   });
   // Arenito: camadas de areia prensada com faixa esculpida no meio.
   drawTile(ctx, TILE_INDEX.ARENITO, (x, y) => {

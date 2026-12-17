@@ -5623,7 +5623,9 @@ export class BrasilWorldEngine {
     }
     const cleanSeed = (opts.seed || 'BRASIL2026').trim() || 'BRASIL2026';
     this.worldSeed = cleanSeed;
-    this.usarSpawnDaSemente = Boolean(opts.spawnDaSemente) && !opts.servidor;
+    // Nascimento longe das vilas pra todo mundo (17/12): posicao
+    // salva manda na entrada e cama manda no renascimento.
+    this.usarSpawnDaSemente = !opts.servidor;
     setWorldSeed(cleanSeed);
     if (opts.gameMode) {
       this.setGameMode(opts.gameMode);
@@ -14042,7 +14044,7 @@ export class BrasilWorldEngine {
         this.worldSeed = msg.worldSeed;
         setWorldSeed(msg.worldSeed);
         if (!this.servidor && !this.servidorOnlinePendente) {
-          this.usarSpawnDaSemente = msg.worldSeed.trim().toUpperCase() !== 'BRASIL2026';
+          this.usarSpawnDaSemente = true;
           for (const cm of this.chunkMeshes.values()) {
             this.scene.remove(cm.group);
             disposeChunkMesh(cm);
