@@ -90,25 +90,3 @@ html.bc-mouse-sem-cursor, html.bc-mouse-sem-cursor * {
 .bc-safe-left { padding-left: max(0.5rem, env(safe-area-inset-left)); }
 .bc-safe-top { padding-top: max(0.5rem, env(safe-area-inset-top)); }
 .bc-safe-bottom { padding-bottom: max(0.375rem, env(safe-area-inset-bottom)); }
-
-/* LIVE DO YOUTUBE: banner grande de inscricao/like/presente e o
-   nome BRASILCRAFT se espalhando ao compartilhar (17/12). */
-@keyframes live-banner-entra {
-  0% { transform: translate(-50%, -130%) scale(0.7); opacity: 0; }
-  55% { transform: translate(-50%, 6%) scale(1.06); opacity: 1; }
-  75% { transform: translate(-50%, 0) scale(1); }
-  100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
-}
-.live-banner { animation: live-banner-entra 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
-@keyframes live-letra-espalha {
-  0% { transform: translateY(26px) rotate(-14deg) scale(0.2); opacity: 0; }
-  55% { transform: translateY(-8px) rotate(5deg) scale(1.25); opacity: 1; }
-  100% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
-}
-.live-letra { display: inline-block; animation: live-letra-espalha 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
-@keyframes live-coracao-sobe {
-  0% { transform: translateY(10px) scale(0.6); opacity: 0; }
-  40% { opacity: 1; }
-  100% { transform: translateY(-46px) scale(1.15); opacity: 0; }
-}
-.live-coracao { animation: live-coracao-sobe 1.6s ease-out both; }

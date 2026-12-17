@@ -339,22 +339,6 @@ function createShirtTexture(style: ShirtStyle): THREE.CanvasTexture {
     ctx.fillStyle = '#3f6212';
     ctx.fillRect(8, 40, 7, 7);
     ctx.fillRect(49, 40, 7, 7);
-  } else if (style === 'inscrito') {
-    // Camisa do INSCRITO da live (personagem novo, pedido do
-    // Gilberto 17/12): vermelha com triangulo branco de play e
-    // sininho dourado, pra reconhecer de longe que e o inscrito.
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(0, 0, 64, 64);
-    ctx.fillStyle = '#991b1b';
-    ctx.fillRect(0, 0, 64, 7);
-    ctx.fillRect(0, 56, 64, 8);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(24, 18); ctx.lineTo(24, 42); ctx.lineTo(44, 30);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(50, 12, 8, 8);
-    ctx.fillRect(52, 20, 4, 4);
   } else if (style === 'camiseta_azul') {
     ctx.fillStyle = '#2563eb';
     ctx.fillRect(0, 0, 64, 64);
@@ -487,11 +471,10 @@ function createNameplateSprite(name: string): THREE.Sprite {
   ctx.stroke();
 
   ctx.fillStyle = '#f8fafc';
-  const textoPlaca = name.slice(0, 24);
-  ctx.font = `bold ${textoPlaca.length > 14 ? 17 : 24}px "Plus Jakarta Sans", sans-serif`;
+  ctx.font = 'bold 24px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(textoPlaca, 128, 33);
+  ctx.fillText(name.slice(0, 16), 128, 33);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -499,54 +482,6 @@ function createNameplateSprite(name: string): THREE.Sprite {
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(1.5, 0.38, 1);
   sprite.position.set(0, 2.25, 0);
-  return sprite;
-}
-
-/** Plaquinha vermelha "INSCRITO" que vai acima do nome, na cabeca
- * do personagem Inscrito da live do YouTube. */
-export function criarPlacaInscrito(): THREE.Sprite {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 64;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#dc2626';
-  ctx.beginPath(); ctx.roundRect(38, 10, 180, 44, 12); ctx.fill();
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.moveTo(62, 22); ctx.lineTo(62, 42); ctx.lineTo(80, 32);
-  ctx.closePath(); ctx.fill();
-  ctx.font = 'bold 27px "Plus Jakarta Sans", sans-serif';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('INSCRITO', 148, 33);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-  sprite.scale.set(1.35, 0.34, 1);
-  sprite.position.set(0, 2.68, 0);
-  return sprite;
-}
-
-/** Nome flutuante de quem chamou o mob da live, em cima da cabeca
- * dele (inscricao 2, like 3, compartilhamento 5, chat 4). */
-export function criarPlacaNomeLive(nome: string): THREE.Sprite {
-  const c = document.createElement('canvas');
-  c.width = 320; c.height = 72;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = 'rgba(127, 29, 29, 0.88)';
-  ctx.beginPath(); ctx.roundRect(10, 10, 300, 52, 14); ctx.fill();
-  ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 3; ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  const texto = nome.slice(0, 26);
-  ctx.font = `bold ${texto.length > 16 ? 24 : 30}px "Plus Jakarta Sans", sans-serif`;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(texto, 160, 37);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-  sprite.scale.set(1.7, 0.38, 1);
-  sprite.position.set(0, 2.3, 0);
   return sprite;
 }
 
@@ -3050,7 +2985,7 @@ export function createAquaticModel(kind: AquaticKind, variante = 0): {
   return { group: grupoExterno, tail, fins };
 }
 
-export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'creeper' | 'boss' | 'finalboss' | 'goldboss' | 'vultrox' | 'sombra' | 'capitao' | 'mumia' | 'farao';
+export type NightMobKind = 'zombie' | 'skeleton' | 'spider' | 'boss' | 'finalboss' | 'goldboss' | 'vultrox' | 'sombra' | 'capitao' | 'mumia' | 'farao';
 
 // Tamanho dos chefões serpente (pedido do Gilberto: bem maior, e o Rei
 // de 500 de vida BEM maior que o Boitatá comum). O modelo tem ~3,9
@@ -3502,72 +3437,6 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
           p.rotation.set(elapsed + i, elapsed * 1.2 + i, 0);
         });
         (brilho.material as THREE.MeshBasicMaterial).opacity = 0.24 + Math.sin(elapsed * 3) * 0.06;
-      },
-    };
-  }
-
-  if (kind === 'creeper') {
-    // CREEPER da live (novo, pedido do Gilberto 17/12): verdinho
-    // quadriculado, cabeca grande, corpo comprido e 4 perninhas.
-    // O parametro aim da animacao e o pavio: perto de explodir ele
-    // pisca branco e incha, igual Minecraft.
-    const verde = new THREE.MeshLambertMaterial({ color: '#4ade80' });
-    const verdeEscuro = new THREE.MeshLambertMaterial({ color: '#22c55e' });
-    const verdeClaro = new THREE.MeshLambertMaterial({ color: '#86efac' });
-    const preto = new THREE.MeshBasicMaterial({ color: '#14532d' });
-    flashMaterials.push(verde, verdeEscuro);
-    const corpo = new THREE.Group(); group.add(corpo);
-    const tronco = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.3), verde);
-    tronco.position.y = 0.78; tronco.castShadow = true; corpo.add(tronco);
-    // Quadriculado do corpo
-    const tons = [verdeEscuro, verdeClaro, verde];
-    for (let i = 0; i < 14; i++) {
-      const q = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.02), tons[i % 3]);
-      q.position.set(-0.15 + (i % 3) * 0.15, 0.52 + Math.floor(i / 3) * 0.16, 0.16);
-      corpo.add(q);
-    }
-    const cabeca = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 0.5), verde);
-    cabeca.position.y = 1.42; cabeca.castShadow = true; corpo.add(cabeca);
-    for (let i = 0; i < 10; i++) {
-      const q = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.02), tons[(i + 1) % 3]);
-      q.position.set(-0.18 + (i % 4) * 0.12, 1.26 + Math.floor(i / 4) * 0.17, 0.26);
-      corpo.add(q);
-    }
-    // Olhos e boca classicos (desenho proprio em caixinhas)
-    for (const ex of [-0.13, 0.13]) {
-      const olho = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.03), preto);
-      olho.position.set(ex, 1.5, 0.26); corpo.add(olho);
-    }
-    const boca = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.03), preto);
-    boca.position.set(0, 1.32, 0.26); corpo.add(boca);
-    for (const bx of [-0.09, 0.09]) {
-      const canto = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.03), preto);
-      canto.position.set(bx, 1.24, 0.26); corpo.add(canto);
-    }
-    const pernas: THREE.Group[] = [];
-    for (const [lx, lz] of [[-0.14, 0.14], [0.14, 0.14], [-0.14, -0.14], [0.14, -0.14]] as const) {
-      const pivot = new THREE.Group(); pivot.position.set(lx, 0.42, lz);
-      const perna = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.2), verdeEscuro);
-      perna.position.y = -0.21; perna.castShadow = true;
-      pivot.add(perna); corpo.add(pivot); pernas.push(pivot);
-    }
-    return {
-      group,
-      kind,
-      setBurning: () => {},
-      animate: (elapsed, walking, hitFlash, aim = 0) => {
-        const pavio = Math.max(0, Math.min(1, aim));
-        const piscando = pavio > 0 && Math.sin(elapsed * (10 + pavio * 26)) > 0;
-        for (const m of [verde, verdeEscuro]) {
-          m.emissive.setHex(hitFlash ? 0xef4444 : piscando ? 0xffffff : 0x000000);
-          m.emissiveIntensity = hitFlash ? 0.7 : piscando ? 0.85 : 0;
-        }
-        const incha = 1 + pavio * 0.16;
-        corpo.scale.set(incha, 1 + pavio * 0.08, incha);
-        const passo = walking ? Math.sin(elapsed * 9) * 0.55 : 0;
-        pernas[0].rotation.x = passo; pernas[3].rotation.x = passo;
-        pernas[1].rotation.x = -passo; pernas[2].rotation.x = -passo;
-        corpo.rotation.z = walking ? Math.sin(elapsed * 9) * 0.03 : 0;
       },
     };
   }
