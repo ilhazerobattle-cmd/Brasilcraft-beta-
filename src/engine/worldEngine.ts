@@ -610,6 +610,15 @@ export class BrasilWorldEngine {
   private raiosAgua: RaiosSolDentroDaAgua | null = null;
   private hemiLight!: THREE.HemisphereLight;
   private isSoftwareGl = false;
+  // Otimização pra TODOS os celulares (pedido do Gilberto 17/12):
+  // o jogo detecta a força do aparelho (GPU + memória + núcleos) e
+  // ajusta sozinho distância de render, resolução e entidades —
+  // igual ao Minecraft, que carrega chunk em anel conforme anda.
+  // fraco: raio 3 (37 chunks em círculo), nítido, névoa na borda;
+  // médio: raio 4 (69); forte/PC: o que o jogador escolheu (até 7).
+  // A escolha salva nunca muda: o teto só limita o efetivo.
+  private nivelAparelho: 'fraco' | 'medio' | 'forte' = 'medio';
+  private gpuNome = '';
   private frameId = 0;
   private disposed = false;
   private clock = new THREE.Clock();
@@ -958,19 +967,8 @@ export class BrasilWorldEngine {
   private debrisParticles: DebrisParticle[] = [];
   private debrisGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
   private droppedItems = new Map<string, DroppedItemEntity>();
-  // Árvores tombando igual na vida real (tronco + copa girando juntos).
-  private arvoresCaindo: {
-    group: THREE.Group;
-    baseX: number; baseY: number; baseZ: number;
-    dirX: number; dirZ: number;
-    eixo: THREE.Vector3;
-    angulo: number; velAngular: number;
-    fase: 'caindo' | 'no-chao';
-    timer: number;
-    troncos: { id: number; altura: number }[];
-    folhas: number;
-    idFolha: number;
-  }[] = [];
+  // Árvore normal igual Minecraft (17/12): sem tombar — tronco e folha
+  // quebram bloco por bloco e a copa fica no lugar, flutuando.
 
   // World interactive props & Hostile Night/Cave Mobs
   private trophyMeshes = new Map<string, ReturnType<typeof createTrophyModel>>();
@@ -1940,11 +1938,57 @@ export class BrasilWorldEngine {
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
       const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
       const gpu = String(gl.getParameter(param));
+      this.gpuNome = gpu;
       gl.getExtension('WEBGL_lose_context')?.loseContext();
-      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      const software = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      this.nivelAparelho = software ? 'fraco' : BrasilWorldEngine.classificarAparelho(gpu);
+      return software;
     } catch {
       return true;
     }
+  }
+
+  /**
+   * Força do aparelho pela GPU (nome real do WebGL) + memória +
+   * núcleos. Moto G9 (Adreno 610) = fraco: é o teto que protege
+   * ele e qualquer celular parecido ou pior. Aparelho bom não é
+   * punido: continua com a distância/resolução que escolheu.
+   */
+  private static classificarAparelho(gpu: string): 'fraco' | 'medio' | 'forte' {
+    const g = gpu.toLowerCase();
+    const mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 0;
+    const nucleos = navigator.hardwareConcurrency ?? 0;
+    const adreno = g.match(/adreno[^0-9]*([0-9]{3})/);
+    if (adreno) {
+      const n = Number(adreno[1]);
+      if (n >= 640) return 'forte'; // 640/650/660/7xx: topo de linha
+      if (n >= 618) return 'medio'; // 618-630: intermediário bom
+      return 'fraco'; // 610/612/616 e abaixo (Moto G9 e cia.)
+    }
+    const mali = g.match(/mali-g([0-9]{2})/);
+    if (mali) {
+      const n = Number(mali[1]);
+      if (n >= 77) return 'forte';
+      if (n >= 68) return 'medio';
+      return 'fraco'; // G52/G57: celular de entrada
+    }
+    if (/powervr|sgx|vivante|videocore/.test(g)) return 'fraco';
+    if (/apple gpu|apple a1[5-9]|apple m[0-9]/.test(g)) return 'forte';
+    if (/apple/.test(g)) return 'medio';
+    if (/nvidia|geforce|radeon|rx |arc|iris xe|uhd graphics 7/.test(g)) return 'forte';
+    if (/intel|uhd|hd graphics/.test(g)) return 'medio';
+    // GPU desconhecida (Android esconde o nome em alguns aparelhos):
+    // memória e núcleos decidem, com cautela pra não punir aparelho bom.
+    if (mem > 0 && mem <= 3) return 'fraco';
+    if (mem >= 8 && nucleos >= 8) return 'forte';
+    if (nucleos > 0 && nucleos <= 4) return 'fraco';
+    return 'medio';
+  }
+
+  /** Teto de raio de chunks pelo aparelho (a escolha do jogador manda abaixo disso). */
+  private tetoRaioAparelho(): number {
+    if (BrasilWorldEngine.telaGrandePc()) return 7;
+    return this.nivelAparelho === 'fraco' ? 3 : this.nivelAparelho === 'medio' ? 4 : 7;
   }
 
   private initRenderer() {
@@ -3522,12 +3566,15 @@ export class BrasilWorldEngine {
   }
 
   private aplicarRaioChunks() {
-    // No Modo de Otimização a visão efetiva fica curta (3 = 7x7 chunks em
-    // vez de 11x11), mas a escolha do jogador fica guardada e volta ao
-    // desligar o modo.
-    const efetivo = this.modoOtimizacao
-      ? Math.min(this.renderDistanceEscolhida, 3)
-      : this.renderDistanceEscolhida;
+    // Renderização igual Minecraft (17/12): a distância efetiva é a
+    // menor entre a escolha do jogador, o teto do aparelho e o
+    // alívio automático. Quando o FPS cai, o jogo encurta a
+    // distância PRIMEIRO (menos chunk desenhando, névoa esconde a
+    // borda) em vez de borrar a resolução — e volta sozinho quando
+    // sobra fôlego. A escolha salva nunca muda.
+    const teto = this.modoOtimizacao ? 3 : this.tetoRaioAparelho();
+    const alivio = this.modoOtimizacao ? 0 : this.autoNivel;
+    const efetivo = Math.max(2, Math.min(this.renderDistanceEscolhida, teto) - alivio);
     if (efetivo === this.chunkRadius) return;
     this.chunkRadius = efetivo;
     this.lastCenterCx = 9999;
@@ -3583,15 +3630,17 @@ export class BrasilWorldEngine {
     // resolucao cheia do emulador - o teto de 1.3 do celular deixava
     // 1920x1080 borrado (canvas menor esticado). Medio/alto vao ate
     // 2.0x (o DPR real manda); baixo continua leve. Celular igual.
-    const tetoPreset = BrasilWorldEngine.telaGrandePc()
-      ? cfg.graficos === 'baixo'
-        ? 1.15
-        : 2.0
-      : cfg.graficos === 'alto'
-        ? 2.0
-        : cfg.graficos === 'baixo'
-          ? 1.15
-          : 1.3;
+    // Teto de resolução pelo aparelho: fraco 1.15x (nítido numa tela
+    // de celular, ~30% menos pixel que 1.3x no Adreno fraco), médio
+    // 1.3x, forte/PC até 2.0x. Quem escolheu Alto num aparelho bom
+    // continua bonito; no fraco o teto protege sem virar borrão.
+    const tetoAparelho = BrasilWorldEngine.telaGrandePc() || this.nivelAparelho === 'forte'
+      ? 2.0
+      : this.nivelAparelho === 'medio' ? 1.3 : 1.15;
+    const tetoPreset = Math.min(
+      tetoAparelho,
+      cfg.graficos === 'baixo' ? 1.15 : cfg.graficos === 'alto' ? 2.0 : 1.3,
+    );
     const baseDpr = Math.min(
       tetoPreset * cfg.escalaResolucao,
       this.modoOtimizacao ? 1.0 : 99,
@@ -3621,7 +3670,9 @@ export class BrasilWorldEngine {
       // quando a qualidade automatica oscilava. No nivel 2 o mapa cai
       // pra 512 (barato) e a sombra continua, sem recompilar nada.
       this.sunLight.castShadow = !this.isSoftwareGl && cfg.sombras;
-      const tam = nivel >= 1 || cfg.graficos === 'baixo' ? 512 : cfg.graficos === 'alto' ? 1536 : 768;
+      const tam = nivel >= 1 || cfg.graficos === 'baixo' || this.nivelAparelho === 'fraco'
+        ? 512
+        : cfg.graficos === 'alto' && this.nivelAparelho === 'forte' ? 1536 : 768;
       if (this.sunLight.shadow.mapSize.width !== tam) {
         this.sunLight.shadow.mapSize.set(tam, tam);
         this.sunLight.shadow.map?.dispose();
@@ -3638,11 +3689,15 @@ export class BrasilWorldEngine {
       });
     }
     this.renderer.shadowMap.needsUpdate = true;
-    // Piso de 56 m: a qualidade automática alivia resolução/sombra,
-    // mas não some com os animais (o Gilberto não via nenhum).
+    // Entidades por aparelho: fraco enxerga bicho até 40 m (perto
+    // continua cheio), médio 56 m, forte o que escolheu. O alívio
+    // automático aperta mais um pouco. Antes o piso de 56 m forçava
+    // dezenas de rigs desenhando no celular fraco.
+    const tetoEntidades = this.nivelAparelho === 'fraco' ? 40
+      : this.nivelAparelho === 'medio' ? 56 : 96;
     this.distanciaCulling = Math.max(
-      56,
-      nivel === 2 ? Math.min(cfg.distanciaEntidades, 56) : nivel === 1 ? Math.min(cfg.distanciaEntidades, 64) : cfg.distanciaEntidades,
+      32,
+      Math.min(cfg.distanciaEntidades, tetoEntidades) - (nivel === 2 ? 8 : nivel === 1 ? 4 : 0),
     );
     // Nuvens/estrelas aparecem sempre (só em menor quantidade no Modo de
     // Otimização); a qualidade automática por FPS baixo NÃO esconde o céu.
@@ -3666,6 +3721,9 @@ export class BrasilWorldEngine {
       this.uniformesAguaSol.uQualidadeAgua.value =
         bonita && cfg.graficos !== 'baixo' ? 1 : 0;
     }
+    // Nível automático/modo mudou: a distância efetiva acompanha
+    // (chunk longe some na névoa, volta quando o nível sobe).
+    this.aplicarRaioChunks();
   }
 
   // Ondas na água, igual ao Minecraft: as listras claras da textura da
@@ -4390,11 +4448,15 @@ export class BrasilWorldEngine {
     if (this.framesLentosSeguidos >= 4 && agoraMs - this.ultimoAjusteRapidoEm > 800) {
       this.ultimoAjusteRapidoEm = agoraMs;
       this.framesLentosSeguidos = 0;
-      if (this.escalaDinamica > 0.8) {
-        this.escalaDinamica = Math.max(0.8, this.escalaDinamica - 0.1);
-        this.aplicarQualidade();
-      } else if (this.autoNivel < 2) {
+      // Ordem nova (17/12): encurta a distância de render PRIMEIRO
+      // (autoNivel tira 1 anel de chunk por nível, névoa esconde) e
+      // só depois mexe na resolução. Borrar era o que ele odiava e
+      // não resolvia: o peso era chunk/entidade desenhando.
+      if (this.autoNivel < 2) {
         this.autoNivel++;
+        this.aplicarQualidade();
+      } else if (this.escalaDinamica > 0.85) {
+        this.escalaDinamica = Math.max(0.85, this.escalaDinamica - 0.05);
         this.aplicarQualidade();
       }
     }
@@ -4406,23 +4468,23 @@ export class BrasilWorldEngine {
     this.fpsTempo = 0;
     const alvo = this.configRender.fpsMaximo > 0 ? this.configRender.fpsMaximo : 60;
     if (fps < 18) {
-      // Travando de verdade: alivia de uma vez, mas sem virar borrao.
+      // Travando de verdade: distância mínima automática de uma vez
+      // (raio -2), resolução só um tiquinho. Sem virar borrão.
       this.autoNivel = 2;
-      this.escalaDinamica = Math.min(this.escalaDinamica, 0.85);
-      this.fpsJanelasBoas = 0;
-      this.aplicarQualidade();
-    } else if (fps < 30 && this.frameMsEma > 36 && this.escalaDinamica > 0.8) {
-      // Fluido 16/12: FPS medio ok mas frame engasgando (o relato dele
-      // a 37 FPS no print) tambem alivia um degrau, sem passar do piso
-      // nitido de 0.8.
-      this.escalaDinamica = Math.max(0.8, this.escalaDinamica - 0.05);
+      this.escalaDinamica = Math.min(this.escalaDinamica, 0.9);
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
     } else if (fps < 22) {
-      // Abaixo de 22 FPS alivia em degrau; entre 22 e 25 segura
-      // (histerese) e a 24 FPS do Moto G9 o grafico fica nitido.
-      if (this.escalaDinamica > 0.8) this.escalaDinamica = Math.max(0.8, this.escalaDinamica - 0.1);
-      else if (this.autoNivel < 2) this.autoNivel++;
+      // Abaixo de 22 FPS encurta um anel; entre 22 e 25 segura
+      // (histerese). Resolução é o último recurso, piso 0.85.
+      if (this.autoNivel < 2) this.autoNivel++;
+      else if (this.escalaDinamica > 0.85) this.escalaDinamica = Math.max(0.85, this.escalaDinamica - 0.05);
+      this.fpsJanelasBoas = 0;
+      this.aplicarQualidade();
+    } else if (fps < 30 && this.frameMsEma > 36 && this.autoNivel < 1) {
+      // FPS médio ok mas frame engasgando: um anel a menos resolve
+      // o pico sem borrar nada.
+      this.autoNivel = 1;
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
     } else if (fps >= (alvo <= 30 ? 23 : 25) && (this.autoNivel > 0 || this.escalaDinamica < 1)) {
@@ -8759,8 +8821,13 @@ export class BrasilWorldEngine {
     // o chunk meio montado recomecava do zero (mais congelamento).
     const filaAnterior = new Map(this.chunkQueue.map((i) => [this.chunkKey(i.cx, i.cz), i]));
     this.chunkQueue = [];
+    // Área CIRCULAR igual Minecraft: o canto do quadrado (chunk a
+    // 1,4x a distância, atrás da névoa) nunca aparece — só custava
+    // geração, memória e desenho. Raio 4: 81 -> 69 chunks; raio 3:
+    // 49 -> 37. O terreno aparece em anel conforme anda.
     for (let dx = -raio; dx <= raio; dx++) {
       for (let dz = -raio; dz <= raio; dz++) {
+        if (dx * dx + dz * dz > (raio + 0.5) * (raio + 0.5)) continue;
         const tcx = cx + dx;
         const tcz = cz + dz;
         const key = this.chunkKey(tcx, tcz);
@@ -10518,181 +10585,6 @@ export class BrasilWorldEngine {
   }
 
 
-  /**
-   * Derruba a árvore natural inteira a partir do tronco cortado: coleta
-   * tronco + copa conectados, tira os blocos do mundo de uma vez e cria
-   * um grupo 3D que tomba girando para longe do jogador, bate no chão e
-   * vira troncos caídos para pegar. Construção do jogador não cai assim:
-   * bloco com edição salva (colocado por alguém) não é árvore natural.
-   * Devolve false se não era árvore natural (quebra normal de 1 bloco).
-   */
-  private derrubarArvore(x: number, y: number, z: number): boolean {
-    const ehTronco = (id: number) =>
-      id === BLOCK_IDS.LOG_PAU_BRASIL || id === BLOCK_IDS.LOG_PALM;
-    const ehFolha = (id: number) =>
-      id === BLOCK_IDS.LEAVES_GREEN || id === BLOCK_IDS.LEAVES_IPE_YELLOW ||
-      id === BLOCK_IDS.LEAVES_IPE_PURPLE;
-    // BFS pelo tronco e pela copa acima do corte (raio 3 do eixo, para
-    // não levar a árvore vizinha junto).
-    const vistos = new Set<string>();
-    const blocos: { x: number; y: number; z: number; id: number }[] = [];
-    const fila: [number, number, number][] = [[x, y, z]];
-    vistos.add(`${x},${y},${z}`);
-    while (fila.length > 0) {
-      const [bx, by, bz] = fila.pop()!;
-      const id = this.getBlockAt(bx, by, bz);
-      if (!ehTronco(id) && !ehFolha(id)) continue;
-      if (this.blockEdits.has(`${bx},${by},${bz}`)) return false; // colocado por jogador
-      blocos.push({ x: bx, y: by, z: bz, id });
-      if (blocos.length > 220) return false;
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
-        if (!dx && !dy && !dz) continue;
-        const nx = bx + dx, ny = by + dy, nz = bz + dz;
-        if (ny < y || ny > y + 16) continue;
-        if (Math.abs(nx - x) > 3 || Math.abs(nz - z) > 3) continue;
-        const chave = `${nx},${ny},${nz}`;
-        if (vistos.has(chave)) continue;
-        const nid = this.getBlockAt(nx, ny, nz);
-        if (!ehTronco(nid) && !ehFolha(nid)) continue;
-        vistos.add(chave);
-        fila.push([nx, ny, nz]);
-      }
-    }
-    const troncos = blocos.filter((b) => ehTronco(b.id));
-    const folhas = blocos.filter((b) => ehFolha(b.id));
-    if (troncos.length < 3 || folhas.length < 5) return false;
-    // Embaixo do corte tem que ser chão natural ou o resto do tronco
-    // (toco). Em cima de tábua/tijolo é construção, não cai.
-    const embaixo = this.getBlockAt(x, y - 1, z);
-    const chaoNatural = [
-      BLOCK_IDS.GRASS, BLOCK_IDS.DIRT, BLOCK_IDS.SAND, BLOCK_IDS.SNOW_PEAK,
-      BLOCK_IDS.CHALK_TURF, BLOCK_IDS.TERRA_ARADA,
-    ].includes(embaixo as never);
-    if (!chaoNatural && !ehTronco(embaixo)) return false;
-
-    // Direção da queda: para longe do jogador, nas 8 direções.
-    let dirX = x + 0.5 - this.pos.x;
-    let dirZ = z + 0.5 - this.pos.z;
-    const len = Math.hypot(dirX, dirZ) || 1;
-    dirX = Math.round((dirX / len) * 1.4);
-    dirZ = Math.round((dirZ / len) * 1.4);
-    if (dirX === 0 && dirZ === 0) dirX = 1;
-    const dl = Math.hypot(dirX, dirZ);
-    dirX /= dl; dirZ /= dl;
-
-    // Grupo 3D da árvore (instâncias por tipo de bloco = leve no celular),
-    // com o pivô na base do corte para girar tombando.
-    const cores: Record<number, string> = {
-      [BLOCK_IDS.LOG_PAU_BRASIL]: '#7c4a21',
-      [BLOCK_IDS.LOG_PALM]: '#b08954',
-      [BLOCK_IDS.LEAVES_GREEN]: '#2e8b3a',
-      [BLOCK_IDS.LEAVES_IPE_YELLOW]: '#f2c531',
-      [BLOCK_IDS.LEAVES_IPE_PURPLE]: '#b45fd6',
-    };
-    const group = new THREE.Group();
-    group.position.set(x + 0.5, y, z + 0.5);
-    const geo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
-    const porId = new Map<number, typeof blocos>();
-    for (const b of blocos) {
-      const lista = porId.get(b.id) ?? [];
-      lista.push(b);
-      porId.set(b.id, lista);
-    }
-    const m4 = new THREE.Matrix4();
-    for (const [id, lista] of porId) {
-      const mat = new THREE.MeshStandardMaterial({ color: cores[id] ?? '#888888', roughness: 0.9 });
-      const inst = new THREE.InstancedMesh(geo, mat, lista.length);
-      lista.forEach((b, i) => {
-        m4.makeTranslation(b.x - x, b.y - y + 0.5, b.z - z);
-        inst.setMatrixAt(i, m4);
-      });
-      inst.castShadow = true;
-      group.add(inst);
-    }
-    this.scene.add(group);
-
-    // Tira os blocos do mundo de uma vez (1 rebuild por chunk afetado).
-    this.aplicarBlocosEmLote(blocos.map((b) => ({ x: b.x, y: b.y, z: b.z, bloco: BLOCK_IDS.AIR })));
-    for (const b of blocos) {
-      this.sendWs({ type: 'block:set', x: b.x, y: b.y, z: b.z, blockId: BLOCK_IDS.AIR });
-    }
-
-    this.arvoresCaindo.push({
-      group, baseX: x + 0.5, baseY: y, baseZ: z + 0.5, dirX, dirZ,
-      eixo: new THREE.Vector3(dirZ, 0, -dirX),
-      angulo: 0, velAngular: 0.12, fase: 'caindo', timer: 0,
-      troncos: troncos.map((b) => ({ id: b.id, altura: b.y - y })),
-      folhas: folhas.length,
-      idFolha: folhas[0]?.id ?? BLOCK_IDS.LEAVES_GREEN,
-    });
-    soundEngine.playTreeFall();
-    this.addExhaustion(0.08);
-    this.callbacks.onPlayerStatusMsg?.('🌳 A árvore está tombando! Sai de baixo!');
-    return true;
-  }
-
-  /** Anima as árvores tombando; no chão, viram troncos para pegar. */
-  private updateArvoresCaindo(dt: number) {
-    for (let i = this.arvoresCaindo.length - 1; i >= 0; i--) {
-      const a = this.arvoresCaindo[i];
-      if (a.fase === 'caindo') {
-        // Gravidade: começa devagar (rangendo) e acelera até o chão.
-        a.velAngular += dt * (0.55 + a.angulo * 2.4);
-        a.angulo += a.velAngular * dt;
-        if (a.angulo >= Math.PI / 2 - 0.06) {
-          a.angulo = Math.PI / 2 - 0.06;
-          a.fase = 'no-chao';
-          a.timer = 0;
-          soundEngine.playTreeThud();
-          const ponta = Math.max(...a.troncos.map((t) => t.altura), 3);
-          for (let k = 0; k < 4; k++) {
-            const d = 1 + (ponta * k) / 3;
-            this.spawnBlockDebris(
-              Math.floor(a.baseX + a.dirX * d), a.baseY,
-              Math.floor(a.baseZ + a.dirZ * d), a.idFolha, 8,
-            );
-          }
-        }
-        a.group.quaternion.setFromAxisAngle(a.eixo, a.angulo);
-      } else {
-        a.timer += dt;
-        if (a.timer < 0.55) continue;
-        // Troncos caídos ao longo do tronco no chão, para pegar/coletar.
-        for (const t of a.troncos) {
-          const d = t.altura + 0.5;
-          this.spawnDroppedItem(
-            t.id, 1,
-            a.baseX + a.dirX * d, a.baseY + 0.6, a.baseZ + a.dirZ * d,
-            (Math.random() - 0.5) * 0.5, 1.2, (Math.random() - 0.5) * 0.5, true,
-          );
-        }
-        // Copa: chance de semente e coco, como ao quebrar folha a folha.
-        const ponta = Math.max(...a.troncos.map((t) => t.altura), 3) + 1;
-        const cxp = a.baseX + a.dirX * ponta;
-        const czp = a.baseZ + a.dirZ * ponta;
-        if (Math.random() < 0.7) {
-          const sorteada = CROPS[Math.floor(Math.random() * CROPS.length)];
-          this.spawnDroppedItem(sorteada.seedId, 1 + Math.floor(Math.random() * 2),
-            cxp, a.baseY + 0.8, czp, 0.15, 2.0, 0.1, true);
-        }
-        if (a.troncos.some((t) => t.id === BLOCK_IDS.LOG_PALM) && Math.random() < 0.8) {
-          this.spawnDroppedItem(ITEM_IDS.COCO_VERDE, 1 + Math.floor(Math.random() * 2),
-            cxp, a.baseY + 0.7, czp, -0.2, 1.6, -0.1, true);
-        }
-        this.scene.remove(a.group); descartarGrupo(a.group);
-        a.group.traverse((obj) => {
-          const m = obj as THREE.Mesh;
-          if (m.isMesh) {
-            m.geometry?.dispose();
-            (m.material as THREE.Material)?.dispose();
-          }
-        });
-        this.arvoresCaindo.splice(i, 1);
-        this.callbacks.onPlayerStatusMsg?.('🌳 Árvore no chão! Pegue os troncos caídos.');
-      }
-    }
-  }
-
   /** Gasta 1 de durabilidade (igual ao Minecraft); criativo não gasta. */
   private gastarDurabilidade(itemId: number) {
     if (this.creativeMode || !itemId) return;
@@ -10758,12 +10650,8 @@ export class BrasilWorldEngine {
         return;
       }
     }
-    // Cortou o tronco de uma árvore natural: ela tomba inteira, igual
-    // na vida real (não fica copa flutuando bloco por bloco).
-    if ((prevId === BLOCK_IDS.LOG_PAU_BRASIL || prevId === BLOCK_IDS.LOG_PALM) &&
-        this.derrubarArvore(x, y, z)) {
-      return;
-    }
+    // Árvore normal igual Minecraft: tronco quebra bloco por bloco,
+    // só sai o bloco quebrado e o resto fica (copa flutuando).
     // Portal bonitinho: quebrar o miolo OU qualquer bloco da moldura
     // desmonta a estrutura inteira 4x5 e dropa 1 portal de volta.
     const parPortal: Record<number, number> = {
@@ -14641,11 +14529,22 @@ export class BrasilWorldEngine {
       const fatorFrame = this.frameMsEma > 42 ? 0.35
         : this.frameMsEma > 32 ? 0.6
         : this.frameMsEma > 25 ? 0.8 : 1;
-      this.processChunkQueue(
+      // Orçamento por aparelho: no fraco a fatia é menor (o anel
+      // completa um pouco depois, dentro da névoa, sem pico que
+      // congela); no forte pode montar mais rápido. Perto (anel
+      // <=1) mantém prioridade pra nunca abrir buraco no pé.
+      const fatorAparelho = this.nivelAparelho === 'fraco' ? 0.85
+        : this.nivelAparelho === 'forte' ? 1.4 : 1;
+      // Piso de orçamento: chunk perto/frente nunca fica faminto
+      // quando o frame está pesado (senão abre buraco andando);
+      // a fatia continua pequena o bastante pra não congelar.
+      const orcamentoChunk = Math.max(
+        anelCabeca <= 2 ? 3 : 1.5,
         (anelCabeca <= 1 ? 5 : anelCabeca === 2 ? 3.5
           : velAtual > 45 ? 2.2 : velAtual > 24 ? 2.8
-          : this.modoOtimizacao || this.autoNivel >= 1 ? 2.0 : 2.4) * fatorFrame,
+          : this.modoOtimizacao || this.autoNivel >= 1 ? 2.0 : 2.4) * fatorFrame * fatorAparelho,
       );
+      this.processChunkQueue(orcamentoChunk);
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
       // Em velocidade, bichos/NPCs/mobs atualizam em frames
@@ -14655,7 +14554,7 @@ export class BrasilWorldEngine {
       // Modo de Otimizacao), bichos/NPCs/mobs tambem vao em frames
       // alternados com tempo dobrado — ritmo igual, metade do custo
       // justamente quando o aparelho esta sofrendo.
-      const entidadesAlternadas = velAtual > 24 || this.modoOtimizacao || this.autoNivel >= 2 || this.frameMsEma > 32;
+      const entidadesAlternadas = velAtual > 24 || this.modoOtimizacao || this.autoNivel >= 2 || this.frameMsEma > 32 || this.nivelAparelho === 'fraco';
       if (!entidadesAlternadas || this.frameContador % 2 === 0) {
         const dtEnt = entidadesAlternadas ? dt * 2 : dt;
         this.updateWorldProps(dtEnt, elapsed);
@@ -14683,7 +14582,6 @@ export class BrasilWorldEngine {
       this.updateFlechas(dt);
       this.updateDroppedItems(dt, elapsed);
       this.atualizarFunis(dt);
-      this.updateArvoresCaindo(dt);
       this.updateRemoteEntities(dt, elapsed);
       this.updateParticles(dt);
       this.updateSunTracking();
@@ -14767,7 +14665,7 @@ export class BrasilWorldEngine {
       // Sombra redesenhada a cada 3 frames (o sol anda devagar); se a
       // qualidade automática aliviou, a cada 6; fundo na caverna, onde
       // a sombra do sol nem aparece, não redesenha à toa.
-      const intervaloSombra = velAtual > 24 ? 18
+      const intervaloSombra = velAtual > 24 || this.nivelAparelho === 'fraco' ? 18
         : this.autoNivel >= 2 ? 18 : this.autoNivel === 1 ? 14 : 10;
       if (!inCave && this.frameContador % intervaloSombra === 0) {
         this.renderer.shadowMap.needsUpdate = true;
@@ -14867,7 +14765,12 @@ export class BrasilWorldEngine {
     }
 
     let weatherDim = 1.0;
-    let targetFog = 0.0031;
+    // Névoa na borda igual Minecraft: fecha conforme a distância
+    // de render efetiva, então o chunk novo aparece dentro da
+    // névoa (sem corte seco nem buraco) e celular fraco, com raio
+    // curto, não mostra a borda do mundo. Perto continua claro.
+    const distBorda = (this.raioEfetivoChunks() + 1) * CHUNK_SIZE;
+    let targetFog = Math.max(0.0031, 1.05 / distBorda);
 
     if (this.weather === 'chuva') {
       _skyCol.lerp(_rainCol, 0.58);
@@ -15182,9 +15085,20 @@ export class BrasilWorldEngine {
     const pcx = Math.floor(this.pos.x / CHUNK_SIZE);
     const pcz = Math.floor(this.pos.z / CHUNK_SIZE);
     const margem = 2;
+    const raioVisivel = this.raioEfetivoChunks() + 0.75;
     for (const cm of this.chunkMeshes.values()) {
       const cx = cm.cx;
       const cz = cm.cz;
+      // Além da distância efetiva (alívio automático encurtou ou
+      // canto do círculo): não desenha, mas a malha fica pronta —
+      // quando a distância volta, reaparece sem remontar nada.
+      const alemDoRaio = (cx - pcx) * (cx - pcx) + (cz - pcz) * (cz - pcz) > raioVisivel * raioVisivel;
+      if (alemDoRaio) {
+        for (const item of cm.malhasCulling) {
+          if (item.mesh.visible) item.mesh.visible = false;
+        }
+        continue;
+      }
       const x0 = cx * CHUNK_SIZE - margem;
       const x1 = x0 + CHUNK_SIZE + margem * 2;
       const z0 = cz * CHUNK_SIZE - margem;

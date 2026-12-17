@@ -284,7 +284,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-motosserra',
     name: 'Motosserra',
-    description: 'Máquina de cortar árvores: segure o botão de quebrar no tronco e a árvore inteira tomba rapidinho, igual na vida real.',
+    description: 'Máquina de cortar madeira: segure o botão de quebrar e corta tronco rapidinho, bloco por bloco igual Minecraft.',
     category: 'equipamentos',
     ingredients: [
       { blockId: ITEM_IDS.IRON_INGOT, count: 3 },
