@@ -65,6 +65,8 @@ import {
   createCapybaraModel,
   createJacareModel,
   createCharacterModel,
+  criarPlacaInscrito,
+  criarPlacaNomeLive,
   createDroppedItemMesh,
   createFirstPersonHand,
   BOITATA_ESCALA,
@@ -519,6 +521,8 @@ interface NightMobEntity {
   presoTimer?: number;
   // Mumie: recarga pra chamar outras mumias.
   chamarCd?: number;
+  // Nome de quem chamou o mob na live do YouTube (placa na cabeca).
+  nomeLive?: string;
 }
 
 interface FlechaEntity {
@@ -1173,6 +1177,17 @@ export class BrasilWorldEngine {
     susto: number;
   }[] = [];
   private mobs: NightMobEntity[] = [];
+  // INSCRITOS da live do YouTube (personagem novo, 17/12): quem se
+  // inscreve aparece no mundo com o nome na cabeca, segue o jogador
+  // comemorando e some depois de um tempo. Nao ataca ninguem.
+  // Mobs chamados pela live, em ordem: teto de 20 vivos pra nao
+  // travar o Moto G9 (o mais antigo some quando acumula).
+  private mobsLiveIds: string[] = [];
+  private inscritosLive: {
+    id: string; nome: string; rig: CharacterRig;
+    x: number; y: number; z: number; yaw: number;
+    nasceEm: number; someEm: number;
+  }[] = [];
   // Fisica na agua dos mobs (pedido do Gilberto 16/12: nada de mob
   // flutuando nela): velocidade vertical de cada entidade na agua
   // (empuxo/gravidade), guardada fora das entidades pra nao mexer
@@ -14631,6 +14646,7 @@ export class BrasilWorldEngine {
         const dtEnt = entidadesAlternadas ? dt * 2 : dt;
         this.updateWorldProps(dtEnt, elapsed);
         this.updateNightMobs(dtEnt, elapsed, daylight);
+      this.updateInscritosLive(dtEnt, elapsed);
         this.updateGuardioes(dtEnt, elapsed);
         this.updateBauGuardioes(dtEnt, elapsed);
         this.updatePirataCristal(dtEnt, daylight);
@@ -16891,7 +16907,7 @@ export class BrasilWorldEngine {
 
   /** Invoca um mob hostil num lugar (comando/teste do guardiao). */
   private criarMobTeste(kind: NightMobKind, x: number, y: number, z: number) {
-    const maxHp = kind === 'spider' ? 14 : kind === 'skeleton' ? 16 : 20;
+    const maxHp = kind === 'farao' ? 320 : kind === 'mumia' ? 100 : kind === 'spider' ? 14 : kind === 'skeleton' ? 16 : 20;
     const rig = createNightMobModel(kind);
     rig.group.position.set(x, y, z);
     this.scene.add(rig.group);
@@ -17129,6 +17145,187 @@ export class BrasilWorldEngine {
       g.rig.group.position.set(g.x, g.y, g.z);
       g.rig.group.rotation.y = g.yaw;
       g.rig.animate(elapsed, andando, agora < g.hitFlashUntil, g.ataqueAnim, furia);
+    }
+  }
+
+  /** Chao livre perto do jogador pra nascer mob/inscrito da live:
+   * em volta dele (4 a 7 blocos), nunca dentro de bloco/lava. */
+  private lugarPertoDoJogador(): { x: number; y: number; z: number } | null {
+    for (let t = 0; t < 28; t++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 3.5 + Math.random() * 4;
+      const sx = this.pos.x + Math.sin(ang) * dist;
+      const sz = this.pos.z + Math.cos(ang) * dist;
+      const gy = this.getWalkableGroundYStrict(sx, sz, this.pos.y + 1.5);
+      if (gy === null || Math.abs(gy - this.pos.y) > 4) continue;
+      const bx = Math.floor(sx); const bz = Math.floor(sz);
+      if (this.getBlockAt(bx, Math.floor(gy), bz) === BLOCK_IDS.LAVA) continue;
+      if (this.isSolidAt(bx, Math.floor(gy) + 1, bz)) continue;
+      return { x: sx, y: gy, z: sz };
+    }
+    return null;
+  }
+
+  /** LIVE DO YOUTUBE DENTRO DO JOGO (pedido do Gilberto 17/12,
+   * 'dentro do jogo, nao na tela'): nasce a quantidade exata de
+   * mobs DE VERDADE no mundo, no chao perto do jogador, andando e
+   * atacando como os mobs normais, com o nome de quem chamou em
+   * cima da cabeca no mundo 3D. Nada de mob por cima da tela.
+   * Inscricao 2 zumbis, like 3 esqueletos, compartilhamento
+   * 4 faraos, mensagem no chat 4 pela palavra. */
+  public spawnMobsLive(
+    kind: 'zombie' | 'skeleton' | 'spider' | 'mumia' | 'farao',
+    quantidade: number,
+    nome: string,
+  ): number {
+    let nascidos = 0;
+    for (let i = 0; i < quantidade; i++) {
+      if (this.spawnMobLive(kind, nome)) nascidos++;
+    }
+    return nascidos;
+  }
+
+  public spawnMobLive(
+    kind: 'zombie' | 'skeleton' | 'spider' | 'mumia' | 'farao',
+    nomeLive?: string,
+  ): boolean {
+    // Teto de mobs da live vivos: remove os mais antigos.
+    while (this.mobsLiveIds.length >= 20) {
+      const velhoId = this.mobsLiveIds.shift()!;
+      const idx = this.mobs.findIndex((m) => m.id === velhoId);
+      if (idx >= 0) {
+        this.scene.remove(this.mobs[idx].rig.group);
+        descartarGrupo(this.mobs[idx].rig.group);
+        this.mobs.splice(idx, 1);
+      }
+    }
+    if (this.mobs.length >= 28) return false;
+    // Escrever FARA0/PIRAMIDE no chat chama o FARAO SUPREMO da
+    // piramide (o mesmo
+    // chefao que ja existe, sem duplicar sistema): so um por vez.
+    const lugar = this.lugarPertoDoJogador();
+    if (!lugar) return false;
+    const maxHp = kind === 'farao' ? 320 : kind === 'mumia' ? 100 : kind === 'spider' ? 14 : kind === 'skeleton' ? 16 : 20;
+    const rig = createNightMobModel(kind);
+    if (nomeLive) {
+      const placa = criarPlacaNomeLive(nomeLive);
+      if (kind === 'farao') placa.position.y = 3.1;
+      if (kind === 'spider') placa.position.y = 1.25;
+      rig.group.add(placa);
+    }
+    rig.group.position.set(lugar.x, lugar.y, lugar.z);
+    this.scene.add(rig.group);
+    const idLive = `live-${kind}-${Math.random().toString(36).slice(2, 9)}`;
+    this.mobsLiveIds.push(idLive);
+    this.mobs.push({
+      id: idLive,
+      kind, rig, x: lugar.x, y: lugar.y, z: lugar.z,
+      yaw: Math.atan2(this.pos.x - lugar.x, this.pos.z - lugar.z),
+      hp: maxHp, maxHp, vx: 0, vz: 0,
+      attackCd: 0, hitFlashUntil: 0, burnTimer: 0, ataqueAnim: 0, chamarCd: 18,
+      nomeLive: nomeLive || undefined,
+    });
+    this.explodirRoxo(lugar.x, lugar.y + 1, lugar.z, kind === 'farao' ? 30 : 10);
+    return true;
+  }
+
+  /** LIVE DO YOUTUBE: inscricao chama o INSCRITO — personagem novo
+   * de camisa vermelha com play/sininho, placa INSCRITO e o nome de
+   * quem se inscreveu na cabeca. Segue o jogador comemorando por
+   * ~90 segundos e some em particulas. */
+  public spawnInscritoLive(nomeBruto: string): boolean {
+    const nome = (nomeBruto || 'Novo inscrito').trim().slice(0, 24) || 'Novo inscrito';
+    const lugar = this.lugarPertoDoJogador();
+    if (!lugar) return false;
+    // No maximo 6 inscritos de uma vez (celular leve): o mais
+    // antigo some pra dar lugar ao novo.
+    while (this.inscritosLive.length >= 6) {
+      const velho = this.inscritosLive.shift()!;
+      this.scene.remove(velho.rig.group); descartarGrupo(velho.rig.group);
+    }
+    const tons = ['#f2c49b', '#c68652', '#d99e6c', '#8d5524', '#ffdbac'];
+    const rig = createCharacterModel(nome, {
+      presetName: 'Inscrito da Live',
+      skinTone: tons[Math.floor(Math.random() * tons.length)],
+      hairColor: '#1f1916',
+      hatStyle: 'bone',
+      shirtStyle: 'inscrito',
+      pantsColor: '#1e3a8a',
+    }, true);
+    rig.group.add(criarPlacaInscrito());
+    rig.group.position.set(lugar.x, lugar.y, lugar.z);
+    this.scene.add(rig.group);
+    const agora = performance.now();
+    this.inscritosLive.push({
+      id: `inscrito-${Math.random().toString(36).slice(2, 9)}`,
+      nome, rig, x: lugar.x, y: lugar.y, z: lugar.z,
+      yaw: Math.atan2(this.pos.x - lugar.x, this.pos.z - lugar.z),
+      nasceEm: agora, someEm: agora + 90000,
+    });
+    this.explodirRoxo(lugar.x, lugar.y + 1.2, lugar.z, 16);
+    return true;
+  }
+
+  /** Quantos inscritos da live estao no mundo agora (teste/painel). */
+  public contarInscritosLive(): number { return this.inscritosLive.length; }
+  /** Quantos mobs estao no mundo agora (teste/painel). */
+  public contarMobsLive(): number { return this.mobs.length; }
+  /** Quantos mobs da live (com nome) estao vivos agora. */
+  public contarMobsDaLive(): number {
+    return this.mobs.filter((m) => this.mobsLiveIds.includes(m.id)).length;
+  }
+  /** Lista os mobs da live vivos no mundo (tipo, nome na cabeca,
+   * posicao e distancia do jogador) — prova de que nasceram
+   * dentro do jogo, nao por cima da tela. */
+  public listarMobsLive(): { kind: string; nome: string | null; x: number; y: number; z: number; distancia: number }[] {
+    return this.mobs
+      .filter((m) => this.mobsLiveIds.includes(m.id))
+      .map((m) => ({
+        kind: m.kind, nome: m.nomeLive ?? null,
+        x: Math.round(m.x * 10) / 10, y: Math.round(m.y * 10) / 10, z: Math.round(m.z * 10) / 10,
+        distancia: Math.round(Math.hypot(m.x - this.pos.x, m.z - this.pos.z) * 10) / 10,
+      }));
+  }
+  /** Posicao do jogador no mundo (teste da live). */
+  public posicaoJogador(): { x: number; y: number; z: number } {
+    return { x: Math.round(this.pos.x * 10) / 10, y: Math.round(this.pos.y * 10) / 10, z: Math.round(this.pos.z * 10) / 10 };
+  }
+
+  private updateInscritosLive(dt: number, elapsed: number) {
+    if (this.inscritosLive.length === 0) return;
+    const agora = performance.now();
+    for (let i = this.inscritosLive.length - 1; i >= 0; i--) {
+      const ins = this.inscritosLive[i];
+      if (agora > ins.someEm || Math.hypot(this.pos.x - ins.x, this.pos.z - ins.z) > 60) {
+        this.explodirRoxo(ins.x, ins.y + 1.2, ins.z, 12);
+        this.scene.remove(ins.rig.group); descartarGrupo(ins.rig.group);
+        this.inscritosLive.splice(i, 1);
+        continue;
+      }
+      const dx = this.pos.x - ins.x;
+      const dz = this.pos.z - ins.z;
+      const dist = Math.hypot(dx, dz);
+      ins.yaw = Math.atan2(dx, dz);
+      let andando = false;
+      // Segue o jogador mantendo ~2,5 blocos; perto, comemora
+      // pulando e balancando os bracos (animacao de andar parado).
+      if (dist > 2.6) {
+        const velocidade = dist > 10 ? 5.2 : 3.4;
+        const passo = Math.min(dist - 2.4, velocidade * dt);
+        const nx = ins.x + (dx / Math.max(0.1, dist)) * passo;
+        const nz = ins.z + (dz / Math.max(0.1, dist)) * passo;
+        const stepY = this.tryEntityStepY(nx, nz, ins.y, ins.y, 0.34, { atualX: ins.x, atualZ: ins.z, modoAgua: 'nadar', segueAlvo: true });
+        if (stepY !== null) { ins.x = nx; ins.z = nz; ins.y = stepY; andando = true; }
+        else {
+          const gy = this.getWalkableGroundYStrict(nx, nz, ins.y + 1.5);
+          if (gy !== null && Math.abs(gy - ins.y) <= 2.2) { ins.x = nx; ins.z = nz; ins.y = gy; andando = true; }
+        }
+      }
+      const comemorando = agora - ins.nasceEm < 4000 || dist <= 2.6;
+      const pulo = comemorando && !andando ? Math.abs(Math.sin(elapsed * 6 + i)) * 0.32 : 0;
+      ins.rig.group.position.set(ins.x, ins.y + pulo, ins.z);
+      ins.rig.group.rotation.y = ins.yaw;
+      ins.rig.animate(elapsed + i * 1.7, andando || comemorando, false, false);
     }
   }
 

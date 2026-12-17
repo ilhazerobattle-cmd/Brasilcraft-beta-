@@ -339,6 +339,22 @@ function createShirtTexture(style: ShirtStyle): THREE.CanvasTexture {
     ctx.fillStyle = '#3f6212';
     ctx.fillRect(8, 40, 7, 7);
     ctx.fillRect(49, 40, 7, 7);
+  } else if (style === 'inscrito') {
+    // Camisa do INSCRITO da live (personagem novo, pedido do
+    // Gilberto 17/12): vermelha com triangulo branco de play e
+    // sininho dourado, pra reconhecer de longe que e o inscrito.
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(0, 0, 64, 7);
+    ctx.fillRect(0, 56, 64, 8);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(24, 18); ctx.lineTo(24, 42); ctx.lineTo(44, 30);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(50, 12, 8, 8);
+    ctx.fillRect(52, 20, 4, 4);
   } else if (style === 'camiseta_azul') {
     ctx.fillStyle = '#2563eb';
     ctx.fillRect(0, 0, 64, 64);
@@ -471,10 +487,11 @@ function createNameplateSprite(name: string): THREE.Sprite {
   ctx.stroke();
 
   ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 24px "Plus Jakarta Sans", sans-serif';
+  const textoPlaca = name.slice(0, 24);
+  ctx.font = `bold ${textoPlaca.length > 14 ? 17 : 24}px "Plus Jakarta Sans", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(name.slice(0, 16), 128, 33);
+  ctx.fillText(textoPlaca, 128, 33);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -482,6 +499,54 @@ function createNameplateSprite(name: string): THREE.Sprite {
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(1.5, 0.38, 1);
   sprite.position.set(0, 2.25, 0);
+  return sprite;
+}
+
+/** Plaquinha vermelha "INSCRITO" que vai acima do nome, na cabeca
+ * do personagem Inscrito da live do YouTube. */
+export function criarPlacaInscrito(): THREE.Sprite {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath(); ctx.roundRect(38, 10, 180, 44, 12); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(62, 22); ctx.lineTo(62, 42); ctx.lineTo(80, 32);
+  ctx.closePath(); ctx.fill();
+  ctx.font = 'bold 27px "Plus Jakarta Sans", sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('INSCRITO', 148, 33);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sprite.scale.set(1.35, 0.34, 1);
+  sprite.position.set(0, 2.68, 0);
+  return sprite;
+}
+
+/** Nome flutuante de quem chamou o mob da live, em cima da cabeca
+ * dele (inscricao 2 zumbis, like 3 esqueletos, compartilhamento 4 faraos, chat 4). */
+export function criarPlacaNomeLive(nome: string): THREE.Sprite {
+  const c = document.createElement('canvas');
+  c.width = 320; c.height = 72;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = 'rgba(127, 29, 29, 0.88)';
+  ctx.beginPath(); ctx.roundRect(10, 10, 300, 52, 14); ctx.fill();
+  ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  const texto = nome.slice(0, 26);
+  ctx.font = `bold ${texto.length > 16 ? 24 : 30}px "Plus Jakarta Sans", sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(texto, 160, 37);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sprite.scale.set(1.7, 0.38, 1);
+  sprite.position.set(0, 2.3, 0);
   return sprite;
 }
 

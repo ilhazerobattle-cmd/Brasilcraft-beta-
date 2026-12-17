@@ -90,3 +90,12 @@ html.bc-mouse-sem-cursor, html.bc-mouse-sem-cursor * {
 .bc-safe-left { padding-left: max(0.5rem, env(safe-area-inset-left)); }
 .bc-safe-top { padding-top: max(0.5rem, env(safe-area-inset-top)); }
 .bc-safe-bottom { padding-bottom: max(0.375rem, env(safe-area-inset-bottom)); }
+
+
+/* LIVE DO YOUTUBE DENTRO DO JOGO: avisinho pequeno no topo com o
+   nome da pessoa; o efeito de verdade e o mob nascendo no mundo. */
+@keyframes live-aviso-entra {
+  0% { transform: translate(-50%, -140%); opacity: 0; }
+  100% { transform: translate(-50%, 0); opacity: 1; }
+}
+.live-aviso { animation: live-aviso-entra 0.35s ease-out both; }

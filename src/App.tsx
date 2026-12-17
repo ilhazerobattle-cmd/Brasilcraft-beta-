@@ -121,6 +121,12 @@ import {
   setVolumeMusica,
 } from './engine/musicaLobby.ts';
 import { LobbyRoom } from './components/LobbyRoom.tsx';
+import {
+  buscarEventosLiveYoutube, canalLiveYoutube, compartilharLiveBrasilcraft,
+  liveYoutubeLigado, metaInscritosLive, metaLikesLive, nomeTesteLive,
+  salvarCanalLiveYoutube, salvarLiveYoutubeLigado, salvarMetaInscritosLive, salvarMetaLikesLive,
+  PLACA_LIKE, QUANTIDADES_LIVE, type TipoEventoLive,
+} from './engine/liveYoutube.ts';
 import { buildLobbyWsUrl, LINK_SERVIDOR, SABOR_APK } from './engine/serverUrl.ts';
 import { claimNick, resetarSenhaNick } from './engine/lobbyClient.ts';
 import { ehErroDeConexaoNick, getDeviceToken, hashSenhaNick, loadLockedNick, type LockedNick, saveLockedNick } from './engine/nick.ts';
@@ -955,6 +961,183 @@ export default function App() {
       return next;
     });
   };
+
+
+  // ---- LIVE DO YOUTUBE DENTRO DO JOGO (Gilberto, 17/12:
+  // 'dentro do jogo, nao na tela') ----
+  // Os mobs nascem DE VERDADE no mundo, perto do jogador, com o
+  // nome da pessoa na cabeca: inscricao = INSCRITO + 2 zumbis;
+  // like = 3 esqueletos (sem nome, o YouTube nao entrega);
+  // compartilhar = 4 faraos; chat = 4 mobs pela palavra (zumbi,
+  // esqueleto, mumia, farao). Aviso na tela e so uma faixinha
+  // pequena. Desligado por padrao; ligado, pergunta os eventos
+  // pro servidor a cada 8s.
+  const [liveYtLigado, setLiveYtLigado] = useState<boolean>(() => liveYoutubeLigado());
+  const [liveYtCanal, setLiveYtCanal] = useState<string>(() => canalLiveYoutube());
+  const [liveYtStatus, setLiveYtStatus] = useState<string>('Desligado. Liga pra conectar na tua live.');
+  const [liveYtContadores, setLiveYtContadores] = useState<{
+    inscritos: number | null; likes: number | null; espectadores: number | null; aoVivo: boolean;
+  }>({ inscritos: null, likes: null, espectadores: null, aoVivo: false });
+  const [liveYtTop, setLiveYtTop] = useState<{ nome: string; total: number }[]>([]);
+  const [liveYtMsgTeste, setLiveYtMsgTeste] = useState('zumbi');
+  const [liveYtMetaInscritos, setLiveYtMetaInscritos] = useState<number>(() => metaInscritosLive());
+  const [liveYtMetaLikes, setLiveYtMetaLikes] = useState<number>(() => metaLikesLive());
+  const [liveYtLigacao, setLiveYtLigacao] = useState<{
+    configurado: boolean | null; chatConectado: boolean;
+  }>({ configurado: null, chatConectado: false });
+  const [liveYtBanner, setLiveYtBanner] = useState<{
+    tipo: TipoEventoLive; nome: string; detalhe: string; chave: number;
+  } | null>(null);
+  const liveYtUltimoIdRef = useRef(0);
+  const liveYtBannerTimerRef = useRef<number | null>(null);
+  const liveEnteredRef = useRef(entered);
+  liveEnteredRef.current = entered;
+
+  const mostrarBannerLive = useCallback((tipo: TipoEventoLive, nome: string, detalhe: string) => {
+    setLiveYtBanner({ tipo, nome, detalhe, chave: Date.now() + Math.random() });
+    if (liveYtBannerTimerRef.current) window.clearTimeout(liveYtBannerTimerRef.current);
+    liveYtBannerTimerRef.current = window.setTimeout(() => setLiveYtBanner(null), 5200);
+  }, []);
+
+  const dispararEventoLive = useCallback((tipo: TipoEventoLive, nomeBruto: string | null, textoChat = '', ehTeste = false) => {
+    const nome = (nomeBruto || '').trim();
+    const engine = engineRef.current;
+    const noMundo = liveEnteredRef.current && Boolean(engine);
+    // Alerta com som (padrao de sons do jogo) + contadores mexendo.
+    try {
+      if (tipo === 'inscricao') soundEngine.playLevelUp();
+      else if (tipo === 'like') soundEngine.playTrophy();
+      else if (tipo === 'compartilhar') soundEngine.playHorn();
+      else soundEngine.playPickup();
+    } catch { /* som nao pode travar o alerta */ }
+    if (ehTeste && (tipo === 'inscricao' || tipo === 'like')) {
+      setLiveYtContadores((prev) => ({
+        ...prev,
+        inscritos: tipo === 'inscricao'
+          ? (prev.inscritos ?? Math.max(0, metaInscritosLive() - 10)) + 1
+          : prev.inscritos,
+        likes: tipo === 'like' ? (prev.likes ?? 0) + 1 : prev.likes,
+      }));
+    }
+    if (tipo === 'inscricao') {
+      const quem = nome || 'Novo inscrito';
+      mostrarBannerLive('inscricao', quem, 'se inscreveu! 🔔 O INSCRITO + 2 zumbis com o nome nasceram no jogo!');
+      if (noMundo) {
+        engine!.spawnInscritoLive(quem);
+        engine!.spawnMobsLive(QUANTIDADES_LIVE.inscricao.mob, QUANTIDADES_LIVE.inscricao.quantidade, quem);
+      }
+    } else if (tipo === 'like') {
+      // O YouTube nao entrega o nome de quem deu like: plaquinha
+      // generica honesta nos esqueletos, sem inventar nome.
+      mostrarBannerLive('like', PLACA_LIKE, '3 esqueletos nasceram no jogo! 🏹');
+      if (noMundo) engine!.spawnMobsLive(QUANTIDADES_LIVE.like.mob, QUANTIDADES_LIVE.like.quantidade, PLACA_LIKE);
+    } else if (tipo === 'chat') {
+      const quem = nome || 'Alguém da live';
+      const mensagem = (textoChat || '').trim().slice(0, 120);
+      // A palavra escrita no chat chama o mob que existe no
+      // Brasilcraft: zumbi, esqueleto, mumia, farao/piramide.
+      // Mensagem comum so mostra o avisinho com nome, sem mob.
+      const limpa = mensagem.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const mob = /farao|piramide/.test(limpa) ? 'farao' as const
+        : /mumia/.test(limpa) ? 'mumia' as const
+        : /esqueleto/.test(limpa) ? 'skeleton' as const
+        : /zumbi/.test(limpa) ? 'zombie' as const : null;
+      const nomeMob = mob === 'farao' ? ' Chamou 4 FARAÓS no jogo! 👑'
+        : mob === 'mumia' ? ' Chamou 4 múmias no jogo! 🏺'
+        : mob === 'skeleton' ? ' Chamou 4 esqueletos no jogo! 🏹'
+        : mob === 'zombie' ? ' Chamou 4 zumbis no jogo! 🧟'
+        : ' Escreve zumbi, esqueleto, múmia ou faraó pra chamar mob!';
+      mostrarBannerLive('chat', quem, `💬 “${mensagem || 'oi'}”${nomeMob}`);
+      if (noMundo && mob) engine!.spawnMobsLive(mob, QUANTIDADES_LIVE.chat.quantidade, quem);
+    } else {
+      const quemCompartilhou = nome || playerNameRef.current;
+      mostrarBannerLive('compartilhar', quemCompartilhou, 'compartilhou a live! 👑 4 FARAÓS com o nome nasceram no jogo!');
+      if (noMundo) engine!.spawnMobsLive(QUANTIDADES_LIVE.compartilhar.mob, QUANTIDADES_LIVE.compartilhar.quantidade, quemCompartilhou);
+    }
+    if (!noMundo && tipo !== 'compartilhar') {
+      showToast('🔴 Entra num mundo pra ver o efeito acontecendo no Brasilcraft!');
+    }
+  }, [mostrarBannerLive]);
+
+  // Polling leve dos eventos reais (so com a live ligada).
+  useEffect(() => {
+    if (!liveYtLigado) return;
+    let vivo = true;
+    const consultar = async () => {
+      try {
+        const estado = await buscarEventosLiveYoutube(liveYtUltimoIdRef.current, liveYtCanal);
+        if (!vivo) return;
+        liveYtUltimoIdRef.current = Math.max(liveYtUltimoIdRef.current, estado.ultimoId);
+        setLiveYtContadores({
+          inscritos: estado.inscritos, likes: estado.likes,
+          espectadores: estado.espectadores, aoVivo: estado.aoVivo,
+        });
+        setLiveYtTop(estado.topSemanal || []);
+        setLiveYtLigacao({ configurado: estado.configurado, chatConectado: Boolean(estado.chatConectado) });
+        setLiveYtStatus(!estado.configurado
+          ? (estado.aviso || 'Falta a chave do YouTube no servidor (Render).')
+          : estado.aoVivo
+            ? `🔴 AO VIVO agora: ${estado.tituloLive || 'live do canal'} — efeitos ligados!`
+            : (estado.aviso || 'Conectado. Esperando a live começar…'));
+        for (const ev of estado.eventos) {
+          dispararEventoLive(ev.tipo, ev.nome, ev.texto || '');
+        }
+      } catch {
+        if (vivo) setLiveYtStatus('Sem conexão com o servidor do jogo agora. Tentando de novo…');
+      }
+    };
+    void consultar();
+    const timer = window.setInterval(() => void consultar(), 8000);
+    return () => { vivo = false; window.clearInterval(timer); };
+  }, [liveYtLigado, liveYtCanal, dispararEventoLive]);
+
+  const alternarLiveYt = () => {
+    setLiveYtLigado((prev) => {
+      const next = !prev;
+      salvarLiveYoutubeLigado(next);
+      if (!next) {
+        setLiveYtBanner(null);
+        setLiveYtStatus('Desligado. Liga pra conectar na tua live.');
+      } else {
+        setLiveYtStatus('Conectando na tua live do YouTube…');
+      }
+      showToast(next
+        ? '🔴 Live do YouTube LIGADA dentro do jogo: inscrição = Inscrito + 2 zumbis, like = 3 esqueletos, palavra no chat chama 4 mobs!'
+        : '🔴 Live do YouTube desligada: nenhum efeito novo vai aparecer.');
+      return next;
+    });
+  };
+
+  const compartilharLiveAgora = async () => {
+    const resultado = await compartilharLiveBrasilcraft();
+    if (resultado === 'cancelou') {
+      showToast('Compartilhamento cancelado. Tenta de novo quando quiser chamar os faraós!');
+      return;
+    }
+    dispararEventoLive('compartilhar', playerNameRef.current);
+    showToast(resultado === 'copiou'
+      ? '📋 Texto pronto copiado! Cola onde quiser pra chamar gente pra live.'
+      : '📣 Live compartilhada! Os 4 faraós nasceram no jogo!');
+  };
+
+  // Gancho de teste (o Gilberto testa pelos botoes; isto serve pra
+  // conferir o sistema no navegador sem depender do YouTube).
+  useEffect(() => {
+    (window as unknown as { __liveYoutubeTeste?: unknown }).__liveYoutubeTeste = {
+      inscricao: (nome?: string) => dispararEventoLive('inscricao', nome || nomeTesteLive(), '', true),
+      like: () => dispararEventoLive('like', null, '', true),
+      chat: (mensagem = 'zumbi', nome?: string) => dispararEventoLive('chat', nome || nomeTesteLive(), mensagem, true),
+      compartilhar: (nome?: string) => dispararEventoLive('compartilhar', nome || nomeTesteLive(), '', true),
+      estado: () => ({
+        ligado: liveYtLigado,
+        inscritosNoMundo: engineRef.current?.contarInscritosLive() ?? 0,
+        mobsDaLive: engineRef.current?.contarMobsDaLive() ?? 0,
+        mobsNoMundo: engineRef.current?.contarMobsLive() ?? 0,
+        mobs: engineRef.current?.listarMobsLive() ?? [],
+        jogador: engineRef.current?.posicaoJogador() ?? null,
+      }),
+    };
+  }, [dispararEventoLive, liveYtLigado]);
 
   useEffect(() => {
     if (!entered) iniciarMusicaLobby();
@@ -3889,6 +4072,171 @@ export default function App() {
         Conferir agora
       </button>
     </div>
+    {/* LIVE DO YOUTUBE DENTRO DO JOGO: inscricao = Inscrito +
+        2 zumbis, like = 3 esqueletos, compartilhar = 4 faraos,
+        chat = 4 mobs pela palavra. Sem presente. */}
+    <div className="rounded-xl border-2 border-red-500/70 bg-slate-950/80 p-3 sm:col-span-2">
+      <div className="text-center text-lg font-black tracking-wide text-white" style={{ textShadow: '0 2px 0 rgba(220,38,38,0.8)' }}>
+        ✨ Brasilcraft Live do IIBERTOX ✨
+      </div>
+      <div className="text-center text-[11px] font-extrabold text-red-300">🔴 Live do YouTube dentro do Brasilcraft</div>
+      <p className="mt-0.5 text-[11px] text-slate-400">
+        Pra usar enquanto tu faz live jogando o Brasilcraft: os mobs nascem
+        <b className="text-red-200"> dentro do jogo</b>, no chão perto de ti,
+        com o nome da pessoa na cabeça — nada por cima da tela. Inscrição =
+        personagem <b className="text-red-200">INSCRITO</b> + <b className="text-red-200">2 zumbis</b> com
+        o nome; like = <b className="text-red-200">3 esqueletos</b> (o YouTube não mostra
+        quem deu like); compartilhar = <b className="text-amber-200">4 faraós</b> com o nome;
+        mensagem no chat = <b className="text-red-200">4 mobs</b> pela palavra escrita —
+        <b> zumbi</b>, <b>esqueleto</b>, <b>múmia</b> ou <b className="text-amber-200">faraó</b>.
+      </p>
+      <button
+        onClick={alternarLiveYt}
+        aria-pressed={liveYtLigado}
+        aria-label={liveYtLigado ? 'Desligar Live do YouTube' : 'Ligar Live do YouTube'}
+        className={`mt-2 min-h-[52px] w-full rounded-xl border-2 px-3 py-2.5 text-base font-extrabold ${
+          liveYtLigado
+            ? 'border-red-400 bg-red-600/30 text-red-100'
+            : 'border-white/20 bg-slate-900 text-slate-300'
+        }`}
+      >
+        {liveYtLigado ? '🔴 Live do YouTube: LIGADA' : 'Live do YouTube: Desligada'}
+      </button>
+      <div className="mt-2 flex items-center gap-2">
+        <span className="text-[11px] font-bold text-slate-300">Canal:</span>
+        <input
+          value={liveYtCanal}
+          aria-label="Canal do YouTube da live"
+          onChange={(e) => { setLiveYtCanal(e.target.value); salvarCanalLiveYoutube(e.target.value); }}
+          className="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-[12px] font-bold text-white"
+          placeholder="@IIBERTOX"
+        />
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <label className="text-[11px] font-extrabold text-red-200">
+          🎯 Meta de inscritos
+          <input
+            type="number" min={1} inputMode="numeric"
+            value={liveYtMetaInscritos}
+            aria-label="Meta de inscritos da live"
+            onChange={(e) => {
+              const v = Math.max(1, Math.floor(Number(e.target.value) || 1));
+              setLiveYtMetaInscritos(v); salvarMetaInscritosLive(v);
+            }}
+            className="mt-1 w-full rounded-lg border border-red-400/60 bg-slate-900 px-2.5 py-2 text-sm font-black text-white"
+          />
+        </label>
+        <label className="text-[11px] font-extrabold text-pink-200">
+          ❤️ Meta de likes
+          <input
+            type="number" min={1} inputMode="numeric"
+            value={liveYtMetaLikes}
+            aria-label="Meta de likes da live"
+            onChange={(e) => {
+              const v = Math.max(1, Math.floor(Number(e.target.value) || 1));
+              setLiveYtMetaLikes(v); salvarMetaLikesLive(v);
+            }}
+            className="mt-1 w-full rounded-lg border border-pink-400/60 bg-slate-900 px-2.5 py-2 text-sm font-black text-white"
+          />
+        </label>
+      </div>
+      <p className="mt-1 text-[10px] font-semibold text-slate-400">
+        As metas ficam salvas neste aparelho. Na tela do jogo aparece o
+        contadorzão de inscritos restantes e a barra de likes, em vermelho.
+      </p>
+      <p className="mt-1.5 text-[12px] font-semibold text-slate-200">{liveYtStatus}</p>
+      {(liveYtContadores.inscritos !== null || liveYtContadores.likes !== null) && (
+        <p className="mt-1 text-[12px] font-extrabold text-red-200">
+          {liveYtContadores.aoVivo ? '🔴 AO VIVO · ' : ''}
+          {liveYtContadores.inscritos !== null ? `🔔 ${liveYtContadores.inscritos.toLocaleString('pt-BR')} inscritos` : ''}
+          {liveYtContadores.likes !== null ? ` · ❤️ ${liveYtContadores.likes.toLocaleString('pt-BR')} likes` : ''}
+          {liveYtContadores.espectadores !== null ? ` · 👁️ ${liveYtContadores.espectadores.toLocaleString('pt-BR')} assistindo` : ''}
+        </p>
+      )}
+      {liveYtTop.length > 0 && (
+        <p className="mt-1 text-[11px] font-bold text-amber-200">
+          🏆 TOP SEMANAL: {liveYtTop.map((t, i) => `${i + 1}º ${t.nome}`).join(' · ')}
+        </p>
+      )}
+      <div className="mt-2 rounded-xl border border-white/15 bg-slate-900/80 p-2.5 text-[12px] font-bold leading-relaxed text-slate-200">
+        <div>📺 Canal: <b className="text-white">{liveYtCanal || '@IIBERTOX'}</b></div>
+        <div>🔌 Ligação com o YouTube: {liveYtLigacao.configurado === null
+          ? 'liga a live pra conferir'
+          : liveYtLigacao.configurado
+            ? <b className="text-emerald-300">conectado pelo servidor ✅</b>
+            : <b className="text-amber-300">falta a chave no Render (passo abaixo)</b>}</div>
+        <div>🔴 Live ao vivo: {liveYtContadores.aoVivo
+          ? <b className="text-red-300">SIM, achei tua live!</b>
+          : 'não achei live ao vivo agora'}</div>
+        <div>💬 Chat da live: {liveYtLigacao.chatConectado
+          ? <b className="text-emerald-300">conectado, lendo nome + mensagem ✅</b>
+          : 'ainda não conectado (precisa live ao vivo + chave)'}</div>
+        <div>🔔 Inscritos do canal: {liveYtContadores.inscritos !== null
+          ? liveYtContadores.inscritos.toLocaleString('pt-BR') : '—'}
+          {' · '}❤️ Likes da live: {liveYtContadores.likes !== null
+          ? liveYtContadores.likes.toLocaleString('pt-BR') : '—'}</div>
+        {liveYtLigacao.configurado === false && (
+          <div className="mt-1 text-[11px] font-semibold text-amber-200">
+            Passo que falta (só tu faz, 1 vez): no Render, abre o serviço
+            brasilcraft-beta → Environment → adiciona YOUTUBE_API_KEY com a
+            chave da YouTube Data API → salva e faz 1 Manual Deploy.
+            Nunca cola a chave nem senha no chat.
+          </div>
+        )}
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <button
+          onClick={() => dispararEventoLive('inscricao', nomeTesteLive(), '', true)}
+          className="rounded-lg border border-red-400/70 bg-red-600/25 px-2 py-2 text-[12px] font-extrabold text-red-100"
+        >
+          🔔 Testar inscrição
+        </button>
+        <button
+          onClick={() => dispararEventoLive('like', null, '', true)}
+          className="rounded-lg border border-pink-400/70 bg-pink-600/25 px-2 py-2 text-[12px] font-extrabold text-pink-100"
+        >
+          ❤️ Testar like (3 esqueletos)
+        </button>
+        <div className="col-span-2 flex gap-2">
+          <input
+            value={liveYtMsgTeste}
+            aria-label="Mensagem de teste do chat (escreve zumbi, esqueleto, múmia ou faraó)"
+            onChange={(e) => setLiveYtMsgTeste(e.target.value)}
+            placeholder="Escreve: zumbi, esqueleto, múmia, faraó…"
+            className="min-w-0 flex-1 rounded-lg border border-violet-400/50 bg-slate-900 px-2.5 py-2 text-[12px] font-bold text-white"
+          />
+          <button
+            onClick={() => dispararEventoLive('chat', nomeTesteLive(), liveYtMsgTeste || 'zumbi', true)}
+            className="rounded-lg border border-violet-400/70 bg-violet-600/25 px-3 py-2 text-[12px] font-extrabold text-violet-100"
+          >
+            💬 Testar mensagem no chat
+          </button>
+        </div>
+        <button
+          onClick={() => void compartilharLiveAgora()}
+          className="rounded-lg border border-emerald-400/70 bg-emerald-600/25 px-2 py-2 text-[12px] font-extrabold text-emerald-100"
+        >
+          📣 Compartilhar a live
+        </button>
+        <button
+          onClick={() => dispararEventoLive('compartilhar', nomeTesteLive(), '', true)}
+          className="rounded-lg border border-sky-400/70 bg-sky-600/25 px-2 py-2 text-[12px] font-extrabold text-sky-100"
+        >
+          👑 Testar compartilhamento (4 faraós)
+        </button>
+      </div>
+      <p className="mt-2 text-[10px] leading-snug text-slate-500">
+        Verdade sem fingir: o YouTube não entrega o nome de quem deu like
+        (os esqueletos levam a plaquinha “Novo like! ❤️”) e nem sempre
+        entrega na hora o nome de quem se inscreveu — quando não entregar,
+        o Inscrito e os zumbis nascem do mesmo jeito com “Novo inscrito”, e
+        o nome aparece quando o YouTube entregar (mensagem no chat sempre
+        traz nome e texto). O YouTube também não avisa quem compartilhou:
+        os 4 faraós disparam pelo botão aqui no jogo. A chave do YouTube
+        fica só no servidor (variável YOUTUBE_API_KEY no Render), nunca no
+        jogo nem no chat. Os botões de teste funcionam sem chave.
+      </p>
+    </div>
     {/* Modo de Otimização — bem visível, no topo das Configurações */}
     <div className="rounded-xl border-2 border-emerald-400/60 bg-slate-950/80 p-3 sm:col-span-2">
       <div className="text-sm font-extrabold text-white">🚀 Modo de Otimização</div>
@@ -4835,6 +5183,79 @@ export default function App() {
       {toast && (
         <div className="pointer-events-none fixed left-1/2 top-[108px] z-30 max-w-[92vw] -translate-x-1/2 rounded-lg border border-emerald-400/50 bg-slate-950/95 px-3.5 py-1.5 text-center text-xs font-semibold text-emerald-300 shadow-xl">
           {toast}
+        </div>
+      )}
+
+
+      {/* LIVE DO YOUTUBE: contadorzinho + TOP SEMANAL, sem cobrir o HUD */}
+      {entered && (liveYtLigado || liveYtContadores.inscritos !== null || liveYtContadores.likes !== null) && (
+        <div className="pointer-events-none fixed left-2 top-2 z-30 w-[min(62vw,240px)] rounded-2xl border-2 border-red-500/80 bg-slate-950/88 px-2.5 py-1.5 shadow-xl">
+          <div className="text-[11px] font-black text-red-200">
+            {liveYtContadores.aoVivo ? '🔴 AO VIVO' : '✨ Brasilcraft Live do IIBERTOX ✨'}
+            {liveYtContadores.espectadores !== null && ` · 👁️ ${liveYtContadores.espectadores.toLocaleString('pt-BR')}`}
+          </div>
+          <div className="mt-0.5 text-[clamp(17px,5vw,24px)] font-black leading-none text-red-400" style={{ textShadow: '0 2px 0 rgba(0,0,0,0.7)' }}>
+            {liveYtContadores.inscritos !== null
+              ? (liveYtMetaInscritos - liveYtContadores.inscritos > 0
+                ? `FALTAM ${(liveYtMetaInscritos - liveYtContadores.inscritos).toLocaleString('pt-BR')}`
+                : 'META BATIDA! 🎉')
+              : `META ${liveYtMetaInscritos.toLocaleString('pt-BR')}`}
+          </div>
+          <div className="text-[10px] font-extrabold text-red-200">
+            🔔 INSCRITOS{liveYtContadores.inscritos !== null
+              ? ` ${liveYtContadores.inscritos.toLocaleString('pt-BR')} / ${liveYtMetaInscritos.toLocaleString('pt-BR')}`
+              : ` (meta ${liveYtMetaInscritos.toLocaleString('pt-BR')})`}
+          </div>
+          <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-800">
+            <div
+              className="h-full rounded-full bg-red-500 transition-all duration-500"
+              style={{ width: `${Math.min(100, ((liveYtContadores.inscritos ?? 0) / Math.max(1, liveYtMetaInscritos)) * 100)}%` }}
+            />
+          </div>
+          <div className="mt-1.5 text-[10px] font-extrabold text-pink-200">
+            ❤️ LIKES {(liveYtContadores.likes ?? 0).toLocaleString('pt-BR')} / {liveYtMetaLikes.toLocaleString('pt-BR')}
+            {liveYtMetaLikes - (liveYtContadores.likes ?? 0) > 0
+              ? ` · faltam ${(liveYtMetaLikes - (liveYtContadores.likes ?? 0)).toLocaleString('pt-BR')}`
+              : ' · META BATIDA! 🎉'}
+          </div>
+          <div className="mt-0.5 h-2.5 overflow-hidden rounded-full bg-slate-800">
+            <div
+              className="h-full rounded-full bg-pink-500 transition-all duration-500"
+              style={{ width: `${Math.min(100, ((liveYtContadores.likes ?? 0) / Math.max(1, liveYtMetaLikes)) * 100)}%` }}
+            />
+          </div>
+          {liveYtTop.length > 0 && (
+            <div className="mt-1 text-[10px] font-bold text-amber-200">
+              🏆 TOP SEMANAL: {liveYtTop.slice(0, 3).map((t) => t.nome).join(' · ')}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* LIVE DO YOUTUBE: avisinho pequeno com o nome da pessoa;
+          o efeito de verdade e o mob nascendo dentro do jogo. */}
+      {liveYtBanner && (
+        <div
+          key={liveYtBanner.chave}
+          className="live-aviso pointer-events-none fixed left-1/2 top-[52px] z-40 w-[min(88vw,380px)] text-center"
+        >
+          <div className={`rounded-2xl border-2 px-3 py-2 shadow-xl ${
+            liveYtBanner.tipo === 'inscricao'
+              ? 'border-red-300 bg-red-950/92'
+              : liveYtBanner.tipo === 'like'
+                ? 'border-pink-300 bg-pink-950/92'
+                : liveYtBanner.tipo === 'compartilhar'
+                  ? 'border-amber-300 bg-amber-950/92'
+                  : 'border-violet-300 bg-violet-950/92'
+          }`}>
+            <div className="text-[clamp(14px,4vw,20px)] font-black leading-tight text-white" style={{ textShadow: '0 2px 0 rgba(0,0,0,0.6)' }}>
+              {liveYtBanner.tipo === 'inscricao' ? '🔔 ' : liveYtBanner.tipo === 'like' ? '❤️ ' : liveYtBanner.tipo === 'compartilhar' ? '👑 ' : '💬 '}
+              {liveYtBanner.nome}
+            </div>
+            <div className="text-[clamp(11px,3.2vw,14px)] font-extrabold text-amber-100">
+              {liveYtBanner.detalhe}
+            </div>
+          </div>
         </div>
       )}
 
