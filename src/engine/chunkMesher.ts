@@ -74,6 +74,12 @@ for (let id = 1; id < 1024; id++) {
 export interface ChunkMeshGroup {
   group: THREE.Group;
   opaqueMesh: THREE.Mesh | null;
+  // Otimizado-live 17/12: malha opaca fatiada em secoes de altura
+  // (32 blocos) p/ culling por secao: a geometria das cavernas
+  // fundas nao desenha quando o jogador esta na superficie (e
+  // vice-versa), sem mudar nada do visual.
+  opaqueMeshes: THREE.Mesh[];
+  malhasCulling: { mesh: THREE.Mesh; y0: number; y1: number }[];
   waterMesh: THREE.Mesh | null;
   // Água caindo/escorrendo, sem ondas e sem o sobe-e-desce da superfície.
   flowWaterMesh: THREE.Mesh | null;
@@ -149,11 +155,19 @@ function* buildChunkMeshSteps(
   materials: WorldMaterials,
   getFluidLevel?: (wx: number, wy: number, wz: number, blockId: number) => number,
 ): Generator<void, ChunkMeshGroup, void> {
-  const opPos: number[] = [];
-  const opNorm: number[] = [];
-  const opUv: number[] = [];
-  const opCol: number[] = [];
-  const opIdx: number[] = [];
+  // Secoes de altura da malha opaca: 4 faixas de 32 (y -64..64).
+  const SECOES = 4;
+  const opPosS: number[][] = Array.from({ length: SECOES }, () => []);
+  const opNormS: number[][] = Array.from({ length: SECOES }, () => []);
+  const opUvS: number[][] = Array.from({ length: SECOES }, () => []);
+  const opColS: number[][] = Array.from({ length: SECOES }, () => []);
+  const opIdxS: number[][] = Array.from({ length: SECOES }, () => []);
+  let secaoAtual = -1;
+  let opPos = opPosS[0];
+  let opNorm = opNormS[0];
+  let opUv = opUvS[0];
+  let opCol = opColS[0];
+  let opIdx = opIdxS[0];
 
   const watPos: number[] = [];
   const watNorm: number[] = [];
@@ -289,6 +303,12 @@ function* buildChunkMeshSteps(
 
   for (let yi = 0; yi <= maxYi; yi++) {
     const y = yi + WORLD_Y_MIN;
+    const secao = Math.min(SECOES - 1, Math.floor(yi / 32));
+    if (secao !== secaoAtual) {
+      secaoAtual = secao;
+      opPos = opPosS[secao]; opNorm = opNormS[secao]; opUv = opUvS[secao];
+      opCol = opColS[secao]; opIdx = opIdxS[secao];
+    }
     // Fatia anti-congelamento: pausa entre camadas para o motor
     // montar o chunk em vários frames dentro do orçamento.
     if (yi > 0) yield;
@@ -1442,33 +1462,47 @@ function* buildChunkMeshSteps(
     }
   }
 
+  // Otimizado-live 17/12: a montagem final (arrays -> geometria +
+  // bounding sphere de ate 5 malhas) tambem e fatiada: era um passo
+  // unico depois da ultima camada e estourava o orcamento do frame
+  // (pico andando pelo mundo). Cada malha vira uma fatia.
+  yield;
   const group = new THREE.Group();
   group.position.set(startX, 0, startZ);
   // Chunk parado: matriz calculada uma vez, sem custo por frame.
   group.matrixAutoUpdate = false;
   group.updateMatrix();
 
-  let opaqueMesh: THREE.Mesh | null = null;
-  if (opPos.length > 0) {
+  const opaqueMeshes: THREE.Mesh[] = [];
+  const malhasCulling: { mesh: THREE.Mesh; y0: number; y1: number }[] = [];
+  for (let s = 0; s < SECOES; s++) {
+    if (opPosS[s].length === 0) continue;
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(opPos, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(opNorm, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(opUv, 2));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(opCol, 3));
-    geo.setIndex(opIdx);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(opPosS[s], 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(opNormS[s], 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(opUvS[s], 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(opColS[s], 3));
+    geo.setIndex(opIdxS[s]);
     geo.computeBoundingSphere();
-
-    opaqueMesh = new THREE.Mesh(geo, materials.opaqueMaterial);
-    // Sem corte de frustum: no aparelho do Gilberto o chunk inteiro
-    // (com baú/fornalha/mesa recém-colocados) sumia da tela. São
-    // poucos chunks ao redor, o custo é desprezível.
-    opaqueMesh.frustumCulled = false;
-    opaqueMesh.matrixAutoUpdate = false;
-    opaqueMesh.castShadow = true;
-    opaqueMesh.receiveShadow = true;
-    group.add(opaqueMesh);
+    const mesh = new THREE.Mesh(geo, materials.opaqueMaterial);
+    // Corte manual por secao no motor (frustumCulled do Three ja
+    // fez chunk sumir no aparelho do Gilberto; o manual e
+    // conservador, com margem).
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    // Sombra so das secoes da superficie pra cima: caverna funda
+    // nao projeta sombra na tela e so pesava a passada de sombra.
+    mesh.userData.__y0 = WORLD_Y_MIN + s * 32;
+    mesh.castShadow = WORLD_Y_MIN + s * 32 >= 0;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    opaqueMeshes.push(mesh);
+    malhasCulling.push({ mesh, y0: WORLD_Y_MIN + s * 32, y1: WORLD_Y_MIN + (s + 1) * 32 });
+    yield;
   }
+  const opaqueMesh = opaqueMeshes[opaqueMeshes.length - 1] ?? null;
 
+  yield;
   let waterMesh: THREE.Mesh | null = null;
   if (watPos.length > 0) {
     const geo = new THREE.BufferGeometry();
@@ -1487,6 +1521,7 @@ function* buildChunkMeshSteps(
     group.add(waterMesh);
   }
 
+  yield;
   let flowWaterMesh: THREE.Mesh | null = null;
   if (flowPos.length > 0) {
     const geo = new THREE.BufferGeometry();
@@ -1503,6 +1538,7 @@ function* buildChunkMeshSteps(
     group.add(flowWaterMesh);
   }
 
+  yield;
   let lavaMesh: THREE.Mesh | null = null;
   if (lavPos.length > 0) {
     const geo = new THREE.BufferGeometry();
@@ -1520,6 +1556,7 @@ function* buildChunkMeshSteps(
     group.add(lavaMesh);
   }
 
+  yield;
   let glassMesh: THREE.Mesh | null = null;
   if (glsPos.length > 0) {
     const geo = new THREE.BufferGeometry();
@@ -1540,15 +1577,18 @@ function* buildChunkMeshSteps(
   // superfície delas sobe/desce devagar (ondas/borbulha).
   group.matrixAutoUpdate = false;
   group.updateMatrix();
-  for (const m of [opaqueMesh, flowWaterMesh, glassMesh]) {
+  for (const m of [...opaqueMeshes, flowWaterMesh, glassMesh]) {
     if (m) { m.matrixAutoUpdate = false; m.updateMatrix(); }
   }
 
-  return { group, opaqueMesh, waterMesh, flowWaterMesh, lavaMesh, glassMesh, cx, cz };
+  for (const m of [waterMesh, flowWaterMesh, lavaMesh, glassMesh]) {
+    if (m) malhasCulling.push({ mesh: m, y0: WORLD_Y_MIN, y1: WORLD_HEIGHT });
+  }
+  return { group, opaqueMesh, opaqueMeshes, malhasCulling, waterMesh, flowWaterMesh, lavaMesh, glassMesh, cx, cz };
 }
 
 export function disposeChunkMesh(cm: ChunkMeshGroup) {
-  if (cm.opaqueMesh) cm.opaqueMesh.geometry.dispose();
+  for (const m of cm.opaqueMeshes ?? []) m.geometry.dispose();
   if (cm.waterMesh) cm.waterMesh.geometry.dispose();
   if (cm.flowWaterMesh) cm.flowWaterMesh.geometry.dispose();
   if (cm.lavaMesh) cm.lavaMesh.geometry.dispose();

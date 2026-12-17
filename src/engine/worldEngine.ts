@@ -2095,9 +2095,11 @@ export class BrasilWorldEngine {
     this.scene.add(this.offhandLight);
     // Fluido 16/12: pool de 3 luzes (era 5). Toda luz pontual da cena
     // entra no shader de cada material, mesmo apagada — no Adreno 610
-    // eram 6 luzes pagas em cada pixel da tela. 3 tochas/lanternas
-    // mais perto continuam acendendo igual.
-    for (let i = 0; i < 3; i++) {
+    // eram 6 luzes pagas em cada pixel da tela.
+    // Otimizado-live 17/12: pool de 2 (total 3 com a da mao). As 2
+    // tochas/lanternas mais perto acendem igual; a 3a quase nunca
+    // aparecia e custava em todo pixel, nas 3 cameras.
+    for (let i = 0; i < 2; i++) {
       const luz = new THREE.PointLight(0xffb45e, 0, 14, 1.6);
       luz.userData.base = 0;
       this.scene.add(luz);
@@ -3613,8 +3615,13 @@ export class BrasilWorldEngine {
     // natural vem da fonte e não muda quando a qualidade automática cai.
     this.renderer.domElement.style.filter = 'none';
     if (this.sunLight) {
-      this.sunLight.castShadow = !this.isSoftwareGl && cfg.sombras && nivel < 2;
-      const tam = nivel === 1 || cfg.graficos === 'baixo' ? 512 : cfg.graficos === 'alto' ? 1536 : 768;
+      // Otimizado-live 17/12: a sombra NAO desliga mais no nivel 2.
+      // Ligar/desligar castShadow muda o shader de todos os materiais
+      // e o aparelho recompila tudo de uma vez — um engasgo grande bem
+      // quando a qualidade automatica oscilava. No nivel 2 o mapa cai
+      // pra 512 (barato) e a sombra continua, sem recompilar nada.
+      this.sunLight.castShadow = !this.isSoftwareGl && cfg.sombras;
+      const tam = nivel >= 1 || cfg.graficos === 'baixo' ? 512 : cfg.graficos === 'alto' ? 1536 : 768;
       if (this.sunLight.shadow.mapSize.width !== tam) {
         this.sunLight.shadow.mapSize.set(tam, tam);
         this.sunLight.shadow.map?.dispose();
@@ -4420,7 +4427,11 @@ export class BrasilWorldEngine {
       this.aplicarQualidade();
     } else if (fps >= (alvo <= 30 ? 23 : 25) && (this.autoNivel > 0 || this.escalaDinamica < 1)) {
       this.fpsJanelasBoas++;
-      if (this.fpsJanelasBoas >= 2) {
+      // Otimizado-live 17/12: 4 janelas boas seguidas (~3,6 s) pra
+      // voltar um degrau. Com 2, a qualidade ia e voltava sem parar
+      // (redimensiona canvas + mexe em sombra = engasgo periodico
+      // nas 3 cameras, bem o travamento relatado).
+      if (this.fpsJanelasBoas >= 4) {
         // Volta o nitido em degraus com FPS que o aparelho alcanca:
         // primeiro resolucao, depois nivel.
         if (this.escalaDinamica < 1) this.escalaDinamica = Math.min(1, this.escalaDinamica + 0.05);
@@ -8831,7 +8842,10 @@ export class BrasilWorldEngine {
         // sem mudar nada do visual.
         const [kx, kz] = key.split(',').map(Number);
         const perto = Math.abs(kx - cx) <= 2 && Math.abs(kz - cz) <= 2;
-        if (meshGroup.opaqueMesh) meshGroup.opaqueMesh.castShadow = perto;
+        for (const m of meshGroup.opaqueMeshes ?? []) {
+          // Secao subterranea nunca projeta sombra (ver chunkMesher).
+          m.castShadow = perto && (m.userData.__y0 ?? 0) >= 0;
+        }
       }
     }
   }
@@ -15133,6 +15147,9 @@ export class BrasilWorldEngine {
   }
 
   private _frenteCamera = new THREE.Vector3();
+  private _matrizFrustum = new THREE.Matrix4();
+  private _planosFrustum: THREE.Plane[] = Array.from({ length: 6 }, () => new THREE.Plane());
+  private _frustumCamera = new THREE.Frustum();
 
   /**
    * Otimizado 15/12: chunk INTEIRO atras do plano da camera nao
@@ -15147,40 +15164,60 @@ export class BrasilWorldEngine {
    * projetando sombra pra dentro da tela). Visual identico.
    */
   private cullingChunksAtrasDaCamera() {
-    this.camera.getWorldDirection(this._frenteCamera);
-    const fx = this._frenteCamera.x;
-    const fy = this._frenteCamera.y;
-    const fz = this._frenteCamera.z;
-    const ex = this.camera.position.x;
-    const ey = this.camera.position.y;
-    const ez = this.camera.position.z;
+    // Otimizado-live 17/12: antes so chunk ATRAS da camera saia do
+    // desenho; os chunks dos LADOS (fora da tela, mas nao atras)
+    // desenhavam todo frame nas 3 cameras — triangulo e draw call
+    // pagos por mundo que ninguem ve, no Adreno 610. Agora o teste
+    // e o frustum inteiro da camera contra a caixa do chunk,
+    // conservador: margem de 2 blocos e anel <=2 sempre visivel
+    // (sombra/perto nunca some). Chunk fora da tela nao desenha;
+    // chunk na tela continua igualzinho. Sem alocacao por frame.
+    this.camera.updateMatrixWorld();
+    this._matrizFrustum.multiplyMatrices(
+      this.camera.projectionMatrix,
+      this.camera.matrixWorldInverse,
+    );
+    this._frustumCamera.setFromProjectionMatrix(this._matrizFrustum);
+    const planos = this._frustumCamera.planes;
     const pcx = Math.floor(this.pos.x / CHUNK_SIZE);
     const pcz = Math.floor(this.pos.z / CHUNK_SIZE);
+    const margem = 2;
     for (const cm of this.chunkMeshes.values()) {
-      // Fluido 16/12: cx/cz guardados na malha — sem fatiar string e
-      // converter numero de 121 chunks a cada frame (lixo/GC).
       const cx = cm.cx;
       const cz = cm.cz;
+      const x0 = cx * CHUNK_SIZE - margem;
+      const x1 = x0 + CHUNK_SIZE + margem * 2;
+      const z0 = cz * CHUNK_SIZE - margem;
+      const z1 = z0 + CHUNK_SIZE + margem * 2;
       if (Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) <= 2) {
-        if (!cm.group.visible) cm.group.visible = true;
+        // Perto: tudo visivel (sombra e buraco nunca somem), menos
+        // secao funda longe da altura do jogador: na superficie, a
+        // caverna a 60 blocos abaixo nao aparece nem de perto; na
+        // caverna, a superficie idem. Margem larga (40) = seguro.
+        for (const item of cm.malhasCulling) {
+          const vis = item.y1 >= this.pos.y - 40 && item.y0 <= this.pos.y + 40;
+          if (item.mesh.visible !== vis) item.mesh.visible = vis;
+        }
         continue;
       }
-      const x0 = cx * CHUNK_SIZE;
-      const z0 = cz * CHUNK_SIZE;
-      // Maior projecao dos cantos na frente da camera: se nem o
-      // canto mais "da frente" passa do plano, o chunk inteiro
-      // esta nas costas. A projecao e linear, entao o maximo dos 8
-      // cantos e a soma dos maximos de cada eixo: sem criar arrays
-      // por chunk a cada frame (lixo que travava o celular).
-      const x1 = x0 + CHUNK_SIZE;
-      const z1 = z0 + CHUNK_SIZE;
-      const maiorX = Math.max((x0 - ex) * fx, (x1 - ex) * fx);
-      const maiorY = Math.max((WORLD_Y_MIN - ey) * fy, (WORLD_HEIGHT - ey) * fy);
-      const maiorZ = Math.max((z0 - ez) * fz, (z1 - ez) * fz);
-      cm.group.visible = maiorX + maiorY + maiorZ > -1;
+      for (const item of cm.malhasCulling) {
+        const y0 = item.y0 - margem;
+        const y1 = item.y1 + margem;
+        let visivel = true;
+        for (let i = 0; i < 6; i++) {
+          const pl = planos[i];
+          const px = pl.normal.x >= 0 ? x1 : x0;
+          const py = pl.normal.y >= 0 ? y1 : y0;
+          const pz = pl.normal.z >= 0 ? z1 : z0;
+          if (pl.normal.x * px + pl.normal.y * py + pl.normal.z * pz + pl.constant < 0) {
+            visivel = false;
+            break;
+          }
+        }
+        if (item.mesh.visible !== visivel) item.mesh.visible = visivel;
+      }
     }
   }
-
   private updateSunTracking() {
     this.sunLight.target.position.set(this.pos.x, this.pos.y, this.pos.z);
     this.sunLight.target.updateMatrixWorld();
@@ -15194,6 +15231,20 @@ export class BrasilWorldEngine {
    * Longe, as pecas saem da sombra (visual igual: a sombra nem
    * alcancava la); perto, volta tudo.
    */
+  /**
+   * Otimizado-live 17/12: rig longe (invisivel pelo culling) tinha
+   * as ~50 pecinhas recalculando matriz todo frame mesmo sem
+   * desenhar — 100+ animais/NPCs no mundo = milhares de matrizes
+   * pagas a toa no CPU fraco. Congelado, o Three pula a subarvore;
+   * perto, descongela e anima igual. So mexe na transicao.
+   */
+  private congelarRig(group: THREE.Group, congelar: boolean) {
+    if (group.userData.__congelado === congelar) return;
+    group.userData.__congelado = congelar;
+    group.traverse((o) => { o.matrixAutoUpdate = !congelar; });
+    if (!congelar) group.updateMatrixWorld(true);
+  }
+
   private sombraRigPorDistancia(group: THREE.Group, dist: number, detalhe = true) {
     // Render leve, LOD em camadas (perto continua igualzinho):
     // - sombra so ate 34 m (alcance da camera de sombra) e pecinha
@@ -15211,18 +15262,27 @@ export class BrasilWorldEngine {
     const detalheCheio = !detalhe || dist <= (sofrendo ? 14 : 18);
     const medioCheio = !detalhe || dist <= (sofrendo ? 28 : 36);
     const nomeVisivel = dist <= (sofrendo ? 34 : 42);
-    const estado = `${perto ? 1 : 0}${detalheCheio ? 1 : 0}${medioCheio ? 1 : 0}${nomeVisivel ? 1 : 0}`;
+    // Otimizado-live 17/12: tier LONGE de verdade. Na vila sao
+    // 30+ bichos/NPCs visiveis x ~25 pecinhas = centenas de draw
+    // calls (medido: 358-445 por frame na 3a pessoa), o maior peso
+    // nas 3 cameras. Alem de ~30 m sobram so as 8 pecas maiores
+    // (corpo/cabeca/pernas): de longe o bicho continua igual, com
+    // menos da metade dos desenhos. Perto, volta tudo.
+    const longe = detalhe && dist > (sofrendo ? 26 : 32);
+    const estado = `${perto ? 1 : 0}${detalheCheio ? 1 : 0}${medioCheio ? 1 : 0}${nomeVisivel ? 1 : 0}${longe ? 1 : 0}`;
     if (group.userData.__lodEstado === estado) return;
     group.userData.__lodEstado = estado;
     let pecas = group.userData.__pecasSombra as THREE.Mesh[] | undefined;
     let pequenas = group.userData.__pecasPequenas as { m: THREE.Mesh; visivel: boolean }[] | undefined;
     let medias = group.userData.__pecasMedias as { m: THREE.Mesh; visivel: boolean }[] | undefined;
     let nomes = group.userData.__nomesRig as THREE.Sprite[] | undefined;
-    if (!pecas || !pequenas || !medias || !nomes) {
+    let todas = group.userData.__pecasTodas as { m: THREE.Mesh; visivel: boolean; maior: number }[] | undefined;
+    if (!pecas || !pequenas || !medias || !nomes || !todas) {
       pecas = [];
       pequenas = [];
       medias = [];
       nomes = [];
+      todas = [];
       group.traverse((o) => {
         if ((o as THREE.Sprite).isSprite) nomes!.push(o as THREE.Sprite);
         const m = o as THREE.Mesh;
@@ -15242,15 +15302,25 @@ export class BrasilWorldEngine {
           : [1, 1, 1];
         if (maior <= 0.28) pequenas!.push({ m, visivel: m.visible });
         else if (maior <= 0.55 && dims[0] <= 0.18) medias!.push({ m, visivel: m.visible });
+        todas!.push({ m, visivel: m.visible, maior });
       });
+      todas.sort((a, b) => b.maior - a.maior);
       group.userData.__pecasSombra = pecas;
       group.userData.__pecasPequenas = pequenas;
       group.userData.__pecasMedias = medias;
       group.userData.__nomesRig = nomes;
+      group.userData.__pecasTodas = todas;
     }
     for (const m of pecas) m.castShadow = perto;
-    for (const p of pequenas) p.m.visible = detalheCheio ? p.visivel : false;
-    for (const p of medias) p.m.visible = medioCheio ? p.visivel : false;
+    if (longe) {
+      for (let i = 0; i < todas.length; i++) {
+        todas[i].m.visible = i < 8 ? todas[i].visivel : false;
+      }
+    } else {
+      for (const p of todas) p.m.visible = p.visivel;
+      for (const p of pequenas) p.m.visible = detalheCheio ? p.visivel : false;
+      for (const p of medias) p.m.visible = medioCheio ? p.visivel : false;
+    }
     for (const n of nomes) n.visible = nomeVisivel;
   }
 
@@ -15374,9 +15444,11 @@ export class BrasilWorldEngine {
       const distPlayer = Math.hypot(this.pos.x - npc.x, this.pos.z - npc.z);
       if (distPlayer > this.distanciaCulling || this.dimension !== 'overworld') {
         npc.rig.group.visible = false;
+        this.congelarRig(npc.rig.group, true);
         continue;
       }
       npc.rig.group.visible = true;
+      this.congelarRig(npc.rig.group, false);
       this.sombraRigPorDistancia(npc.rig.group, distPlayer);
       let walking = false;
 
@@ -15586,9 +15658,11 @@ export class BrasilWorldEngine {
       const distJogador = Math.hypot(this.pos.x - an.x, this.pos.z - an.z);
       if (distJogador > this.distanciaCulling || this.dimension !== 'overworld' || this.pos.y < an.y - 24) {
         an.rig.group.visible = false;
+        this.congelarRig(an.rig.group, true);
         continue;
       }
       an.rig.group.visible = true;
+      this.congelarRig(an.rig.group, false);
       this.sombraRigPorDistancia(an.rig.group, distJogador);
       // Longe (>38 m): IA/colisão 1 em cada 3 frames, escalonado por animal.
       // Perto (vila/farm) continua todo frame, igual a antes.
