@@ -38,7 +38,15 @@ export type AnimalKind =
   | 'crocodilo'
   | 'urso'
   | 'lobo'
-  | 'raposa';
+  | 'raposa'
+  // Animais reais do Polo Norte (so la, pedido do Gilberto 17/12)
+  | 'ursoPolar'
+  | 'pinguim'
+  | 'foca'
+  | 'morsa'
+  | 'raposaArtico'
+  | 'corujaNeve'
+  | 'rena';
 
 export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   porco: 'Porco',
@@ -68,6 +76,13 @@ export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   urso: 'Urso',
   lobo: 'Lobo',
   raposa: 'Raposa',
+  ursoPolar: 'Urso-polar',
+  pinguim: 'Pinguim',
+  foca: 'Foca',
+  morsa: 'Morsa',
+  raposaArtico: 'Raposa-do-ártico',
+  corujaNeve: 'Coruja-das-neves',
+  rena: 'Rena',
 };
 
 // Cores de lã das ovelhas (pedido do Gilberto): branca, preta, marrom,
@@ -127,6 +142,13 @@ export const ANIMAL_TAMANHO: Record<AnimalKind, { escala: number; raio: number; 
   urso: { escala: 1.6, raio: 0.55, alturaMira: 0.95 },
   lobo: { escala: 1.35, raio: 0.4, alturaMira: 0.7 },
   raposa: { escala: 1.15, raio: 0.32, alturaMira: 0.5 },
+  ursoPolar: { escala: 1.75, raio: 0.6, alturaMira: 1.0 },
+  pinguim: { escala: 1.15, raio: 0.28, alturaMira: 0.5 },
+  foca: { escala: 1.3, raio: 0.42, alturaMira: 0.4 },
+  morsa: { escala: 1.65, raio: 0.6, alturaMira: 0.55 },
+  raposaArtico: { escala: 1.1, raio: 0.3, alturaMira: 0.45 },
+  corujaNeve: { escala: 1.1, raio: 0.28, alturaMira: 0.5 },
+  rena: { escala: 1.5, raio: 0.45, alturaMira: 0.9 },
 };
 
 export interface AnimalSpawn {
@@ -165,6 +187,13 @@ export const ANIMAL_BEHAVIOR: Record<AnimalKind, { speed: number; radius: number
   urso: { speed: 0.45, radius: 6 },
   lobo: { speed: 0.68, radius: 7 },
   raposa: { speed: 0.66, radius: 5 },
+  ursoPolar: { speed: 0.5, radius: 8 },
+  pinguim: { speed: 0.38, radius: 3 },
+  foca: { speed: 0.3, radius: 3 },
+  morsa: { speed: 0.28, radius: 3 },
+  raposaArtico: { speed: 0.64, radius: 5 },
+  corujaNeve: { speed: 0.6, radius: 7 },
+  rena: { speed: 0.55, radius: 6 },
 };
 
 export const ANIMAL_SPAWNS: AnimalSpawn[] = [
@@ -282,6 +311,24 @@ export const ANIMAL_SPAWNS: AnimalSpawn[] = [
   { id: 'farm-ove-1', kind: 'ovelha', x: -35, z: 36 },
   { id: 'farm-ove-2', kind: 'ovelha', x: -30, z: 29 },
   { id: 'farm-ove-3', kind: 'ovelha', x: -33, z: 26 },
+  // --- Polo Norte (0,-1500): animais reais do artico, so la ---
+  { id: 'pol-urs-1', kind: 'ursoPolar', x: 14, z: -1492 },
+  { id: 'pol-urs-2', kind: 'ursoPolar', x: -22, z: -1518 },
+  { id: 'pol-pin-1', kind: 'pinguim', x: 6, z: -1488 },
+  { id: 'pol-pin-2', kind: 'pinguim', x: 9, z: -1490 },
+  { id: 'pol-pin-3', kind: 'pinguim', x: -7, z: -1489 },
+  { id: 'pol-pin-4', kind: 'pinguim', x: 18, z: -1510 },
+  { id: 'pol-foc-1', kind: 'foca', x: -12, z: -1494 },
+  { id: 'pol-foc-2', kind: 'foca', x: 24, z: -1498 },
+  { id: 'pol-mor-1', kind: 'morsa', x: -18, z: -1506 },
+  { id: 'pol-mor-2', kind: 'morsa', x: 28, z: -1522 },
+  { id: 'pol-rap-1', kind: 'raposaArtico', x: 4, z: -1524 },
+  { id: 'pol-rap-2', kind: 'raposaArtico', x: -30, z: -1496 },
+  { id: 'pol-cor-1', kind: 'corujaNeve', x: 12, z: -1528 },
+  { id: 'pol-cor-2', kind: 'corujaNeve', x: -16, z: -1482 },
+  { id: 'pol-ren-1', kind: 'rena', x: 20, z: -1536 },
+  { id: 'pol-ren-2', kind: 'rena', x: 26, z: -1532 },
+  { id: 'pol-ren-3', kind: 'rena', x: -26, z: -1538 },
 ];
 
 // ============================================================================
@@ -317,6 +364,13 @@ export const ANIMAL_HP: Record<AnimalKind, number> = {
   urso: 30,
   lobo: 16,
   raposa: 10,
+  ursoPolar: 36,
+  pinguim: 8,
+  foca: 14,
+  morsa: 30,
+  raposaArtico: 10,
+  corujaNeve: 8,
+  rena: 18,
 };
 
 export interface AnimalDrop {
@@ -399,6 +453,28 @@ export const ANIMAL_DROPS: Record<AnimalKind, AnimalDrop[]> = {
   ],
   lobo: [{ itemId: ITEM_IDS.COURO, min: 0, max: 1, chance: 1 }],
   raposa: [{ itemId: ITEM_IDS.COURO, min: 0, max: 1, chance: 1 }],
+  ursoPolar: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 2, max: 4, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 1 },
+  ],
+  pinguim: [
+    { itemId: ITEM_IDS.RAW_FISH, min: 0, max: 1, chance: 1 },
+    { itemId: ITEM_IDS.PENA, min: 1, max: 2, chance: 1 },
+  ],
+  foca: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 2, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 1 },
+  ],
+  morsa: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 2, max: 4, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 1, max: 3, chance: 1 },
+  ],
+  raposaArtico: [{ itemId: ITEM_IDS.COURO, min: 0, max: 1, chance: 1 }],
+  corujaNeve: [{ itemId: ITEM_IDS.PENA, min: 1, max: 3, chance: 1 }],
+  rena: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 3, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 },
+  ],
 };
 
 /** Carne crua -> assada quando o animal morre queimando (fogo/lava/
@@ -439,4 +515,6 @@ export const ANIMAL_ATRACT_FOOD: Partial<Record<AnimalKind, number[]>> = {
   urso: [ITEM_IDS.MILHO, ITEM_IDS.CENOURA],
   lobo: [ITEM_IDS.BONE, ITEM_IDS.RAW_MEAT],
   raposa: [ITEM_IDS.RAW_MEAT],
+  rena: [ITEM_IDS.CENOURA, ITEM_IDS.TRIGO],
+  pinguim: [ITEM_IDS.RAW_FISH],
 };

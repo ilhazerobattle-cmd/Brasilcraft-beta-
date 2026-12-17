@@ -9284,24 +9284,50 @@ export class BrasilWorldEngine {
   private findWaterSpot(
     x: number,
     z: number,
+    profundidadeMin = 1.7,
   ): { x: number; z: number; floorY: number } | null {
     const offsets: [number, number][] = [
       [0, 0], [2, 0], [-2, 0], [0, 2], [0, -2],
       [3, 3], [-3, -3], [3, -3], [-3, 3],
       [5, 0], [-5, 0], [0, 5], [0, -5], [6, 3], [-6, -3],
+      [8, 0], [-8, 0], [0, 8], [0, -8], [9, 6], [-9, -6],
     ];
     for (const [ox, oz] of offsets) {
       // Sem gerar chunk: procurar água não pode congelar o frame.
+      // AGUA DE VERDADE (correcao 17/12, ele viu aquatico na
+      // superficie sem agua): nao basta o chao estar baixo — tem
+      // que ter BLOCO DE AGUA na coluna, fundo pelo menos
+      // profundidadeMin abaixo da superficie e nada solido
+      // (areia/gelo/planta) ocupando a coluna de nado. Beira rasa
+      // de praia, gelo do Polo Norte e depressao seca nao valem.
       let floorY = BASE_GROUND_Y + 1;
       for (let yy = WORLD_HEIGHT - 2; yy >= 1; yy--) {
         const b = this.getBlockAtSemGerar(x + ox, yy, z + oz);
         if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER) { floorY = yy + 1; break; }
       }
-      if (floorY <= WATER_LEVEL - 0.8) {
-        return { x: x + ox, z: z + oz, floorY };
+      if (floorY > WATER_LEVEL - profundidadeMin) continue;
+      let temAgua = false;
+      let colunaLivre = true;
+      for (let yy = Math.floor(floorY); yy <= WATER_LEVEL; yy++) {
+        const b = this.getBlockAtSemGerar(x + ox, yy, z + oz);
+        if (b === BLOCK_IDS.WATER) temAgua = true;
+        else if (b !== BLOCK_IDS.AIR) { colunaLivre = false; break; }
       }
+      if (temAgua && colunaLivre) return { x: x + ox, z: z + oz, floorY };
     }
     return null;
+  }
+
+  /** Tem agua de verdade pra nadar neste ponto (bloco de agua na
+   *  altura de nado e fundo baixo o bastante)? */
+  private aguaParaNadar(x: number, z: number): boolean {
+    const b = this.getBlockAtSemGerar(x, WATER_LEVEL - 1, z);
+    if (b !== BLOCK_IDS.WATER) return false;
+    for (let yy = WATER_LEVEL - 1; yy >= WATER_LEVEL - 3; yy--) {
+      const bb = this.getBlockAtSemGerar(x, yy, z);
+      if (bb !== BLOCK_IDS.WATER && bb !== BLOCK_IDS.AIR) return yy + 1 <= WATER_LEVEL - 1.2;
+    }
+    return true;
   }
 
   private findSpawnGroundY(x: number, z: number): number {
@@ -9438,6 +9464,7 @@ export class BrasilWorldEngine {
         deserto: ['cabra', 'burro'],
         pantanal: ['anta', 'arara', 'tucano', 'veado', 'onca', 'pato', 'cavalo', 'hipopotamo', 'crocodilo'],
         vulcao: ['cabra', 'burro'],
+        'polo-norte': ['ursoPolar', 'pinguim', 'pinguim', 'foca', 'morsa', 'raposaArtico', 'corujaNeve', 'rena', 'rena'],
       };
       const lista = tipos[bioma] ?? tipos.cerrado;
       const kind = lista[Math.floor(Math.random() * lista.length)];
@@ -9496,10 +9523,15 @@ export class BrasilWorldEngine {
       const spot = this.findWaterSpot(x, z);
       if (!spot) continue;
       const bioma = getBiomeAt(spot.x, spot.z);
-      const rio = bioma === 'amazonia' || bioma === 'pantanal' || bioma === 'mata-atlantica';
+      // Polo Norte e mar congelado: aquatico ambiente nao nasce
+      // debaixo do gelo (quem mora la e foca/pinguim/urso-polar).
+      if (bioma === 'polo-norte') continue;
+      const rio = bioma === 'amazonia' || bioma === 'pantanal' || bioma === 'mata-atlantica' || bioma === 'manguezal' || bioma === 'selva-bambu';
+      // Oceano vivo real: tubarao, BALEIA (rarinha), golfinho,
+      // tartaruga, polvo, arraia, cavalo-marinho, lula e cardume.
       const lista: AquaticKind[] = rio
         ? ['piranha', 'dourado', 'tucunare', 'peixeBoi', 'camarao', 'tartaruga']
-        : ['peixe', 'peixe', 'tartaruga', 'golfinho', 'arraia', 'polvo', 'caranguejo', 'cavaloMarinho', 'lula', 'tubarao'];
+        : ['peixe', 'peixe', 'peixe', 'tartaruga', 'golfinho', 'golfinho', 'arraia', 'polvo', 'caranguejo', 'cavaloMarinho', 'lula', 'tubarao', 'tubarao', 'baleia'];
       const kind = lista[Math.floor(Math.random() * lista.length)];
       const behavior = AQUATIC_BEHAVIOR[kind];
       // Mar vivo: peixe nasce em CARDUME colorido (5 juntos, mesma
@@ -15899,7 +15931,7 @@ export class BrasilWorldEngine {
           alvoX = this.pos.x; alvoZ = this.pos.z;
           velocidade = distJogador > 9 ? 6.2 : 4.3;
         }
-      } else if (!an.domado && ['onca','arara','tucano','veado','loboGuara','tamandua','anta','macaco','leao','elefante','girafa','zebra','hipopotamo','crocodilo','urso','lobo','raposa','galinha','cavalo'].includes(an.kind)) {
+      } else if (!an.domado && ['onca','arara','tucano','veado','loboGuara','tamandua','anta','macaco','leao','elefante','girafa','zebra','hipopotamo','crocodilo','urso','lobo','raposa','galinha','cavalo','ursoPolar','pinguim','foca','morsa','raposaArtico','corujaNeve','rena'].includes(an.kind)) {
         // ===== Comportamento de verdade (animais-vivos) =====
         const hora = this.getTimeOfDay();
         const ehDia = hora > 0.3 && hora < 0.78;
@@ -15971,7 +16003,7 @@ export class BrasilWorldEngine {
             }
           } else if (an.estado === 'comeu' && an.estadoTimer > 0) { ficar(); }
           else { an.estado = 'passeio'; }
-        } else if (an.kind === 'arara' || an.kind === 'tucano') {
+        } else if (an.kind === 'arara' || an.kind === 'tucano' || an.kind === 'corujaNeve') {
           // Voa entre árvores: pousa, voa em círculo alto, foge voando.
           if (distJogador < 6) {
             an.estado = 'voando'; an.estadoTimer = Math.max(an.estadoTimer, 4);
@@ -15987,6 +16019,38 @@ export class BrasilWorldEngine {
             alvoZ = an.homeZ + Math.sin(a) * behavior.radius;
             velocidade = 5.2;
           } else { an.alturaExtra = 2.3; ficar(); }
+        } else if (an.kind === 'ursoPolar') {
+          // Urso-polar caca foca/pinguim no gelo e e perigoso de
+          // perto (morde sem matar em 1 golpe, igual a onca).
+          const { presa, dist: presaDist } = presaPerto(['foca', 'pinguim', 'morsa']);
+          if (an.hp <= 6 && distJogador < 12) { an.estado = 'fugindo'; fugirDe(this.pos.x, this.pos.z, 5.2); }
+          else if (distJogador < 6 && !this.creativeMode && !this.modoEspectador) {
+            an.estado = 'atacando'; alvoX = this.pos.x; alvoZ = this.pos.z; velocidade = 4.6;
+            morderJogador(5, 'O urso-polar', '🐻‍❄️');
+          } else if (presa && presaDist < 26) {
+            alvoX = presa.x; alvoZ = presa.z;
+            if (presaDist > 6) { an.estado = 'espreitando'; velocidade = 1.5; }
+            else { an.estado = 'cacando'; velocidade = 5.0; }
+            if (presaDist < 1.4) {
+              presa.hp -= 8; presa.fleeTimer = 3;
+              presa.fleeX = presa.x - an.x; presa.fleeZ = presa.z - an.z;
+              if (presa.hp <= 0) this.atacarAnimal(presa, 99);
+              an.estado = 'comeu'; an.estadoTimer = 8;
+            }
+          } else if (an.estado === 'comeu' && an.estadoTimer > 0) { ficar(); }
+          else an.estado = 'passeio';
+        } else if (an.kind === 'pinguim' || an.kind === 'foca' || an.kind === 'morsa') {
+          // Bichos do gelo: fogem do urso-polar e do jogador colado.
+          const urso = this.animals.find((a) => a.kind === 'ursoPolar' && !a.morto && Math.hypot(a.x - an.x, a.z - an.z) < 14);
+          if (urso) { an.estado = 'fugindo'; fugirDe(urso.x, urso.z, an.kind === 'pinguim' ? 4.4 : 3.4); }
+          else if (distJogador < 4) { an.estado = 'fugindo'; fugirDe(this.pos.x, this.pos.z, 3.2); }
+          else an.estado = 'passeio';
+        } else if (an.kind === 'rena') {
+          const urso = this.animals.find((a) => a.kind === 'ursoPolar' && !a.morto && Math.hypot(a.x - an.x, a.z - an.z) < 16);
+          if (urso) { an.estado = 'fugindo'; fugirDe(urso.x, urso.z, 6.0); an.alturaExtra = Math.abs(Math.sin(elapsed * 7 + i)) * 0.35; }
+          else if (distJogador < 8) { an.estado = 'fugindo'; fugirDe(this.pos.x, this.pos.z, 5.4); }
+          else if (Math.sin(elapsed * 0.13 + i * 3.1) > 0.55) { an.estado = 'pastando'; ficar(); }
+          else an.estado = 'passeio';
         } else if (an.kind === 'macaco') {
           // Pula de galho em galho: saltos com altura, foge pra cima.
           const onca = this.animals.some((a) => a.kind === 'onca' && !a.morto && Math.hypot(a.x - an.x, a.z - an.z) < 11);
@@ -16286,11 +16350,35 @@ export class BrasilWorldEngine {
         aq.susto = Math.max(0, aq.susto - stepDt);
       }
       const velExtra = aq.susto > 0 ? 2.4 : aq.kind === 'tubarao' && jogadorNaAgua && distJog < 9 ? 1.9 : 1;
+      // Casa do aquatico nunca deriva pra terra seca/gelo: se a
+      // casa saiu da agua (perseguicao/fuga), ela volta pra agua
+      // de verdade mais perto — senao o circulo de nado inteiro
+      // ficava sobre a areia (bug visto pelo Gilberto 17/12).
+      if (!this.aguaParaNadar(aq.homeX, aq.homeZ)) {
+        const spotCasa = this.findWaterSpot(aq.homeX, aq.homeZ);
+        if (spotCasa) { aq.homeX = spotCasa.x; aq.homeZ = spotCasa.z; aq.floorY = spotCasa.floorY; }
+      }
+      // Resgate: se o bicho esta fora da agua agora (encalhou,
+      // agua drenou, gelo fechou), volta pra casa na agua; sem
+      // agua por perto, some (ambiente) ou espera escondido.
+      if (!behavior.floorWalker && !this.aguaParaNadar(aq.x, aq.z)) {
+        if (this.aguaParaNadar(aq.homeX, aq.homeZ)) {
+          aq.x = aq.homeX; aq.z = aq.homeZ; aq.y = Math.min(aq.homeY, WATER_LEVEL - 0.9);
+        } else {
+          const spotResgate = this.findWaterSpot(aq.x, aq.z);
+          if (spotResgate) {
+            aq.x = spotResgate.x; aq.z = spotResgate.z;
+            aq.homeX = spotResgate.x; aq.homeZ = spotResgate.z; aq.floorY = spotResgate.floorY;
+          } else { aq.rig.group.visible = false; continue; }
+        }
+      }
       const nextAngle = aq.angle + stepDt * behavior.speed * velExtra * aq.dir;
       const nx = aq.homeX + Math.cos(nextAngle) * behavior.radius;
       const nz = aq.homeZ + Math.sin(nextAngle * 0.85) * (behavior.radius * 0.85);
       const floorNext = this.getSurfaceY(nx, nz);
-      if (floorNext > WATER_LEVEL - 0.8) {
+      // So nada onde tem BLOCO DE AGUA de verdade (nunca sobre
+      // areia/terra/gelo): destino seco = vira de volta.
+      if (floorNext > WATER_LEVEL - 1.2 || !this.aguaParaNadar(nx, nz)) {
         aq.dir *= -1;
       } else {
         aq.angle = nextAngle;
@@ -16313,6 +16401,26 @@ export class BrasilWorldEngine {
         inclinacao = Math.cos(elapsed * 0.55 + aq.phase) * salto * 0.7;
       } else if (aq.kind === 'tartaruga') {
         swimY = Math.max(swimY, WATER_LEVEL - 0.55 - Math.abs(Math.sin(elapsed * 0.22 + aq.phase)) * 1.6);
+      } else if (aq.kind === 'baleia') {
+        // Baleia sobe pra respirar e solta o esguicho (jato de
+        // agua) quando o dorso encosta na superficie.
+        const ciclo = Math.sin(elapsed * 0.16 + aq.phase);
+        swimY = Math.max(swimY, WATER_LEVEL - 1.1 - Math.abs(ciclo) * 2.2);
+        if (ciclo > 0.985 && this.debrisParticles.length < 60) {
+          for (let p = 0; p < 7; p++) {
+            const mat = new THREE.MeshBasicMaterial({ color: '#e0f2fe' });
+            const mesh = new THREE.Mesh(this.debrisGeo, mat);
+            mesh.position.set(aq.x + (Math.random() - 0.5) * 0.5, WATER_LEVEL + 0.7, aq.z + (Math.random() - 0.5) * 0.5);
+            this.scene.add(mesh);
+            this.debrisParticles.push({
+              mesh,
+              vx: (Math.random() - 0.5) * 1.4,
+              vy: 3.4 + Math.random() * 1.6,
+              vz: (Math.random() - 0.5) * 1.4,
+              life: 0, maxLife: 0.7 + Math.random() * 0.4,
+            });
+          }
+        }
       } else if (aq.kind === 'polvo') {
         swimY = Math.max(aq.floorY + 0.45, Math.min(swimY, aq.floorY + 1.1));
       }

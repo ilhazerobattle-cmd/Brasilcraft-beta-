@@ -45,10 +45,15 @@ export type BiomeId =
   | 'manguezal'
   | 'campo-flores'
   | 'mata-pinheiros'
-  | 'ilha-tropical';
+  | 'ilha-tropical'
+  | 'polo-norte';
 
 // Vulcão do Sertão: bioma vulcânico fixo no sudoeste do mapa.
 // Centro (-170, 150), raio 30, pico em y ~48 com cratera e lago de lava.
+// POLO NORTE (pedido do Gilberto 17/12): regiao separada de gelo e
+// neve bem longe ao norte (1.500 blocos), com iglu, icebergs, mar
+// congelado e os animais reais do artico so la. Viajar Rapido leva.
+export const POLO_NORTE = { x: 0, z: -1500, raio: 340, y: 19 } as const;
 export const VOLCANO_CENTER = { x: -170, z: 150 };
 export const VOLCANO_RADIUS = 30;
 export const VOLCANO_PEAK_Y = 48;
@@ -266,6 +271,14 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     accent: '#06b6d4',
     temperatura: 30, climaRotulo: 'Quente', chanceChuva: 0.8, quedaNoite: 4,
     corCeu: '#a8dcf5', neblina: 0.0028, particula: 'nenhuma',
+  },
+  'polo-norte': {
+    id: 'polo-norte',
+    name: 'Polo Norte',
+    subtitle: 'Gelo, neve, iglu, icebergs e aurora no ceu da noite',
+    accent: '#7dd3fc',
+    temperatura: -18, climaRotulo: 'Gelado', chanceChuva: 0.7, quedaNoite: 3,
+    corCeu: '#d7ecf7', neblina: 0.0042, particula: 'neve',
   },
 };
 
@@ -545,6 +558,9 @@ function getBiomeAtSemCache(x: number, z: number): BiomeId {
   // Deserto de Areia (zona fixa, pedido do Gilberto): bem a oeste,
   // depois do sertao. Dunas, cactos e o oasis em (-238,-24).
   if (x <= -208 && z >= -190 && z <= 64) return 'deserto';
+  // Polo Norte: regiao fixa de gelo bem longe ao norte, separada
+  // de todos os outros biomas (pedido do Gilberto 17/12).
+  if (Math.hypot(x - POLO_NORTE.x, z - POLO_NORTE.z) < POLO_NORTE.raio) return 'polo-norte';
   // Keep main trophy & road landmarks predictable while adding seeded macro variation further out
   const distCore = Math.hypot(x, z);
   const warp = distCore > 145 ? (fbm2D((x + seedOffsetX) * 0.008, (z + seedOffsetZ) * 0.008, 2) - 0.5) * 40 : 0;
@@ -674,6 +690,9 @@ function getTerrainHeightSemCache(x: number, z: number): number {
       return Math.round(lerp(VILA_DESERTO.y, duna, t * t * (3 - 2 * t)));
     }
   }
+
+  // Plato do iglu do Polo Norte: chao plano de neve y=19 no centro.
+  if (Math.hypot(x - POLO_NORTE.x, z - POLO_NORTE.z) < 16) return POLO_NORTE.y;
 
   // Plato da Piramide Grande: chao plano y=20 com rampa de duna,
   // pra piramide nao nascer torta nem flutuando.
@@ -868,6 +887,22 @@ function getTerrainHeightSemCache(x: number, z: number): number {
     // Ilha de areia no mar: sobe da agua com duna baixa no meio.
     const ilha = Math.max(0, macro - 0.5) * 26 + Math.max(0, n1 - 0.45) * 14;
     targetH = Math.max(9, WATER_LEVEL + 0.5 + ilha + (n2 - 0.5) * 1.6);
+  } else if (biome === 'polo-norte') {
+    // Planicie de neve com icebergs (morros de gelo) e canais de
+    // mar congelado: o canal desce abaixo da agua e ganha capa
+    // de gelo por cima na geracao da coluna.
+    const iceberg = Math.max(0, macro - 0.64) * 20 + Math.max(0, n1 - 0.6) * 8;
+    targetH = POLO_NORTE.y + (n1 - 0.5) * 2.4 + iceberg;
+    // Perto do iglu o gelo e plano (sem paredao): mistura suave
+    // do plato ate 80 blocos do centro.
+    const distCentro = Math.hypot(x - POLO_NORTE.x, z - POLO_NORTE.z);
+    if (distCentro < 80) {
+      const t = Math.max(0, (distCentro - 16) / 64);
+      targetH = POLO_NORTE.y + (targetH - POLO_NORTE.y) * t * t;
+    }
+    const canalGelo = Math.abs(fbm2D(sx * 0.005 + 331.7, sz * 0.005 - 187.3, 2) - 0.5);
+    if (canalGelo < 0.018) targetH = Math.min(targetH, WATER_LEVEL - 3);
+    else if (canalGelo < 0.032) targetH = Math.max(WATER_LEVEL + 0.5, Math.min(targetH, WATER_LEVEL + 1.5));
   } else if (biome === 'vulcao') {
     // Cone do vulcão: sobe do chão (y 18) até o pico (y ~48) no centro,
     // com a encosta levemente irregular.
@@ -939,6 +974,7 @@ export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): Tre
   if (biome === 'mata-pinheiros') return r < 0.85 ? 'pinheiro' : 'araucaria';
   if (biome === 'ilha-tropical') return r < 0.75 ? 'coqueiro' : 'mangueira';
   if (biome === 'campo-flores') return r < 0.6 ? 'ipe_yellow' : 'ipe_purple';
+  if (biome === 'polo-norte') return 'pinheiro'; // pinheiro raro na beira do gelo
   // Pampa: campo aberto, sem árvores
   return null;
 }
@@ -2085,6 +2121,8 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             block = hash2D(wx * 3 + 1, wz * 3 + 2) > 0.45 ? BLOCK_IDS.BASALT : BLOCK_IDS.STONE;
           } else if (h >= 37 || steepCliff) {
             block = biome === 'deserto' ? BLOCK_IDS.ARENITO : BLOCK_IDS.STONE;
+          } else if (biome === 'polo-norte') {
+            block = y >= h - 8 ? BLOCK_IDS.SNOW_PEAK : BLOCK_IDS.DIRT;
           } else if (biome === 'deserto') {
             // Areia fofa por cima, arenito prensado embaixo.
             block = y >= h - 2 ? BLOCK_IDS.SAND : BLOCK_IDS.ARENITO;
@@ -2162,6 +2200,9 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             block = h >= 38 ? BLOCK_IDS.SNOW_PEAK
               : steepCliff || hash2D(wx * 3, wz * 3) > 0.9 ? BLOCK_IDS.STONE
               : BLOCK_IDS.GRASS;
+          } else if (biome === 'polo-norte') {
+            // Neve em tudo no Polo Norte (chao, iceberg e beira).
+            block = BLOCK_IDS.SNOW_PEAK;
           } else if (biome === 'campo-flores') {
             block = BLOCK_IDS.GRAMA_FLORIDA;
           } else if (biome === 'cerejeira') {
@@ -2182,7 +2223,11 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             block = BLOCK_IDS.GRASS;
           }
         } else if (y <= WATER_LEVEL) {
-          block = BLOCK_IDS.WATER;
+          // Canal do Polo Norte: capa de gelo (neve dura) sobre a
+          // agua, da pra andar por cima igual mar congelado.
+          block = biome === 'polo-norte' && y === WATER_LEVEL
+            ? BLOCK_IDS.SNOW_PEAK
+            : BLOCK_IDS.WATER;
         }
 
         // Deep 3D Caves & Underground Minerals (y = 2..h-2)
@@ -2861,6 +2906,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         : biome === 'manguezal' ? 0.4
         : biome === 'ilha-tropical' ? 0.34
         : biome === 'campo-flores' ? 0.05
+        : biome === 'polo-norte' ? 0.03
         : 0.24;
       const r = hash2D(wx * 13 + 7, wz * 29 - 11);
       if (r > density) continue;
@@ -3103,7 +3149,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         const biomaVila = getBiomeAt(vx, vz);
         if (biomaVila === 'praia' || biomaVila === 'deserto' || biomaVila === 'vulcao' ||
             biomaVila === 'pantanal' || biomaVila === 'vila' || biomaVila === 'manguezal' ||
-            biomaVila === 'ilha-tropical' || biomaVila === 'selva-bambu' ||
+            biomaVila === 'ilha-tropical' || biomaVila === 'selva-bambu' || biomaVila === 'polo-norte' ||
             biomaVila === 'floresta-escura') continue;
         const hv = getTerrainHeight(vx, vz);
         if (hv <= WATER_LEVEL + 1 || hv > 30) continue;
@@ -3221,6 +3267,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
   stampCavernaCristal(blocks, cx, cz);
   stampBausGuardiao(blocks, cx, cz);
   stampPiramideFarao(blocks, cx, cz);
+  stampIgluPoloNorte(blocks, cx, cz);
 
   return blocks;
 }
@@ -4404,6 +4451,45 @@ function stampPiramideFarao(blocks: Uint16Array, cx: number, cz: number) {
 }
 
 
+/** Iglu do Polo Norte: cupula de neve com tunel de entrada,
+ *  lampiao e bau dentro, no plato do centro do bioma. */
+function stampIgluPoloNorte(blocks: Uint16Array, cx: number, cz: number) {
+  const { x: px, z: pz, y: baseY } = POLO_NORTE;
+  if (cx * CHUNK_SIZE > px + 12 || cx * CHUNK_SIZE + CHUNK_SIZE < px - 12 ||
+      cz * CHUNK_SIZE > pz + 14 || cz * CHUNK_SIZE + CHUNK_SIZE < pz - 12) return;
+  const S = (x: number, y: number, z: number, id: BlockId) => setLocal(blocks, cx, cz, x, y, z, id);
+  // Chao de neve em volta do iglu.
+  for (let x = px - 10; x <= px + 10; x++)
+    for (let z = pz - 10; z <= pz + 12; z++) S(x, baseY, z, BLOCK_IDS.SNOW_PEAK);
+  // Cupula: aneis de neve encolhendo (raio 5 -> 1), oca por dentro.
+  const aneis: [number, number][] = [[5, 1], [5, 2], [4, 3], [3, 4], [2, 5], [1, 6]];
+  for (const [raio, dy] of aneis) {
+    for (let dx = -raio; dx <= raio; dx++) {
+      for (let dz = -raio; dz <= raio; dz++) {
+        const d = Math.hypot(dx, dz);
+        if (d > raio + 0.4 || d < raio - 0.9) continue;
+        S(px + dx, baseY + dy, pz + dz, BLOCK_IDS.SNOW_PEAK);
+      }
+    }
+  }
+  S(px, baseY + 7, pz, BLOCK_IDS.SNOW_PEAK);
+  // Interior livre + tunel de entrada ao sul (abertura de 2 de altura).
+  for (let dx = -3; dx <= 3; dx++)
+    for (let dz = -3; dz <= 3; dz++)
+      if (Math.hypot(dx, dz) < 3.6)
+        for (let dy = 1; dy <= 4; dy++) S(px + dx, baseY + dy, pz + dz, BLOCK_IDS.AIR);
+  for (let dz = 4; dz <= 8; dz++) {
+    for (const dx of [-1, 1]) for (let dy = 1; dy <= 2; dy++) S(px + dx, baseY + dy, pz + dz, BLOCK_IDS.SNOW_PEAK);
+    S(px, baseY + 3, pz + dz, BLOCK_IDS.SNOW_PEAK);
+    for (let dy = 1; dy <= 2; dy++) S(px, baseY + dy, pz + dz, BLOCK_IDS.AIR);
+  }
+  // Dentro: lampiao pendurado, bau e cama de neve.
+  S(px, baseY + 5, pz, BLOCK_IDS.LANTERN);
+  S(px - 2, baseY + 1, pz - 2, BLOCK_IDS.CHEST);
+  S(px + 2, baseY + 1, pz - 2, BLOCK_IDS.BED);
+  S(px + 2, baseY + 1, pz - 1, BLOCK_IDS.BED_CABECEIRA);
+}
+
 export const TELEPORT_LOCATIONS = [
   { name: 'Vila Brasilis', x: 2, z: 2, desc: 'Praça central e casinhas' },
   { name: 'Capital do Brasil', x: 0, z: -128, desc: 'Cidade grande com castelo, rei e cidadãos ao norte' },
@@ -4428,6 +4514,7 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Serra Nevada Longe', x: -650, z: 520, desc: 'Terra longe: cordilheira nevada a mais de 800 blocos do centro' },
   { name: 'Deserto Sem Fim', x: -720, z: -380, desc: 'Terra longe: deserto enorme a mais de 800 blocos do centro' },
   { name: 'Chapada Longe', x: 680, z: -520, desc: 'Terra longe: cerrado de chapadas a mais de 800 blocos do centro' },
+  { name: 'Polo Norte', x: 0, z: -1486, desc: 'Bioma de gelo bem longe ao norte: iglu, icebergs, mar congelado, urso polar, pinguim, foca, morsa e rena' },
 ];
 
 /**
