@@ -19,8 +19,8 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121262;
-export const VERSAO_ATUAL_MARCA = 'biomas-grandes · 17/12';
+export const VERSAO_ATUAL_CODIGO = 2026121263;
+export const VERSAO_ATUAL_MARCA = 'live-youtube · 17/12';
 
 // Codigo REAL instalado, lido do Android pela ponte. Na quebrar-de-vez
 // a constante ficou 2026121231 com o APK/json em 2026121232: o jogo

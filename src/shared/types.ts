@@ -3529,7 +3529,7 @@ export interface FurnaceState {
 }
 
 export type HatStyle = 'none' | 'bone' | 'palha' | 'cangaceiro' | 'piloto' | 'gorro_natal' | 'chef' | 'capacete' | 'coroa' | 'touca_aventureiro';
-export type ShirtStyle = 'selecao' | 'floral' | 'rubronegro' | 'explorador' | 'aviador' | 'branca' | 'papai_noel' | 'mamae_noel' | 'blusa_verde' | 'vestido_floral' | 'jaqueta_vaqueira' | 'blusa_saia' | 'blusa_rosa' | 'camiseta_azul' | 'camisa_xadrez' | 'moletom_verde' | 'aventureiro';
+export type ShirtStyle = 'selecao' | 'floral' | 'rubronegro' | 'explorador' | 'aviador' | 'branca' | 'papai_noel' | 'mamae_noel' | 'blusa_verde' | 'vestido_floral' | 'jaqueta_vaqueira' | 'blusa_saia' | 'blusa_rosa' | 'camiseta_azul' | 'camisa_xadrez' | 'moletom_verde' | 'aventureiro' | 'inscrito';
 export type HairStyle = 'curto' | 'longo' | 'cacheado' | 'coque';
 
 export interface SkinConfig {

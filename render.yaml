@@ -14,5 +14,11 @@ services:
     envVars:
       - key: OWNER_KEY
         sync: false
+      # Live do YouTube: chave da YouTube Data API v3, so aqui no
+      # Render (Environment). Nunca no codigo, no jogo ou no chat.
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: YOUTUBE_CHANNEL_HANDLE
+        value: "@IIBERTOX"
       - key: VITE_BRASILCRAFT_FLAVOR
         value: auto
