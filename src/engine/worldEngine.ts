@@ -8962,7 +8962,7 @@ export class BrasilWorldEngine {
     const bx = Math.floor(x);
     const bz = Math.floor(z);
     const startY = Math.min(WORLD_HEIGHT - 2, Math.floor(y));
-    for (let yy = startY; yy >= 1; yy--) {
+    for (let yy = startY; yy >= WORLD_Y_MIN + 1; yy--) {
       const b = this.getBlockAt(bx, yy, bz);
       if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER) {
         return yy + 1;
@@ -9260,7 +9260,7 @@ export class BrasilWorldEngine {
     const bx = Math.floor(x);
     const bz = Math.floor(z);
     const startY = Math.min(WORLD_HEIGHT - 3, Math.floor(refY + 0.95));
-    for (let y = startY; y >= 1; y--) {
+    for (let y = startY; y >= WORLD_Y_MIN + 1; y--) {
       if (this.isSolidAt(bx, y, bz) && !this.isSolidAt(bx, y + 1, bz) && !this.isSolidAt(bx, y + 2, bz)) {
         return y + 1;
       }
@@ -14915,7 +14915,7 @@ export class BrasilWorldEngine {
     // Underground cave atmospheric darkening
     const terrainH = getTerrainHeight(Math.floor(this.pos.x), Math.floor(this.pos.z));
     const caveDepth = Math.max(0, terrainH - 3 - this.pos.y);
-    const caveDim = THREE.MathUtils.clamp(1 - caveDepth / 10, 0.2, 1);
+    const caveDim = THREE.MathUtils.clamp(1 - caveDepth / 14, 0.07, 1);
     if (caveDim < 0.95) {
       _skyCol.lerp(_nightCol, 1 - caveDim);
       targetFog = Math.max(targetFog, 0.012 + (1 - caveDim) * 0.015);
@@ -14960,7 +14960,7 @@ export class BrasilWorldEngine {
     // Céu bonito acompanhando o relógio, o clima e a dimensão
     // Debaixo d'agua nao se ve ceu/nuvem/sol (igual Minecraft):
     // so a nevoa azul. Saiu, o ceu volta.
-    if (this.ceu) this.ceu.group.visible = !this.isHeadUnderwater();
+    if (this.ceu) this.ceu.group.visible = !this.isHeadUnderwater() && caveDepth < 6;
     this.ceu?.update(t, this.camera.position, this.weather, this.dimension, elapsed);
 
     const flashBoost = this.lightningFlash * 2.8;
@@ -15038,7 +15038,7 @@ export class BrasilWorldEngine {
     const caveDimBrilho = caveDim + (1 - caveDim) * brilhoExtra * 0.75;
     this.sunLight.intensity = (0.3 + daylight * 1.82) * weatherDim * caveDimBrilho + flashBoost;
     this.hemiLight.intensity = Math.max(
-      (0.44 + daylight * 0.88) * weatherDim * Math.max(0.3, caveDimBrilho),
+      (0.44 + daylight * 0.88) * weatherDim * Math.max(0.12, caveDimBrilho),
       brilhoExtra * 0.8,
     ) + flashBoost * 0.4;
     this.sunLight.position.set(this.pos.x + sunX * 55, Math.max(14, sunY * 75), this.pos.z + 25);
