@@ -88,6 +88,8 @@ export interface ChunkMeshGroup {
   glassMesh: THREE.Mesh | null;
   cx: number;
   cz: number;
+  /** LOD 3 niveis 17/12: 0 = perto normal, 1 = meio low poly. */
+  lod?: number;
 }
 
 export function buildChunkMesh(

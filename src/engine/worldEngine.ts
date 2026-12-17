@@ -58,6 +58,7 @@ import {
 import { soundEngine } from './audio.ts';
 import { TocadorVitrola, discosDoBau } from './vitrola.ts';
 import { buildChunkMesh, createChunkMeshBuilder, type ChunkMeshBuilder, type ChunkMeshGroup, disposeChunkMesh } from './chunkMesher.ts';
+import { buildImpostorLonge, buildLowPolyChunkMesh, disposeImpostorLonge, type ImpostorLonge } from './lod.ts';
 import {
   createAnimalModel,
   createAquaticModel,
@@ -548,6 +549,8 @@ interface ChunkFilaItem {
   cz: number;
   /** 0..8 = dados do centro e vizinhos; 9 = montar malha. */
   etapa: number;
+  /** LOD 3 niveis: nivel alvo da malha (0 normal, 1 low poly). */
+  lodAlvo?: number;
   builder: ChunkMeshBuilder | null;
   genBuilder: ChunkGenBuilder | null;
   dadosProntos: Uint16Array | null;
@@ -669,6 +672,10 @@ export class BrasilWorldEngine {
   // tambem em fatias, e a malha velha fica na tela ate a nova ficar
   // pronta (nada some nem pisca).
   private remeshQueue = new Map<string, ChunkFilaItem>();
+  // LOD 3 niveis (17/12): imagens 2D dos chunks longe (alem do
+  // raio de verdade) + fila de criacao fatiada (2 por frame).
+  private impostoresLonge = new Map<string, ImpostorLonge>();
+  private filaImpostores: { cx: number; cz: number }[] = [];
   private blockEdits = new Map<string, number>();
   // Indice das edicoes por chunk: gerar um chunk novo varria TODAS
   // as edicoes salvas (com split de string em cada uma) — com mundo
@@ -8806,6 +8813,135 @@ export class BrasilWorldEngine {
     return this.chunkRadius;
   }
 
+  // --- LOD 3 niveis (pedido do Gilberto 17/12) ---
+  // Perto normal, meio low poly, longe imagem 2D. Distancias em
+  // aneis de chunk adaptadas ao raio escolhido/aparelho: quem
+  // escolheu distancia curta ve tudo normal; padrao do Moto G9
+  // (raio 4): perto anel<=2, meio 3-4, longe 5-7 em imagem 2D.
+  private anelPertoLod(): number {
+    // Aparelho sofrendo (qualidade automatica aliviada/modo
+    // otimizacao/sem GPU): o anel normal encolhe pra 3x3 e o meio
+    // low poly comeca mais cedo — distancia adapta ao aparelho.
+    // Histerese evita ficar remontando quando o nivel oscila.
+    if (this.isSoftwareGl || this.modoOtimizacao || this.autoNivel >= 1) return 1;
+    return Math.max(2, Math.min(3, this.chunkRadius - 2));
+  }
+  private aneisLongeLod(): number {
+    if (this.dimension !== 'overworld' || this.servidor) return 0;
+    if (this.isSoftwareGl || this.modoOtimizacao || this.autoNivel >= 2) return 2;
+    return this.configRender.graficos === 'alto' ? 4 : 3;
+  }
+  private lodDesejado(anel: number, atual: number, novo = false): number {
+    // Debaixo da terra / outra dimensao: tudo normal (low poly e
+    // so a casca da superficie; na caverna abriria buraco).
+    if (this.dimension !== 'overworld' || this.servidor || this.pos.y < 14) return 0;
+    const perto = this.anelPertoLod();
+    if (anel <= perto) return 0;
+    // Chunk NOVO ja nasce low poly no anel do meio (montar normal
+    // pra rebaixar depois era o gargalo). Malha que ja existe tem
+    // histerese de 1 anel: so rebaixa um anel alem, so sobe de
+    // volta no anel perto — ir e voltar nao fica remontando.
+    if (atual === 1 || novo) return 1;
+    return anel >= perto + 2 ? 1 : 0;
+  }
+  /** Topo da coluna sem gerar chunk (saia do low poly na borda). */
+  private alturaTopoSemGerar = (wx: number, wz: number): number => {
+    const cx = Math.floor(wx / CHUNK_SIZE);
+    const cz = Math.floor(wz / CHUNK_SIZE);
+    const data = this.chunkData.get(this.chunkKey(cx, cz));
+    if (!data) return getTerrainHeight(wx, wz);
+    const lx = wx - cx * CHUNK_SIZE;
+    const lz = wz - cz * CHUNK_SIZE;
+    for (let wy = WORLD_HEIGHT - 1; wy >= WORLD_Y_MIN; wy--) {
+      if (data[((wy - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] !== BLOCK_IDS.AIR) return wy;
+    }
+    return WORLD_Y_MIN;
+  };
+  /** Contagem por nivel (prova/teste e diagnostico). */
+  public lodStats = (): { perto: number; meioLowPoly: number; longe2d: number; raio: number; anelPerto: number; aneisLonge: number; filaChunks: number; filaRemesh: number } => {
+    let perto = 0; let meio = 0;
+    for (const cm of this.chunkMeshes.values()) {
+      if ((cm.lod ?? 0) === 1) meio++; else perto++;
+    }
+    return {
+      perto, meioLowPoly: meio, longe2d: this.impostoresLonge.size,
+      raio: this.chunkRadius, anelPerto: this.anelPertoLod(), aneisLonge: this.aneisLongeLod(), filaChunks: this.chunkQueue.length, filaRemesh: this.remeshQueue.size,
+    };
+  };
+  /**
+   * Imagens 2D de longe: anel alem do raio de chunks de verdade
+   * (vista estendida barata) + placeholder dos chunks do meio que
+   * ainda estao montando (chunk aparece na frente igual Minecraft,
+   * sem buraco). Sai quando a malha de verdade entra.
+   */
+  private atualizarImpostoresLonge(cx: number, cz: number, raio: number) {
+    const aneis = this.aneisLongeLod();
+    const desejados = new Set<string>();
+    if (aneis > 0) {
+      // Impostor cobre 2x2 chunks: so entra quando os 4 chunks
+      // estao alem do raio de verdade (sem sobrepor malha real) e
+      // dentro do anel longe. ~20 imagens, nao 140.
+      const raioTotal = raio + aneis;
+      const scx = Math.floor(cx / 2);
+      const scz = Math.floor(cz / 2);
+      const alcance = Math.ceil(raioTotal / 2) + 1;
+      for (let dsx = -alcance; dsx <= alcance; dsx++) {
+        for (let dsz = -alcance; dsz <= alcance; dsz++) {
+          const bx = (scx + dsx) * 2;
+          const bz = (scz + dsz) * 2;
+          let minAnel = 99; let maxAnel = 0;
+          for (const [ox, oz] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+            const anel = Math.max(Math.abs(bx + ox - cx), Math.abs(bz + oz - cz));
+            minAnel = Math.min(minAnel, anel);
+            maxAnel = Math.max(maxAnel, anel);
+          }
+          if (minAnel > raio && maxAnel <= raioTotal + 1) {
+            desejados.add(this.chunkKey(bx, bz));
+          }
+        }
+      }
+    }
+    for (const [key, imp] of this.impostoresLonge.entries()) {
+      if (!desejados.has(key)) {
+        this.scene.remove(imp.group);
+        disposeImpostorLonge(imp);
+        this.impostoresLonge.delete(key);
+      }
+    }
+    this.filaImpostores = [];
+    for (const key of desejados) {
+      if (!this.impostoresLonge.has(key)) {
+        const [ix, iz] = key.split(',').map(Number);
+        this.filaImpostores.push({ cx: ix, cz: iz });
+      }
+    }
+    // Perto primeiro: a imagem que tapa buraco entra antes da borda.
+    this.filaImpostores.sort((a, b) =>
+      Math.max(Math.abs(a.cx - cx), Math.abs(a.cz - cz)) -
+      Math.max(Math.abs(b.cx - cx), Math.abs(b.cz - cz)));
+  }
+  /** Cria ate N imagens 2D da fila (fatiado, sem engasgo). */
+  private processarLodLonge(maximo = 2) {
+    let feitos = 0;
+    while (feitos < maximo && this.filaImpostores.length > 0) {
+      const item = this.filaImpostores.shift()!;
+      const key = this.chunkKey(item.cx, item.cz);
+      if (this.impostoresLonge.has(key)) continue;
+      const imp = buildImpostorLonge(item.cx, item.cz);
+      this.scene.add(imp.group);
+      this.impostoresLonge.set(key, imp);
+      feitos++;
+    }
+    // A imagem 2D acompanha a luz do dia/noite (material basico
+    // nao recebe luz; o tom segue a luz ambiente da cena).
+    if (this.frameContador % 30 === 0 && this.impostoresLonge.size > 0) {
+      const tom = Math.max(0.22, Math.min(1, this.hemiLight.intensity));
+      for (const imp of this.impostoresLonge.values()) {
+        for (const m of imp.materiais) m.color.setScalar(tom);
+      }
+    }
+  }
+
   private updateChunksAround(wx: number, wz: number, forceSync = false) {
     const cx = Math.floor(wx / CHUNK_SIZE);
     const cz = Math.floor(wz / CHUNK_SIZE);
@@ -8911,10 +9047,19 @@ export class BrasilWorldEngine {
         const perto = Math.abs(kx - cx) <= 2 && Math.abs(kz - cz) <= 2;
         for (const m of meshGroup.opaqueMeshes ?? []) {
           // Secao subterranea nunca projeta sombra (ver chunkMesher).
-          m.castShadow = perto && (m.userData.__y0 ?? 0) >= 0;
+          // Low poly (meio) tambem nao: sombra so do anel perto.
+          m.castShadow = perto && (meshGroup.lod ?? 0) === 0 && (m.userData.__y0 ?? 0) >= 0;
+        }
+        // LOD 3 niveis: troca de nivel quando o anel pede (a malha
+        // velha fica na tela ate a nova ficar pronta, sem piscar).
+        const anel = Math.max(Math.abs(mx - cx), Math.abs(mz - cz));
+        const desejado = this.lodDesejado(anel, meshGroup.lod ?? 0);
+        if (desejado !== (meshGroup.lod ?? 0) && !this.remeshQueue.has(key)) {
+          this.remeshQueue.set(key, { cx: mx, cz: mz, etapa: 9, lodAlvo: desejado, builder: null, genBuilder: null, dadosProntos: null });
         }
       }
     }
+    this.atualizarImpostoresLonge(cx, cz, raio);
   }
 
   /** Agenda remesh fatiado de um chunk ja visivel (fluido, vizinho). */
@@ -8922,7 +9067,7 @@ export class BrasilWorldEngine {
     const key = this.chunkKey(cx, cz);
     if (!this.chunkMeshes.has(key)) return;
     if (!this.remeshQueue.has(key)) {
-      this.remeshQueue.set(key, { cx, cz, etapa: 9, builder: null, genBuilder: null, dadosProntos: null });
+      this.remeshQueue.set(key, { cx, cz, etapa: 9, lodAlvo: this.chunkMeshes.get(key)?.lod ?? 0, builder: null, genBuilder: null, dadosProntos: null });
     }
   }
 
@@ -8934,7 +9079,14 @@ export class BrasilWorldEngine {
    * o item terminou e a malha entrou na cena.
    */
   private avancarItemFila(item: ChunkFilaItem, orcamentoMs: number, ehRemesh: boolean): boolean {
-    const vizinhos: [number, number][] = [
+    // LOD meio (low poly) so precisa dos dados do proprio chunk:
+    // gerar os 8 vizinhos antes era o gargalo que atrasava o anel
+    // do meio inteiro. Perto (normal) continua gerando vizinhos
+    // pra borda da malha nao abrir vao.
+    const anelFila = Math.max(
+      Math.abs(item.cx - this.lastCenterCx), Math.abs(item.cz - this.lastCenterCz));
+    const lodFila = item.lodAlvo ?? this.lodDesejado(anelFila, 0, !ehRemesh);
+    const vizinhos: [number, number][] = lodFila === 1 ? [[item.cx, item.cz]] : [
       [item.cx, item.cz], [item.cx - 1, item.cz], [item.cx + 1, item.cz],
       [item.cx, item.cz - 1], [item.cx, item.cz + 1],
       [item.cx - 1, item.cz - 1], [item.cx + 1, item.cz - 1],
@@ -8965,6 +9117,25 @@ export class BrasilWorldEngine {
         return false;
       }
       return false;
+    }
+    // LOD meio (low poly): monta na hora, e barato (so a casca da
+    // superficie em celulas 2x2) e nao precisa dos vizinhos.
+    const anelItem = Math.max(
+      Math.abs(item.cx - this.lastCenterCx), Math.abs(item.cz - this.lastCenterCz));
+    const lodItem = lodFila; void anelItem;
+    if (lodItem === 1) {
+      const data = this.ensureChunkData(item.cx, item.cz);
+      const built = buildLowPolyChunkMesh(item.cx, item.cz, data, this.materials, this.alturaTopoSemGerar);
+      const key = this.chunkKey(item.cx, item.cz);
+      const existing = this.chunkMeshes.get(key);
+      if (existing) {
+        this.scene.remove(existing.group);
+        disposeChunkMesh(existing);
+      }
+      this.scene.add(built.group);
+      this.chunkMeshes.set(key, built);
+      void ehRemesh;
+      return true;
     }
     if (!item.builder) {
       const data = this.ensureChunkData(item.cx, item.cz);
@@ -14545,6 +14716,7 @@ export class BrasilWorldEngine {
           : this.modoOtimizacao || this.autoNivel >= 1 ? 2.0 : 2.4) * fatorFrame * fatorAparelho,
       );
       this.processChunkQueue(orcamentoChunk);
+      this.processarLodLonge(2);
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
       // Em velocidade, bichos/NPCs/mobs atualizam em frames
