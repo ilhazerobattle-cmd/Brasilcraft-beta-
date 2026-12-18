@@ -68,39 +68,18 @@ export function normalizarNome(nome: string): string {
  *   (App.tsx: `hud.players.map(p => p.name)`). Pode ser vazio no offline.
  */
 export function isDono(playerName: string, jogadoresOnline: string[] = []): boolean {
-  const nome = normalizarNome(playerName);
-  if (!nome) return false;
-
-  // O próprio IIBERTOX é SEMPRE o dono, mesmo que a lista de jogadores
-  // esteja desatualizada. No lobby, o motor já roda atrás da tela e manda
-  // hud.players com o nome inicial dele ("Brasuca10") antes de o jogador
-  // entrar no mundo — sem esta linha, a regra "primeiro da sala" barrava
-  // o dono de verdade e o campo da chave Pix não aparecia para ele.
-  if (nome === normalizarNome(DONO_NAME)) return true;
-
-  const online = jogadoresOnline.map(normalizarNome).filter(Boolean);
-
-  // O dono está na sala: só ele manda.
-  if (online.includes(normalizarNome(DONO_NAME))) {
-    return nome === normalizarNome(DONO_NAME);
-  }
-
-  // O dono não está na sala: o primeiro jogador da sala vira o dono.
-  if (online.length > 0) {
-    return nome === online[0];
-  }
-
-  // Sem ninguém online (offline): só o próprio IIBERTOX é dono.
-  return nome === normalizarNome(DONO_NAME);
+  // Anti-hacker (18/12): SÓ o IIBERTOX é dono. A regra antiga
+  // "primeiro da sala vira dono" mostrava painel/chave Pix pra
+  // jogador comum — removida. (A tela ainda exige nick travado
+  // autenticado e o servidor confere o token do aparelho.)
+  void jogadoresOnline;
+  return normalizarNome(playerName) === normalizarNome(DONO_NAME);
 }
 
 /** Atalho: devolve o nome do dono atual da sala (ou o IIBERTOX se só ele). */
 export function nomeDoDono(jogadoresOnline: string[] = []): string {
-  const online = jogadoresOnline.filter(Boolean);
-  if (online.some((n) => normalizarNome(n) === normalizarNome(DONO_NAME))) {
-    return DONO_NAME;
-  }
-  return online.length > 0 ? online[0] : DONO_NAME;
+  void jogadoresOnline;
+  return DONO_NAME;
 }
 
 // ---------------------------------------------------------------------------

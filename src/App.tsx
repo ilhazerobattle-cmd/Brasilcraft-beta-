@@ -1300,13 +1300,16 @@ export default function App() {
   // Nick travado como dono (selo DONO no lobby) manda: ele é reconhecido
   // como dono já no lobby, sem precisar entrar no mundo. Sem isso, a tela
   // de Recarga Pix não mostrava o campo da chave Pix para o dono.
+  // Anti-hacker (18/12): painel do dono, chave Pix e comandos de dono
+  // SÓ pro dono autenticado (nick IIBERTOX travado com a chave do dono
+  // no servidor). Antes a regra "primeiro da sala vira dono" mostrava
+  // o painel da chave Pix pra jogador comum sozinho na sala — acabou.
   const euSouDono =
-    Boolean(lockedNick?.owner) || isDono(lockedNick?.nick ?? playerName, jogadoresOnline);
+    Boolean(lockedNick?.owner) &&
+    (lockedNick?.nick ?? '').trim().toLowerCase() === 'iibertox';
   // Espectador/evento: só o dono de verdade (IIBERTOX travado), não o
   // primeiro da sala.
-  const souIIBERTOX =
-    Boolean(lockedNick?.owner) ||
-    (lockedNick?.nick ?? playerName).trim().toLowerCase() === 'iibertox';
+  const souIIBERTOX = euSouDono;
 
   useEffect(() => {
     try {

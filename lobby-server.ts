@@ -160,6 +160,14 @@ function removePlayer(session: Session) {
 }
 
 /** Nome que aparece na sala: o nick travado do aparelho, ou o nome digitado se não houver. */
+/** Anti-hacker (18/12): o servidor do jogo confere aqui se o aparelho
+ *  (token) tem nick travado de verdade e se é o dono. Nome digitado
+ *  sozinho NÃO prova nada — qualquer um pode digitar IIBERTOX. */
+export function verificarAparelho(token: string): { nick: string; owner: boolean } | null {
+  const rec = nicksByToken.get((token || '').trim());
+  return rec ? { nick: rec.nick, owner: rec.owner } : null;
+}
+
 function displayName(token: string, typed: unknown): { name: string; owner: boolean } {
   const rec = nicksByToken.get(token);
   if (rec) return { name: rec.nick, owner: rec.owner };

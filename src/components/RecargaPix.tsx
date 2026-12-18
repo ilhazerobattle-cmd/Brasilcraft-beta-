@@ -157,6 +157,7 @@ export function RecargaPix({
   };
 
   const handleSalvarChave = () => {
+    if (!isDono) return; // jogador comum nunca salva chave Pix
     const chave = chaveDraft.trim();
     if (!chave) {
       setChaveSalva(false);
@@ -250,9 +251,7 @@ export function RecargaPix({
           </div>
         ) : (
           <p className="mb-4 rounded border border-slate-700 bg-slate-800/70 px-3 py-2 text-xs text-slate-300">
-            👑 Se você é o dono e quer botar a chave Pix: entra com o nick{' '}
-            <span className="font-black text-amber-300">IIBERTOX</span> e abre esta tela de novo —
-            o campo <span className="font-bold">“👑 Dono — Minha chave Pix”</span> aparece aqui no topo.
+            Escolhe um pacote, cria o pedido e paga no Pix do dono aqui embaixo.
           </p>
         )}
 
@@ -294,7 +293,7 @@ export function RecargaPix({
           </div>
         ) : (
           <p className="mb-4 rounded border border-amber-700 bg-amber-900/30 px-3 py-2 text-sm text-amber-200">
-            O dono ainda não cadastrou a chave Pix. Pede para ele entrar como IIBERTOX e cadastrar no topo desta tela, em “👑 Dono — Minha chave Pix”.
+            O dono ainda não cadastrou a chave Pix. Pede para ele cadastrar e volta aqui.
           </p>
         )}
 

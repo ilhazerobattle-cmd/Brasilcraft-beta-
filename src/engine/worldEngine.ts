@@ -148,6 +148,7 @@ import { createWorldMaterials, type WorldMaterials } from './textures.ts';
 import { ProximityVoiceManager } from './voiceChat.ts';
 import { CONTROL_DEFS, getBindings, type ControlAction } from './controls.ts';
 import { blocosDaCasa, CHAO_DA_VILA_Y, listarCasasDaVila, posicaoCama } from './dono.ts';
+import { getDeviceToken } from './nick.ts';
 import { buildServerWsUrl, SABOR_APK } from './serverUrl.ts';
 import { CeuBonito } from './ceu.ts';
 import {
@@ -14610,7 +14611,7 @@ export class BrasilWorldEngine {
         return;
       }
       this.connected = true;
-      this.sendWs({ type: 'join', name: this.playerName, skin: this.skin, modo: this.servidorOnlinePendente ?? this.servidor ?? 'mundo', mundoAddons: this.addonsDoMundo, mundoTextura: this.texturaDoMundo, mundoSeed: this.worldSeed });
+      this.sendWs({ type: 'join', token: getDeviceToken(), name: this.playerName, skin: this.skin, modo: this.servidorOnlinePendente ?? this.servidor ?? 'mundo', mundoAddons: this.addonsDoMundo, mundoTextura: this.texturaDoMundo, mundoSeed: this.worldSeed });
       this.pushHudSnapshot(true);
     };
 

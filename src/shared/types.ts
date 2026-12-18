@@ -3843,6 +3843,8 @@ export interface PlayerState {
   timeBedWars?: number;
   /** Dono em modo espectador: invisível pros outros (15/12). */
   espectador?: boolean;
+  /** Dono autenticado pelo servidor (token do aparelho confere). */
+  owner?: boolean;
 }
 
 export interface EstadoServidorOnline {
@@ -3902,7 +3904,7 @@ export interface DroppedItemState {
 }
 
 export type ClientMessage =
-  | { type: 'join'; name: string; skin: SkinConfig; modo?: 'mundo' | 'bedwars' | 'oneblock'; mundoAddons?: string[]; mundoTextura?: string; mundoSeed?: string }
+  | { type: 'join'; name: string; skin: SkinConfig; token?: string; modo?: 'mundo' | 'bedwars' | 'oneblock'; mundoAddons?: string[]; mundoTextura?: string; mundoSeed?: string }
   | {
       type: 'player:move';
       x: number;

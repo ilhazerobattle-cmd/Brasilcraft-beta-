@@ -4,7 +4,7 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
-import { createLobbyServer } from './lobby-server.ts';
+import { createLobbyServer, verificarAparelho } from './lobby-server.ts';
 import {
   type BlockEdit,
   type ChatMessage,
@@ -260,7 +260,20 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'join') {
       if (joined) return; // join repetido na mesma conexão não duplica
-      const cleanName = (msg.name || 'Brasileiro').trim().slice(0, 18) || 'Brasileiro';
+      // Anti-hacker (18/12): dono de verdade é quem o SERVIDOR
+      // reconhece pelo token do aparelho com nick travado — digitar
+      // IIBERTOX não dá poder nenhum. Quem tenta entrar com o nick
+      // do dono sem ser ele entra com nome comum, sem painel/comando.
+      const aparelho = verificarAparelho(typeof msg.token === 'string' ? msg.token : '');
+      const souDonoServidor = Boolean(aparelho?.owner);
+      let cleanName = (msg.name || 'Brasileiro').trim().slice(0, 18) || 'Brasileiro';
+      if (cleanName.toLowerCase() === 'iibertox' && !souDonoServidor) {
+        cleanName = `Brasuca${Math.floor(100 + Math.random() * 900)}`;
+      }
+      // Nick travado manda: aparelho com nick registrado entra com ele.
+      if (aparelho && aparelho.nick.toLowerCase() !== cleanName.toLowerCase()) {
+        cleanName = aparelho.nick;
+      }
       const modoSala: ModoSala = msg.modo === 'bedwars' || msg.modo === 'oneblock' ? msg.modo : 'mundo';
       // Mesmo nick já conectado (reconexão com a conexão antiga ainda
       // aberta no celular): derruba a antiga na hora, para o nick
@@ -316,6 +329,7 @@ wss.on('connection', (ws) => {
         speaking: false,
         modo: modoSala,
         timeBedWars,
+        owner: souDonoServidor,
       };
       players.set(playerId, newPlayer);
       sockets.set(playerId, ws);
@@ -363,9 +377,20 @@ wss.on('connection', (ws) => {
     if (!player) return;
 
     if (msg.type === 'player:move') {
-      player.x = msg.x;
-      player.y = msg.y;
-      player.z = msg.z;
+      // Anti-trapaça óbvia: posição tem que ser número finito e não
+      // pode pular centenas de blocos num envio só (teleporte hack).
+      // Dono autenticado e respawn/veículo têm folga; pulo absurdo é
+      // ignorado e o jogador continua onde estava pros outros.
+      const nx = Number(msg.x), ny = Number(msg.y), nz = Number(msg.z);
+      if (![nx, ny, nz].every(Number.isFinite) || Math.abs(nx) > 200000 || Math.abs(nz) > 200000 || ny < -80 || ny > 400) return;
+      const salto = Math.hypot(nx - player.x, nz - player.z);
+      const agoraMove = Date.now();
+      const dtMove = Math.max(1, agoraMove - ((player as any).__ultimoMove || agoraMove));
+      (player as any).__ultimoMove = agoraMove;
+      if (!player.owner && salto > 60 && salto / (dtMove / 1000) > 120) return;
+      player.x = nx;
+      player.y = ny;
+      player.z = nz;
       player.yaw = msg.yaw;
       player.pitch = msg.pitch;
       player.walking = msg.walking;
@@ -373,12 +398,13 @@ wss.on('connection', (ws) => {
       player.heldBlock = msg.heldBlock;
       player.offhandItem = msg.offhandItem || 0;
       if (msg.armor) player.armor = msg.armor;
-      player.espectador = Boolean(msg.espectador) && player.name.toLowerCase() === 'iibertox';
+      player.espectador = Boolean(msg.espectador) && Boolean(player.owner);
       broadcastSala(player.modo || 'mundo', { type: 'player:moved', player }, playerId);
       return;
     }
 
     if (msg.type === 'item:drop') {
+      if (!Number.isFinite(msg.count) || msg.count < 1 || msg.count > 64) return;
       broadcastSala(player.modo || 'mundo',
         {
           type: 'item:dropped',
@@ -429,7 +455,9 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'player:skin') {
-      player.name = (msg.name || player.name).trim().slice(0, 18) || player.name;
+      const nomePedido = (msg.name || player.name).trim().slice(0, 18) || player.name;
+      // Anti-hacker: trocar o nome no meio do jogo não vira dono.
+      player.name = nomePedido.toLowerCase() === 'iibertox' && !player.owner ? player.name : nomePedido;
       player.skin = msg.skin;
       broadcastSala(player.modo || 'mundo', { type: 'player:moved', player });
       return;
@@ -440,6 +468,10 @@ wss.on('connection', (ws) => {
       const by = Math.floor(msg.y);
       const bz = Math.floor(msg.z);
       if (by < 1 || by > 62) return;
+      // Anti-trapaça: bloco só perto do jogador (alcance Minecraft)
+      // e id dentro da faixa do jogo. Dono autenticado tem folga.
+      if (!Number.isInteger(msg.blockId) || msg.blockId < 0 || msg.blockId > 400) return;
+      if (!player.owner && Math.hypot(bx - player.x, by - player.y, bz - player.z) > 12) return;
       const key = `${bx},${by},${bz}`;
       const edit: BlockEdit = { x: bx, y: by, z: bz, blockId: msg.blockId };
       const editsSala = editsPorSala[player.modo || 'mundo'];
@@ -538,7 +570,7 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'servidor:cama' && player.modo === 'bedwars') {
       const t = Math.floor(msg.time);
-      if (t >= 0 && t < 4 && camasBedWars[t]) {
+      if (t >= 0 && t < 4 && camasBedWars[t] && t !== player.timeBedWars) {
         camasBedWars[t] = false;
         broadcastEstado('bedwars');
         pushChat({
@@ -559,7 +591,8 @@ wss.on('connection', (ws) => {
       // Block), so entre jogadores da MESMA sala, com tetos.
       const alvo = players.get(msg.alvoId);
       const sockAlvo = sockets.get(msg.alvoId);
-      if (alvo && (alvo.modo || 'mundo') === (player.modo || 'mundo') && sockAlvo) {
+      if (alvo && (alvo.modo || 'mundo') === (player.modo || 'mundo') && sockAlvo
+        && Math.hypot(alvo.x - player.x, alvo.y - player.y, alvo.z - player.z) <= 8) {
         const teto = (v: number | undefined, max: number) => Math.max(-max, Math.min(max, Number(v) || 0));
         sendTo(sockAlvo, {
           type: 'servidor:dano', deId: playerId, deNome: player.name,
@@ -584,7 +617,8 @@ wss.on('connection', (ws) => {
       broadcastEstado('bedwars');
       return;
     }
-    if (msg.type === 'servidor:nova-partida' && player.modo === 'bedwars') {
+    if (msg.type === 'servidor:nova-partida' && player.modo === 'bedwars'
+      && (player.owner || vencedorBedWars || eliminadosBedWars.has(playerId))) {
       // Partida nova limpa pra sala toda: camas de volta, ninguem
       // eliminado, pontes da partida anterior somem.
       camasBedWars = [true, true, true, true];
@@ -603,7 +637,7 @@ wss.on('connection', (ws) => {
       const text = (msg.text || '').trim().slice(0, 180);
       if (!text) return;
       // Sinais do dono: evento ativo e ouro pendente de quem está offline.
-      if (player.name.toLowerCase() === 'iibertox') {
+      if (player.owner) {
         if (text.startsWith('§EVENTO§criar§')) eventoAtivoServidor = text;
         else if (text.startsWith('§EVENTO§encerrar§') || text.startsWith('§EVENTO§cancelar§')) eventoAtivoServidor = null;
         else if (text.startsWith('§OURO§')) {
