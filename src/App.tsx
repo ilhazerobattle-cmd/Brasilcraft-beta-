@@ -2650,7 +2650,14 @@ export default function App() {
         engineRef.current.setModoManualToque(touchHudMode === 'on');
         engineRef.current.setMenuOpen(false);
         engineRef.current.setEnteredWorld(true);
-        if (posSalva) engineRef.current.restaurarDoSave(posSalva);
+        if (world.servidor) {
+          // Bed Wars/One Block (Gilberto 18/12: clicava e caia no
+          // mundo normal): entra na arena/ilha DEPOIS do
+          // configureWorld, senao ele zera servidor/dimensao e o
+          // jogador nasce no overworld. Save/cama do mundo normal
+          // nao puxam ele de volta.
+          engineRef.current.entrarServidor(world.servidor);
+        } else if (posSalva) engineRef.current.restaurarDoSave(posSalva);
         engineRef.current.updateLocalLook(clean, skin);
         // Addon Sobrevivência no Oceano: primeira entrada neste mundo
         // (sem save) acorda na jangada com kit de sobrevivência.
@@ -2677,7 +2684,7 @@ export default function App() {
           engineRef.current.iniciarAddonOceano();
         }
         // Spawn marcado na cama: o jogador acorda na cama, não na Amazônia.
-        const spawnCama = lerSpawnNaCama(clean);
+        const spawnCama = world.servidor ? null : lerSpawnNaCama(clean);
         if (spawnCama) {
           engineRef.current.definirSpawnNaCama(spawnCama.x, spawnCama.z, spawnCama.casaId, spawnCama.y);
           engineRef.current.irParaSpawnNaCama();
@@ -2824,7 +2831,9 @@ export default function App() {
       setHotbar(barra);
       engineRef.current?.setHeldBlock(ITEM_IDS.STONE_PICKAXE);
     }
-    engineRef.current?.entrarServidor(modo);
+    // entrarServidor de verdade acontece no enterWorldAgora, depois
+    // do configureWorld (chamar aqui era antes da engine/mundo e
+    // o configure zerava o modo: caia no mundo normal).
   }, [enterWorld]);
 
   // SAIR do lobby novo: fecha o app de verdade (Capacitor no celular);
@@ -6624,9 +6633,7 @@ export default function App() {
           skin={skin}
           armor={armor}
           atualizacaoDisponivel={estadoAtualizacao.tipo === 'nova'}
-          mundoPadrao={savedWorlds[0].name}
           onJogar={() => setLobbyView('worlds')}
-          onJogarAgora={enterDefaultWorld}
           onConfiguracao={() => setLobbyView('settings')}
           onSair={sairDoJogo}
           onSkin={() => setLobbyView('skin')}

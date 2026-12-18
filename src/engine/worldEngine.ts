@@ -493,6 +493,10 @@ interface NightMobEntity {
   attackCd: number;
   hitFlashUntil: number;
   burnTimer: number;
+  // Aggro so de perto (Gilberto 18/12): true so depois de detectar
+  // o jogador no raio curto; afastou alem do raio de perda, volta
+  // false e o mob para de perseguir/atacar (sem aggro infinito).
+  aggroPerto?: boolean;
   /** Pegando fogo por Aspecto Flamejante/Chama até este instante. */
   fogoAte?: number;
   // Esqueleto arqueiro: espera entre tiros, tempo puxando o arco,
@@ -11155,6 +11159,7 @@ export class BrasilWorldEngine {
       this.explodirRoxo(hitMob.x, hitMob.y + 0.6, hitMob.z, 6);
     }
     hitMob.hp -= dmg;
+    if (dmg > 0) hitMob.aggroPerto = true; // provocou: reage, mas perde o alvo ao afastar
     hitMob.hitFlashUntil = performance.now() + 200;
     {
       const distSom = Math.hypot(this.pos.x - hitMob.x, this.pos.z - hitMob.z);
@@ -17727,7 +17732,7 @@ export class BrasilWorldEngine {
       m.barreiraAtiva = barreira;
       m.rig.setBarreira?.(barreira);
     }
-    if (distPlayer > 30 || this.creativeMode || this.modoEspectador || this.morto) return;
+    if (distPlayer > 28 || this.creativeMode || this.modoEspectador || this.morto) return; // chefe: raio maior, nunca infinito
     // Apagar tochas proximas (reacendem sozinhas em 8 s).
     if ((m.apagarTochaCd || 0) <= 0) {
       m.apagarTochaCd = 9;
@@ -17844,7 +17849,7 @@ export class BrasilWorldEngine {
 
       // Alvo: jogador que provocou (aggro dentro do prazo e nao longe
       // demais) OU mob hostil perto dos aldeoes/casa dele.
-      const aggroJogador = agora < g.aggroJogadorAte && !this.morto && distJogador < 42;
+      const aggroJogador = agora < g.aggroJogadorAte && !this.morto && distJogador < 20; // afastou, acalma e volta
       let alvoMob: NightMobEntity | null = null;
       let melhorDistMob = 26;
       if (!aggroJogador) {
@@ -18093,7 +18098,7 @@ export class BrasilWorldEngine {
       const jogadorAlvo = !this.morto && !this.creativeMode && !this.modoEspectador
         && !this.temChaveGuardiaoNaMao()
         && (agora < g.provocadoAte || distBauJogador < 9)
-        && distJogador < 40;
+        && distJogador < 22; // afastou do bau/guardiao, para de perseguir
       let destinoX = g.casa.x;
       let destinoZ = g.casa.z;
       let velocidade = furia ? 3.4 : 1.9; // lento, furia mais rapido
@@ -18540,6 +18545,33 @@ export class BrasilWorldEngine {
     for (let i = this.mobs.length - 1; i >= 0; i--) {
       const m = this.mobs[i];
       const distPlayer = Math.hypot(this.pos.x - m.x, this.pos.z - m.z);
+      // AGGRO SO DE PERTO (Gilberto 18/12: "deixa o atacar player
+      // perto, quando to longe continua atacando"): antes TODO mob
+      // perseguia ate 34 blocos e chefe/mumia/farao nunca sumiam,
+      // entao de longe ele continuava vindo/atacando. Agora igual
+      // Minecraft: detecta so no raio curto, perde o alvo ao
+      // afastar (histerese pequena pra nao piscar na borda) e
+      // volta ao normal. Chefe tem raio maior, mas finito.
+      const raioDetecta = m.kind === 'boss' || m.kind === 'finalboss' || m.kind === 'goldboss' ? 26
+        : m.kind === 'vultrox' ? 24
+        : m.kind === 'skeleton' ? 20
+        : m.kind === 'mumia' || m.kind === 'farao' || m.kind === 'capitao' || m.kind === 'sombra' ? 18
+        : 16;
+      const raioPerde = raioDetecta + 4;
+      // Online (Gilberto 18/12: "pros players tambem"): o alvo e o
+      // jogador MAIS PERTO do mob — eu ou outro player da sala.
+      // Ninguem longe vira alvo: detecta/perde pelo mesmo raio
+      // curto pra qualquer jogador, sem trocar pra alvo distante.
+      let alvoX = this.pos.x; let alvoZ = this.pos.z; let alvoDist = distPlayer; let alvoSouEu = true;
+      for (const rp of this.remotePlayers.values()) {
+        if (rp.espectador) continue;
+        const dRp = Math.hypot(rp.x - m.x, rp.z - m.z);
+        if (dRp < alvoDist) { alvoDist = dRp; alvoX = rp.x; alvoZ = rp.z; alvoSouEu = false; }
+      }
+      const euIndisponivel = this.creativeMode || this.modoEspectador || this.morto || this.activeVehicleId;
+      if (euIndisponivel && alvoSouEu) m.aggroPerto = false;
+      else if (alvoDist <= raioDetecta) m.aggroPerto = true;
+      else if (alvoDist > raioPerde) m.aggroPerto = false;
       if (m.kind === 'vultrox' || m.kind === 'sombra') {
         const naCaverna = m.y < getTerrainHeight(Math.floor(m.x), Math.floor(m.z)) - 3;
         const donoSumiu = m.kind === 'sombra' &&
@@ -18556,7 +18588,7 @@ export class BrasilWorldEngine {
         if (m.kind === 'vultrox') this.habilidadesVultrox(m, stepDt, distPlayer);
         else m.ataqueAnim = Math.max(0, (m.ataqueAnim || 0) - stepDt * 2.2);
       }
-      if (Math.hypot(distPlayer, this.pos.y - m.y) > 44 && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss' && m.kind !== 'capitao' && m.kind !== 'mumia' && m.kind !== 'farao') {
+      if (Math.hypot(alvoDist, this.pos.y - m.y) > 44 && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss' && m.kind !== 'capitao' && m.kind !== 'mumia' && m.kind !== 'farao') {
         this.scene.remove(m.rig.group); descartarGrupo(m.rig.group);
         this.mobs.splice(i, 1);
         continue;
@@ -18701,12 +18733,12 @@ export class BrasilWorldEngine {
         moveZ += Math.cos(m.vagarDir) * 3.1 * stepDt;
         m.yaw = m.vagarDir;
         walking = true;
-      } else if (m.kind === 'skeleton' && !this.activeVehicleId && !this.creativeMode && !this.modoEspectador && !this.morto && distPlayer < 34) {
-        const dx = this.pos.x - m.x;
-        const dz = this.pos.z - m.z;
+      } else if (m.kind === 'skeleton' && m.aggroPerto && !this.activeVehicleId && !this.creativeMode && !this.modoEspectador && !this.morto) {
+        const dx = alvoX - m.x;
+        const dz = alvoZ - m.z;
         m.yaw = Math.atan2(dx, dz);
-        const ux = dx / Math.max(0.1, distPlayer);
-        const uz = dz / Math.max(0.1, distPlayer);
+        const ux = dx / Math.max(0.1, alvoDist);
+        const uz = dz / Math.max(0.1, alvoDist);
         const temVisao = Math.abs(this.pos.y - m.y) < 7 && this.temLinhaDeVisao(m.x, m.y + 1.5, m.z, this.pos.x, this.pos.y + 1.1, this.pos.z);
         m.shootCd = Math.max(0, (m.shootCd ?? 1.2) - stepDt);
         m.strafeTimer = (m.strafeTimer ?? 0) - stepDt;
@@ -18714,15 +18746,15 @@ export class BrasilWorldEngine {
           m.strafeTimer = 1.8 + Math.random() * 2.2;
           m.strafeDir = Math.random() < 0.5 ? -1 : 1;
         }
-        if (distPlayer > 14 || !temVisao) {
+        if (alvoDist > 14 || !temVisao) {
           // Aproxima até enxergar e entrar no alcance do arco.
-          if (distPlayer > 2.2) {
+          if (alvoDist > 2.2) {
             moveX += ux * 2.7 * stepDt;
             moveZ += uz * 2.7 * stepDt;
             walking = true;
           }
           m.drawTimer = Math.max(0, (m.drawTimer ?? 0) - stepDt * 2);
-        } else if (distPlayer < 7) {
+        } else if (alvoDist < 7) {
           // Jogador chegou perto: recua mantendo a mira.
           moveX -= ux * 2.9 * stepDt;
           moveZ -= uz * 2.9 * stepDt;
@@ -18736,7 +18768,7 @@ export class BrasilWorldEngine {
           walking = true;
           esqueletoMirando = true;
         }
-        if (esqueletoMirando && temVisao && distPlayer >= 3.5 && distPlayer <= 18) {
+        if (alvoSouEu && esqueletoMirando && temVisao && distPlayer >= 3.5 && distPlayer <= 16) {
           if ((m.shootCd ?? 0) <= 0) {
             m.drawTimer = (m.drawTimer ?? 0) + stepDt;
             if ((m.drawTimer ?? 0) >= 0.85) {
@@ -18750,21 +18782,21 @@ export class BrasilWorldEngine {
         }
         const alvoMira = esqueletoMirando && temVisao ? Math.min(1, 0.35 + ((m.drawTimer ?? 0) / 0.85) * 0.65) : 0;
         m.aimBlend = (m.aimBlend ?? 0) + (alvoMira - (m.aimBlend ?? 0)) * Math.min(1, stepDt * 7);
-      } else if (!this.activeVehicleId && !this.modoEspectador && distPlayer < 34) {
-        const dx = this.pos.x - m.x;
-        const dz = this.pos.z - m.z;
+      } else if (m.aggroPerto && !this.activeVehicleId && !this.modoEspectador && !this.morto) {
+        const dx = alvoX - m.x;
+        const dz = alvoZ - m.z;
         m.yaw = Math.atan2(dx, dz);
         // Chefão gigante para com a cabeça perto do jogador, sem
         // enfiar o corpo inteiro em cima dele.
         const distanciaParada = m.kind === 'finalboss' ? 8.4 : m.kind === 'boss' ? 5.0
           : m.kind === 'vultrox' ? 1.9 : m.kind === 'sombra' ? 1.15 : m.kind === 'farao' ? 2.0 : m.kind === 'mumia' ? 1.5 : 1.35;
-        if (distPlayer > distanciaParada) {
+        if (alvoDist > distanciaParada) {
           const furia = this.weather === 'tempestade' || this.weather === 'chuva';
           const speed = m.kind === 'vultrox' ? (furia ? 4.5 : 3.55)
             : m.kind === 'sombra' ? 3.95
             : m.kind === 'spider' ? 3.8 : m.kind === 'boss' ? 2.7 : m.kind === 'finalboss' ? 3.6 : m.kind === 'goldboss' ? 2.8 : m.kind === 'mumia' ? 3.2 : m.kind === 'farao' ? 3.0 : 3.05;
-          const ux = dx / Math.max(0.1, distPlayer);
-          const uz = dz / Math.max(0.1, distPlayer);
+          const ux = dx / Math.max(0.1, alvoDist);
+          const uz = dz / Math.max(0.1, alvoDist);
           moveX += ux * speed * stepDt;
           moveZ += uz * speed * stepDt;
           // Preso em bloco perseguindo: desvia de lado pra contornar

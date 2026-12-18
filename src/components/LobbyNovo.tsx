@@ -46,9 +46,7 @@ interface LobbyNovoProps {
   skin: SkinConfig;
   armor?: ArmorLoadout;
   atualizacaoDisponivel: boolean;
-  mundoPadrao: string;
   onJogar: () => void;
-  onJogarAgora: () => void;
   onConfiguracao: () => void;
   onSair: () => void;
   onSkin: () => void;
@@ -254,12 +252,6 @@ export function LobbyNovo(props: LobbyNovoProps) {
             Sair
           </button>
         </div>
-        <button
-          {...toqueImediato(props.onJogarAgora)}
-          className="pointer-events-auto mt-[6px] rounded-md border-2 border-black/70 bg-slate-950/85 px-[14px] py-[8px] text-[12px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] transition-transform duration-75 hover:bg-slate-900/90 active:translate-y-[2px]"
-        >
-          ▶ Jogar agora · {props.mundoPadrao}
-        </button>
         {/* Servidores (pedido do Gilberto): Bed Wars PVP e One Block */}
         <div className="pointer-events-none mt-[6px] flex gap-[8px]">
           <button

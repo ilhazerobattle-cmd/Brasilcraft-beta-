@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "cursor-inventario · 18/12",
-  "novidades": "🖱️ CURSOR DO INVENTÁRIO ARRUMADO (18/12)\n\n• Abrir e fechar o inventário várias vezes seguidas não buga mais o cursor: fechou, ele some e a visão volta a girar com o mouse com fio, sem clicar e sem segurar.\n• A captura que chegava atrasada com o inventário aberto (cursor preso dentro da tela) agora é solta na hora.\n• No navegador/PC, depois do Esc o jogo espera o tempo do Chrome e recaptura sozinho — não desiste mais.\n• F5 troca a visão igual Minecraft (1ª pessoa → 3ª atrás → 3ª de frente), sem recarregar a página.\n• Opções do lobby clicáveis sem demora: o jogo não monta o mundo atrás do lobby; entrar online/offline responde no toque.\n• Tecla L abre e fecha os livros (Guia dos Portais, Construção e Farms).\n• Mantido: Pix só pro dono, proteção contra hackers, Bed Wars e One Block online, clique do lobby e mundo visível à noite.\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'cursor-inventario · 18/12' em Configurações.",
-  "versionCode": 2026121277,
-  "versionName": "cursor-inventario"
+  "marca": "mob-perto · 18/12",
+  "novidades": "👹 MOB SÓ ATACA DE PERTO (18/12)\n\n• Mob hostil agora só percebe e ataca o jogador quando ele está perto, igual Minecraft: afastou, ele para de perseguir e de atacar e volta ao normal.\n• Zumbi/aranha detectam a 16 blocos e desistem a 20; esqueleto a 20/24 e só atira até 16; múmia, faraó, capitão e sombra a 18/22; chefes têm raio maior, mas não infinito.\n• Guardião da vila e Baú Guardião também param de perseguir de longe.\n• De perto a dificuldade continua a mesma. Vale pros outros jogadores no online também: o mob só vai atrás de quem está perto dele.\n• Bed Wars e One Block arrumados: clicou, entra na arena/ilha do modo certo, não cai mais no mundo normal. E tirei a opção 'Jogar agora' do lobby.\n• Mantido: cursor do inventário, clique rápido, F5 visão, tecla L livros, Pix só pro dono e atualização manual.\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'mob-perto · 18/12' em Configurações.",
+  "versionCode": 2026121278,
+  "versionName": "mob-perto"
 }
