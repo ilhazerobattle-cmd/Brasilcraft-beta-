@@ -2541,11 +2541,21 @@ export default function App() {
       // JOGAR responde no encostar, online e offline.
       requestAnimationFrame(() => requestAnimationFrame(() => {
         window.setTimeout(() => {
-          try { enterWorldAgora(world); } finally { setEntrandoMundo(null); }
+          try {
+            enterWorldAgora(world);
+          } catch (erro) {
+            // Nunca tela preta sem saida: se montar o mundo falhar,
+            // volta pro lobby com o motivo em vez de congelar.
+            console.error('Falha ao entrar no mundo', erro);
+            enteredRef.current = false;
+            setEntered(false);
+            setLobbyView('home');
+            showToast('⚠️ Não consegui abrir o mundo agora. Tenta de novo — teu save não foi apagado.');
+          } finally { setEntrandoMundo(null); }
         }, 30);
       }));
     },
-    [enterWorldAgora],
+    [enterWorldAgora, showToast],
   );
 
   const handleCreateAndPlay = useCallback(() => {

@@ -2126,6 +2126,10 @@ export class BrasilWorldEngine {
       stencil: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // Nao conferir erro de shader a cada programa: essa conferencia
+    // sincroniza com a GPU e travava a entrada no mundo (tela
+    // preta 18/12, getProgramInfoLog no topo do perfil).
+    this.renderer.debug.checkShaderErrors = false;
     // Claro igual ao Minecraft (pedido do Gilberto: "agora ta muito
     // escuro"): o ACES escurecia e dessaturava tudo. O Neutral
     // (Khronos) mantem o brilho e a cor limpa do dia sem estourar a
@@ -2270,7 +2274,14 @@ export class BrasilWorldEngine {
     }
 
     if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
+      // Compilar TODOS os shaders de uma vez aqui travava a entrada
+      // (tela preta 18/12). Assincrono: o mundo aparece e os
+      // programas terminam de compilar sem congelar a tela; sem
+      // suporte, o primeiro desenho compila so o que usa.
+      const r = this.renderer as unknown as {
+        compileAsync?: (scene: THREE.Scene, camera: THREE.Camera) => Promise<unknown>;
+      };
+      r.compileAsync?.(this.scene, this.camera).catch(() => { /* desenha igual */ });
     }
   }
 
@@ -2303,30 +2314,59 @@ export class BrasilWorldEngine {
   }
 
   private propsMundoInicializados = false;
+  // TELA PRETA AO CRIAR MUNDO (18/12, navegador): montar TODOS os
+  // props/NPCs/animais/aquaticos de uma vez no configureWorld era
+  // uma tarefa unica de dezenas de segundos (medido 33,8 s sem
+  // limitar CPU; no celular vira tela preta/congelada e o navegador
+  // pode matar o contexto WebGL). Agora cada bicho/NPC nasce numa
+  // fila fatiada por frame, DEPOIS que o mundo ja apareceu.
+  private propsFila: Array<() => void> = [];
+  private propsGeracao = 0;
+
+  private enfileirarProp(tarefa: () => void) {
+    const geracao = this.propsGeracao;
+    this.propsFila.push(() => { if (geracao === this.propsGeracao) tarefa(); });
+  }
+
+  /** Avanca a fila de props dentro do orcamento do frame. */
+  private processarPropsFila(orcamentoMs: number) {
+    if (!this.propsFila.length) return;
+    const limite = performance.now() + orcamentoMs;
+    while (this.propsFila.length && performance.now() < limite) {
+      const tarefa = this.propsFila.shift();
+      try { tarefa?.(); } catch { /* prop que falhou nao derruba o mundo */ }
+    }
+  }
 
   /** Props/veiculos do mundo so na primeira entrada (nunca no lobby). */
   private garantirPropsMundo() {
     if (this.propsMundoInicializados) return;
     this.propsMundoInicializados = true;
     this.initWorldProps();
-    this.seedOfflineVehicles();
+    this.enfileirarProp(() => this.seedOfflineVehicles());
   }
 
   private initWorldProps() {
     // 5 Biome Trophies
-    for (const tr of BIOME_TROPHIES) {
+    for (const tr of BIOME_TROPHIES) this.enfileirarProp(() => {
       const rig = createTrophyModel(tr.color);
       const gy = this.findSpawnGroundY(tr.x, tr.z);
       rig.group.position.set(tr.x, gy, tr.z);
       this.scene.add(rig.group);
       this.trophyMeshes.set(tr.id, rig);
-    }
+    });
 
-    // Campinho Soccer Ball (grounded on Campinho turf)
+    // Campinho Soccer Ball + bandeira + camas: modelos baratos,
+    // criados ja (updateWorldProps usa bola/bandeira todo frame);
+    // a altura exata da bola corrige na fila, sem gerar chunk aqui.
     this.soccerBall = createSoccerBallModel();
-    this.ballPos.y = this.findSpawnGroundY(this.ballPos.x, this.ballPos.z) + 0.36;
+    this.ballPos.y = getTerrainHeight(this.ballPos.x, this.ballPos.z) + 1.36;
     this.soccerBall.position.copy(this.ballPos);
     this.scene.add(this.soccerBall);
+    this.enfileirarProp(() => {
+      this.ballPos.y = this.findSpawnGroundY(this.ballPos.x, this.ballPos.z) + 0.36;
+      this.soccerBall.position.copy(this.ballPos);
+    });
 
     // Waving Brazil Flag on Praça edge
     this.flagModel = createBrazilFlagModel();
@@ -2345,7 +2385,7 @@ export class BrasilWorldEngine {
       { cx: 128, cz: 4, r: 14, y: 33, spd: 0.52 },
       { cx: -112, cz: 14, r: 15, y: 32, spd: -0.48 },
     ];
-    spots.forEach((s, idx) => {
+    spots.forEach((s, idx) => this.enfileirarProp(() => {
       const rig = createToucanModel();
       this.scene.add(rig.group);
       this.toucans.push({
@@ -2357,14 +2397,14 @@ export class BrasilWorldEngine {
         y: s.y,
         angle: idx * 1.6,
       });
-    });
+    }));
 
     // NPCs brasileiros articulados em todos os biomas, SEM nome
     // flutuando na cabeca (pedido do Gilberto: fica mais limpo e
     // legal). O nome/profissao continua aparecendo dentro da caixa
     // de conversa ao falar com eles, e jogador de verdade online
     // continua com o nome na cabeca (upsertRemotePlayer).
-    for (const profile of BRAZILIAN_NPCS) {
+    for (const profile of BRAZILIAN_NPCS) this.enfileirarProp(() => {
       // Excecao pedida pelo Gilberto (16/12): o Neymar do campinho
       // tem o nome visivel na cabeca. Os outros NPCs continuam sem.
       const rig = createCharacterModel(profile.name, profile.skin, profile.id === 'npc-pelezinho');
@@ -2385,14 +2425,14 @@ export class BrasilWorldEngine {
         waitTimer: 1.5 + Math.random() * 2.5,
         dialogueIdx: 0,
       });
-    }
+    });
 
     // Guardioes Caipiras guardando os aldeoes: um na Vila, um na Capital.
-    this.criarGuardiaoCaipira(2, -2);
-    this.criarGuardiaoCaipira(0, -152);
+    this.enfileirarProp(() => this.criarGuardiaoCaipira(2, -2));
+    this.enfileirarProp(() => this.criarGuardiaoCaipira(0, -152));
 
     // 7 Wandering 3D Capybaras
-    CAPYBARA_SPAWNS.forEach((cap, idx) => {
+    CAPYBARA_SPAWNS.forEach((cap, idx) => this.enfileirarProp(() => {
       const rig = createCapybaraModel();
       const gy = this.findSpawnGroundY(cap.x, cap.z);
       rig.group.position.set(cap.x, gy, cap.z);
@@ -2411,10 +2451,10 @@ export class BrasilWorldEngine {
         susto: 0,
         mortoTimer: 0,
       });
-    });
+    }));
 
     // Jacarés do Pântano
-    JACARE_SPAWNS.forEach((jac, idx) => {
+    JACARE_SPAWNS.forEach((jac, idx) => this.enfileirarProp(() => {
       const rig = createJacareModel();
       const gy = this.findSpawnGroundY(jac.x, jac.z);
       rig.group.position.set(jac.x, gy, jac.z);
@@ -2432,11 +2472,11 @@ export class BrasilWorldEngine {
         dir: 1,
         ataqueCd: 0,
       });
-    });
+    }));
 
     // Animais do mundo: porco, macaco, galinha, cavalo, ovelha, vaca,
     // burro, cachorro, gato, pato, cabra e onça (ver animais.ts).
-    ANIMAL_SPAWNS.forEach((spawn, idx) => {
+    ANIMAL_SPAWNS.forEach((spawn, idx) => this.enfileirarProp(() => {
       // Ovelha nasce com a cor da lã sorteada: branca, preta, marrom,
       // cinza ou rosa — e a dourada rara, que pode ou não aparecer (2%).
       const corLa = spawn.kind === 'ovelha' ? sortearCorLaOvelha() : null;
@@ -2488,14 +2528,14 @@ export class BrasilWorldEngine {
       });
       // Domado/sela/coleira salvos entram no init (worldId só é
       // conhecido lá) — ver aplicarPetsSalvos.
-    });
+    }));
 
     // Animais aquáticos: peixe, tartaruga, golfinho, tubarão, baleia, polvo,
     // arraia, caranguejo, camarão, peixe-boi, piranha, dourado, tucunaré,
     // cavalo-marinho e lula (ver animaisAquaticos.ts). Só entram na água:
     // findWaterSpot procura água de verdade perto do ponto; se não achar,
     // o bicho nem nasce (nunca aparece peixe na terra).
-    AQUATIC_SPAWNS.forEach((spawn, idx) => {
+    AQUATIC_SPAWNS.forEach((spawn, idx) => this.enfileirarProp(() => {
       const spot = this.findWaterSpot(spawn.x, spawn.z);
       if (!spot) return;
       const behavior = AQUATIC_BEHAVIOR[spawn.kind];
@@ -2524,9 +2564,7 @@ export class BrasilWorldEngine {
         mordidaCd: 0,
         susto: 0,
       });
-    });
-
-    this.initShipwrecks();
+    }));
   }
 
   private initShipwrecks() {
@@ -2567,7 +2605,7 @@ export class BrasilWorldEngine {
       { id: 'sw-5', name: 'Casco do Recife Fundo', x: 98, z: 46 },
     ];
 
-    spots.forEach((s, idx) => {
+    spots.forEach((s, idx) => this.enfileirarProp(() => {
       const h = (seedNum + idx * 7919) >>> 0;
       const sx = s.x + ((h % 9) - 4);
       const sz = s.z + (((h >> 4) % 9) - 4);
@@ -2590,7 +2628,7 @@ export class BrasilWorldEngine {
         info: { id: s.id, name: s.name, x: sx, y: bedY + 1.4, z: sz, loot, looted },
         rig,
       });
-    });
+    }));
   }
 
   private initEvents() {
@@ -6171,36 +6209,42 @@ export class BrasilWorldEngine {
   }
 
   private repositionPropsOnGround() {
+    // Fatiado igual ao nascimento: reposicionar todo mundo de uma
+    // vez a cada entrada era metade da tela preta ao criar/entrar.
     // Camas acompanham as casas (inclusive as que o dono moveu).
     this.posicionarCamasDasCasas();
-    for (const tr of BIOME_TROPHIES) {
+    for (const tr of BIOME_TROPHIES) this.enfileirarProp(() => {
       const rig = this.trophyMeshes.get(tr.id);
       if (rig) {
         const gy = this.findSpawnGroundY(tr.x, tr.z);
         rig.group.position.set(tr.x, gy, tr.z);
       }
-    }
-    this.ballPos.set(-12, this.findSpawnGroundY(-12, -10) + 0.36, -10);
+    });
     this.ballVel.set(0, 0, 0);
-    this.soccerBall.position.copy(this.ballPos);
+    this.enfileirarProp(() => {
+      this.ballPos.set(-12, this.findSpawnGroundY(-12, -10) + 0.36, -10);
+      this.soccerBall?.position.copy(this.ballPos);
+    });
 
-    for (const npc of this.npcs) {
+    for (const npc of [...this.npcs]) this.enfileirarProp(() => {
       const gy = this.findSpawnGroundY(npc.profile.homeX, npc.profile.homeZ);
       npc.x = npc.profile.homeX;
       npc.z = npc.profile.homeZ;
       npc.y = gy;
       npc.homeY = gy;
       npc.rig.group.position.set(npc.x, npc.y, npc.z);
-    }
+    });
 
     for (let i = 0; i < this.capybaras.length; i++) {
       const cap = this.capybaras[i];
+      this.enfileirarProp(() => {
       const gy = this.findSpawnGroundY(cap.homeX, cap.homeZ);
       cap.x = cap.homeX;
       cap.z = cap.homeZ;
       cap.y = gy;
       cap.homeY = gy;
       cap.rig.group.position.set(cap.x, cap.y, cap.z);
+      });
     }
 
     for (let i = this.animals.length - 1; i >= 0; i--) {
@@ -6213,12 +6257,14 @@ export class BrasilWorldEngine {
       an.morto = false;
       an.hp = ANIMAL_HP[an.kind];
       an.rig.group.visible = true;
-      const gy = this.chaoAnimalEm(an.homeX, an.homeZ) ?? this.findSpawnGroundY(an.homeX, an.homeZ);
-      an.x = an.homeX;
-      an.z = an.homeZ;
-      an.y = gy;
-      an.homeY = gy;
-      an.rig.group.position.set(an.x, an.y, an.z);
+      this.enfileirarProp(() => {
+        const gy = this.chaoAnimalEm(an.homeX, an.homeZ) ?? this.findSpawnGroundY(an.homeX, an.homeZ);
+        an.x = an.homeX;
+        an.z = an.homeZ;
+        an.y = gy;
+        an.homeY = gy;
+        an.rig.group.position.set(an.x, an.y, an.z);
+      });
     }
 
     for (let i = this.aquatics.length - 1; i >= 0; i--) {
@@ -6229,8 +6275,9 @@ export class BrasilWorldEngine {
         continue;
       }
       const behavior = AQUATIC_BEHAVIOR[aq.kind];
+      this.enfileirarProp(() => {
       const spot = this.findWaterSpot(aq.homeX, aq.homeZ);
-      if (!spot) continue;
+      if (!spot) return;
       const homeY = behavior.floorWalker
         ? spot.floorY + 0.3
         : Math.max(spot.floorY + 0.5, Math.min(WATER_LEVEL - behavior.depth, WATER_LEVEL - 0.6));
@@ -6242,12 +6289,7 @@ export class BrasilWorldEngine {
       aq.homeY = homeY;
       aq.floorY = spot.floorY;
       aq.rig.group.position.set(aq.x, aq.y, aq.z);
-    }
-
-    for (const sw of this.shipwrecks) {
-      const bedY = Math.min(WATER_LEVEL - 4.2, this.getSurfaceY(sw.info.x, sw.info.z) - 0.6);
-      sw.info.y = bedY + 1.4;
-      sw.rig.group.position.set(sw.info.x, bedY, sw.info.z);
+      });
     }
   }
 
@@ -6271,6 +6313,9 @@ export class BrasilWorldEngine {
     textura?: string;
     spawnDaSemente?: boolean;
   }) {
+    // Fila de props da entrada anterior nao vale pra este mundo.
+    this.propsGeracao++;
+    this.propsFila = [];
     this.aplicarConfigMundo(opts.addons ?? [], opts.textura ?? 'padrao', false);
     this.playMode = opts.mode;
     this.servidor = null;
@@ -6421,10 +6466,14 @@ export class BrasilWorldEngine {
     this.updateChunksAround(this.pos.x, this.pos.z, true);
     this.pos.y = this.getSurfaceY(this.pos.x, this.pos.z) + 0.2;
     this.fallPeakY = this.pos.y;
+    // Props nascem/reposicionam FATIADOS depois que o mundo ja
+    // apareceu (tela preta 18/12: tudo de uma vez aqui congelava
+    // a entrada por dezenas de segundos no navegador).
+    const primeiraVezProps = !this.propsMundoInicializados;
     this.garantirPropsMundo();
     this.initShipwrecks();
-    this.aplicarPetsSalvos();
-    this.repositionPropsOnGround();
+    if (!primeiraVezProps) this.repositionPropsOnGround();
+    this.enfileirarProp(() => this.aplicarPetsSalvos());
     // Prova visivel da versao ao entrar no mundo (o Gilberto nao tem
     // como saber se o APK atualizou sem isto na tela).
     this.callbacks.onPlayerStatusMsg?.(
@@ -15542,6 +15591,7 @@ export class BrasilWorldEngine {
           : this.modoOtimizacao || this.autoNivel >= 1 ? 2.0 : 2.4) * fatorFrame * fatorAparelho,
       );
       this.processChunkQueue(orcamentoChunk);
+      this.processarPropsFila(this.nivelAparelho === 'fraco' ? 3 : 5);
       this.processarLodLonge(this.nivelAparelho === 'fraco' ? 1 : 2); // imagem 2D fatiada: sem pico no fraco
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
@@ -16283,7 +16333,7 @@ export class BrasilWorldEngine {
 
     // Waving Brazil Flag (geometria de 3 em 3 frames: o ondular
     // continua igual e sobra CPU em qualquer celular)
-    if (this.frameContador % 3 === 0) {
+    if (this.frameContador % 3 === 0 && this.flagModel) {
       const flagPos = this.flagModel.flag.geometry.attributes.position;
       for (let i = 0; i < flagPos.count; i++) {
         const fx = flagPos.getX(i);
@@ -16316,7 +16366,7 @@ export class BrasilWorldEngine {
     const bolaLongeParada =
       Math.hypot(this.pos.x - this.ballPos.x, this.pos.z - this.ballPos.z) > this.distanciaCulling &&
       Math.hypot(this.ballVel.x, this.ballVel.z) < 0.05;
-    if (!bolaLongeParada) {
+    if (!bolaLongeParada && this.soccerBall) {
     this.ballKickCooldown = Math.max(0, this.ballKickCooldown - stepDt);
     const distBall = Math.hypot(this.pos.x - this.ballPos.x, this.pos.z - this.ballPos.z);
     if (this.ballKickCooldown <= 0 && distBall < 1.15 && Math.abs(this.pos.y + 0.36 - this.ballPos.y) < 1.45) {
