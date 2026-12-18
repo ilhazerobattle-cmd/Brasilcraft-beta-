@@ -446,9 +446,16 @@ function IndicadorAtaqueJava({ recarga }: { recarga: { inicioMs: number; duracao
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<BrasilWorldEngine | null>(null);
+  // Engine so nasce ao entrar no mundo (clique rapido 18/12):
+  // criar no lobby congelava a thread com os botoes na tela.
+  const criarEngineRef = useRef<(() => BrasilWorldEngine | null) | null>(null);
   const chatInputRef = useRef<HTMLInputElement | null>(null);
 
   const [entered, setEntered] = useState(false);
+  // Entrando no mundo (online/offline): o toque responde na hora
+  // com esta tela pintada ANTES do trabalho pesado de montar o
+  // mundo - nada de botao morto esperando servidor/chunk.
+  const [entrandoMundo, setEntrandoMundo] = useState<string | null>(null);
   // Dica do mouse aparece UMA vez por sessao (5 s) e some: ficava
   // presa na tela enquanto a captura nao pegava e atrapalhava.
   const [dicaMouseVista, setDicaMouseVista] = useState(false);
@@ -827,6 +834,8 @@ export default function App() {
   activeBauRef.current = activeBau;
   // Livro Guia dos Portais aberto (página atual da leitura).
   const [livroPagina, setLivroPagina] = useState<number | null>(null);
+  const livroPaginaRef = useRef<number | null>(null);
+  livroPaginaRef.current = livroPagina;
   // Livro de Construção/Farms: prévia fantasma esperando confirmar.
   const [previaEstrutura, setPreviaEstrutura] = useState<
     { info: PreviaEstruturaInfo; estrutura?: EstruturaPlanta } | null
@@ -1772,10 +1781,12 @@ export default function App() {
   }, [caixaoAbertoId, ensureInHotbar, showToast]);
 
   useEffect(() => {
-    const el = mountRef.current;
-    if (!el) return;
-
-    const engine = new BrasilWorldEngine(el, loadLockedNick()?.nick ?? 'Brasuca10', SKIN_PRESETS[0], {
+    // So registra COMO criar; quem cria e o enterWorld (JOGAR).
+    criarEngineRef.current = () => {
+      if (engineRef.current) return engineRef.current;
+      const el = mountRef.current;
+      if (!el) return null;
+      const engine = new BrasilWorldEngine(el, loadLockedNick()?.nick ?? 'Brasuca10', SKIN_PRESETS[0], {
       onHudUpdate: (snap) => setHud(snap),
       onBossDefeated: () => setCreditsOpen(true),
       // Zerou o Brasil Quest: abre a tela de vitória com os créditos
@@ -1888,6 +1899,8 @@ export default function App() {
         engine.setChatFocused(false);
         menuOpenRef.current = false;
         setMenuOpen(false);
+        setMesaAberta(false);
+        setMesaEncantamentoAberta(false);
         engine.setTelaAbertaControle(false);
         engine.setMenuOpen(false);
       },
@@ -1899,6 +1912,8 @@ export default function App() {
           engine.setMenuOpen(true);
           engine.exitPointerLock();
         } else {
+          setMesaAberta(false);
+          setMesaEncantamentoAberta(false);
           if (document.activeElement instanceof HTMLElement && document.activeElement.tagName !== 'CANVAS') {
             document.activeElement.blur();
           }
@@ -1918,6 +1933,8 @@ export default function App() {
           engine.setMenuOpen(true);
           engine.exitPointerLock();
         } else {
+          setMesaAberta(false);
+          setMesaEncantamentoAberta(false);
           if (document.activeElement instanceof HTMLElement && document.activeElement.tagName !== 'CANVAS') {
             document.activeElement.blur();
           }
@@ -2152,6 +2169,25 @@ export default function App() {
       onOpenBook: () => {
         setLivroPagina(0);
       },
+      // Tecla L: fecha se algum livro esta aberto; senao abre o
+      // livro da mao (Construcao/Farms/Guia) ou o Guia dos Portais.
+      // Cursor segue a regra dos menus: aberto aparece, fechou some.
+      onToggleBook: () => {
+        if (livroPaginaRef.current !== null) {
+          setLivroPagina(null);
+          return;
+        }
+        if (menuOpenRef.current) {
+          menuOpenRef.current = false;
+          setMenuOpen(false);
+          setMesaAberta(false);
+          setMesaEncantamentoAberta(false);
+          engine.setMenuOpen(false, true);
+          engine.refixarMouseAoVoltar(true);
+          return;
+        }
+        if (!engine.tentarAbrirLivro()) setLivroPagina(0);
+      },
       onOpenLivroConstrucao: () => {
         setMesaAberta(false);
         setMesaEncantamentoAberta(false);
@@ -2270,16 +2306,19 @@ export default function App() {
         }
         return true;
       },
-    });
-    engine.setMenuOpen(true);
-    engineRef.current = engine;
-    // Gancho de teste/diagnostico (prints e prova no navegador).
-    (window as unknown as { __brasilcraftEngine?: unknown }).__brasilcraftEngine = engine;
-    return () => {
-      engine.dispose();
-      engineRef.current = null;
+      });
+      engineRef.current = engine;
+      engine.setMenuOpen(true);
+      // Gancho de teste/diagnostico (prints e prova no navegador).
+      (window as unknown as { __brasilcraftEngine?: unknown }).__brasilcraftEngine = engine;
+      return engine;
     };
   }, [ensureInHotbar, handleSwapOffhand, showToast]);
+
+  useEffect(() => () => {
+    engineRef.current?.dispose();
+    engineRef.current = null;
+  }, []);
 
   useEffect(() => {
     engineRef.current?.setHeldBlock(hotbar[activeSlot]);
@@ -2319,24 +2358,47 @@ export default function App() {
     // cursor aparece para clicar; fechou a última, refixa sozinho.
     // A tela de morte faltava aqui — era o cursor ficando aparecendo
     // depois de morrer e apertar Jogar de novo.
-    const algumaTelaAberta = Boolean(
-      menuOpen || chatOpen || activeChest || activeBau || livroPagina !== null ||
-      trocaAberta || fusaoAberta || lojaBedWarsAberta || dormindo || causaMorte || fimBedWars || caixaoAbertoId ||
-      mapaAberto || painelDonoAberto || creditsOpen || victoryOpen ||
-      mesaAberta || mesaEncantamentoAberta || lojaAberta || recargaAberta ||
-      nickAberto || amizadeAberta || hudEditMode,
-    );
-    engineRef.current?.setTelaAbertaControle(algumaTelaAberta);
-    if (algumaTelaAberta) {
-      engineRef.current?.exitPointerLock();
-      return;
-    }
-    // Captura-firme: nenhuma tela aberta = menu/chat do motor
-    // tambem fechados, sem dessincronia segurando o desejo de
-    // captura desligado no mundo.
+    // FONTE UNICA DO CURSOR (18/12): a lista de menus abertos e
+    // quem decide - nenhum aberto = cursor escondido/travado na
+    // sobrevivencia; qualquer um aberto (mesa de construcao,
+    // inventario, armadura/equipamento nas abas do menu, fornalha,
+    // bau, chat...) = cursor visivel; fechou o ultimo = some.
+    // CAUSA DO BUG DA MESA: mesaAberta/mesaEncantamentoAberta
+    // ficavam ligadas depois de fechar o menu, esta lista dizia
+    // "tela aberta" pra sempre e o cursor ficava visivel no mundo.
+    // Mesa/fornalha sao abas DENTRO do menu: so contam com o menu
+    // aberto, e as flags resetam ao fechar (handlers abaixo).
+    const menus: string[] = [];
+    if (menuOpen) menus.push('menu-inventario-mesa-fornalha-armadura');
+    if (menuOpen && mesaAberta) menus.push('mesa-construcao');
+    if (menuOpen && mesaEncantamentoAberta) menus.push('mesa-encantamento');
+    if (chatOpen) menus.push('chat');
+    if (activeChest) menus.push('bau-naufragio');
+    if (activeBau) menus.push('bau');
+    if (livroPagina !== null) menus.push('livro');
+    if (trocaAberta) menus.push('troca-aldeao');
+    if (fusaoAberta) menus.push('fusao');
+    if (lojaBedWarsAberta) menus.push('loja-bedwars');
+    if (dormindo) menus.push('dormindo');
+    if (causaMorte) menus.push('morte');
+    if (fimBedWars) menus.push('fim-bedwars');
+    if (caixaoAbertoId) menus.push('caixao');
+    if (mapaAberto) menus.push('mapa');
+    if (painelDonoAberto) menus.push('painel-dono');
+    if (creditsOpen) menus.push('creditos');
+    if (victoryOpen) menus.push('vitoria');
+    if (lojaAberta) menus.push('loja');
+    if (recargaAberta) menus.push('recarga-pix');
+    if (nickAberto) menus.push('nick');
+    if (amizadeAberta) menus.push('amizade');
+    if (hudEditMode) menus.push('editar-hud');
+    engineRef.current?.setMenusAbertos(menus);
+    engineRef.current?.setTelaAbertaControle(menus.length > 0);
+    if (menus.length > 0) return;
+    // Nenhum menu: menu/chat internos do motor tambem fechados,
+    // sem dessincronia segurando o cursor visivel no mundo.
     engineRef.current?.setMenuOpen(false);
     engineRef.current?.setChatFocused(false);
-    // Voltou ao jogo: só dispara se o retorno ainda não estiver preso nem em andamento.
     if (!engineRef.current?.mousePreso) {
       engineRef.current?.refixarMouseAoVoltar();
     }
@@ -2388,8 +2450,9 @@ export default function App() {
     }, 1900);
   }, [showToast]);
 
-  const enterWorld = useCallback(
+  const enterWorldAgora = useCallback(
     (world: { mode: 'offline' | 'online'; seed: string; id: string; name: string; gameMode?: GameMode; servidor?: 'bedwars' | 'oneblock'; addons?: string[]; textura?: string; sementeV2?: boolean }) => {
+      criarEngineRef.current?.();
       soundEngine.unlockAudio();
       pararMusicaLobby();
       if (landscapeLock) {
@@ -2643,6 +2706,21 @@ export default function App() {
       skin,
       timePreset,
     ],
+  );
+
+  const enterWorld = useCallback(
+    (world: Parameters<typeof enterWorldAgora>[0]) => {
+      setEntrandoMundo(world.mode === 'online' ? 'Entrando no mundo online…' : 'Entrando no mundo…');
+      // Dois frames pra tela de entrada PINTAR antes de montar o
+      // mundo (configureWorld gera chunk sincrono): o toque no
+      // JOGAR responde no encostar, online e offline.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        window.setTimeout(() => {
+          try { enterWorldAgora(world); } finally { setEntrandoMundo(null); }
+        }, 30);
+      }));
+    },
+    [enterWorldAgora],
   );
 
   const handleCreateAndPlay = useCallback(() => {
@@ -3383,6 +3461,8 @@ export default function App() {
       engine.setMenuOpen(true);
       engine.exitPointerLock();
     } else {
+      setMesaAberta(false);
+      setMesaEncantamentoAberta(false);
       if (document.activeElement instanceof HTMLElement && document.activeElement.tagName !== 'CANVAS') {
         document.activeElement.blur();
       }
@@ -4775,6 +4855,18 @@ export default function App() {
           </div>
         </div>
       )}
+      {entrandoMundo && (
+        <div className="fixed inset-0 z-[190] flex items-center justify-center bg-slate-950/80 p-4">
+          <div className="rounded-3xl border-2 border-emerald-300 bg-slate-900 px-6 py-5 text-center shadow-2xl">
+            <div className="text-4xl">🌍</div>
+            <div className="mt-2 text-xl font-black text-white">{entrandoMundo}</div>
+            <div className="mx-auto mt-3 h-3 w-56 overflow-hidden rounded-full border border-white/20 bg-slate-950">
+              <div className="h-full w-1/2 animate-pulse rounded-full bg-emerald-400" />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Dedicated WebGL Mount Container */}
       <div ref={mountRef} className="fixed inset-0 z-0" />
 

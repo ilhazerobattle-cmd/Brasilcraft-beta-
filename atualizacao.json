@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "clique-minecraft · 18/12",
-  "novidades": "🔒 PIX SÓ PRO DONO + PROTEÇÃO CONTRA HACKERS + BED WARS E ONE BLOCK ONLINE (18/12)\n\n• O painel 👑 Dono — Minha chave Pix agora só aparece pro Dono IIBERTOX autenticado. Jogador comum só vê os pacotes e o pedido — nada de campo pra salvar chave.\n• O servidor confere o dono de verdade pelo aparelho: digitar IIBERTOX não dá poder nenhum, não muda chave Pix, não dá moedas e não usa comando de dono.\n• Anti-trapaça no servidor: teleporte absurdo, bloco longe do jogador, dano de longe e cama do próprio time são recusados.\n• ⚔️ Bed Wars ONLINE e 🟩 One Block ONLINE no servidor: jogadores reais se veem com nick, time e posição sincronizados, entrando pelo lobby.\n• Mantido: clique do lobby leve igual Minecraft e mundo visível à noite na Serra (tela preta do navegador).\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'pix-so-dono-online · 18/12' em Configurações.",
-  "versionCode": 2026121276,
-  "versionName": "pix-so-dono-online"
+  "marca": "cursor-inventario · 18/12",
+  "novidades": "🖱️ CURSOR DO INVENTÁRIO ARRUMADO (18/12)\n\n• Abrir e fechar o inventário várias vezes seguidas não buga mais o cursor: fechou, ele some e a visão volta a girar com o mouse com fio, sem clicar e sem segurar.\n• A captura que chegava atrasada com o inventário aberto (cursor preso dentro da tela) agora é solta na hora.\n• No navegador/PC, depois do Esc o jogo espera o tempo do Chrome e recaptura sozinho — não desiste mais.\n• F5 troca a visão igual Minecraft (1ª pessoa → 3ª atrás → 3ª de frente), sem recarregar a página.\n• Opções do lobby clicáveis sem demora: o jogo não monta o mundo atrás do lobby; entrar online/offline responde no toque.\n• Tecla L abre e fecha os livros (Guia dos Portais, Construção e Farms).\n• Mantido: Pix só pro dono, proteção contra hackers, Bed Wars e One Block online, clique do lobby e mundo visível à noite.\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'cursor-inventario · 18/12' em Configurações.",
+  "versionCode": 2026121277,
+  "versionName": "cursor-inventario"
 }

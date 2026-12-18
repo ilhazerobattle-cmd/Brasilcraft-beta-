@@ -392,6 +392,8 @@ export interface WorldCallbacks {
   /** Livro de Construcao/Farms na mao usado: abrir a aba do livro. */
   onOpenLivroConstrucao?: () => void;
   onOpenLivroFarms?: () => void;
+  /** Tecla L: abrir/fechar livro (App decide qual/fechar). */
+  onToggleBook?: () => void;
   onConsumeItem?: (itemId: number) => boolean;
   /** Montador de Telhado mostrou a previa fantasma do telhado. */
   onPreviaTelhado?: (info: PreviaEstruturaInfo) => void;
@@ -1358,6 +1360,51 @@ export class BrasilWorldEngine {
   private ultimoMouseClient = { x: -1, y: -1 };
   private pointerLockTimer: number | null = null;
   private refixarTimers: number[] = [];
+  // CURSOR-INVENTARIO (18/12, Gilberto: abrir/fechar inventario
+  // repetido buga o cursor): fila de recaptura com timer proprio
+  // (nao depende so do frame), cooldown do Esc preservado e
+  // assinatura anti-giro-duplo pointermove+mousemove.
+  private pointerLockRetryTimer: number | null = null;
+  private pointerLockPendenteAte = 0;
+  private ultimaSaidaEscEm = 0;
+  private ultimoRefixarEm = 0;
+  private ultimoGiroMouseAssinatura = '';
+  private ultimaGeracaoFalhaPointerLock = -1;
+  // FONTE UNICA DO CURSOR (18/12, especificacao do Gilberto): o
+  // estado do cursor depende SO de quais menus estao abertos.
+  // Nenhum menu + sobrevivencia = escondido/travado no centro;
+  // qualquer menu (mesa, inventario, armadura, equipamento,
+  // fornalha, bau, chat...) = visivel; fechou o ultimo = some.
+  // Nomes 'app:*' vem da lista do App; 'engine:*' sao os avisos
+  // internos (menu/chat/tela) que chegam antes do render.
+  private menusAbertos = new Set<string>();
+
+  /** App manda a lista completa de menus abertos (fonte unica). */
+  public setMenusAbertos(nomes: string[], fromUserGesture = false) {
+    const antes = this.menusAbertos.size;
+    for (const nome of [...this.menusAbertos]) {
+      if (nome.startsWith('app:')) this.menusAbertos.delete(nome);
+    }
+    for (const nome of nomes) this.menusAbertos.add(`app:${nome}`);
+    this.aplicarEstadoMenus(antes, fromUserGesture);
+  }
+
+  private marcarMenuInterno(nome: string, aberto: boolean) {
+    const antes = this.menusAbertos.size;
+    if (aberto) this.menusAbertos.add(`engine:${nome}`);
+    else this.menusAbertos.delete(`engine:${nome}`);
+    this.aplicarEstadoMenus(antes, false);
+  }
+
+  private aplicarEstadoMenus(antes: number, fromUserGesture: boolean) {
+    const agora = this.menusAbertos.size;
+    if (agora > 0 && antes === 0) {
+      this.exitPointerLock();
+    } else if (agora === 0 && antes > 0 && this.enteredWorld && !this.morto) {
+      this.refixarMouseAoVoltar(fromUserGesture);
+    }
+    this.atualizarCursorMouse(true);
+  }
   // APK Android: o WebView nao prende o mouse como o Chrome (pointer
   // lock falha em silencio) e o cursor e desenhado pelo SISTEMA, entao
   // cursor:none no canvas nao escondia a setinha do video do Gilberto.
@@ -1487,6 +1534,9 @@ export class BrasilWorldEngine {
       this.menuOpen = false;
       this.chatFocused = false;
       this.telaAbertaControle = false;
+      for (const nome of [...this.menusAbertos]) {
+        if (nome.startsWith('engine:')) this.menusAbertos.delete(nome);
+      }
     }
     if (!on) this.exitPointerLock();
     this.atualizarCursorMouse();
@@ -1508,8 +1558,10 @@ export class BrasilWorldEngine {
     // o cursor fixa no centro e some, igual Minecraft. Dedo na tela
     // continua funcionando (pausa a captura enquanto toca).
     if (this.modoManualToque && !this.mouseDetectado && !this.tecladoDetectado) return false;
-    return this.enteredWorld && !this.menuOpen && !this.chatFocused &&
-      !this.morto && !this.telaAbertaControle;
+    // SO os menus abertos decidem (mais estar vivo no mundo):
+    // flag solta de mesa/fornalha que ficava ligada depois de
+    // fechar nao segura mais o cursor visivel na sobrevivencia.
+    return this.enteredWorld && this.menusAbertos.size === 0 && !this.morto;
   }
 
   /** QUEBRAR DE VEZ (14/12, video do Gilberto clicando 642x no
@@ -1613,7 +1665,7 @@ export class BrasilWorldEngine {
       return;
     }
     this.pausarCapturaParaToque(false);
-    if (fromUserGesture) {
+    if (fromUserGesture && performance.now() > this.ultimaSaidaEscEm + 1300) {
       this.pointerLockIndisponivel = false;
       this.pointerLockFalhas = 0;
       this.pointerLockRetryEm = 0;
@@ -1638,9 +1690,15 @@ export class BrasilWorldEngine {
    *  foco da permissão e o WebView reaplicando o ícone do cursor
    *  acontecem DEPOIS do primeiro pedido e desfaziam ele. */
   public refixarMouseAoVoltar(fromUserGesture = false) {
+    const agoraRefixar = performance.now();
+    if (agoraRefixar - this.ultimoRefixarEm < 250 && this.refixarTimers.length > 0) {
+      this.fixarMouseAutomatico(true, fromUserGesture);
+      return;
+    }
+    this.ultimoRefixarEm = agoraRefixar;
     this.cancelarRefixarTimers();
     this.fixarMouseAutomatico(true, fromUserGesture);
-    for (const atraso of [150, 500, 1100]) {
+    for (const atraso of [150, 500, 1100, 1800, 2800]) {
       const id = window.setTimeout(() => {
         if (this.disposed) return;
         if (!this.deveCapturarMouse()) return;
@@ -1659,6 +1717,7 @@ export class BrasilWorldEngine {
   public setMenuOpen(on: boolean, fromUserGesture = false) {
     const mudou = this.menuOpen !== on;
     this.menuOpen = on;
+    this.marcarMenuInterno('menu', on);
     if (on) this.limparEntradasPresas(true);
     if (on) {
       this.exitPointerLock();
@@ -1675,6 +1734,7 @@ export class BrasilWorldEngine {
     const abriuAgora = on && !this.telaAbertaControle;
     const fechouAgora = !on && this.telaAbertaControle;
     this.telaAbertaControle = on;
+    this.marcarMenuInterno('tela', on);
     if (!on && this.setinhaEl) this.setinhaEl.style.display = 'none';
     if (abriuAgora) {
       this.setinhaX = window.innerWidth / 2;
@@ -1690,6 +1750,7 @@ export class BrasilWorldEngine {
   public setChatFocused(on: boolean, fromUserGesture = false) {
     const mudou = this.chatFocused !== on;
     this.chatFocused = on;
+    this.marcarMenuInterno('chat', on);
     if (on) {
       this.exitPointerLock();
     } else if ((mudou || (fromUserGesture && !this.mousePreso)) && !this.menuOpen) {
@@ -1735,8 +1796,7 @@ export class BrasilWorldEngine {
       // Web/emulador: retry do pointer lock quando o cooldown passa
       // (mas se falhou 2x seguidas sem gesto do usuário, espera clique/tecla
       // para não spammar pointerlockerror e travar o cooldown).
-      if ((!this.pointerLockIndisponivel || this.pointerLockFalhas < 2) &&
-          performance.now() >= this.pointerLockRetryEm) {
+      if (performance.now() >= this.pointerLockRetryEm) {
         this.requestPointerLock(false);
       }
       return;
@@ -1763,7 +1823,7 @@ export class BrasilWorldEngine {
     // pelo desejo de captura, mesmo no intervalo em que o lock caiu
     // e o mouse livre ainda nao religou (era a setinha piscando/
     // ficando na tela depois de menu, morte e dimensao).
-    const esconder = Boolean(this.deveCapturarMouse() && this.temMouseOuTeclado());
+    const esconder = Boolean(this.deveCapturarMouse() && (this.temMouseOuTeclado() || this.mouseFixoDesejado));
     // Autocura: se o aviso ao Android se perder (WebView redefine o
     // icone, ponte ainda nao pronta), reenvia a cada 500 ms enquanto
     // o cursor deve estar escondido, em vez de confiar so na transicao.
@@ -1967,16 +2027,18 @@ export class BrasilWorldEngine {
     this.initRenderer();
     this.initScene();
     this.initWeatherParticles();
-    this.initWorldProps();
     this.initEvents();
-    this.seedOfflineVehicles();
 
-    // CLIQUE-MINECRAFT (18/12): NAO gerar chunk nenhum no lobby.
-    // Antes o construtor montava 3x3 chunks sincrono + reposicionava
-    // todos os props (gerando terreno) so pra configureWorld()
-    // DESCARTAR tudo ao entrar no mundo — segundos de thread travada
-    // com os botoes do lobby ja na tela sem responder. O mundo nasce
-    // no configureWorld(), quando a pessoa aperta JOGAR de verdade.
+    // CLIQUE RAPIDO (18/12, Gilberto: opcoes demorando no navegador
+    // e no celular): o lobby NAO cria prop nenhum do mundo.
+    // initWorldProps posicionava trofeus/NPCs/animais chamando
+    // findSpawnGroundY -> getBlockAt -> ensureChunkData, gerando
+    // dezenas de chunks espalhados pelo mapa com os botoes do
+    // lobby ja na tela: thread principal congelada (medido: longtask
+    // de 46 s com CPU limitada 6x, generateChunkVoxelsSteps no topo
+    // do perfil) e toque sem resposta. Props e veiculos nascem na
+    // primeira entrada no mundo (garantirPropsMundo no
+    // configureWorld), ja com a semente certa do mundo escolhido.
 
     this.startLoop();
   }
@@ -2234,6 +2296,16 @@ export class BrasilWorldEngine {
     this.rainLines.frustumCulled = false;
     this.rainLines.visible = false;
     this.scene.add(this.rainLines);
+  }
+
+  private propsMundoInicializados = false;
+
+  /** Props/veiculos do mundo so na primeira entrada (nunca no lobby). */
+  private garantirPropsMundo() {
+    if (this.propsMundoInicializados) return;
+    this.propsMundoInicializados = true;
+    this.initWorldProps();
+    this.seedOfflineVehicles();
   }
 
   private initWorldProps() {
@@ -2856,6 +2928,22 @@ export class BrasilWorldEngine {
     if (anterior !== src) this.pushHudSnapshot(true);
   }
 
+  /** Gira a visao com o delta do mouse UMA vez por movimento real:
+   *  pointermove e mousemove chegam os dois pro mesmo movimento e
+   *  girar nos dois duplicava; girar so no pointermove deixava
+   *  WebView sem pointermove com a visao travada no mouse livre. */
+  private girarVisaoMouse(e: MouseEvent): boolean {
+    const assinatura = `${e.timeStamp}|${e.clientX}|${e.clientY}|${e.movementX || 0}|${e.movementY || 0}`;
+    if (assinatura === this.ultimoGiroMouseAssinatura) return false;
+    this.ultimoGiroMouseAssinatura = assinatura;
+    const { dx, dy } = this.deltaMouse(e);
+    if (!dx && !dy) return false;
+    const sens = this.sensMouse();
+    this.yaw -= dx * sens;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sens, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
+    return true;
+  }
+
   /** Mouse de verdade se mexendo (não é toque emulado): detecta e, sem
    *  pointer lock no aparelho, vira a visão só de mover — sem segurar. */
   private onPointerMoveDetect = (e: PointerEvent) => {
@@ -2884,22 +2972,18 @@ export class BrasilWorldEngine {
       return;
     }
     if (!this.deveCapturarMouse() || this.pointerLocked) return;
-    const { dx, dy } = this.deltaMouse(e);
     // Primeiro movimento ja fixa sozinho (pointer lock no PC/
     // emulador), sem precisar clicar — igual ao Minecraft. Enquanto
     // o lock nao pega (cooldown do Esc, sem gesto), o mouse livre
     // gira a visao e o vigia tenta o lock de novo sozinho.
     if (!this.mouseFixoDesejado || this.capturaPausadaToque) this.fixarMouseAutomatico();
     if (!this.mouseFreeActive && this.isDraggingLook) return;
-    if (!dx && !dy) return;
     if (!this.mouseFreeActive) {
       this.mouseFreeActive = true;
       this.atualizarCursorMouse(true);
       this.pushHudSnapshot(true);
     }
-    const sens = this.sensMouse();
-    this.yaw -= dx * sens;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sens, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
+    this.girarVisaoMouse(e);
   };
 
   private onMouseWheel = (e: WheelEvent) => {
@@ -3002,19 +3086,49 @@ export class BrasilWorldEngine {
    *  tenta de novo depois do cooldown - nunca "indisponivel" eterno. */
   private falhouPointerLock(geracao: number) {
     if (geracao !== this.pointerLockGeracao) return; // pedido velho
+    // A mesma falha chegava duas vezes (promise rejeitada + timer
+    // de 900 ms): contava em dobro, empurrava o retry pra frente a
+    // cada vez e a recaptura nunca chegava (prova no teste com 3
+    // rejeicoes injetadas). Uma falha por pedido, so.
+    if (geracao === this.ultimaGeracaoFalhaPointerLock) return;
+    this.ultimaGeracaoFalhaPointerLock = geracao;
+    if (this.pointerLockTimer) {
+      window.clearTimeout(this.pointerLockTimer);
+      this.pointerLockTimer = null;
+    }
     if (!this.deveCapturarMouse() || !this.mouseFixoDesejado || this.pointerLocked) return;
     this.pointerLockFalhas++;
     this.pointerLockIndisponivel = true;
+    this.pointerLockPendenteAte = 0;
     // 1,4 s cobre o cooldown pos-Esc do Chrome; falhas seguidas
-    // espacam ate 4 s (aparelho sem lock nao fica pedindo sem parar,
-    // mas um clique/tecla novo sempre pode tentar na hora).
-    this.pointerLockRetryEm = performance.now() +
-      Math.min(4000, 1400 + (this.pointerLockFalhas - 1) * 700);
+    // espacam ate 2,5 s e o timer de retry NUNCA desiste (antes o
+    // vigia parava na 2a falha e o cursor ficava bugado ate clicar).
+    this.pointerLockRetryEm = Math.max(
+      performance.now() + Math.min(2500, 1400 + (this.pointerLockFalhas - 1) * 400),
+      this.ultimaSaidaEscEm + 1300,
+    );
+    this.agendarRetryPointerLock();
     if (!this.mouseFreeActive) {
       this.mouseFreeActive = true;
       this.atualizarCursorMouse(true);
       this.pushHudSnapshot(true);
     }
+  }
+
+  /** Fila de recaptura: um timer so, sempre no prazo do cooldown.
+   *  Abrir/fechar inventario rapido nao perde o pedido: se ao
+   *  disparar ainda deve capturar, pede; se abriu tela, nao faz nada
+   *  e o fechamento agenda de novo. */
+  private agendarRetryPointerLock() {
+    if (this.pointerLockRetryTimer) window.clearTimeout(this.pointerLockRetryTimer);
+    const atraso = Math.max(60, this.pointerLockRetryEm - performance.now());
+    this.pointerLockRetryTimer = window.setTimeout(() => {
+      this.pointerLockRetryTimer = null;
+      if (this.disposed || this.mousePreso) return;
+      if (this.deveCapturarMouse() && this.mouseFixoDesejado) {
+        this.requestPointerLock(false);
+      }
+    }, atraso);
   }
 
   public requestPointerLock(fromUserGesture = false) {
@@ -3044,6 +3158,20 @@ export class BrasilWorldEngine {
       } catch { /* cai para o caminho web abaixo */ }
     }
     const agora = performance.now();
+    if (agora < this.ultimaSaidaEscEm + 1300) {
+      // Cooldown pos-Esc do Chrome: pedir agora so gera rejeicao e
+      // envenena o estado. Agenda pro fim do cooldown; mouse livre
+      // gira a visao e o cursor continua escondido no intervalo.
+      this.pointerLockIndisponivel = true;
+      this.pointerLockRetryEm = Math.max(this.pointerLockRetryEm, this.ultimaSaidaEscEm + 1300);
+      if (!this.mouseFreeActive) {
+        this.mouseFreeActive = true;
+        this.atualizarCursorMouse(true);
+        this.pushHudSnapshot(true);
+      }
+      this.agendarRetryPointerLock();
+      return;
+    }
     if (!fromUserGesture && this.pointerLockIndisponivel && agora < this.pointerLockRetryEm) {
       // Cooldown automático: mouse livre gira enquanto isso; clique real sempre pode tentar.
       if (!this.mouseFreeActive) {
@@ -3051,6 +3179,7 @@ export class BrasilWorldEngine {
         this.atualizarCursorMouse(true);
         this.pushHudSnapshot(true);
       }
+      this.agendarRetryPointerLock();
       return;
     }
     if (fromUserGesture) {
@@ -3069,6 +3198,7 @@ export class BrasilWorldEngine {
       // Pedido recente demais: agenda em vez de descartar (descartar
       // deixava o fechamento do menu sem captura nenhuma).
       this.pointerLockRetryEm = Math.max(this.pointerLockRetryEm, this.pointerLockPedidoEm + 360);
+      this.agendarRetryPointerLock();
       return;
     }
     const el = this.renderer.domElement as HTMLCanvasElement & {
@@ -3079,6 +3209,7 @@ export class BrasilWorldEngine {
       return;
     }
     this.pointerLockPedidoEm = agora;
+    this.pointerLockPendenteAte = agora + 2000;
     const geracao = ++this.pointerLockGeracao;
     // Se em 900 ms nao prendeu (WebView/emulador falha em silencio),
     // mouse livre + retry agendado. Timer de pedido velho (menu abriu
@@ -3111,11 +3242,20 @@ export class BrasilWorldEngine {
     }
     this.mouseFixoDesejado = false;
     this.saidaMouseProgramaticaAte = performance.now() + 600;
-    // Saída programática (abrir inventário/baú) não sofre cooldown do Esc do Chrome;
-    // limpar bloqueios antigos evita atrasar a recaptura ao fechar o inventário.
-    this.pointerLockIndisponivel = false;
-    this.pointerLockFalhas = 0;
-    this.pointerLockRetryEm = 0;
+    // Saída programática (abrir inventário/baú) não sofre cooldown do
+    // Esc do Chrome; limpar bloqueios antigos evita atrasar a
+    // recaptura ao fechar. MAS o cooldown de um Esc recente fica:
+    // apaga-lo fazia fechar o menu rapido pedir lock dentro do
+    // cooldown, rejeitar e bugar o cursor.
+    this.pointerLockPendenteAte = 0;
+    if (performance.now() > this.ultimaSaidaEscEm + 1300) {
+      this.pointerLockIndisponivel = false;
+      this.pointerLockFalhas = 0;
+      this.pointerLockRetryEm = 0;
+    } else {
+      this.pointerLockIndisponivel = true;
+      this.pointerLockRetryEm = Math.max(this.pointerLockRetryEm, this.ultimaSaidaEscEm + 1300);
+    }
     this.ultimoMouseClient = { x: -1, y: -1 };
     this.nativeMouseWanted = false;
     this.mouseFreeActive = false;
@@ -3134,6 +3274,7 @@ export class BrasilWorldEngine {
     this.pointerLocked = document.pointerLockElement === this.renderer.domElement;
     this.ultimoMouseClient = { x: -1, y: -1 };
     if (this.pointerLocked) {
+      this.pointerLockPendenteAte = 0;
       this.pointerLockIndisponivel = false;
       this.pointerLockFalhas = 0;
       this.pointerLockRetryEm = 0;
@@ -3154,7 +3295,8 @@ export class BrasilWorldEngine {
         performance.now() > this.saidaMouseProgramaticaAte) {
       // Esc soltou o mouse no navegador: abre o menu igual ao
       // Minecraft. Fechar o menu (Jogar) refixa o mouse sozinho.
-      this.pointerLockRetryEm = performance.now() + 1300;
+      this.ultimaSaidaEscEm = performance.now();
+      this.pointerLockRetryEm = this.ultimaSaidaEscEm + 1300;
       this.mouseFixoDesejado = false;
       this.callbacks.onToggleMenu();
     }
@@ -3162,8 +3304,9 @@ export class BrasilWorldEngine {
   };
 
   private onPointerLockError = () => {
-    // Erro de pedido velho/com tela aberta nao mexe em nada; jogando,
-    // agenda retry e cobre com mouse livre (nunca eterno).
+    // Erro atrasado de pedido velho nao envenena o pedido novo:
+    // so conta se ha pedido pendente e ainda nao prendeu.
+    if (this.pointerLocked || performance.now() > this.pointerLockPendenteAte) return;
     this.falhouPointerLock(this.pointerLockGeracao);
   };
 
@@ -3183,18 +3326,11 @@ export class BrasilWorldEngine {
       return;
     }
     const sens = this.sensMouse();
-    if (this.pointerLocked) {
-      // Delta limitado: sem pulo de visão quando o navegador manda um
-      // movementX gigante ao prender/soltar o mouse. Sem movementX
-      // (mouse Bluetooth), vale a diferença do clientX/Y.
-      const { dx, dy } = this.deltaMouse(e);
-      this.yaw -= dx * sens;
-      this.pitch = THREE.MathUtils.clamp(
-        this.pitch - dy * sens,
-        -Math.PI / 2 + 0.05,
-        Math.PI / 2 - 0.05,
-      );
-    } else if (this.isDraggingLook && !this.mouseFreeActive) {
+    if (this.pointerLocked || this.mouseFreeActive) {
+      // Preso ou livre esperando a recaptura (cooldown do Esc /
+      // inventario recem-fechado): mover gira, sem segurar clique.
+      this.girarVisaoMouse(e);
+    } else if (this.isDraggingLook) {
       const dx = e.clientX - this.lastMouseX;
       const dy = e.clientY - this.lastMouseY;
       if (Math.hypot(e.clientX - this.downMouseX, e.clientY - this.downMouseY) > 6) {
@@ -3395,6 +3531,15 @@ export class BrasilWorldEngine {
       return;
     }
 
+    if (codigo === 'F5' && this.enteredWorld) {
+      // F5 troca a visao igual Minecraft, NUNCA recarrega a pagina
+      // no navegador e nao mexe no cursor/captura.
+      e.preventDefault();
+      if (!e.repeat && !this.menuOpen && !this.chatFocused && !this.morto) {
+        this.toggleCameraMode();
+      }
+      return;
+    }
     if (codigo === 'Escape' && this.enteredWorld && !this.morto) {
       e.preventDefault();
       if (this.menuOpen) {
@@ -3440,6 +3585,15 @@ export class BrasilWorldEngine {
       } else if (!this.toggleVehicleInteraction()) {
         this.callbacks.onToggleInventory?.();
       }
+      return;
+    }
+
+    // Tecla L abre/fecha os livros (pedido do Gilberto 18/12):
+    // vale com livro/menu de livro aberto pra fechar; digitando no
+    // chat ja retornou acima, entao nao conflita com a conversa.
+    if (this.codeIs(codigo, 'book') && !e.repeat && this.enteredWorld && !this.morto) {
+      e.preventDefault();
+      this.callbacks.onToggleBook?.();
       return;
     }
 
@@ -6263,6 +6417,7 @@ export class BrasilWorldEngine {
     this.updateChunksAround(this.pos.x, this.pos.z, true);
     this.pos.y = this.getSurfaceY(this.pos.x, this.pos.z) + 0.2;
     this.fallPeakY = this.pos.y;
+    this.garantirPropsMundo();
     this.initShipwrecks();
     this.aplicarPetsSalvos();
     this.repositionPropsOnGround();
@@ -6502,8 +6657,9 @@ export class BrasilWorldEngine {
   }
 
   public toggleCameraMode() {
-    // Ciclo: 1ª pessoa → 2ª pessoa (de frente) → 3ª pessoa (atrás) → 1ª pessoa
-    const order: CameraMode[] = ['first', 'second', 'third'];
+    // Ciclo igual Minecraft (F5, pedido do Gilberto 18/12):
+    // 1ª pessoa → 3ª atrás → 3ª de frente → 1ª pessoa.
+    const order: CameraMode[] = ['first', 'third', 'second'];
     this.cameraMode = order[(order.indexOf(this.cameraMode) + 1) % order.length];
     this.localCharRig.group.visible = this.cameraMode !== 'first' && !this.activeVehicleId;
     this.fpHand.group.visible = this.cameraMode === 'first' && !this.activeVehicleId;

@@ -24,6 +24,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.KeyEvent;
 import android.view.InputDevice;
@@ -80,6 +82,32 @@ public class MainActivity extends Activity {
     // registrava frente e Quebrar/atacar nao chegavam. Desejo continua
     // SIM e cursor escondido; mouse/tecla despausa e recaptura.
     private volatile boolean capturaPausadaToque = false;
+    // CURSOR-INVENTARIO (18/12): vigia nativo de recaptura. Abrir/
+    // fechar o inventario repetido dessincronizava JS e nativo: o
+    // pedido de captura concedido ATRASADO (depois de reabrir o
+    // inventario) prendia o cursor dentro da tela e ninguem soltava;
+    // e se a captura falhava em silencio, so o frame do JS tentava
+    // de novo. Agora: concedeu com tela aberta = solta na hora, e
+    // enquanto o desejo estiver ligado sem captura o vigia tenta
+    // sozinho a cada 700 ms, sem depender do JS.
+    private final Handler vigiaCapturaHandler = new Handler(Looper.getMainLooper());
+    private boolean vigiaCapturaAtivo = false;
+    private final Runnable vigiaCaptura = new Runnable() {
+        @Override public void run() {
+            if (desejoCaptura && !mouseCapturado && !capturaPausadaToque) {
+                aplicarCursorNativo();
+                tentarCapturarMouse();
+                vigiaCapturaHandler.postDelayed(this, 700);
+            } else {
+                vigiaCapturaAtivo = false;
+            }
+        }
+    };
+    private void ligarVigiaCaptura() {
+        if (vigiaCapturaAtivo) return;
+        vigiaCapturaAtivo = true;
+        vigiaCapturaHandler.postDelayed(vigiaCaptura, 700);
+    }
     private float ultimoMouseX = -1;
     private float ultimoMouseY = -1;
     private volatile long diagEventosMouse = 0;
@@ -245,6 +273,7 @@ public class MainActivity extends Activity {
                 if (webView == null) return;
                 if (desejoCaptura && !capturaPausadaToque) {
                     tentarCapturarMouse();
+                    ligarVigiaCaptura();
                 } else {
                     liberarCapturaMouse();
                 }
@@ -261,7 +290,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (webView == null) return;
                 if (capturaPausadaToque) liberarCapturaMouse();
-                else if (desejoCaptura) tentarCapturarMouse();
+                else if (desejoCaptura) { tentarCapturarMouse(); ligarVigiaCaptura(); }
                 aplicarCursorNativo();
             });
             return true;
@@ -352,7 +381,8 @@ public class MainActivity extends Activity {
             desejoCaptura = on;
             runOnUiThread(() -> {
                 aplicarCursorNativo();
-                if (desejoCaptura && !capturaPausadaToque) tentarCapturarMouse();
+                if (desejoCaptura && !capturaPausadaToque) { tentarCapturarMouse(); ligarVigiaCaptura(); }
+                else if (!desejoCaptura) liberarCapturaMouse();
             });
         }
 
@@ -617,7 +647,13 @@ public class MainActivity extends Activity {
      *  de movimento capturado esta nas duas views. */
     private void tentarCapturarMouse() {
         if (webView == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-        if (mouseCapturado || !desejoCaptura || capturaPausadaToque) return;
+        if (!desejoCaptura || capturaPausadaToque) {
+            // Captura velha com tela aberta (inventario/baú/menu):
+            // solta, nunca deixa o cursor preso dentro da tela.
+            if (mouseCapturado) liberarCapturaMouse();
+            return;
+        }
+        if (mouseCapturado) return;
         // Jeito da documentacao do Android (pesquisa 14/12): pointer
         // capture so pega com a hierarquia da view COM FOCO, pedido
         // numa acao do usuario ou no onWindowFocusChanged, na view
@@ -1210,7 +1246,16 @@ public class MainActivity extends Activity {
             if (!hasCapture) mouseEventos.setLength(0);
         }
         aplicarCursorNativo();
+        if (hasCapture && (!desejoCaptura || capturaPausadaToque)) {
+            // Concedeu ATRASADO: o jogador fechou e reabriu o
+            // inventario rapido e a captura do fechamento chegou com
+            // a tela aberta - era o cursor preso/bugado no inventario.
+            liberarCapturaMouse();
+            aplicarCursorNativo();
+            return;
+        }
         if (!hasCapture && desejoCaptura && !capturaPausadaToque && webView != null) {
+            ligarVigiaCaptura();
             for (int delayMs : new int[]{120, 450}) {
                 webView.postDelayed(() -> {
                     if (desejoCaptura && !mouseCapturado && !capturaPausadaToque) {
