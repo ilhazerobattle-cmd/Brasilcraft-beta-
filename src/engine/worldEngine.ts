@@ -9402,12 +9402,12 @@ export class BrasilWorldEngine {
     // otimizacao/sem GPU): o anel normal encolhe pra 3x3 e o meio
     // low poly comeca mais cedo — distancia adapta ao aparelho.
     // Histerese evita ficar remontando quando o nivel oscila.
-    if (this.isSoftwareGl || this.modoOtimizacao || this.autoNivel >= 1) return 1;
+    if (this.isSoftwareGl || this.modoOtimizacao || this.autoNivel >= 1 || this.nivelAparelho === 'fraco') return 1; // fraco: 3x3 normal, resto low poly
     return Math.max(2, Math.min(3, this.chunkRadius - 2));
   }
   private aneisLongeLod(): number {
     if (this.dimension !== 'overworld' || this.servidor) return 0;
-    if (this.isSoftwareGl || this.modoOtimizacao || this.autoNivel >= 2) return 2;
+    if (this.isSoftwareGl || this.modoOtimizacao || this.autoNivel >= 2 || this.nivelAparelho === 'fraco') return 2;
     return this.configRender.graficos === 'alto' ? 4 : 3;
   }
   private lodDesejado(anel: number, atual: number, novo = false): number {
@@ -9474,7 +9474,9 @@ export class BrasilWorldEngine {
             minAnel = Math.min(minAnel, anel);
             maxAnel = Math.max(maxAnel, anel);
           }
-          if (minAnel > raio && maxAnel <= raioTotal + 1) {
+          const temMalhaReal = [[0, 0], [1, 0], [0, 1], [1, 1]].some(
+            ([ox, oz]) => this.chunkMeshes.has(this.chunkKey(bx + ox, bz + oz)));
+          if (minAnel > raio && maxAnel <= raioTotal + 1 && !temMalhaReal) {
             desejados.add(this.chunkKey(bx, bz));
           }
         }
@@ -9743,7 +9745,18 @@ export class BrasilWorldEngine {
     // nenhum frame monta chunk inteiro de uma vez.
     while (performance.now() - start < maxMs) {
       const restante = maxMs - (performance.now() - start);
-      const remesh = this.remeshQueue.values().next().value as ChunkFilaItem | undefined;
+      // Renderizacao LOD sem buraco (18/12): REBAIXAR chunk atras
+      // (normal->low poly) nao pode furar a fila do chunk novo da
+      // frente — era isso que abria buraco/piscada andando: o
+      // orcamento ia pra transicao de tras e a frente esperava.
+      // Edicao/fluido e SUBIR de nivel (low poly->normal ao
+      // aproximar) continuam prioridade; rebaixar so com fila livre.
+      let remesh: ChunkFilaItem | undefined;
+      for (const item of this.remeshQueue.values()) {
+        const atual = this.chunkMeshes.get(this.chunkKey(item.cx, item.cz))?.lod ?? 0;
+        const rebaixando = (item.lodAlvo ?? atual) > atual;
+        if (!rebaixando || this.chunkQueue.length === 0) { remesh = item; break; }
+      }
       if (remesh) {
         if (this.avancarItemFila(remesh, restante, true)) {
           this.remeshQueue.delete(this.chunkKey(remesh.cx, remesh.cz));
@@ -15083,7 +15096,13 @@ export class BrasilWorldEngine {
       }
       this.loopDormindo = false;
       // FPS máximo da Configuração de Renderização (30/60/livre).
-      const fpsMax = this.modoOtimizacao ? 30 : this.configRender.fpsMaximo;
+      // Celular fraco (Moto G9): teto de 30 FPS pra nao esquentar
+      // (Gilberto 18/12) — metade dos frames desenhados, jogo
+      // continua liso igual Minecraft no celular; medio/forte e
+      // PC seguem a escolha da Configuracao.
+      const fpsMax = this.modoOtimizacao || this.nivelAparelho === 'fraco'
+        ? Math.min(30, this.configRender.fpsMaximo > 0 ? this.configRender.fpsMaximo : 30)
+        : this.configRender.fpsMaximo;
       if (fpsMax > 0 && !this.isSoftwareGl) {
         const agoraMs = performance.now();
         if (agoraMs - this.ultimoFrameMs < 1000 / fpsMax - 1) {
@@ -15447,7 +15466,7 @@ export class BrasilWorldEngine {
           : this.modoOtimizacao || this.autoNivel >= 1 ? 2.0 : 2.4) * fatorFrame * fatorAparelho,
       );
       this.processChunkQueue(orcamentoChunk);
-      this.processarLodLonge(2);
+      this.processarLodLonge(this.nivelAparelho === 'fraco' ? 1 : 2); // imagem 2D fatiada: sem pico no fraco
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
       // Em velocidade, bichos/NPCs/mobs atualizam em frames
