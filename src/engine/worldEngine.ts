@@ -36,6 +36,7 @@ import {
   ehCabecaPistao,
   ehCacto,
   ehFunil,
+  ehGeloQuebradico,
   vetorFunil,
   tamanhoDaPilha,
   ehTocha,
@@ -124,6 +125,8 @@ import {
   PIRAMIDE_FARAO,
   PANTANAL_BRASILEIRO,
   BAU_CACHOEIRA_PANTANAL,
+  BAU_GRUTA_GELADA,
+  GRUTA_GELADA,
   WORLD_Y_MIN,
 } from './noise.ts';
 import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, JACARE_SPAWNS, type NpcProfile } from './npcs.ts';
@@ -906,6 +909,10 @@ export class BrasilWorldEngine {
   private yaw = 0;
   private pitch = -0.06;
   private onGround = false;
+  // Gruta Gelada: gelo quebradico sob os pes — parado em cima o
+  // gelo racha em 2 estagios e quebra; saiu de cima, recongela.
+  private geloSobPes: { x: number; y: number; z: number; tempo: number } | null = null;
+  private gelosRachados = new Map<string, number>();
   // Agachar (botão no celular, C/Ctrl no PC, B no controle): anda devagar,
   // olho mais baixo, pose agachada e NÃO cai da borda — dá para ir até a
   // pontinha e colocar bloco do lado fazendo pontezinha, igual Minecraft.
@@ -4079,6 +4086,10 @@ export class BrasilWorldEngine {
         (x >= 28 && x <= 52 && z >= -20 && z <= -2) ||
         (x >= -39 && x <= -37 && z >= 25 && z <= 26)
       )) return false;
+      // Lago gelado da Gruta Gelada: a agua embaixo do gelo
+      // quebradico fica (excecao da caverna seca, e o lago da gruta).
+      if (y === GRUTA_GELADA.y - 1 && Math.abs(x - GRUTA_GELADA.x) <= 7 &&
+          Math.abs(z - GRUTA_GELADA.z) <= 6) return false;
       const h = getTerrainHeight(x, z);
       if (y > h) return false; // superfície: rio/mar/lagoa/balde no chão
       // Buraco ABERTO AO CÉU recebe água em qualquer altura, igual ao
@@ -5892,6 +5903,7 @@ export class BrasilWorldEngine {
     if (Math.hypot(x - CIDADE_FANTASMA.x, z - CIDADE_FANTASMA.z) < 34) return;
     if (Math.hypot(x - PIRAMIDE_FARAO.x, z - PIRAMIDE_FARAO.z) < 30) return;
     if (x === BAU_CACHOEIRA_PANTANAL.x && y === BAU_CACHOEIRA_PANTANAL.y && z === BAU_CACHOEIRA_PANTANAL.z) return;
+    if (x === BAU_GRUTA_GELADA.x && y === BAU_GRUTA_GELADA.y && z === BAU_GRUTA_GELADA.z) return;
     const chave = `brasilcraft_loot_baus_${this.worldId}`;
     let semeados: string[] = [];
     try {
@@ -5992,6 +6004,38 @@ export class BrasilWorldEngine {
     this.callbacks.onPlayerStatusMsg?.('🌟 TESOUROS DAS CACHOEIRAS! Coroa das Cachoeiras, Cetro das Cachoeiras, Vara Lendária de Pesca, Poção da Vida Divina e Cristal da Cachoeira — lendários, não dá pra craftar!');
   }
 
+
+  /** Bau escondido da Gruta Gelada (18/12): recompensa de
+   *  exploracao — cristais de gelo, gemas e moedas, uma vez por
+   *  mundo. */
+  private semearLootBauGrutaGelada(bauKey: string): void {
+    const partes = bauKey.split(':');
+    if (partes[0] !== 'overworld' || !partes[1]) return;
+    const [x, y, z] = partes[1].split(',').map(Number);
+    if (x !== BAU_GRUTA_GELADA.x || y !== BAU_GRUTA_GELADA.y || z !== BAU_GRUTA_GELADA.z) return;
+    const chave = `brasilcraft_bau_gruta_gelada_${this.worldId}`;
+    let semeados: string[] = [];
+    try {
+      const raw = localStorage.getItem(chave);
+      if (raw) semeados = JSON.parse(raw) as string[];
+    } catch { /* segue */ }
+    if (semeados.includes(bauKey)) return;
+    semeados.push(bauKey);
+    try { localStorage.setItem(chave, JSON.stringify(semeados)); } catch { /* cheio */ }
+    const atual = { ...(this.bausGuardados.get(bauKey) || {}) };
+    const por = (id: number, qtd: number) => { atual[id] = (atual[id] || 0) + qtd; };
+    por(ITEM_IDS.CRISTAL_GELO, 6);
+    por(BLOCK_IDS.GELO_QUEBRADICO, 8);
+    por(ITEM_IDS.DIAMOND, 3);
+    por(ITEM_IDS.EMERALD, 4);
+    por(ITEM_IDS.AGUA_MARINHA, 3);
+    por(ITEM_IDS.GOLD_COIN, 120);
+    por(ITEM_IDS.MACA_DOURADA, 2);
+    por(ITEM_IDS.POCAO_CURAR, 2);
+    this.bausGuardados.set(bauKey, atual);
+    this.salvarBaus();
+    this.callbacks.onPlayerStatusMsg?.('❄️ Baú escondido da Gruta Gelada! Cristais de Gelo, gemas e moedas de ouro!');
+  }
 
   /**
    * Tesouros das Cachoeiras em uso (foto do Gilberto 17/12):
@@ -6170,6 +6214,7 @@ export class BrasilWorldEngine {
     if (!this.tentarAbrirBauGuardiao(bauKey)) return;
     if (!this.tentarAbrirTumbaFarao(bauKey)) return;
     this.semearLootBauCachoeira(bauKey);
+    this.semearLootBauGrutaGelada(bauKey);
     this.semearLootGeralBaus(bauKey);
     this.semearLootPiramide(bauKey);
     this.semearLootPirataCristal(bauKey);
@@ -15398,6 +15443,8 @@ export class BrasilWorldEngine {
       } else {
         this.lavaBurnTimer = 0;
       }
+      // Gruta Gelada: gelo quebradico sob os pes (parado racha).
+      if (!this.menuOpen) this.atualizarGeloQuebradico(dt);
       // Addon Sobrevivência no Oceano: sede + pescaria (sem addon, nada).
       if (!this.menuOpen) this.tickAddonOceano(dt);
       if (this.pescariaLendaria && this.pescariaAte > 0 && performance.now() >= this.pescariaAte) {
@@ -19902,6 +19949,60 @@ export class BrasilWorldEngine {
       this.camera.position.lerp(alvo, 1 - Math.exp(-30 * dt));
     }
     this.camera.lookAt(eyeX, eyeY - 0.22, eyeZ);
+  }
+
+
+  /** Gelo quebradico da Gruta Gelada: ficar PARADO em cima faz o
+   *  gelo rachar (estagio 1 ~0,9 s, estagio 2 ~1,8 s com aviso) e
+   *  quebrar (~2,7 s), caindo na agua gelada embaixo. Andando ou
+   *  pulando nao racha; saiu de cima, o gelo recongela em ~6 s. */
+  private atualizarGeloQuebradico(dt: number) {
+    // Recongelamento dos gelos rachados sem ninguem em cima.
+    if (this.gelosRachados.size > 0) {
+      for (const [chave, resta] of [...this.gelosRachados]) {
+        const novo = resta - dt;
+        if (novo > 0) { this.gelosRachados.set(chave, novo); continue; }
+        this.gelosRachados.delete(chave);
+        const [x, y, z] = chave.split(',').map(Number);
+        const atual = this.getBlockAt(x, y, z);
+        if (atual === BLOCK_IDS.GELO_RACHADO_1 || atual === BLOCK_IDS.GELO_RACHADO_2) {
+          this.setBlockLocal(x, y, z, BLOCK_IDS.GELO_QUEBRADICO);
+        }
+      }
+    }
+    if (this.morto || this.isFlying || this.activeVehicleId || !this.onGround) {
+      this.geloSobPes = null;
+      return;
+    }
+    const bx = Math.floor(this.pos.x);
+    const by = Math.floor(this.pos.y - 0.1);
+    const bz = Math.floor(this.pos.z);
+    const bloco = this.getBlockAt(bx, by, bz);
+    const parado = Math.hypot(this.vel.x, this.vel.z) < 0.9;
+    if (!ehGeloQuebradico(bloco) || !parado) {
+      this.geloSobPes = null;
+      return;
+    }
+    if (!this.geloSobPes || this.geloSobPes.x !== bx || this.geloSobPes.y !== by || this.geloSobPes.z !== bz) {
+      this.geloSobPes = { x: bx, y: by, z: bz, tempo: 0 };
+    }
+    this.geloSobPes.tempo += dt;
+    const t = this.geloSobPes.tempo;
+    const chave = `${bx},${by},${bz}`;
+    if (t >= 2.7) {
+      this.gelosRachados.delete(chave);
+      this.geloSobPes = null;
+      this.setBlockLocal(bx, by, bz, BLOCK_IDS.AIR);
+      soundEngine.playSplash();
+      this.callbacks.onPlayerStatusMsg?.('🧊 O gelo quebrou! Você caiu na água gelada da gruta!');
+    } else if (t >= 1.8 && bloco !== BLOCK_IDS.GELO_RACHADO_2) {
+      this.setBlockLocal(bx, by, bz, BLOCK_IDS.GELO_RACHADO_2);
+      this.gelosRachados.set(chave, 6);
+      this.callbacks.onPlayerStatusMsg?.('🧊 O gelo está rachando! Sai de cima!');
+    } else if (t >= 0.9 && bloco === BLOCK_IDS.GELO_QUEBRADICO) {
+      this.setBlockLocal(bx, by, bz, BLOCK_IDS.GELO_RACHADO_1);
+      this.gelosRachados.set(chave, 6);
+    }
   }
 
   private updateFootPlayer(dt: number, elapsed: number, atualizarCamera = true, dtFrame?: number) {

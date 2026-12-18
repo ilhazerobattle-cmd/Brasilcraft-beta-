@@ -66,6 +66,12 @@ export const PANTANAL_BRASILEIRO = { x: 1750, z: 1350, raio: 330 } as const;
 // pedra com queda d'agua e, ESCONDIDO atras da cortina de agua,
 // um bau bem raro com o tesouro escondido.
 export const BAU_CACHOEIRA_PANTANAL = { x: 1870, y: 16, z: 1253 } as const;
+// Gruta Gelada (18/12): gruta original na montanha a oeste do
+// Mirante da Serra (plato y=34). Entrada virada pro mirante,
+// lago de gelo quebradico dentro, cristais de gelo nas paredes
+// e bau escondido no fundo. Bau em BAU_GRUTA_GELADA.
+export const GRUTA_GELADA = { x: -21, y: 34, z: 129, entradaX: -9 } as const;
+export const BAU_GRUTA_GELADA = { x: -28, y: 35, z: 122 } as const;
 export const VOLCANO_CENTER = { x: -170, z: 150 };
 export const VOLCANO_RADIUS = 30;
 export const VOLCANO_PEAK_Y = 48;
@@ -3344,6 +3350,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
   stampBausGuardiao(blocks, cx, cz);
   stampPiramideFarao(blocks, cx, cz);
   stampIgluPoloNorte(blocks, cx, cz);
+  stampGrutaGelada(blocks, cx, cz);
   stampPalafitasPantanal(blocks, cx, cz);
   stampCachoeiraPantanal(blocks, cx, cz);
 
@@ -4689,6 +4696,116 @@ function stampIgluPoloNorte(blocks: Uint16Array, cx: number, cz: number) {
   S(px + 2, baseY + 1, pz - 1, BLOCK_IDS.BED_CABECEIRA);
 }
 
+/** Gruta Gelada (18/12): gruta original escavada na montanha a
+ *  oeste do Mirante da Serra. A montanha e reconstruida por cima
+ *  (neve/pedra clara) pra gruta existir igual em qualquer semente,
+ *  sem apagar o mundo salvo (so a geracao do chunk muda; edicao
+ *  do jogador continua por cima). Interior claro: lampioes e
+ *  cristais luminosos, lago de gelo quebradico com agua gelada
+ *  embaixo, cristais de gelo coletaveis e bau escondido no fundo
+ *  noroeste, atras dos cristais. */
+function stampGrutaGelada(blocks: Uint16Array, cx: number, cz: number) {
+  const gx = GRUTA_GELADA.x, gz = GRUTA_GELADA.z, gy = GRUTA_GELADA.y;
+  if (cx * CHUNK_SIZE > gx + 16 || cx * CHUNK_SIZE + CHUNK_SIZE < gx - 14 ||
+      cz * CHUNK_SIZE > gz + 14 || cz * CHUNK_SIZE + CHUNK_SIZE < gz - 14) return;
+  const S = (x: number, y: number, z: number, id: BlockId) => setLocal(blocks, cx, cz, x, y, z, id);
+  // 1) Montanha da gruta: massa de pedra clara com capa de neve,
+  //    mais alta no fundo (oeste) e descendo pra entrada (leste).
+  for (let x = gx - 12; x <= gx + 12; x++) {
+    for (let z = gz - 11; z <= gz + 11; z++) {
+      const dx = (x - gx) / 12, dz = (z - gz) / 11;
+      const d = dx * dx + dz * dz;
+      if (d > 1) continue;
+      const altura = Math.round(gy + 3 + (1 - d) * 8 + Math.max(0, gx - x) * 0.35);
+      for (let y = gy - 3; y <= altura; y++) {
+        S(x, y, z, y >= altura - 1 ? BLOCK_IDS.SNOW_PEAK : BLOCK_IDS.PEDRA_CLARA);
+      }
+    }
+  }
+  // 2) Salao principal oco: elipse x -28..-14, z 123..135,
+  //    chao y=34, teto abobadado ate y=40.
+  for (let x = gx - 8; x <= gx + 7; x++) {
+    for (let z = gz - 6; z <= gz + 6; z++) {
+      const dx = (x - (gx - 1)) / 7.5, dz = (z - gz) / 6;
+      const d = dx * dx + dz * dz;
+      if (d > 1) continue;
+      const teto = gy + 3 + Math.round((1 - d) * 3);
+      for (let y = gy + 1; y <= teto; y++) S(x, y, z, BLOCK_IDS.AIR);
+      // Chao: borda de neve/pedra, lago de gelo quebradico no meio.
+      const noLago = x >= gx - 5 && x <= gx + 3 && z >= gz - 4 && z <= gz + 4 &&
+        Math.hypot((x - (gx - 1)) / 4.5, (z - gz) / 4) <= 1;
+      S(x, gy, z, noLago ? BLOCK_IDS.GELO_QUEBRADICO
+        : ((x + z) % 3 === 0 ? BLOCK_IDS.SNOW_PEAK : BLOCK_IDS.PEDRA_CLARA));
+      // Embaixo do lago: agua gelada rasa com fundo de pedra —
+      // quebrou o gelo, cai na agua e sai pelos degraus de neve.
+      if (noLago) {
+        S(x, gy - 1, z, BLOCK_IDS.WATER);
+        S(x, gy - 2, z, BLOCK_IDS.PEDRA_CLARA);
+        S(x, gy - 3, z, BLOCK_IDS.STONE);
+      }
+    }
+  }
+  // Degraus de neve pra sair da agua do lago (leste e oeste).
+  S(gx + 4, gy - 1, gz, BLOCK_IDS.SNOW_PEAK);
+  S(gx - 6, gy - 1, gz, BLOCK_IDS.SNOW_PEAK);
+  // 3) Tunel de entrada pro Mirante (leste), desviado pro SUL da
+  //    casinha do mirante (que fica em x -8..-3, z 126..130 e
+  //    tampava a boca): abertura 3x3 em z 133..135 com arco de
+  //    neve e cristais dos lados, chao no nivel do plato.
+  for (let x = gx + 3; x <= gx + 13; x++) {
+    for (let z = gz + 4; z <= gz + 6; z++) {
+      S(x, gy, z, BLOCK_IDS.SNOW_PEAK);
+      for (let y = gy + 1; y <= gy + 3; y++) S(x, y, z, BLOCK_IDS.AIR);
+      S(x, gy + 4, z, BLOCK_IDS.SNOW_PEAK);
+    }
+    for (const z of [gz + 3, gz + 7]) {
+      for (let y = gy + 1; y <= gy + 3; y++) S(x, y, z, BLOCK_IDS.PEDRA_CLARA);
+    }
+  }
+  // Boca da gruta bem marcada: dois cristais grandes + lampiao.
+  S(gx + 12, gy + 1, gz + 2, BLOCK_IDS.CRISTAL_GELO_BLOCO);
+  S(gx + 12, gy + 2, gz + 2, BLOCK_IDS.CRISTAL_GELO_BLOCO);
+  S(gx + 12, gy + 1, gz + 8, BLOCK_IDS.CRISTAL_GELO_BLOCO);
+  S(gx + 12, gy + 2, gz + 8, BLOCK_IDS.CRISTAL_GELO_BLOCO);
+  S(gx + 11, gy + 4, gz + 5, BLOCK_IDS.LANTERN);
+  // 4) Cristais de gelo coletaveis nas paredes/chao do salao e
+  //    estalactites de gelo no teto (visual claro, original).
+  const cristais: [number, number, number][] = [
+    [gx - 7, gy + 1, gz - 4], [gx - 7, gy + 2, gz - 4],
+    [gx - 6, gy + 1, gz + 5], [gx + 5, gy + 1, gz - 5],
+    [gx + 5, gy + 1, gz + 5], [gx - 2, gy + 1, gz - 6],
+    [gx - 2, gy + 1, gz + 6], [gx + 6, gy + 1, gz - 3],
+    [gx + 6, gy + 1, gz + 3], [gx - 8, gy + 1, gz + 2],
+  ];
+  for (const [x, y, z] of cristais) S(x, y, z, BLOCK_IDS.CRISTAL_GELO_BLOCO);
+  for (const [x, z] of [[gx - 4, gz - 3], [gx, gz + 3], [gx + 3, gz - 2], [gx - 6, gz + 1]] as const) {
+    S(x, gy + 5, z, BLOCK_IDS.ESTALACTITE);
+  }
+  // Luz clara dentro: lampioes pendurados + cristal luminoso.
+  S(gx - 1, gy + 6, gz, BLOCK_IDS.LANTERN);
+  S(gx + 5, gy + 5, gz, BLOCK_IDS.LANTERN);
+  S(gx - 6, gy + 5, gz, BLOCK_IDS.LANTERN);
+  S(gx - 7, gy + 1, gz + 4, BLOCK_IDS.CRISTAL_LUMINOSO);
+  S(gx + 6, gy + 1, gz - 5, BLOCK_IDS.CRISTAL_LUMINOSO);
+  // 5) Bau escondido: nicho no fundo noroeste, atras de cristais
+  //    (passagem estreita entre os cristais e a parede).
+  for (let x = gx - 9; x <= gx - 7; x++) {
+    for (let z = gz - 8; z <= gz - 6; z++) {
+      S(x, gy, z, BLOCK_IDS.SNOW_PEAK);
+      for (let y = gy + 1; y <= gy + 3; y++) S(x, y, z, BLOCK_IDS.AIR);
+      S(x, gy + 4, z, BLOCK_IDS.PEDRA_CLARA);
+    }
+  }
+  // Passagem do salao pro nicho (1 de largura, atras dos cristais).
+  for (let y = gy + 1; y <= gy + 2; y++) {
+    S(gx - 7, y, gz - 6, BLOCK_IDS.AIR);
+    S(gx - 8, y, gz - 6, BLOCK_IDS.AIR);
+  }
+  S(BAU_GRUTA_GELADA.x, BAU_GRUTA_GELADA.y, BAU_GRUTA_GELADA.z, BLOCK_IDS.CHEST);
+  S(gx - 9, gy + 1, gz - 8, BLOCK_IDS.CRISTAL_GELO_BLOCO);
+  S(gx - 9, gy + 3, gz - 7, BLOCK_IDS.LANTERN);
+}
+
 export const TELEPORT_LOCATIONS = [
   { name: 'Vila Brasilis', x: 2, z: 2, desc: 'Praça central e casinhas' },
   { name: 'Capital do Brasil', x: 0, z: -128, desc: 'Cidade grande com castelo, rei e cidadãos ao norte' },
@@ -4702,6 +4819,7 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Vila do Deserto', x: -292, z: -16, desc: 'Vila de arenito no deserto: poço, ferreiro, loja e aldeões do deserto' },
   { name: 'Pirâmide do Faraó', x: -820, z: -434, desc: 'Pirâmide grande sozinha no Deserto Sem Fim, longe das vilas: múmias, Faraó Supremo e a Tumba Secreta — missão!' },
   { name: 'Mirante da Serra', x: 2, z: 122, desc: 'Montanhas nevadas e araucárias' },
+  { name: 'Gruta Gelada', x: -6, z: 134, desc: 'Gruta de gelo na montanha ao lado do Mirante: lago de gelo que racha se ficar parado, cristais de gelo e baú escondido' },
   { name: 'Pântano do Jacaré', x: 195, z: 175, desc: 'Pântano alagado com jacarés e capivaras' },
   { name: 'Vulcão do Sertão', x: -170, z: 150, desc: 'Bioma vulcânico: Baú Guardião de Lava no santuário ao pé do vulcão (leste)' },
   { name: 'Mina Abandonada', x: -50, z: 52, desc: 'Galeria subterrânea com minérios novos do Brasil' },

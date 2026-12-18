@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "tela-preta-mundo · 18/12",
-  "novidades": "🖤 TELA PRETA AO CRIAR MUNDO ARRUMADA (18/12)\n\n• Criar/entrar no mundo no navegador não congela mais na tela preta: os bichos, NPCs e props do mapa agora nascem aos poucos depois que o mundo já apareceu, em vez de tudo de uma vez travando a entrada.\n• Se algo falhar ao abrir o mundo, o jogo volta pro lobby avisando em vez de ficar preto sem saída — teu save não é apagado.\n• Mantido: aranha na mina, mobs na caverna, Vultrox, spawner, funil, bambu, mob só de perto, Bed Wars/One Block, LOD leve, cursor, F5, tecla L e atualização manual.\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'tela-preta-mundo · 18/12' em Configurações.",
-  "versionCode": 2026121282,
-  "versionName": "tela-preta-mundo"
+  "marca": "gruta-gelada · 18/12",
+  "novidades": "❄️ GRUTA GELADA NA MONTANHA (18/12)\n\n• Gruta nova ao lado do Mirante da Serra (Viajar Rápido → Gruta Gelada): entrada na montanha, salão claro de gelo com lampiões.\n• Lago de gelo quebradiço: ficar PARADO em cima faz o gelo rachar e quebrar — cai na água gelada! Andando não racha, e o gelo recongela depois.\n• Cristais de Gelo coletáveis nas paredes (quebra e vai pra mochila) e baú escondido no fundo com cristais, gemas e moedas.\n• Mantido: tela preta arrumada, aranha na mina, Vultrox, spawner, funil, bambu, cursor, F5, tecla L e atualização manual.\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'gruta-gelada · 18/12' em Configurações.",
+  "versionCode": 2026121283,
+  "versionName": "gruta-gelada"
 }

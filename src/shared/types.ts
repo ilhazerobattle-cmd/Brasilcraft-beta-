@@ -270,7 +270,20 @@ export const BLOCK_IDS = {
   // Bau escondido da cachoeira do Pantanal: bloco bem diferente,
   // exclusivo, nao craftavel (so achando o bau raro).
   BLOCO_CRISTAL_PANTANAL: 676,
+  // Gruta Gelada (18/12): gelo quebradico do lago da gruta na
+  // montanha — ficar PARADO em cima racha em 2 estagios visiveis
+  // e quebra (cai na agua gelada embaixo); fora dele, recongela.
+  // Cristal de gelo coletavel nas paredes da gruta.
+  GELO_QUEBRADICO: 683,
+  GELO_RACHADO_1: 684,
+  GELO_RACHADO_2: 685,
+  CRISTAL_GELO_BLOCO: 686,
 } as const;
+
+/** Gelo da Gruta Gelada (inteiro ou rachado)? */
+export function ehGeloQuebradico(id: number): boolean {
+  return id >= BLOCK_IDS.GELO_QUEBRADICO && id <= BLOCK_IDS.GELO_RACHADO_2;
+}
 
 /** Funil colocado (qualquer direcao)? */
 export function ehFunil(id: number): boolean {
@@ -768,6 +781,9 @@ export const ITEM_IDS = {
   // Drop do Guarda-Chuva do Brejo (mob do Pantanal, foto do
   // Gilberto 17/12): lama com raio, usada pra deixar lento.
   LAMA_CONDUTORA: 682,
+  // Cristal de Gelo da Gruta Gelada (18/12): coletado quebrando os
+  // cristais da gruta; material raro de exploracao.
+  CRISTAL_GELO: 687,
 } as const;
 
 export const ITENS_TELHADO = [
@@ -2200,6 +2216,10 @@ ITEM_DEFS[ITEM_IDS.LAMA_CONDUTORA] = {
   id: ITEM_IDS.LAMA_CONDUTORA, name: 'Lama Condutora', kind: 'material', tier: 5,
   miningSpeed: 1, placeable: false, previewColor: '#6b4423', accentColor: '#facc15',
 };
+ITEM_DEFS[ITEM_IDS.CRISTAL_GELO] = {
+  id: ITEM_IDS.CRISTAL_GELO, name: 'Cristal de Gelo', kind: 'material', tier: 5,
+  miningSpeed: 1, placeable: false, previewColor: '#a5f3fc', accentColor: '#0284c7',
+};
 ITEM_DEFS[ITEM_IDS.VARA_PESCA] = {
   id: ITEM_IDS.VARA_PESCA, name: 'Vara de Pesca', kind: 'material', tier: 0,
   miningSpeed: 1, placeable: false, previewColor: '#92400e', accentColor: '#38bdf8',
@@ -2516,6 +2536,12 @@ BLOCK_MINING[BLOCK_IDS.BAMBU_GRANDE] = { hardness: 0.15, preferredTool: 'any', m
 BLOCK_MINING[BLOCK_IDS.FLOR_CAMPO] = { hardness: 0.1, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.FLOR_CAMPO };
 BLOCK_MINING[BLOCK_IDS.FLOR_PANTANAL] = { hardness: 0.1, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.FLOR_PANTANAL };
 BLOCK_MINING[BLOCK_IDS.BLOCO_CRISTAL_PANTANAL] = { hardness: 1.4, preferredTool: 'pickaxe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.BLOCO_CRISTAL_PANTANAL };
+// Gruta Gelada: gelo quebra na mao/picareta e devolve o gelo
+// inteiro; cristal de gelo dropa o item Cristal de Gelo.
+for (const id of [BLOCK_IDS.GELO_QUEBRADICO, BLOCK_IDS.GELO_RACHADO_1, BLOCK_IDS.GELO_RACHADO_2]) {
+  BLOCK_MINING[id] = { hardness: 0.5, preferredTool: 'pickaxe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.GELO_QUEBRADICO };
+}
+BLOCK_MINING[BLOCK_IDS.CRISTAL_GELO_BLOCO] = { hardness: 0.9, preferredTool: 'pickaxe', minPickaxeTier: 0, dropItemId: ITEM_IDS.CRISTAL_GELO };
 BLOCK_MINING[BLOCK_IDS.GRAMA_FLORIDA] = { hardness: 0.55, preferredTool: 'shovel', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.ARENITO] = { hardness: 0.9, preferredTool: 'pickaxe', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.TERRA_RACHADA] = { hardness: 0.55, preferredTool: 'shovel', minPickaxeTier: 0 };
@@ -3265,6 +3291,10 @@ for (const crop of CROPS) {
     [BLOCK_IDS.FLOR_PANTANAL, 'Flor-do-Pantanal', true, false, '#f9a8d4', '#ec4899'],
     [BLOCK_IDS.TABUA_PANTANAL, 'Tábuas do Pantanal', false, true, '#a9713a', '#7c4f22'],
     [BLOCK_IDS.BLOCO_CRISTAL_PANTANAL, 'Bloco de Cristal do Pantanal', false, true, '#14b8a6', '#f472b6'],
+    [BLOCK_IDS.GELO_QUEBRADICO, 'Gelo Quebradiço', true, true, '#bae6fd', '#38bdf8'],
+    [BLOCK_IDS.GELO_RACHADO_1, 'Gelo Rachado', true, true, '#a5d8f5', '#0284c7'],
+    [BLOCK_IDS.GELO_RACHADO_2, 'Gelo Quase Quebrando', true, true, '#93c5fd', '#1d4ed8'],
+    [BLOCK_IDS.CRISTAL_GELO_BLOCO, 'Cristal de Gelo', true, true, '#cffafe', '#0891b2'],
   ];
   for (const [id, name, transparent, solid, previewColor, accentColor] of novos) {
     BLOCK_DEFS[id] = {
@@ -3534,6 +3564,8 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.FLOR_PANTANAL,
   BLOCK_IDS.TABUA_PANTANAL,
   BLOCK_IDS.BLOCO_CRISTAL_PANTANAL,
+  BLOCK_IDS.GELO_QUEBRADICO,
+  BLOCK_IDS.CRISTAL_GELO_BLOCO,
 ];
 
 export type WeatherKind = 'sol' | 'chuva' | 'tempestade';

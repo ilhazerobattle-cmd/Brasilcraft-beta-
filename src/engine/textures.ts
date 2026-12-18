@@ -231,6 +231,9 @@ export const TILE_INDEX = {
   // Pantanal Brasileiro: madeira exclusiva, folha e flor.
   LOG_PANTANAL_LADO: 204, LOG_PANTANAL_TOPO: 205, FOLHA_PANTANAL: 206,
   FLOR_PANTANAL: 207, TABUA_PANTANAL: 208, BLOCO_CRISTAL_PANTANAL: 209,
+  // Gruta Gelada: gelo inteiro, 2 estagios de rachadura e cristal.
+  GELO_QUEBRADICO: 210, GELO_RACHADO_1: 211, GELO_RACHADO_2: 212,
+  CRISTAL_GELO: 213,
 } as const;
 
 export const TELHADO_TILES = {
@@ -293,6 +296,10 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
   if (blockId === BLOCK_IDS.FLOR_PANTANAL) return TILE_INDEX.FLOR_PANTANAL;
   if (blockId === BLOCK_IDS.TABUA_PANTANAL) return TILE_INDEX.TABUA_PANTANAL;
   if (blockId === BLOCK_IDS.BLOCO_CRISTAL_PANTANAL) return TILE_INDEX.BLOCO_CRISTAL_PANTANAL;
+  if (blockId === BLOCK_IDS.GELO_QUEBRADICO) return TILE_INDEX.GELO_QUEBRADICO;
+  if (blockId === BLOCK_IDS.GELO_RACHADO_1) return TILE_INDEX.GELO_RACHADO_1;
+  if (blockId === BLOCK_IDS.GELO_RACHADO_2) return TILE_INDEX.GELO_RACHADO_2;
+  if (blockId === BLOCK_IDS.CRISTAL_GELO_BLOCO) return TILE_INDEX.CRISTAL_GELO;
   if (ehPistao(blockId) || ehCabecaPistao(blockId)) {
     const grudento = infoPistao(blockId)?.grudento ??
       blockId >= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N;
@@ -2470,6 +2477,41 @@ export function createWorldMaterials(
     const r = noiseByte(x, y, 446);
     if (r > 0.9) return '#ccfbf1';
     return r > 0.55 ? '#14b8a6' : '#0f766e';
+  });
+  // Gruta Gelada: gelo azul-claro brilhante; rachaduras brancas/
+  // azuis-escuras crescendo nos estagios 1 e 2 (aviso visual).
+  const geloBase = (x: number, y: number, seed: number) => {
+    const r = noiseByte(x, y, seed);
+    if (r > 0.92) return '#f0f9ff';
+    if (r > 0.75) return '#bae6fd';
+    return r > 0.4 ? '#7dd3fc' : '#38bdf8';
+  };
+  drawTile(ctx, TILE_INDEX.GELO_QUEBRADICO, (x, y) => {
+    if ((x + y * 3) % 11 === 0) return '#e0f2fe';
+    return geloBase(x, y, 447);
+  });
+  const rachadura = (x: number, y: number, forte: boolean) => {
+    const d1 = Math.abs(x - y);
+    const d2 = Math.abs(x + y - 15);
+    const d3 = Math.abs(x - 7);
+    if (d1 === 0 || d2 === 0) return forte ? '#1e3a8a' : '#0369a1';
+    if (forte && (d1 === 1 || d2 === 1 || d3 === 0 || Math.abs(y - 8) === 0)) return '#0284c7';
+    if (!forte && d3 === 0 && y > 3 && y < 12) return '#0284c7';
+    return geloBase(x, y, 448);
+  };
+  drawTile(ctx, TILE_INDEX.GELO_RACHADO_1, (x, y) => rachadura(x, y, false));
+  drawTile(ctx, TILE_INDEX.GELO_RACHADO_2, (x, y) => rachadura(x, y, true));
+  // Cristal de gelo: pontas ciano/brancas saindo da pedra clara.
+  drawTile(ctx, TILE_INDEX.CRISTAL_GELO, (x, y) => {
+    const pontas = [2, 6, 10, 13];
+    for (const px of pontas) {
+      const topo = 2 + ((px * 7) % 5);
+      if (Math.abs(x - px) <= (y - topo) / 3 && y >= topo) {
+        return x === px ? '#ffffff' : (x < px ? '#a5f3fc' : '#22d3ee');
+      }
+    }
+    const r = noiseByte(x, y, 449);
+    return r > 0.6 ? '#e2e8f0' : '#cbd5e1';
   });
   drawTile(ctx, TILE_INDEX.GRAMA_FLORIDA_LADO, (x, y) => {
     if (y <= 3) return noiseByte(x, y, 437) > 0.85 ? '#f472b6' : '#63b845';
