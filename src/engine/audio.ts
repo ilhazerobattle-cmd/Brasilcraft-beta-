@@ -498,6 +498,24 @@ class SoundEngine {
     osc.stop(now + 0.05);
   }
 
+  /** Clique de botao igual Minecraft: blip seco e curtinho. */
+  public playUiClick() {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(740, now);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.045);
+    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.055);
+  }
+
   public playPickup() {
     const ctx = this.ensureCtx();
     if (!ctx) return;

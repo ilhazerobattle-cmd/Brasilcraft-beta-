@@ -29,8 +29,14 @@ export function SkinPreview({ skin, name, armor, compact = false, bare = false }
     const el = mountRef.current;
     if (!el) return;
 
-    let isSoft = false;
+    // CLIQUE-MINECRAFT (18/12): no lobby (compact+bare) o personagem
+    // e uma FOTO 3D parada: renderiza poucos frames e para. Antes
+    // era um segundo WebGL animando a 20fps disputando GPU/CPU com
+    // o toque nos botoes. Na tela de Skin (nao-compact) anima igual.
+    const fotoLobby = compact && bare;
+    let isSoft = fotoLobby;
     try {
+      if (fotoLobby) throw new Error('lobby');
       const gl = document.createElement('canvas').getContext('webgl2');
       if (!gl) isSoft = true;
       else {
@@ -44,7 +50,7 @@ export function SkinPreview({ skin, name, armor, compact = false, bare = false }
       isSoft = true;
     }
 
-    const renderer = new THREE.WebGLRenderer({ antialias: !isSoft, alpha: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: !isSoft && !compact, alpha: true, powerPreference: 'low-power' });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setPixelRatio(isSoft || compact ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(w, h);
@@ -79,8 +85,11 @@ export function SkinPreview({ skin, name, armor, compact = false, bare = false }
     let disposed = false;
     const clock = new THREE.Clock();
 
+    let framesFoto = 0;
     const tick = () => {
       if (disposed) return;
+      if (fotoLobby && framesFoto >= 4) return; // foto pronta: para de vez
+      framesFoto++;
       const elapsed = clock.elapsedTime;
       clock.getDelta();
       rig.group.rotation.y = Math.sin(elapsed * 0.75) * 0.65;
@@ -89,9 +98,7 @@ export function SkinPreview({ skin, name, armor, compact = false, bare = false }
       if (isSoft) {
         frameId = window.setTimeout(tick, 90);
       } else if (compact) {
-        // Lobby: ~20fps basta pro personagem balancar e nao rouba
-        // CPU/GPU do toque nos botoes (demora pra clicar, 17/12).
-        frameId = window.setTimeout(tick, 50);
+        frameId = window.setTimeout(tick, 120);
       } else {
         frameId = requestAnimationFrame(tick);
       }
@@ -112,7 +119,7 @@ export function SkinPreview({ skin, name, armor, compact = false, bare = false }
 
   useEffect(() => {
     rigRef.current?.updateLook(name, skin);
-  }, [name, skin]);
+  }, [name, skin, w, h]);
 
   useEffect(() => {
     rigRef.current?.setArmor(armor);

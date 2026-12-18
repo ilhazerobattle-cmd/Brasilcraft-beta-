@@ -628,6 +628,15 @@ export class BrasilWorldEngine {
   private nivelAparelho: 'fraco' | 'medio' | 'forte' = 'medio';
   private gpuNome = '';
   private frameId = 0;
+  // CLIQUE-MINECRAFT (18/12): fora do mundo (lobby) o loop DORME.
+  // Antes ele renderizava/simulava o mundo inteiro atras da imagem
+  // opaca do lobby a 60fps (chunks, bichos, fluidos, HUD 1x/s
+  // re-renderizando o App) e o toque enfileirava atras disso no
+  // Moto G9 — pointerdown sozinho nao resolveu porque a thread
+  // principal nunca estava livre. Agora: lobby = thread livre,
+  // igual menu do Minecraft; entrou no mundo, acorda na hora.
+  private loopTick: (() => void) | null = null;
+  private loopDormindo = false;
   private disposed = false;
   private clock = new THREE.Clock();
 
@@ -1460,6 +1469,16 @@ export class BrasilWorldEngine {
   public setEnteredWorld(on: boolean) {
     this.limparEntradasPresas(true);
     this.enteredWorld = on;
+    if (on && this.loopDormindo && this.loopTick) {
+      // Acorda o loop na hora (sem esperar o timer do lobby) e zera
+      // o relogio pra nao dar salto de tempo ao entrar.
+      this.loopDormindo = false;
+      window.clearTimeout(this.frameId);
+      this.clock.getDelta();
+      this.ultimoFrameMs = 0;
+      this.ultimoFrameRealMs = 0;
+      this.frameId = requestAnimationFrame(this.loopTick);
+    }
     if (on) {
       // Entrou no mundo direto (sem abrir Configuracoes com a mao):
       // nenhuma flag de tela pode nascer ligada e travar o desejo
@@ -1951,10 +1970,12 @@ export class BrasilWorldEngine {
     this.initEvents();
     this.seedOfflineVehicles();
 
-    // Build initial 3x3 chunks synchronously, queue outer ring
-    this.updateChunksAround(this.pos.x, this.pos.z, true);
-    this.pos.y = this.getSurfaceY(this.pos.x, this.pos.z) + 0.2;
-    this.repositionPropsOnGround();
+    // CLIQUE-MINECRAFT (18/12): NAO gerar chunk nenhum no lobby.
+    // Antes o construtor montava 3x3 chunks sincrono + reposicionava
+    // todos os props (gerando terreno) so pra configureWorld()
+    // DESCARTAR tudo ao entrar no mundo — segundos de thread travada
+    // com os botoes do lobby ja na tela sem responder. O mundo nasce
+    // no configureWorld(), quando a pessoa aperta JOGAR de verdade.
 
     this.startLoop();
   }
@@ -2024,14 +2045,17 @@ export class BrasilWorldEngine {
     this.chunkRadius = this.isSoftwareGl ? 3 : BASE_CHUNK_RADIUS;
     // MSAA custa muito no Adreno do Moto G9 e quase não aparece numa tela
     // pequena com blocos quadrados: só no PC (mouse fino + tela larga).
+    const ehAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
     const ehPc =
       typeof window !== 'undefined' &&
       window.innerWidth > 900 &&
       (window.matchMedia?.('(pointer: fine)').matches ||
         window.innerHeight >= 500);
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl && ehPc,
-      powerPreference: 'high-performance',
+      // Emulador MSI (Android): MSAA no ANGLE pode dar tela preta
+      // no mundo com HUD normal — sem antialias no Android.
+      antialias: !this.isSoftwareGl && ehPc && !ehAndroid,
+      powerPreference: ehAndroid ? 'default' : 'high-performance',
       stencil: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -2529,6 +2553,7 @@ export class BrasilWorldEngine {
     this.renderer.domElement.addEventListener('touchcancel', this.onCanvasTouchEnd);
     this.renderer.domElement.addEventListener('contextmenu', this.onContextMenu);
     this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
     this.syncGamepadInfo();
   }
 
@@ -2948,6 +2973,15 @@ export class BrasilWorldEngine {
 
   private onContextLost = (e: Event) => {
     e.preventDefault();
+  };
+
+  /** GPU do emulador/celular resetou: quando o contexto volta,
+   *  redimensiona e redesenha sombra/mundo em vez de ficar preto. */
+  private onContextRestored = () => {
+    if (this.disposed) return;
+    this.onResize();
+    this.renderer.shadowMap.needsUpdate = true;
+    this.pushHudSnapshot(true);
   };
 
   private onContextMenu = (e: MouseEvent) => {
@@ -14877,6 +14911,15 @@ export class BrasilWorldEngine {
   private startLoop() {
     const tick = () => {
       if (this.disposed) return;
+      this.loopTick = tick;
+      if (!this.enteredWorld) {
+        // Lobby/menu inicial: NADA de render, chunk, bicho ou HUD.
+        // So um timer leve de vigia; setEnteredWorld(true) acorda.
+        this.loopDormindo = true;
+        this.frameId = window.setTimeout(tick, 300);
+        return;
+      }
+      this.loopDormindo = false;
       // FPS máximo da Configuração de Renderização (30/60/livre).
       const fpsMax = this.modoOtimizacao ? 30 : this.configRender.fpsMaximo;
       if (fpsMax > 0 && !this.isSoftwareGl) {
@@ -15546,9 +15589,22 @@ export class BrasilWorldEngine {
       targetFog = Math.max(targetFog, velNeblina > 45 ? 0.0072 : 0.0052);
     }
 
-    // Underground cave atmospheric darkening
+    // Escurecer de caverna SO com teto de verdade sobre a cabeca.
+    // Antes era so altura do terreno menos pos.y: na ENCOSTA da
+    // Serra (amigo no PC/MSI, X-633 Y39 Z431, 03:46) o jogador esta
+    // a ceu aberto mas abaixo do pico da coluna, o jogo achava que
+    // era caverna funda, apagava sol/luz do ceu, fechava a neblina
+    // e a tela ficava TODA PRETA com HUD/minimapa normais. Agora:
+    // sem bloco solido sobre a cabeca = ceu aberto, luz cheia.
     const terrainH = getTerrainHeight(Math.floor(this.pos.x), Math.floor(this.pos.z));
-    const caveDepth = Math.max(0, terrainH - 3 - this.pos.y);
+    let tetoSobreCabeca = false;
+    for (let dy = 2; dy <= 28; dy++) {
+      const acima = this.getBlockAt(this.pos.x, this.pos.y + dy, this.pos.z);
+      if (BLOCK_DEFS[acima]?.solid) { tetoSobreCabeca = true; break; }
+    }
+    const caveDepth = tetoSobreCabeca
+      ? Math.max(0, terrainH - 3 - this.pos.y)
+      : 0;
     const caveDim = THREE.MathUtils.clamp(1 - caveDepth / 14, 0.07, 1);
     if (caveDim < 0.95) {
       _skyCol.lerp(_nightCol, 1 - caveDim);
@@ -15670,9 +15726,9 @@ export class BrasilWorldEngine {
     // mexer no dia la fora, onde a luz ja passa desse piso.
     const brilhoExtra = Math.max(0, this.brilhoJogo - 0.5) * 2; // 0..1
     const caveDimBrilho = caveDim + (1 - caveDim) * brilhoExtra * 0.75;
-    this.sunLight.intensity = (0.3 + daylight * 1.82) * weatherDim * caveDimBrilho + flashBoost;
+    this.sunLight.intensity = (0.42 + daylight * 1.82) * weatherDim * caveDimBrilho + flashBoost;
     this.hemiLight.intensity = Math.max(
-      (0.44 + daylight * 0.88) * weatherDim * Math.max(0.12, caveDimBrilho),
+      (0.58 + daylight * 0.88) * weatherDim * Math.max(0.12, caveDimBrilho),
       brilhoExtra * 0.8,
     ) + flashBoost * 0.4;
     this.sunLight.position.set(this.pos.x + sunX * 55, Math.max(14, sunY * 75), this.pos.z + 25);
@@ -20539,6 +20595,7 @@ export class BrasilWorldEngine {
     this.renderer.domElement.removeEventListener('touchcancel', this.onCanvasTouchEnd);
     this.renderer.domElement.removeEventListener('contextmenu', this.onContextMenu);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
 
     for (const tex of this.crackTextures) tex.dispose();
     for (const id of Array.from(this.droppedItems.keys())) {

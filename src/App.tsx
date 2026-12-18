@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Anchor,
   ArrowDown,
@@ -3070,6 +3070,14 @@ export default function App() {
       return Number(dados?.inventory?.[MOEDA_OURO_ID]) || 0;
     } catch { return 0; }
   }, [playerName, savedWorlds]);
+  // CLIQUE-MINECRAFT (18/12): moedas do lobby sem parsear o save
+  // inteiro a cada render do App (recalcula so quando fecha loja/
+  // recarga ou volta pro lobby).
+  const moedasLobby = useMemo(
+    () => (entered ? 0 : moedasNoSaveLobby()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [entered, lojaAberta, recargaAberta, moedasNoSaveLobby],
+  );
 
   // --- Loja "EM BREVE" ---
   // Antes de retirar: o jogador precisa ter as moedas de ouro do pedido.
@@ -6517,7 +6525,7 @@ export default function App() {
         <LobbyNovo
           playerName={playerName}
           dono={Boolean(lockedNick?.owner)}
-          moedas={moedasNoSaveLobby()}
+          moedas={moedasLobby}
           skin={skin}
           armor={armor}
           atualizacaoDisponivel={estadoAtualizacao.tipo === 'nova'}

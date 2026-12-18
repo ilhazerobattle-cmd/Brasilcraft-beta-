@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { LogOut, Play, Plus, QrCode, Settings, Shirt, Store, User, Users } from 'lucide-react';
 import { SkinPreview } from './SkinPreview.tsx';
+import { soundEngine } from '../engine/audio.ts';
 import { PAISAGEM_LOBBY as paisagemLobby } from '../assets/lobbyPaisagem.ts';
 import type { ArmorLoadout, SkinConfig } from '../shared/types.ts';
 
@@ -15,6 +16,15 @@ import type { ArmorLoadout, SkinConfig } from '../shared/types.ts';
 // botoes grandes (JOGAR verde, CONFIGURACAO, SAIR), moedas no topo,
 // SKIN embaixo na esquerda com o PERSONAGEM EM PE EM CIMA da opcao
 // e Online embaixo na direita. Sem caixa de versao no lobby.
+//
+// CLIQUE-MINECRAFT (18/12): a correcao de 17/12 (pointerdown) NAO
+// resolveu no Moto G9 nem no amigo porque a thread principal estava
+// ocupada renderizando/simulando o MUNDO atras do lobby (engine
+// nascia gerando chunk e rodava a 60fps atras da imagem opaca, HUD
+// re-renderizando o App 1x/s, personagem 3D animando). Agora a
+// engine dorme fora do mundo, nao gera chunk no lobby e o
+// personagem e foto parada — thread livre pro toque, igual menu
+// do Minecraft. Botao com som de clique e afunda no toque.
 //
 // DEMORA PRA CLICAR (Gilberto 17/12, print do lobby): era so
 // onClick (acao ao soltar o dedo) sem touch-action, com o fundo em
@@ -69,6 +79,9 @@ function toqueImediato(acao: () => void) {
       if (e.button !== undefined && e.button !== 0) return;
       ultimoToqueLobbyEm = performance.now();
       acao();
+      // Clique igual Minecraft (som curtinho), depois da acao pra
+      // nunca atrasar a abertura da tela.
+      window.setTimeout(() => soundEngine.playUiClick(), 0);
     },
     onClick: () => {
       if (performance.now() - ultimoToqueLobbyEm < 700) return;
