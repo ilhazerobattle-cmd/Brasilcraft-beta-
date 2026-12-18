@@ -15481,7 +15481,7 @@ export class BrasilWorldEngine {
         const dtEnt = entidadesAlternadas ? dt * 2 : dt;
         this.updateWorldProps(dtEnt, elapsed);
         this.updateNightMobs(dtEnt, elapsed, daylight);
-      this.updateInscritosLive(dtEnt, elapsed);
+      // Live interativa removida do jogo (Gilberto 18/12): sem custo por frame.
         this.updateGuardioes(dtEnt, elapsed);
         this.updateBauGuardioes(dtEnt, elapsed);
         this.updatePirataCristal(dtEnt, daylight);
