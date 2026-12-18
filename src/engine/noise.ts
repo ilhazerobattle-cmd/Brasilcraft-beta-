@@ -117,7 +117,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Praça, campinho e pista de pouso',
     accent: '#22c55e',
     temperatura: 28, climaRotulo: 'Morno', chanceChuva: 1, quedaNoite: 6,
-    corCeu: '#9fd0f2', neblina: 0.0031, particula: 'nenhuma',
+    corCeu: '#8fc8f5', neblina: 0.0026, particula: 'nenhuma',
   },
   praia: {
     id: 'praia',
@@ -125,7 +125,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Areia dourada, mar azul e coqueirais',
     accent: '#06b6d4',
     temperatura: 30, climaRotulo: 'Quente', chanceChuva: 0.8, quedaNoite: 4,
-    corCeu: '#a8dcf5', neblina: 0.0028, particula: 'nenhuma',
+    corCeu: '#93d4f7', neblina: 0.0024, particula: 'nenhuma',
   },
   amazonia: {
     id: 'amazonia',
@@ -165,7 +165,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Campos do Sul e coxilhas',
     accent: '#65a30d',
     temperatura: 20, climaRotulo: 'Fresco', chanceChuva: 0.9, quedaNoite: 6,
-    corCeu: '#b9dcf0', neblina: 0.0032, particula: 'nenhuma',
+    corCeu: '#9fd2f2', neblina: 0.0027, particula: 'nenhuma',
   },
   cerrado: {
     id: 'cerrado',
@@ -254,7 +254,7 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     subtitle: 'Gramado florido de todas as cores',
     accent: '#f472b6',
     temperatura: 25, climaRotulo: 'Morno', chanceChuva: 0.9, quedaNoite: 6,
-    corCeu: '#b5ddf5', neblina: 0.003, particula: 'nenhuma',
+    corCeu: '#9cd4f7', neblina: 0.0026, particula: 'nenhuma',
   },
   'mata-pinheiros': {
     id: 'mata-pinheiros',
@@ -1073,18 +1073,20 @@ function stampTree(
     return;
   }
 
-  // Mangueira: tronco curto e copa redonda e cheia, com frutinhas.
+  // Mangueira: tronco curto e copa REDONDA e cheia igual a foto do
+  // Gilberto (17/12: visual assim so que bem bonito) — esfera de
+  // folhas bloco a bloco, quebra normal igual Minecraft.
   if (kind === 'mangueira') {
     const height = 4 + Math.floor(hash2D(tx, tz) * 2);
     for (let i = 1; i <= height; i++) {
       setLocal(blocks, cx, cz, tx, baseY + i, tz, BLOCK_IDS.LOG_PAU_BRASIL);
     }
     const topY = baseY + height;
-    for (let dx = -2; dx <= 2; dx++) {
-      for (let dz = -2; dz <= 2; dz++) {
-        for (let dy = 0; dy <= 2; dy++) {
-          const d = Math.abs(dx) + Math.abs(dz) + Math.abs(dy - 1);
-          if (d <= 3) {
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dz = -3; dz <= 3; dz++) {
+        for (let dy = -1; dy <= 3; dy++) {
+          const d = Math.hypot(dx, (dy - 1) * 1.25, dz);
+          if (d <= 2.6) {
             setLocal(blocks, cx, cz, tx + dx, topY + dy, tz + dz, BLOCK_IDS.LEAVES_GREEN, false);
           }
         }
@@ -1093,18 +1095,19 @@ function stampTree(
     return;
   }
 
-  // Jatobá: árvore alta do Cerrado, tronco comprido e copa pequena no topo.
+  // Jatobá: árvore alta do Cerrado, tronco comprido e copa redonda cheia no topo.
   if (kind === 'jatoba') {
     const height = 8 + Math.floor(hash2D(tx, tz) * 3);
     for (let i = 1; i <= height; i++) {
       setLocal(blocks, cx, cz, tx, baseY + i, tz, BLOCK_IDS.LOG_PAU_BRASIL);
     }
     const topY = baseY + height;
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dz = -1; dz <= 1; dz++) {
-        setLocal(blocks, cx, cz, tx + dx, topY + 1, tz + dz, BLOCK_IDS.LEAVES_GREEN, false);
-        if (Math.abs(dx) + Math.abs(dz) <= 1) {
-          setLocal(blocks, cx, cz, tx + dx, topY + 2, tz + dz, BLOCK_IDS.LEAVES_GREEN, false);
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        for (let dy = 0; dy <= 3; dy++) {
+          if (Math.hypot(dx, (dy - 1.5) * 1.3, dz) <= 2.1) {
+            setLocal(blocks, cx, cz, tx + dx, topY + dy, tz + dz, BLOCK_IDS.LEAVES_GREEN, false);
+          }
         }
       }
     }
@@ -1139,11 +1142,13 @@ function stampTree(
 
   // Arvores dos biomas novos (17/12): tronco/folha proprios.
   const copa = (cx2: number, topY: number, cz2: number, raio: number, folha: BlockId, alturaCopa = 2) => {
+    // Copa redonda e cheia (foto do Gilberto): esfera de folhas com
+    // cantos cortados em toda camada, nao caixa quadrada.
     for (let dy = 0; dy <= alturaCopa; dy++) {
       const r2 = dy === alturaCopa ? Math.max(1, raio - 1) : raio;
       for (let dx = -r2; dx <= r2; dx++) {
         for (let dz = -r2; dz <= r2; dz++) {
-          if (Math.abs(dx) === r2 && Math.abs(dz) === r2 && dy !== 1) continue;
+          if (Math.hypot(dx, dz) > r2 + 0.35) continue;
           setLocal(blocks, cx, cz, cx2 + dx, topY + dy, cz2 + dz, folha, false);
         }
       }
@@ -1227,12 +1232,13 @@ function stampTree(
     setLocal(blocks, cx, cz, tx, baseY + i, tz, BLOCK_IDS.LOG_PAU_BRASIL);
   }
   const cy = baseY + height;
-  for (let dy = -1; dy <= 2; dy++) {
-    const radius = dy === 2 ? 1 : 2;
-    for (let dx = -radius; dx <= radius; dx++) {
-      for (let dz = -radius; dz <= radius; dz++) {
-        if (Math.abs(dx) === radius && Math.abs(dz) === radius && dy !== 0) continue;
-        setLocal(blocks, cx, cz, tx + dx, cy + dy, tz + dz, leafBlock, false);
+  // Copa esferica redonda e cheia igual a foto (ipe/pau-brasil).
+  for (let dy = -1; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dz = -3; dz <= 3; dz++) {
+        if (Math.hypot(dx, (dy - 1) * 1.3, dz) <= 2.45) {
+          setLocal(blocks, cx, cz, tx + dx, cy + dy, tz + dz, leafBlock, false);
+        }
       }
     }
   }

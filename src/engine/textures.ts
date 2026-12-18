@@ -734,14 +734,17 @@ export function createWorldMaterials(
   canvas.height = ATLAS_PX;
   const ctx = canvas.getContext('2d')!;
 
+  // Visual bonito (17/12, foto do Gilberto: mundo de blocos bright):
+  // grama verde VIVA e limpa, tufos grandes e macios igual a foto,
+  // sem estourar pra neon e sem ficar lavada/apagada.
   drawTile(ctx, TILE_INDEX.GRASS_TOP, (x, y) => {
     const tufo = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 1);
     const detalhe = noiseByte(x, y, 101);
-    if (detalhe > 0.94) return '#8fd97a'; // pontinha da folha no sol
-    if (tufo > 0.8) return detalhe > 0.5 ? '#6fbc5e' : '#63b356';
-    if (tufo < 0.18) return detalhe > 0.5 ? '#3e7d3c' : '#356e34'; // sombra entre tufos
-    if (tufo < 0.34) return '#4a8f47';
-    return detalhe > 0.72 ? '#68b45c' : '#5da653';
+    if (detalhe > 0.95) return '#a8e063'; // pontinha da folha no sol
+    if (tufo > 0.78) return detalhe > 0.5 ? '#7ed957' : '#6fca4a';
+    if (tufo < 0.16) return detalhe > 0.5 ? '#4a9e3f' : '#418f38'; // sombra macia entre tufos
+    if (tufo < 0.34) return '#57ad46';
+    return detalhe > 0.72 ? '#74c94f' : '#67bc47';
   });
 
   const terraTorrao = (x: number, y: number, seed: number) => {
@@ -756,12 +759,12 @@ export function createWorldMaterials(
   drawTile(ctx, TILE_INDEX.GRASS_SIDE, (x, y) => {
     const edge = 3 + Math.floor(noiseByte(Math.floor(x / 2), 0, 2) * 3.4);
     if (y < edge) {
-      if (y === edge - 1) return '#356e34'; // sombra da franja
-      if (y === 0) return noiseByte(x, y, 3) > 0.55 ? '#7cc96a' : '#68b45c';
-      return noiseByte(Math.floor(x / 2), y, 3) > 0.6 ? '#68b45c' : '#4f9a4c';
+      if (y === edge - 1) return '#418f38'; // sombra da franja
+      if (y === 0) return noiseByte(x, y, 3) > 0.55 ? '#8fe06a' : '#74c94f';
+      return noiseByte(Math.floor(x / 2), y, 3) > 0.6 ? '#74c94f' : '#57ad46';
     }
     // Raizinha pendendo logo abaixo da franja.
-    if (y === edge && noiseByte(x, 0, 102) > 0.72) return '#4a8f47';
+    if (y === edge && noiseByte(x, 0, 102) > 0.72) return '#57ad46';
     return terraTorrao(x, y, 4);
   });
 
@@ -874,17 +877,17 @@ export function createWorldMaterials(
 
   const copaFolhas = (tile: number, cores: [string, string, string, string], seed: number) => {
     drawTile(ctx, tile, (x, y) => {
-      const cacho = noiseByte(Math.floor(x / 2), Math.floor(y / 2), seed);
+      const cacho = noiseByte(Math.floor(x / 3), Math.floor(y / 3), seed);
       const detalhe = noiseByte(x, y, seed + 40);
       const [brilho, clara, base, sombra] = cores;
       if (detalhe > 0.95) return brilho; // folhinha no sol
       if (cacho > 0.8) return detalhe > 0.45 ? clara : base;
-      if (cacho < 0.16) return sombra; // sombra funda da copa
+      if (cacho < 0.10) return sombra; // sombra funda da copa (pouca: copa cheia)
       if (cacho < 0.34) return detalhe > 0.5 ? base : sombra;
       return detalhe > 0.74 ? clara : base;
     });
   };
-  copaFolhas(TILE_INDEX.LEAVES_GREEN, ['#8fd97a', '#55ad57', '#3f9148', '#265c2d'], 9);
+  copaFolhas(TILE_INDEX.LEAVES_GREEN, ['#9be15d', '#4caf3f', '#37913a', '#22612c'], 9);
   copaFolhas(TILE_INDEX.LEAVES_IPE_YELLOW, ['#fef9c3', '#fde047', '#f6c314', '#b45309'], 10);
   copaFolhas(TILE_INDEX.LEAVES_IPE_PURPLE, ['#fae8ff', '#f0abfc', '#c026d3', '#701a75'], 11);
 
@@ -2388,7 +2391,7 @@ export function createWorldMaterials(
   copaFolhas(TILE_INDEX.FOLHA_ESCURA, ['#4a7a3a', '#2d5a27', '#1f4420', '#122b14'], 422);
   troncoTile(TILE_INDEX.LOG_BETULA_LADO, '#e8e3d5', '#cfc7b2', '#f7f3e8', 423, '#3a3a3a');
   topoTile(TILE_INDEX.LOG_BETULA_TOPO, '#e8dcc0', '#e8e3d5', 424);
-  copaFolhas(TILE_INDEX.FOLHA_BETULA, ['#a8d18a', '#7fb069', '#5c8f4a', '#3d6630'], 425);
+  copaFolhas(TILE_INDEX.FOLHA_BETULA, ['#b8e29a', '#86bd5e', '#649c4c', '#447034'], 425);
   troncoTile(TILE_INDEX.LOG_CEREJEIRA_LADO, '#5a3a3a', '#3a2424', '#7a5252', 426);
   topoTile(TILE_INDEX.LOG_CEREJEIRA_TOPO, '#d9a8a8', '#5a3a3a', 427);
   copaFolhas(TILE_INDEX.FOLHA_CEREJEIRA, ['#fcd3e4', '#f9a8c9', '#f07fae', '#d6538a'], 428);
@@ -2405,9 +2408,9 @@ export function createWorldMaterials(
     if (d < 3) return '#d7e8b0';
     return '#7cb342';
   });
-  copaFolhas(TILE_INDEX.FOLHA_SELVA, ['#5cb860', '#2e7d32', '#1f5c26', '#123d18'], 430);
+  copaFolhas(TILE_INDEX.FOLHA_SELVA, ['#6fce62', '#35a03c', '#268032', '#175424'], 430);
   troncoTile(TILE_INDEX.LOG_MANGUE_LADO, '#4a3626', '#2e2015', '#66503a', 431);
-  copaFolhas(TILE_INDEX.FOLHA_MANGUE, ['#6aa86e', '#3e7a44', '#2c5c33', '#1c4022'], 432);
+  copaFolhas(TILE_INDEX.FOLHA_MANGUE, ['#7cbf7a', '#49914f', '#34703c', '#22522c'], 432);
   // Flor do campo: haste verde com flor rosa/amarela/branca.
   drawTile(ctx, TILE_INDEX.FLOR_CAMPO, (x, y) => {
     const flor = (cx: number, cy: number) => Math.hypot(x - cx, y - cy) <= 2.2;
@@ -2428,11 +2431,11 @@ export function createWorldMaterials(
     if (r > 0.88) return '#facc15';
     if (r > 0.84) return '#ffffff';
     if (r > 0.8) return '#c084fc';
-    return noiseByte(x, y, 436) > 0.6 ? '#66bb4a' : '#55a63e';
+    return noiseByte(x, y, 436) > 0.6 ? '#74c94f' : '#63b845';
   });
   drawTile(ctx, TILE_INDEX.GRAMA_FLORIDA_LADO, (x, y) => {
-    if (y <= 3) return noiseByte(x, y, 437) > 0.85 ? '#f472b6' : '#55a63e';
-    if (y === 4 && noiseByte(x, y, 438) > 0.5) return '#55a63e';
+    if (y <= 3) return noiseByte(x, y, 437) > 0.85 ? '#f472b6' : '#63b845';
+    if (y === 4 && noiseByte(x, y, 438) > 0.5) return '#63b845';
     return noiseByte(x, y, 439) > 0.7 ? '#8a5a33' : '#75502c';
   });
   // Arenito: camadas de areia prensada com faixa esculpida no meio.

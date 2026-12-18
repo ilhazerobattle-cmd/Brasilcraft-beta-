@@ -75,8 +75,8 @@ const _tmp = new THREE.Color();
 const _tmp2 = new THREE.Color();
 
 // Paletas do céu (referência: degradê horizonte→zênite dos shaders voxel)
-const DIA_ZENITE = new THREE.Color(0x5b96dc);
-const DIA_HORIZONTE = new THREE.Color(0xd6ecff);
+const DIA_ZENITE = new THREE.Color(0x3f8fe8); // azul bonito da foto do Gilberto
+const DIA_HORIZONTE = new THREE.Color(0xc4e6ff);
 const POR_ZENITE = new THREE.Color(0x4a4a8f);
 const POR_HORIZONTE = new THREE.Color(0xf2a05c);
 const POR_ROSA = new THREE.Color(0xe58aa8);
@@ -167,7 +167,7 @@ export class CeuBonito {
         uniform vec3 uCorPor;
         uniform vec3 uCorRosa;
         void main() {
-          float h = smoothstep(-0.06, 0.42, vDir.y);
+          float h = smoothstep(-0.04, 0.55, vDir.y); // degrade mais longo e limpo
           vec3 col = mix(uHorizonte, uZenite, h);
           // Faixa laranja/rosa no horizonte, do lado onde o sol nasce/se põe
           vec2 dirXZ = normalize(vDir.xz + vec2(0.0001));
@@ -293,7 +293,7 @@ export class CeuBonito {
     this.nuvemMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.96,
       fog: false,
       depthWrite: false,
     });

@@ -2038,7 +2038,7 @@ export class BrasilWorldEngine {
     // aplicarQualidade/monitorarFps), nunca o borrao preso.
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.3));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap; // sombra suave da foto, mesmo custo
     // Otimização: o mapa de sombra não é redesenhado a cada frame (o sol se
     // move devagar); o loop pede atualização a cada 2 frames. Isso corta
     // quase metade do custo da sombra sem mudar o visual.
@@ -2068,8 +2068,8 @@ export class BrasilWorldEngine {
 
   private initScene() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x9fd0f2);
-    this.scene.fog = new THREE.FogExp2(0xaad6f5, 0.0031);
+    this.scene.background = new THREE.Color(0x8fc8f5);
+    this.scene.fog = new THREE.FogExp2(0xa8d8f8, 0.0026);
 
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -2081,17 +2081,17 @@ export class BrasilWorldEngine {
     // cor mais saturada/brilhante. Visual fosco estilo Minecraft, só com
     // luz do céu + sol.
 
-    this.hemiLight = new THREE.HemisphereLight(0xcfe8ff, 0x8a6a4a, 1.0);
+    this.hemiLight = new THREE.HemisphereLight(0xd6ecff, 0x6f9e57, 1.05); // rebote verde da grama
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff6e0, 1.8);
+    this.sunLight = new THREE.DirectionalLight(0xfff2d8, 1.9);
     this.sunLight.position.set(45, 70, 30);
     this.sunLight.castShadow = !this.isSoftwareGl;
     this.sunLight.shadow.mapSize.width = 768;
     this.sunLight.shadow.mapSize.height = 768;
     this.sunLight.shadow.camera.near = 5;
     this.sunLight.shadow.camera.far = 140;
-    const d = 34;
+    const d = 38;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
