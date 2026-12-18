@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { LogOut, Play, Plus, QrCode, Settings, Shirt, Store, User, Users } from 'lucide-react';
 import { SkinPreview } from './SkinPreview.tsx';
 import { PAISAGEM_LOBBY as paisagemLobby } from '../assets/lobbyPaisagem.ts';
@@ -15,6 +15,13 @@ import type { ArmorLoadout, SkinConfig } from '../shared/types.ts';
 // botoes grandes (JOGAR verde, CONFIGURACAO, SAIR), moedas no topo,
 // SKIN embaixo na esquerda com o PERSONAGEM EM PE EM CIMA da opcao
 // e Online embaixo na direita. Sem caixa de versao no lobby.
+//
+// DEMORA PRA CLICAR (Gilberto 17/12, print do lobby): era so
+// onClick (acao ao soltar o dedo) sem touch-action, com o fundo em
+// zoom animado infinito, backdrop-blur nos botoes e o personagem 3D
+// a 60fps — no Moto G9 a tela repintava sem parar e o toque
+// enfileirava. Agora: acao no pointerdown, fundo parado, sem blur,
+// transicao so de transform e area de toque maior.
 //
 // CLIQUE (bug provado com elementFromPoint): a coluna central era
 // uma camada transparente de largura total POR CIMA dos botoes das
@@ -47,12 +54,35 @@ interface LobbyNovoProps {
 // layout inflava (fonte/display grande do aparelho) e os botoes
 // ficavam gigantes sobrepostos. Agora a UI inteira vive num palco
 // 800x360 que encolhe pra caber em qualquer tela - nada sobrepoe.
+
+// TOQUE IMEDIATO (Gilberto 17/12: "opcoes demorando para clicar"):
+// antes era so onClick — a acao so acontecia ao SOLTAR o dedo, e sem
+// touch-action o WebView ainda esperava pra descartar rolagem/zoom.
+// Agora a acao dispara no pointerdown (encostou, respondeu), com
+// feedback visual na hora; o click que vem depois e ignorado pra nao
+// disparar duas vezes nem clicar na tela seguinte. Teclado (Enter/
+// Espaco) continua pelo onClick, que nao tem pointerdown antes.
+let ultimoToqueLobbyEm = 0;
+function toqueImediato(acao: () => void) {
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      ultimoToqueLobbyEm = performance.now();
+      acao();
+    },
+    onClick: () => {
+      if (performance.now() - ultimoToqueLobbyEm < 700) return;
+      acao();
+    },
+  };
+}
+
 const botaoBase =
-  'pointer-events-auto relative flex h-[44px] w-full items-center justify-center gap-[10px] rounded-md border-[3px] border-black/80 px-[14px] text-[22px] font-black uppercase tracking-wide text-white transition hover:brightness-110 active:translate-y-[2px]';
+  'pointer-events-auto relative flex h-[44px] w-full items-center justify-center gap-[10px] rounded-md border-[3px] border-black/80 px-[14px] text-[22px] font-black uppercase tracking-wide text-white transition-transform duration-75 hover:brightness-110 active:translate-y-[2px]';
 const botaoJogar = `${botaoBase} bg-gradient-to-b from-[#4ade80] via-[#22c55e] to-[#15803d] [text-shadow:2px_2px_0_#14532d] shadow-[inset_3px_3px_0_rgba(255,255,255,0.45),inset_-4px_-5px_0_rgba(0,0,0,0.35),0_6px_18px_rgba(21,128,61,0.45)]`;
 const botaoPedra = `${botaoBase} bg-gradient-to-b from-[#9aa3ad] via-[#6b7280] to-[#4b5563] [text-shadow:2px_2px_0_#1f2937] shadow-[inset_3px_3px_0_rgba(255,255,255,0.35),inset_-4px_-5px_0_rgba(0,0,0,0.4),0_5px_14px_rgba(0,0,0,0.35)]`;
 const botaoPequeno =
-  'pointer-events-auto flex h-[36px] items-center gap-[6px] rounded-md border-2 border-black/70 bg-slate-950/75 px-[10px] text-[12px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px] transition hover:bg-slate-900/85 active:translate-y-[2px]';
+  'pointer-events-auto flex h-[40px] items-center gap-[6px] rounded-md border-2 border-black/70 bg-slate-950/85 px-[12px] text-[12px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] transition-transform duration-75 hover:bg-slate-900/90 active:translate-y-[2px]';
 
 /** Fundo do lobby: paisagem caprichada do Brasilcraft (vila, castelo
  * com bandeira do Brasil, rio com cachoeira, ipes e palmeiras).
@@ -65,13 +95,12 @@ function CenaLobby() {
         src={paisagemLobby}
         alt=""
         draggable={false}
-        className="h-full w-full object-cover object-center [animation:paisagemLobbyZoom_36s_ease-in-out_infinite_alternate]"
+        className="h-full w-full scale-[1.03] object-cover object-center"
       />
       {/* Sombra suave no centro (logo/botoes) e nas bordas */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_58%_72%_at_50%_46%,rgba(2,24,12,0.34),rgba(2,24,12,0)_72%)]" />
       <div className="absolute inset-x-0 top-0 h-[18%] bg-gradient-to-b from-black/25 to-transparent" />
       <div className="absolute inset-x-0 bottom-0 h-[16%] bg-gradient-to-t from-black/30 to-transparent" />
-      <style>{`@keyframes paisagemLobbyZoom { from { transform: scale(1.02); } to { transform: scale(1.09) translateY(-1.2%); } }`}</style>
     </div>
   );
 }
@@ -112,7 +141,7 @@ export function LobbyNovo(props: LobbyNovoProps) {
   }, []);
 
   return (
-    <div className="fixed inset-0 z-30 select-none overflow-hidden font-display text-white">
+    <div className="fixed inset-0 z-30 select-none overflow-hidden font-display text-white [touch-action:manipulation] [-webkit-tap-highlight-color:transparent]">
       <CenaLobby />
       {/* Vinheta suave nas bordas (decorativa, nao rouba toque) */}
       <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_90px_rgba(2,32,71,0.45)]" />
@@ -125,8 +154,8 @@ export function LobbyNovo(props: LobbyNovoProps) {
       {/* Topo esquerdo: jogador + Nick/Loja (so botoes recebem toque) */}
       <div className="pointer-events-none absolute left-[10px] top-[10px] z-20 flex flex-col items-start gap-[7px]">
         <button
-          onClick={props.onNick}
-          className="pointer-events-auto flex items-center gap-[8px] rounded-md border-2 border-black/70 bg-slate-950/75 px-[9px] py-[5px] text-[14px] font-bold shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px] active:translate-y-[2px]"
+          {...toqueImediato(props.onNick)}
+          className="pointer-events-auto flex min-h-[40px] items-center gap-[8px] rounded-md border-2 border-black/70 bg-slate-950/85 px-[10px] py-[6px] text-[14px] font-bold shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] active:translate-y-[2px]"
           aria-label="Seu nick"
         >
           <span className="flex h-[26px] w-[26px] items-center justify-center rounded bg-gradient-to-b from-sky-400 to-blue-600 text-[11px] font-black">
@@ -138,10 +167,10 @@ export function LobbyNovo(props: LobbyNovoProps) {
           )}
         </button>
         <div className="flex gap-[7px]">
-          <button onClick={props.onNick} className={botaoPequeno}>
+          <button {...toqueImediato(props.onNick)} className={botaoPequeno}>
             <User className="h-[15px] w-[15px] text-sky-300" /> Nick
           </button>
-          <button onClick={props.onLoja} className={botaoPequeno}>
+          <button {...toqueImediato(props.onLoja)} className={botaoPequeno}>
             <Store className="h-[15px] w-[15px] text-amber-300" /> Loja
           </button>
         </div>
@@ -149,7 +178,7 @@ export function LobbyNovo(props: LobbyNovoProps) {
 
       {/* Topo direito: moedas + Recarga Pix/ADICIONAR */}
       <div className="pointer-events-none absolute right-[10px] top-[10px] z-20 flex flex-col items-end gap-[7px]">
-        <div className="pointer-events-none flex items-center overflow-hidden rounded-md border-2 border-black/70 bg-slate-950/80 shadow-[inset_2px_2px_0_rgba(255,255,255,0.2),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px]">
+        <div className="pointer-events-none flex items-center overflow-hidden rounded-md border-2 border-black/70 bg-slate-950/88 shadow-[inset_2px_2px_0_rgba(255,255,255,0.2),0_3px_8px_rgba(0,0,0,0.35)]">
           <span className="flex h-[36px] w-[36px] items-center justify-center">
             <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full border-2 border-[#b45309] bg-gradient-to-b from-[#fde68a] to-[#f59e0b] text-[14px] font-black text-[#92400e] shadow">
               $
@@ -159,18 +188,18 @@ export function LobbyNovo(props: LobbyNovoProps) {
             {props.moedas}
           </span>
           <button
-            onClick={props.onRecarga}
+            {...toqueImediato(props.onRecarga)}
             aria-label="Recarga Pix"
-            className="pointer-events-auto flex h-[36px] w-[40px] items-center justify-center bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.45),inset_-2px_-3px_0_rgba(0,0,0,0.3)] active:translate-y-[2px]"
+            className="pointer-events-auto flex h-[40px] w-[44px] items-center justify-center bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.45),inset_-2px_-3px_0_rgba(0,0,0,0.3)] active:translate-y-[2px]"
           >
             <Plus className="h-[22px] w-[22px]" strokeWidth={3.5} />
           </button>
         </div>
         <div className="flex gap-[7px]">
-          <button onClick={props.onRecarga} className={botaoPequeno}>
+          <button {...toqueImediato(props.onRecarga)} className={botaoPequeno}>
             <QrCode className="h-[15px] w-[15px] text-emerald-300" /> Recarga Pix
           </button>
-          <button onClick={props.onAdicionar} className={botaoPequeno}>
+          <button {...toqueImediato(props.onAdicionar)} className={botaoPequeno}>
             <Users className="h-[15px] w-[15px] text-violet-300" /> Adicionar
           </button>
         </div>
@@ -193,11 +222,11 @@ export function LobbyNovo(props: LobbyNovoProps) {
         </div>
 
         <div className="mt-[10px] flex w-[330px] flex-col gap-[6px]">
-          <button onClick={props.onJogar} className={botaoJogar}>
+          <button {...toqueImediato(props.onJogar)} className={botaoJogar}>
             <Play className="h-[24px] w-[24px] fill-white text-white drop-shadow" />
             Jogar
           </button>
-          <button onClick={props.onConfiguracao} className={botaoPedra}>
+          <button {...toqueImediato(props.onConfiguracao)} className={botaoPedra}>
             <Settings className="h-[22px] w-[22px] text-[#e5e7eb]" />
             Configuração
             {props.atualizacaoDisponivel && (
@@ -207,28 +236,28 @@ export function LobbyNovo(props: LobbyNovoProps) {
               />
             )}
           </button>
-          <button onClick={props.onSair} className={botaoPedra}>
+          <button {...toqueImediato(props.onSair)} className={botaoPedra}>
             <LogOut className="h-[22px] w-[22px] text-[#fecaca]" />
             Sair
           </button>
         </div>
         <button
-          onClick={props.onJogarAgora}
-          className="pointer-events-auto mt-[6px] rounded-md border-2 border-black/70 bg-slate-950/75 px-[12px] py-[5px] text-[12px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px] transition hover:bg-slate-900/85 active:translate-y-[2px]"
+          {...toqueImediato(props.onJogarAgora)}
+          className="pointer-events-auto mt-[6px] rounded-md border-2 border-black/70 bg-slate-950/85 px-[14px] py-[8px] text-[12px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.18),0_3px_8px_rgba(0,0,0,0.35)] transition-transform duration-75 hover:bg-slate-900/90 active:translate-y-[2px]"
         >
           ▶ Jogar agora · {props.mundoPadrao}
         </button>
         {/* Servidores (pedido do Gilberto): Bed Wars PVP e One Block */}
         <div className="pointer-events-none mt-[6px] flex gap-[8px]">
           <button
-            onClick={props.onBedWars}
-            className="pointer-events-auto rounded-md border-2 border-black/70 bg-gradient-to-b from-[#ef4444] to-[#991b1b] px-[12px] py-[7px] text-[13px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.3),0_3px_8px_rgba(0,0,0,0.35)] active:translate-y-[2px]"
+            {...toqueImediato(props.onBedWars)}
+            className="pointer-events-auto rounded-md border-2 border-black/70 bg-gradient-to-b from-[#ef4444] to-[#991b1b] px-[14px] py-[9px] text-[13px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.3),0_3px_8px_rgba(0,0,0,0.35)] active:translate-y-[2px]"
           >
             🛏️⚔️ Bed Wars PVP
           </button>
           <button
-            onClick={props.onOneBlock}
-            className="pointer-events-auto rounded-md border-2 border-black/70 bg-gradient-to-b from-[#a16207] to-[#713f12] px-[12px] py-[7px] text-[13px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.3),0_3px_8px_rgba(0,0,0,0.35)] active:translate-y-[2px]"
+            {...toqueImediato(props.onOneBlock)}
+            className="pointer-events-auto rounded-md border-2 border-black/70 bg-gradient-to-b from-[#a16207] to-[#713f12] px-[14px] py-[9px] text-[13px] font-black uppercase text-white shadow-[inset_2px_2px_0_rgba(255,255,255,0.3),0_3px_8px_rgba(0,0,0,0.35)] active:translate-y-[2px]"
           >
             🧱 One Block
           </button>
@@ -242,15 +271,15 @@ export function LobbyNovo(props: LobbyNovoProps) {
         </div>
         <div className="pointer-events-none h-[10px] w-[110px] rounded-sm border-2 border-black/70 bg-gradient-to-b from-[#c3c8cf] to-[#7c828c] shadow-[0_4px_8px_rgba(0,0,0,0.35)]" />
         <button
-          onClick={props.onSkin}
-          className="pointer-events-auto mt-[4px] flex h-[40px] w-full items-center justify-center gap-[8px] rounded-md border-[3px] border-black/80 bg-gradient-to-b from-[#9aa3ad] via-[#6b7280] to-[#4b5563] text-[17px] font-black uppercase tracking-wide text-white [text-shadow:2px_2px_0_#1f2937] shadow-[inset_3px_3px_0_rgba(255,255,255,0.35),inset_-4px_-5px_0_rgba(0,0,0,0.4),0_5px_14px_rgba(0,0,0,0.35)] transition hover:brightness-110 active:translate-y-[2px]"
+          {...toqueImediato(props.onSkin)}
+          className="pointer-events-auto mt-[4px] flex h-[40px] w-full items-center justify-center gap-[8px] rounded-md border-[3px] border-black/80 bg-gradient-to-b from-[#9aa3ad] via-[#6b7280] to-[#4b5563] text-[17px] font-black uppercase tracking-wide text-white [text-shadow:2px_2px_0_#1f2937] shadow-[inset_3px_3px_0_rgba(255,255,255,0.35),inset_-4px_-5px_0_rgba(0,0,0,0.4),0_5px_14px_rgba(0,0,0,0.35)] transition-transform duration-75 hover:brightness-110 active:translate-y-[2px]"
         >
           <Shirt className="h-[22px] w-[22px] text-[#fde68a]" /> Skin
         </button>
       </div>
 
       {/* Embaixo na direita: online de verdade (verde) ou offline */}
-      <div className="pointer-events-none absolute bottom-[10px] right-[10px] z-20 flex items-center gap-[8px] rounded-md border-2 border-black/70 bg-slate-950/80 px-[11px] py-[6px] text-[14px] font-black shadow-[inset_2px_2px_0_rgba(255,255,255,0.2),0_3px_8px_rgba(0,0,0,0.35)] backdrop-blur-[2px]">
+      <div className="pointer-events-none absolute bottom-[10px] right-[10px] z-20 flex items-center gap-[8px] rounded-md border-2 border-black/70 bg-slate-950/88 px-[11px] py-[6px] text-[14px] font-black shadow-[inset_2px_2px_0_rgba(255,255,255,0.2),0_3px_8px_rgba(0,0,0,0.35)]">
         <span
           className={`h-[13px] w-[13px] rounded-full border border-black ${onlineRede ? 'bg-[#22c55e] shadow-[0_0_8px_#22c55e]' : 'bg-[#9ca3af]'}`}
         />

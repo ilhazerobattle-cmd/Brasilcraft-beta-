@@ -99,3 +99,10 @@ html.bc-mouse-sem-cursor, html.bc-mouse-sem-cursor * {
   100% { transform: translate(-50%, 0); opacity: 1; }
 }
 .live-aviso { animation: live-aviso-entra 0.35s ease-out both; }
+
+/* Toque sem demora (Gilberto 17/12: opcoes do lobby demorando pra
+   clicar): sem espera de gesto de zoom/rolagem e sem flash azul. */
+button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}

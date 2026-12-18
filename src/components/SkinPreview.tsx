@@ -46,7 +46,7 @@ export function SkinPreview({ skin, name, armor, compact = false, bare = false }
 
     const renderer = new THREE.WebGLRenderer({ antialias: !isSoft, alpha: true });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.setPixelRatio(isSoft ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(isSoft || compact ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(w, h);
     el.appendChild(renderer.domElement);
 
@@ -88,6 +88,10 @@ export function SkinPreview({ skin, name, armor, compact = false, bare = false }
       renderer.render(scene, camera);
       if (isSoft) {
         frameId = window.setTimeout(tick, 90);
+      } else if (compact) {
+        // Lobby: ~20fps basta pro personagem balancar e nao rouba
+        // CPU/GPU do toque nos botoes (demora pra clicar, 17/12).
+        frameId = window.setTimeout(tick, 50);
       } else {
         frameId = requestAnimationFrame(tick);
       }
