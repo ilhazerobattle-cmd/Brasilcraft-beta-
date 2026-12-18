@@ -2512,7 +2512,7 @@ for (const id of [BLOCK_IDS.LOG_CARVALHO_ESCURO, BLOCK_IDS.LOG_BETULA, BLOCK_IDS
 for (const id of [BLOCK_IDS.FOLHA_CARVALHO_ESCURO, BLOCK_IDS.FOLHA_BETULA, BLOCK_IDS.FOLHA_CEREJEIRA, BLOCK_IDS.FOLHA_SELVA, BLOCK_IDS.FOLHA_MANGUE, BLOCK_IDS.FOLHA_PINHEIRO, BLOCK_IDS.FOLHA_PANTANAL]) {
   BLOCK_MINING[id] = { hardness: 0.22, preferredTool: 'any', minPickaxeTier: 0 };
 }
-BLOCK_MINING[BLOCK_IDS.BAMBU_GRANDE] = { hardness: 0.3, preferredTool: 'axe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.BAMBU_GRANDE };
+BLOCK_MINING[BLOCK_IDS.BAMBU_GRANDE] = { hardness: 0.15, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.BAMBU_GRANDE };
 BLOCK_MINING[BLOCK_IDS.FLOR_CAMPO] = { hardness: 0.1, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.FLOR_CAMPO };
 BLOCK_MINING[BLOCK_IDS.FLOR_PANTANAL] = { hardness: 0.1, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.FLOR_PANTANAL };
 BLOCK_MINING[BLOCK_IDS.BLOCO_CRISTAL_PANTANAL] = { hardness: 1.4, preferredTool: 'pickaxe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.BLOCO_CRISTAL_PANTANAL };
@@ -3252,7 +3252,7 @@ for (const crop of CROPS) {
     [BLOCK_IDS.FOLHA_BETULA, 'Folha de Bétula', true, true, '#7fb069', '#4c7a3f'],
     [BLOCK_IDS.LOG_CEREJEIRA, 'Tronco de Cerejeira', false, true, '#5a3a3a', '#3a2424'],
     [BLOCK_IDS.FOLHA_CEREJEIRA, 'Folha de Cerejeira Rosa', true, true, '#f9a8c9', '#e56b9f'],
-    [BLOCK_IDS.BAMBU_GRANDE, 'Bambu Grande', true, true, '#7cb342', '#4e7a28'],
+    [BLOCK_IDS.BAMBU_GRANDE, 'Bambu', true, false, '#7cb342', '#4e7a28'],
     [BLOCK_IDS.FOLHA_SELVA, 'Folha da Selva', true, true, '#2e7d32', '#1b4d1e'],
     [BLOCK_IDS.LOG_MANGUE, 'Tronco de Mangue', false, true, '#4a3626', '#2e2015'],
     [BLOCK_IDS.FOLHA_MANGUE, 'Folha de Mangue', true, true, '#3e7a44', '#26502c'],

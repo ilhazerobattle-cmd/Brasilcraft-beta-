@@ -3026,14 +3026,14 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       if (h <= WATER_LEVEL + 1 || h >= 39) continue;
       const r = hash2D(wx * 23 + 5, wz * 29 - 7);
       if (biome === 'selva-bambu') {
-        if (r > 0.16) continue;
-        const alturaBambu = 8 + Math.floor(hash2D(wx, wz + 4) * 7);
+        // Moita de bambu igual Minecraft: muitos talos finos
+        // altos lado a lado (o visual fino/folhinha e do mesher;
+        // nada de bloco de folha no topo parecendo arvore).
+        if (r > 0.22) continue;
+        const alturaBambu = 9 + Math.floor(hash2D(wx, wz + 4) * 7);
         for (let i = 1; i <= alturaBambu; i++) {
           setLocal(blocks, cx, cz, wx, h + i, wz, BLOCK_IDS.BAMBU_GRANDE, false);
         }
-        setLocal(blocks, cx, cz, wx, h + alturaBambu + 1, wz, BLOCK_IDS.FOLHA_SELVA, false);
-        setLocal(blocks, cx, cz, wx + 1, h + alturaBambu, wz, BLOCK_IDS.FOLHA_SELVA, false);
-        setLocal(blocks, cx, cz, wx, h + alturaBambu, wz + 1, BLOCK_IDS.FOLHA_SELVA, false);
       } else if (r < (biome === 'campo-flores' ? 0.3 : 0.12)) {
         setLocal(blocks, cx, cz, wx, h + 1, wz, BLOCK_IDS.FLOR_CAMPO, false);
       }

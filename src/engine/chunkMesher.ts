@@ -286,7 +286,7 @@ function* buildChunkMeshSteps(
   // (pedido do Gilberto 16/12: tirar isso, planta limpa).
   const semParedeFluido = (id: number): boolean =>
     IDS_PLANTAS.has(id) ||
-    id === BLOCK_IDS.CANA_ACUCAR_BLOCO ||
+    id === BLOCK_IDS.CANA_ACUCAR_BLOCO || id === BLOCK_IDS.BAMBU_GRANDE ||
     id === BLOCK_IDS.TEIA ||
     id === BLOCK_IDS.TRILHO ||
     ehTocha(id) || ehPlacaPressao(id) || ehFioBrasaViva(id);
@@ -329,6 +329,31 @@ function* buildChunkMeshSteps(
         const wx = startX + lx;
 
         // --- Blocos especiais estilo Minecraft ---
+        if (blockId === BLOCK_IDS.BAMBU_GRANDE) {
+          // Bambu igual Minecraft: talo FINO verde segmentado
+          // (gomos com no), nao bloco cheio. Folhinhas cruzadas
+          // nos gomos de cima do talo.
+          empurrarCaixa(lx + 0.35, y, lz + 0.35, lx + 0.65, y + 1, lz + 0.65, {
+            top: TILE_INDEX.BAMBU_TOPO, bottom: TILE_INDEX.BAMBU_TOPO,
+            side: TILE_INDEX.BAMBU_LADO,
+          }, { pularFaces: new Set([1]) });
+          const acimaBambu = blocoVizinho(wx, y + 1, wz) === BLOCK_IDS.BAMBU_GRANDE;
+          const acima2Bambu = blocoVizinho(wx, y + 2, wz) === BLOCK_IDS.BAMBU_GRANDE;
+          if ((!acimaBambu || !acima2Bambu) && ((wx * 7 + wz * 13 + y) % 2 === 0)) {
+            const m = 0.08;
+            empurrarQuad(
+              [[lx + m, y + 0.45, lz + m], [lx + 1 - m, y + 0.45, lz + 1 - m],
+               [lx + 1 - m, y + 1.05, lz + 1 - m], [lx + m, y + 1.05, lz + m]],
+              TILE_INDEX.FOLHA_SELVA, 0.95, [0, 1, 0], undefined, true,
+            );
+            empurrarQuad(
+              [[lx + 1 - m, y + 0.45, lz + m], [lx + m, y + 0.45, lz + 1 - m],
+               [lx + m, y + 1.05, lz + 1 - m], [lx + 1 - m, y + 1.05, lz + m]],
+              TILE_INDEX.FOLHA_SELVA, 0.88, [0, 1, 0], undefined, true,
+            );
+          }
+          continue;
+        }
         if (blockId === BLOCK_IDS.CANA_ACUCAR_BLOCO) {
           // Cana-de-açúcar igual Minecraft: duas lâminas cruzadas (X)
           // de talos verdes com nós, altura cheia do bloco (empilha

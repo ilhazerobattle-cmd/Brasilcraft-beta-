@@ -969,7 +969,7 @@ export class BrasilWorldEngine {
   // Tochas apagadas pelo VULTROX: "x,y,z" -> instante de reacender.
   private tochasApagadas = new Map<string, number>();
   private olharAmaldicoadoAte = 0;
-  private vultroxSpawnTimer = 180;
+  private vultroxSpawnTimer = 45;
   // VULTROX nao aparece direto (pedido do Gilberto): so bem tarde da
   // noite, raro, longe, com avisos antes. Uma chance sorteada por
   // noite; caverna funda tem relogio proprio de permanencia.
@@ -11754,6 +11754,36 @@ export class BrasilWorldEngine {
       this.sendWs({ type: 'block:set', x, y, z, blockId: BLOCK_IDS.AIR });
       return;
     }
+    // Bambu igual Minecraft: quebrar um gomo derruba o talo
+    // inteiro de cima, cada gomo vira 1 bambu no chao. O toco
+    // que fica embaixo volta a crescer.
+    if (prevId === BLOCK_IDS.BAMBU_GRANDE) {
+      let gomos = 0;
+      let gy = y;
+      while (this.getBlockAt(x, gy, z) === BLOCK_IDS.BAMBU_GRANDE) {
+        this.setBlockLocal(x, gy, z, BLOCK_IDS.AIR);
+        this.sendWs({ type: 'block:set', x, y: gy, z, blockId: BLOCK_IDS.AIR });
+        gomos++;
+        gy++;
+      }
+      let baseBambu = y - 1;
+      while (baseBambu > WORLD_Y_MIN && this.getBlockAt(x, baseBambu - 1, z) === BLOCK_IDS.BAMBU_GRANDE) baseBambu--;
+      if (this.getBlockAt(x, baseBambu, z) === BLOCK_IDS.BAMBU_GRANDE) {
+        this.plantacoes.set(this.chavePlantacao(x, baseBambu, z), {
+          cropBlock: BLOCK_IDS.BAMBU_GRANDE,
+          plantedAt: Date.now(),
+        });
+        this.salvarPlantacoes();
+      }
+      soundEngine.playBreak();
+      this.addExhaustion(0.01);
+      this.spawnBlockDebris(x, y, z, prevId, 10);
+      this.spawnDroppedItem(BLOCK_IDS.BAMBU_GRANDE, gomos, x + 0.5, y + 0.6, z + 0.5, 0.2, 2.4, 0.1, true);
+      this.callbacks.onPlayerStatusMsg?.(
+        `🎋 Colheu ${gomos} bambu! Planta de novo na terra/grama que ele cresce alto, e vira tábuas no Crafting.`,
+      );
+      return;
+    }
     // Colher cana: o gomo quebrado e os de cima caem como item
     // (1 cana por gomo), igual Minecraft. O toco que fica continua
     // crescendo se a plantacao estiver registrada na base.
@@ -12444,6 +12474,32 @@ export class BrasilWorldEngine {
         `Semente de ${crop.name} plantada! Cresce em ~${crop.growSeconds}s (perto da água, mais rápido).`,
       );
       this.sendWs({ type: 'block:set', x, y: y + 1, z, blockId: BLOCK_IDS.BROTO });
+      return;
+    }
+    // Bambu na mao: planta na grama/terra e cresce alto em
+    // talo fino segmentado, igual Minecraft.
+    if (this.heldBlock === BLOCK_IDS.BAMBU_GRANDE) {
+      const { x, y, z } = this.targetBlock;
+      const alvo = this.getBlockAt(x, y, z);
+      const soloOk = alvo === BLOCK_IDS.GRASS || alvo === BLOCK_IDS.DIRT ||
+        alvo === BLOCK_IDS.TERRA_ARADA || alvo === BLOCK_IDS.TERRA_VERMELHA ||
+        alvo === BLOCK_IDS.BAMBU_GRANDE;
+      if (!soloOk || this.targetBlock.ny !== 1 || this.getBlockAt(x, y + 1, z) !== BLOCK_IDS.AIR) {
+        this.callbacks.onPlayerStatusMsg?.('Para plantar bambu: mira no topo da grama ou da terra, com espaço livre em cima pra ele crescer alto.');
+        return;
+      }
+      if (!this.callbacks.onBlockPlaced(this.heldBlock, 'main')) return;
+      this.setBlockLocal(x, y + 1, z, BLOCK_IDS.BAMBU_GRANDE);
+      let baseBambu = y + 1;
+      while (this.getBlockAt(x, baseBambu - 1, z) === BLOCK_IDS.BAMBU_GRANDE) baseBambu--;
+      this.plantacoes.set(this.chavePlantacao(x, baseBambu, z), {
+        cropBlock: BLOCK_IDS.BAMBU_GRANDE,
+        plantedAt: Date.now(),
+      });
+      this.salvarPlantacoes();
+      soundEngine.playPlace();
+      this.callbacks.onPlayerStatusMsg?.('🎋 Bambu plantado! Ele cresce alto, gomo por gomo, igual Minecraft.');
+      this.sendWs({ type: 'block:set', x, y: y + 1, z, blockId: BLOCK_IDS.BAMBU_GRANDE });
       return;
     }
     // Cana-de-acucar na mao: planta no chao do ladinho da agua e
@@ -13810,6 +13866,26 @@ export class BrasilWorldEngine {
             this.getBlockAt(x, topo + 1, z) === BLOCK_IDS.AIR) {
           this.setBlockLocal(x, topo + 1, z, BLOCK_IDS.CANA_ACUCAR_BLOCO);
           this.sendWs({ type: 'block:set', x, y: topo + 1, z, blockId: BLOCK_IDS.CANA_ACUCAR_BLOCO });
+          plantada.plantedAt = agora;
+          this.salvarPlantacoes();
+        }
+        continue;
+      }
+      // Bambu plantado: sobe um gomo a cada ~25s ate 12 de
+      // altura, igual Minecraft (farm de bambu de verdade).
+      if (plantada.cropBlock === BLOCK_IDS.BAMBU_GRANDE) {
+        if (atual !== BLOCK_IDS.BAMBU_GRANDE) {
+          this.plantacoes.delete(chave);
+          this.salvarPlantacoes();
+          continue;
+        }
+        let topo = y;
+        while (this.getBlockAt(x, topo + 1, z) === BLOCK_IDS.BAMBU_GRANDE) topo++;
+        const alturaBambu = topo - y + 1;
+        if (alturaBambu < 12 && (agora - plantada.plantedAt) / 1000 >= 25 &&
+            this.getBlockAt(x, topo + 1, z) === BLOCK_IDS.AIR) {
+          this.setBlockLocal(x, topo + 1, z, BLOCK_IDS.BAMBU_GRANDE);
+          this.sendWs({ type: 'block:set', x, y: topo + 1, z, blockId: BLOCK_IDS.BAMBU_GRANDE });
           plantada.plantedAt = agora;
           this.salvarPlantacoes();
         }
@@ -17627,21 +17703,28 @@ export class BrasilWorldEngine {
   }
 
   private geradorCd = 0;
+  // Mob pequenininho girando dentro do gerador (igual Minecraft),
+  // so do gerador mais perto do jogador, pra nao pesar.
+  private geradorVisual: { chave: string; kind: NightMobKind; rig: ReturnType<typeof createNightMobModel> } | null = null;
 
   /** Gerador de monstros da masmorra: com o jogador perto (até 16
    *  blocos) nasce zumbi/esqueleto/aranha em volta dele de tempos
    *  em tempos, igual Minecraft. Quebrar o gerador para tudo;
    *  iluminar a sala com lampião também segura o nascimento. */
   private updateGeradorMasmorra(dt: number) {
+    // Gira o mobzinho dentro do gerador todo frame (barato).
+    if (this.geradorVisual) {
+      this.geradorVisual.rig.group.rotation.y += dt * 2.4;
+      this.geradorVisual.rig.animate(performance.now() / 1000, true, false);
+    }
     if (this.dimension !== 'overworld' || this.creativeMode || this.morto || this.menuOpen) return;
     this.geradorCd -= dt;
     if (this.geradorCd > 0) return;
-    this.geradorCd = 5;
-    if (this.mobs.length >= 12) return;
+    this.geradorCd = 4;
     const px = Math.floor(this.pos.x);
     const py = Math.floor(this.pos.y);
     const pz = Math.floor(this.pos.z);
-    if (py > 16) return; // masmorra é bem fundo
+    if (py > 16) return; // gerador e bem fundo (masmorra/mina)
     let gerador: [number, number, number] | null = null;
     for (let dx = -16; dx <= 16 && !gerador; dx++) {
       for (let dy = -6; dy <= 6 && !gerador; dy++) {
@@ -17653,18 +17736,58 @@ export class BrasilWorldEngine {
         }
       }
     }
-    if (!gerador) return;
+    if (!gerador) {
+      if (this.geradorVisual) {
+        this.scene.remove(this.geradorVisual.rig.group);
+        descartarGrupo(this.geradorVisual.rig.group);
+        this.geradorVisual = null;
+      }
+      return;
+    }
     const [gx, gy, gz] = gerador;
-    if (this.temLuzPerto(gx, gy, gz, BrasilWorldEngine.RAIO_LUZ_SEGURA_SPAWN)) return;
-    for (let t = 0; t < 12; t++) {
+    // Mina (teia/trilho/tabua em volta) = gerador de ARANHA,
+    // igual a mina abandonada do Minecraft; masmorra gira os tres.
+    let naMinaGerador = false;
+    for (let dx = -3; dx <= 3 && !naMinaGerador; dx++)
+      for (let dy = -2; dy <= 2 && !naMinaGerador; dy++)
+        for (let dz = -3; dz <= 3; dz++) {
+          const bb = this.getBlockAtSemGerar(gx + dx, gy + dy, gz + dz);
+          if (bb === BLOCK_IDS.TEIA || bb === BLOCK_IDS.TRILHO ||
+              bb === BLOCK_IDS.CARRINHO_BAU) { naMinaGerador = true; break; }
+        }
+    // Mob girando dentro da grade, igual Minecraft.
+    const chaveGerador = `${gx},${gy},${gz}`;
+    if (!this.geradorVisual || this.geradorVisual.chave !== chaveGerador) {
+      if (this.geradorVisual) {
+        this.scene.remove(this.geradorVisual.rig.group);
+        descartarGrupo(this.geradorVisual.rig.group);
+      }
+      const kindVisual: NightMobKind = naMinaGerador ? 'spider' : 'zombie';
+      const rig = createNightMobModel(kindVisual);
+      rig.group.scale.setScalar(0.42);
+      rig.group.position.set(gx + 0.5, gy + 0.18, gz + 0.5);
+      this.scene.add(rig.group);
+      this.geradorVisual = { chave: chaveGerador, kind: kindVisual, rig };
+    }
+    // Farm de verdade (Gilberto 18/12: spawner dificil de achar
+    // pra fazer farm): perto do gerador ele solta ate 3-4 mobs
+    // por vez, com teto de mobs em volta e descanso entre levas.
+    // Iluminar em volta (lampiao/tocha) segura, igual Minecraft.
+    if (this.temLuzPerto(gx, gy, gz, 6)) return;
+    const pertoDoGerador = this.mobs.filter((m) =>
+      Math.hypot(m.x - gx, m.z - gz) < 11 && Math.abs(m.y - gy) < 6).length;
+    if (pertoDoGerador >= 8 || this.mobs.length >= 14) return;
+    const leva = naMinaGerador ? 4 : 3;
+    let nascidos = 0;
+    for (let t = 0; t < 20 && nascidos < leva; t++) {
       const sx = gx + Math.floor(Math.random() * 9) - 4;
       const sz = gz + Math.floor(Math.random() * 9) - 4;
       for (let y = gy + 2; y >= gy - 3; y--) {
         if (this.isSolidAt(sx, y, sz) && !this.isSolidAt(sx, y + 1, sz) &&
             !this.isSolidAt(sx, y + 2, sz) &&
-            !this.temLuzPerto(sx, y + 1, sz, BrasilWorldEngine.RAIO_LUZ_SEGURA_SPAWN)) {
-          const kind: NightMobKind =
-            (['zombie', 'skeleton', 'spider'] as NightMobKind[])[this.cicloMobCaverna++ % 3];
+            !this.temLuzPerto(sx, y + 1, sz, 6)) {
+          const kind: NightMobKind = naMinaGerador && Math.random() < 0.75 ? 'spider'
+            : (['zombie', 'skeleton', 'spider'] as NightMobKind[])[this.cicloMobCaverna++ % 3];
           const maxHp = kind === 'spider' ? 14 : kind === 'skeleton' ? 16 : 20;
           const rig = createNightMobModel(kind);
           rig.group.position.set(sx + 0.5, y + 1, sz + 0.5);
@@ -17675,12 +17798,13 @@ export class BrasilWorldEngine {
             yaw: 0, hp: maxHp, maxHp, vx: 0, vz: 0,
             attackCd: 0, hitFlashUntil: 0, burnTimer: 0,
           });
-          return;
+          nascidos++;
+          break;
         }
       }
     }
+    if (nascidos > 0) this.geradorCd = 14; // descanso entre levas
   }
-
 
   /** Cria o VULTROX ou uma sombra dele ja flutuando. */
   private criarVultrox(kind: 'vultrox' | 'sombra', x: number, y: number, z: number, donoId?: string): NightMobEntity {
@@ -18385,7 +18509,7 @@ export class BrasilWorldEngine {
       // nasciam nem andavam) e na mina abandonada. Várias tentativas
       // de lugar, longe do jogador para não nascer na cara, com teto
       // de mobs para não lotar nem pesar em nenhum celular.
-      const tetoMobs = playerInCave ? 9 : 8;
+      const tetoMobs = playerInCave ? 10 : 8;
       // Spawn por ESCURIDAO (mob-trap): plataforma/caixa escura que o
       // jogador construir spawna mob noturno a qualquer hora, igual
       // Minecraft — nao so de noite la fora. Teto de mobs segura o
@@ -18398,7 +18522,8 @@ export class BrasilWorldEngine {
           // Parte das tentativas perto: quem espera EMBAIXO da farm
           // (22 blocos abaixo) tambem spawna mob na caixa escura.
           // Perto so vale no escuro (nao nasce mob na cara a noite).
-          const dist = Math.random() < 0.45 ? 3 + Math.random() * 7 : 9 + Math.random() * 12;
+          const dist = playerInCave ? 6 + Math.random() * 12
+            : Math.random() < 0.45 ? 3 + Math.random() * 7 : 9 + Math.random() * 12;
           const sx = this.pos.x + Math.cos(angle) * dist;
           const sz = this.pos.z + Math.sin(angle) * dist;
           const bx = Math.floor(sx);
@@ -18431,6 +18556,9 @@ export class BrasilWorldEngine {
           if (pe === BLOCK_IDS.WATER || pe === BLOCK_IDS.LAVA || chao === BLOCK_IDS.LAVA) continue;
           const insideCave = surfY < getTerrainHeight(bx, bz) - 3;
           if (!isNight && !insideCave && !escuro) continue;
+          // Jogador na caverna/mina: o spawn e da caverna mesmo
+          // (nao gasta a tentativa na superficie la em cima).
+          if (playerInCave && !insideCave && !escuro) continue;
           if (dist < 9 && !escuro) continue;
           // Tocha (chao/parede) e lampiao colocados seguram o spawn
           // num raio de 8 blocos em TODO lugar — superficie a noite,
@@ -18443,10 +18571,25 @@ export class BrasilWorldEngine {
           // mesmo dentro da vila, igual Minecraft.
           if (!insideCave && !escuro && dentroDaVilaProtegida(sx, sz)) continue;
           const roll = Math.random();
-          // Na caverna os três tipos giram em rodízio (esqueleto de
-          // arco, zumbi e aranha): nenhum fica de fora por azar do
-          // sorteio. Na superfície continua sorteado.
-          const kind: NightMobKind = insideCave
+          // MINA ABANDONADA (Gilberto 18/12: "quero que aparece
+          // Aranha nas mina"): trilho/carrinho/teia por perto do
+          // ponto = mina, e ai a aranha e a dona do lugar (60%);
+          // o resto gira no rodizio. Na caverna comum os tres
+          // tipos giram em rodizio (esqueleto de arco, zumbi e
+          // aranha): nenhum fica de fora por azar do sorteio.
+          // Na superfície continua sorteado.
+          let naMina = false;
+          if (insideCave) {
+            for (let dx = -3; dx <= 3 && !naMina; dx++)
+              for (let dy = -1; dy <= 2 && !naMina; dy++)
+                for (let dz = -3; dz <= 3; dz++) {
+                  const bb = this.getBlockAtSemGerar(bx + dx, surfY + dy, bz + dz);
+                  if (bb === BLOCK_IDS.TRILHO || bb === BLOCK_IDS.CARRINHO_BAU ||
+                      bb === BLOCK_IDS.CARRINHO_MINA || bb === BLOCK_IDS.TEIA) { naMina = true; break; }
+                }
+          }
+          const kind: NightMobKind = naMina && roll < 0.6 ? 'spider'
+            : insideCave
             ? (['skeleton', 'zombie', 'spider'] as NightMobKind[])[this.cicloMobCaverna++ % 3]
             : (roll < 0.45 ? 'zombie' : roll < 0.78 ? 'skeleton' : 'spider');
           const maxHp = kind === 'spider' ? 14 : kind === 'skeleton' ? 16 : 20;
@@ -18471,22 +18614,29 @@ export class BrasilWorldEngine {
           });
           nascidosNoCiclo++;
           // Caixa escura da farm enche de verdade: ate 3 por ciclo
-          // no escuro (teto de mobs continua segurando o celular).
-          if (!escuro || nascidosNoCiclo >= 3 || this.mobs.length >= tetoMobs) break;
+          // no escuro; caverna/mina ate 2 por ciclo pra povoar
+          // logo (teto de mobs continua segurando o celular).
+          const limiteCiclo = escuro ? 3 : playerInCave ? 2 : 1;
+          if (nascidosNoCiclo >= limiteCiclo || this.mobs.length >= tetoMobs) break;
         }
       }
     }
 
-    // VULTROX NAO APARECE DIRETO (pedido do Gilberto): nada de
-    // surgir colado nem no comeco da noite. Regra nova:
-    // - superficie: sorteio de 35% UMA vez por noite; se cair, so
-    //   bem tarde (t >= 0.93 ou madrugada t < 0.16), a 28-40 blocos,
-    //   com dois avisos antes (vento/olhos roxos) e grito ao surgir;
-    // - caverna funda: so depois de 3 min seguidos la embaixo e
-    //   chance baixa por tentativa, a 24-34 blocos;
-    // - nunca nos primeiros 3 min da sessao, nunca na vila
-    //   protegida, nunca perto de luz, no maximo 1, e 10 min de
-    //   descanso depois de um aparecer.
+    // VULTROX (Gilberto 18/12: "nao ta aparecendo vultrox na
+    // noite"): a regra antiga empilhava travas — sorteio de 35%
+    // por noite, janela curta de madrugada, timer inicial de
+    // 180s e nascimento a 28-40 blocos, FORA do raio de aggro
+    // (24): mesmo quando nascia, ficava parado longe, sem vagar,
+    // e sumia no amanhecer sem o jogador ver. Regra nova, raro
+    // mas REAL: sorteio de 60% por noite, noite avancada
+    // (t >= 0.88 ou madrugada t < 0.20), dois avisos antes e
+    // nascimento a 18-24 blocos (dentro do aggro: ele vem atras),
+    // tentativas a cada 12s e, se o lugar falhar, as ultimas
+    // tentativas ignoram luz perto pra nao perder a noite.
+    // Caverna funda: 90s la embaixo, chance boa por tentativa,
+    // a 15-22 blocos. Nunca na vila protegida, no maximo 1,
+    // 10 min de descanso depois de um aparecer. 160 HP e drops
+    // (Totem garantido + Fragmento Sombrio + 150 XP) intactos.
     {
       const tDia = this.getTimeOfDay();
       const noiteSuperficie = this.dimension === 'overworld' && isNight && !playerInCave;
@@ -18496,16 +18646,16 @@ export class BrasilWorldEngine {
         this.vultroxAvisosNoite = 0;
       } else if (noiteSuperficie && this.vultroxNoiteChave !== 1) {
         this.vultroxNoiteChave = 1;
-        this.vultroxNoiteSorteado = Math.random() < 0.35;
+        this.vultroxNoiteSorteado = Math.random() < 0.6;
         this.vultroxAvisosNoite = 0;
       }
       const cavernaFunda = playerInCave && this.pos.y <= 16;
       this.vultroxCavernaDesde = cavernaFunda
         ? (this.vultroxCavernaDesde || performance.now())
         : 0;
-      const bemTarde = tDia >= 0.93 || tDia < 0.16;
+      const bemTarde = tDia >= 0.88 || tDia < 0.20;
       if (noiteSuperficie && this.vultroxNoiteSorteado && !this.morto && !this.creativeMode) {
-        if (this.vultroxAvisosNoite === 0 && (tDia >= 0.88 || tDia < 0.16)) {
+        if (this.vultroxAvisosNoite === 0 && (tDia >= 0.84 || tDia < 0.20)) {
           this.vultroxAvisosNoite = 1;
           this.callbacks.onPlayerStatusMsg?.('🌑 O vento parou de repente... algo sombrio se aproxima na escuridão.');
         } else if (this.vultroxAvisosNoite === 1 && bemTarde) {
@@ -18516,26 +18666,26 @@ export class BrasilWorldEngine {
       }
       this.vultroxSpawnTimer -= dt;
       if (this.vultroxSpawnTimer <= 0) {
-        this.vultroxSpawnTimer = 22;
+        this.vultroxSpawnTimer = 12;
         const jaTem = this.mobs.some((m) => m.kind === 'vultrox');
         const descansoOk = performance.now() - this.vultroxUltimoSpawnEm > 10 * 60 * 1000;
         const podeSuperficie = noiteSuperficie && this.vultroxNoiteSorteado
           && bemTarde && this.vultroxAvisosNoite >= 2;
         const podeCaverna = cavernaFunda
-          && performance.now() - this.vultroxCavernaDesde > 3 * 60 * 1000
-          && Math.random() < 0.08;
+          && performance.now() - this.vultroxCavernaDesde > 90 * 1000
+          && Math.random() < 0.25;
         if (!jaTem && descansoOk && this.dimension === 'overworld'
             && !this.creativeMode && !this.morto && (podeSuperficie || podeCaverna)) {
           for (let t = 0; t < 24; t++) {
             const a = Math.random() * Math.PI * 2;
-            const dist = podeCaverna ? 24 + Math.random() * 10 : 28 + Math.random() * 12;
+            const dist = podeCaverna ? 15 + Math.random() * 7 : 18 + Math.random() * 6;
             const sx = this.pos.x + Math.cos(a) * dist;
             const sz = this.pos.z + Math.sin(a) * dist;
             if (!playerInCave && dentroDaVilaProtegida(sx, sz)) continue;
             const bx = Math.floor(sx); const bz = Math.floor(sz);
             let surfY = -1;
-            const yTopo = Math.min(WORLD_HEIGHT - 5, Math.floor(this.pos.y + 2));
-            const yFundo = Math.max(2, Math.floor(this.pos.y - 7));
+            const yTopo = Math.min(WORLD_HEIGHT - 5, Math.floor(this.pos.y + 6));
+            const yFundo = Math.max(WORLD_Y_MIN + 2, Math.floor(this.pos.y - 10));
             for (let y = yTopo; y >= yFundo; y--) {
               if (this.isSolidAt(bx, y, bz) && !this.isSolidAt(bx, y + 1, bz) &&
                   !this.isSolidAt(bx, y + 2, bz) && !this.isSolidAt(bx, y + 3, bz) &&
@@ -18546,7 +18696,11 @@ export class BrasilWorldEngine {
             if (pe === BLOCK_IDS.WATER || pe === BLOCK_IDS.LAVA) continue;
             const insideCave = surfY < getTerrainHeight(bx, bz) - 3;
             if (!isNight && !insideCave) continue;
-            if (this.temLuzPerto(bx, surfY, bz, BrasilWorldEngine.RAIO_LUZ_SEGURA_SPAWN)) continue;
+            // Luz perto segura as primeiras tentativas; nas
+            // ultimas (t >= 16) ele surge mesmo assim — noite
+            // sorteada nao pode passar em branco por causa de
+            // uma tocha.
+            if (t < 16 && this.temLuzPerto(bx, surfY, bz, 4)) continue;
             if (!insideCave && surfY <= WATER_LEVEL) continue;
             const v = this.criarVultrox('vultrox', sx, surfY + 0.42, sz);
             this.vultroxUltimoSpawnEm = performance.now();
@@ -18721,8 +18875,13 @@ export class BrasilWorldEngine {
       // Minecraft, ate cair no buraco/canal da farm.
       const vagarNoEscuro =
         (m.kind === 'zombie' || m.kind === 'skeleton' || m.kind === 'spider') &&
-        Math.abs(this.pos.y - m.y) > 6 && distPlayer < 30 &&
-        !this.temLinhaDeVisao(m.x, m.y + 1.5, m.z, this.pos.x, this.pos.y + 1.1, this.pos.z);
+        distPlayer < 36 &&
+        ((Math.abs(this.pos.y - m.y) > 6 &&
+          !this.temLinhaDeVisao(m.x, m.y + 1.5, m.z, this.pos.x, this.pos.y + 1.1, this.pos.z)) ||
+         // Caverna/mina: sem aggro ele VAGA devagar pelo escuro
+         // (antes ficava parado invisivel e parecia que nao
+         // tinha mob na caverna). Atacar continua so de perto.
+         (!m.aggroPerto && m.y < getTerrainHeight(Math.floor(m.x), Math.floor(m.z)) - 3));
       m.vagando = vagarNoEscuro;
       if (vagarNoEscuro) {
         m.vagarTimer = (m.vagarTimer ?? 0) - stepDt;
@@ -18748,8 +18907,9 @@ export class BrasilWorldEngine {
           }
           m.vagarDir = melhorDir;
         }
-        moveX += Math.sin(m.vagarDir) * 3.1 * stepDt;
-        moveZ += Math.cos(m.vagarDir) * 3.1 * stepDt;
+        const velVagar = m.aggroPerto ? 3.1 : 1.5;
+        moveX += Math.sin(m.vagarDir) * velVagar * stepDt;
+        moveZ += Math.cos(m.vagarDir) * velVagar * stepDt;
         m.yaw = m.vagarDir;
         walking = true;
       } else if (m.kind === 'skeleton' && m.aggroPerto && !this.activeVehicleId && !this.creativeMode && !this.modoEspectador && !this.morto) {
