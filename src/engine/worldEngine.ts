@@ -10993,11 +10993,11 @@ export class BrasilWorldEngine {
     hitMob.vz = (kz / klen) * kbForce;
 
     if (hitMob.hp <= 0) {
-      // XP igual Minecraft: mob noturno 5, Vultrox 50, chefao bem mais.
+      // XP igual Minecraft: mob noturno 5, Vultrox 150 (muito XP, foto 17/12), chefao bem mais.
       const xpMob = hitMob.kind === 'finalboss' ? 200
         : hitMob.kind === 'boss' ? 100
         : hitMob.kind === 'goldboss' ? 150
-        : hitMob.kind === 'vultrox' ? 50
+        : hitMob.kind === 'vultrox' ? 150
         : hitMob.kind === 'farao' ? 250
         : hitMob.kind === 'mumia' ? 40
         : hitMob.kind === 'capitao' ? 60
@@ -12891,14 +12891,12 @@ export class BrasilWorldEngine {
     }
   }
 
-  /** Totem da Imortalidade igual Minecraft: segurado na mao
-   *  principal OU na esquerda, ao morrer ele e consumido, o jogador
-   *  volta com meio coracao + regeneracao, absorcao (dano segurado
-   *  por alguns segundos) e resistencia ao fogo/lava. */
+  /** Totem da Imortalidade (foto do Gilberto 17/12: "Te protege da
+   *  morte por um tempo limitado!"): com o totem na mao, na esquerda
+   *  OU na mochila, ao morrer ele e consumido, o jogador sobrevive
+   *  com meio coracao + regeneracao, absorcao (dano segurado por
+   *  alguns segundos) e resistencia ao fogo/lava. */
   private ativarTotemImortalidade(): boolean {
-    const naMao = this.heldBlock === ITEM_IDS.TOTEM_IMORTALIDADE
-      || this.offhandItem === ITEM_IDS.TOTEM_IMORTALIDADE;
-    if (!naMao) return false;
     if (this.callbacks.onConsumeItem
       && !this.callbacks.onConsumeItem(ITEM_IDS.TOTEM_IMORTALIDADE)) return false;
     const agora = performance.now();
@@ -17452,7 +17450,7 @@ export class BrasilWorldEngine {
     const rig = createNightMobModel(kind);
     rig.group.position.set(x, y, z);
     this.scene.add(rig.group);
-    const maxHp = kind === 'vultrox' ? 42 : 8;
+    const maxHp = kind === 'vultrox' ? 160 : 8; // chefe forte (foto 17/12)
     const mob: NightMobEntity = {
       id: `${kind}-${Math.random().toString(36).slice(2, 9)}`,
       kind, rig, x, y, z,

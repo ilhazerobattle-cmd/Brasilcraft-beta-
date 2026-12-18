@@ -1274,16 +1274,16 @@ function desenharItemProprio(
     return true;
   }
   if (itemId === ITEM_IDS.TOTEM_IMORTALIDADE) {
-    // Totem original Brasilcraft: rosto dourado, olhos verdes e
-    // bracinhos abertos, com gema roxa do VULTROX no peito.
+    // Totem da Imortalidade (foto do Gilberto 17/12): dourado com
+    // coracao e gemas roxas, bracinhos abertos.
     px(ctx, 5, 1, '#facc15', 6, 3);
     px(ctx, 4, 4, '#eab308', 8, 5);
-    px(ctx, 5, 5, '#166534', 2, 2); px(ctx, 9, 5, '#166534', 2, 2);
+    px(ctx, 5, 5, '#a855f7', 2, 2); px(ctx, 9, 5, '#a855f7', 2, 2);
     px(ctx, 7, 7, '#78350f', 2, 1);
     px(ctx, 2, 7, '#eab308', 3, 3); px(ctx, 11, 7, '#eab308', 3, 3);
     px(ctx, 6, 9, '#facc15', 4, 5);
     px(ctx, 7, 10, '#a855f7', 2, 2);
-    px(ctx, 5, 14, '#166534', 6, 1);
+    px(ctx, 5, 14, '#7e22ce', 6, 1);
     contorno(ctx, '#422006');
     return true;
   }

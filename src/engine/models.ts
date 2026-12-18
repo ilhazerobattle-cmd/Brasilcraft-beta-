@@ -2355,72 +2355,143 @@ const ANIMAL_VISUAL: Record<AnimalKind, AnimalVisual> = {
 };
 
 /**
- * Guarda-Chuva do Brejo (foto do Gilberto, 17/12): tronco marrom
- * musgoso alto, copa larga tipo guarda-chuva de folhas verdes com
- * cipos pendurados, olhos amarelos brilhantes e pernas de raiz na
- * agua rasa. Parado, parece uma arvore do Pantanal.
+ * Guarda-Chuva do Brejo (foto do Gilberto, 17/12 — refeito igual a
+ * imagem a pedido dele: "Ta estranho ele deixa igual da imagem"):
+ * mob ALTO de tronco marrom escuro grosso e musgoso, COPA MUITO LARGA
+ * tipo guarda-chuva de folhas verdes em camadas com cipos pendurados
+ * nas bordas, dois olhos amarelos quadrados brilhantes no tronco alto,
+ * musgo verde no peito/ombros e duas pernas grossas de raiz musgosas
+ * dentro da agua rasa. Copa bem mais larga que o tronco.
  */
 function createGuardaChuvaBrejoModel() {
   const group = new THREE.Group();
-  const tronco = '#5b3a1e';
-  const troncoEscuro = '#453016';
+  const tronco = '#5a3a1c';
+  const troncoEscuro = '#3f2812';
+  const troncoClaro = '#75502a';
   const musgo = '#4d7c0f';
-  const folha = '#3f7d1e';
-  const folhaClara = '#57a639';
-  const folhaEscura = '#2c5a14';
-  // Pernas de raiz saindo da agua rasa (5 raizes tortas).
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + 0.4;
-    const rx = Math.cos(a) * 0.42;
-    const rz = Math.sin(a) * 0.42;
-    caixaBonita(group, [0.17, 1.15, 0.17], troncoEscuro, [rx * 0.62, 0.48, rz * 0.62], [rz * 0.85, 0, -rx * 0.85]);
-    caixaBonita(group, [0.13, 0.5, 0.13], tronco, [rx, 0.16, rz], [rz * 1.15, 0, -rx * 1.15]);
+  const musgoClaro = '#65a30d';
+  const folhas = ['#65a30d', '#84cc16', '#4d7c0f', '#71b31a', '#55850e'];
+  // Pseudo-aleatorio deterministico (mesmo desenho em todo spawn).
+  const sorte = (n: number) => {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+
+  // Duas pernas grossas de raiz, afastadas, com musgo no joelho e
+  // dedos de raiz na agua (igual a foto: perna e tronco da arvore).
+  for (const sx of [-0.44, 0.44]) {
+    caixaBonita(group, [0.52, 0.85, 0.56], troncoEscuro, [sx * 1.12, 0.42, 0]);
+    caixaBonita(group, [0.46, 0.8, 0.5], tronco, [sx, 1.12, 0]);
+    caixaBonita(group, [0.54, 0.34, 0.58], musgo, [sx, 1.42, 0.02]);
+    caixaBonita(group, [0.4, 0.3, 0.44], musgoClaro, [sx * 0.96, 1.62, 0.06]);
+    // Dedos de raiz pra frente e pros lados, dentro da agua rasa.
+    caixaBonita(group, [0.2, 0.22, 0.62], troncoEscuro, [sx, 0.1, 0.42], [0.18, 0, 0]);
+    caixaBonita(group, [0.18, 0.2, 0.5], tronco, [sx * 1.45, 0.09, 0.18], [0, sx > 0 ? -0.5 : 0.5, sx > 0 ? -0.15 : 0.15]);
+    caixaBonita(group, [0.34, 0.5, 0.1], musgo, [sx, 0.75, 0.27]);
   }
-  // Tronco alto e grosso, com musgo escorrendo.
-  caixaBonita(group, [0.66, 2.3, 0.66], tronco, [0, 2.0, 0]);
-  caixaBonita(group, [0.78, 0.5, 0.78], troncoEscuro, [0, 1.05, 0]);
-  caixaBonita(group, [0.7, 0.34, 0.7], tronco, [0, 3.05, 0]);
-  for (const [mx, my, mz, mh] of [
-    [0.34, 2.5, 0.12, 0.9], [-0.34, 2.2, -0.1, 1.1], [0.1, 2.75, 0.34, 0.7],
-    [-0.14, 1.7, 0.34, 0.8], [0.34, 1.55, -0.18, 0.75], [-0.34, 2.85, 0.16, 0.6],
-  ] as [number, number, number, number][]) {
-    caixaBonita(group, [0.06, mh, 0.3], musgo, [mx, my, mz]);
+
+  // Quadril e tronco grosso subindo ate a cabeca (sem pescoco fino).
+  caixaBonita(group, [1.12, 0.62, 0.78], tronco, [0, 1.78, 0]);
+  caixaBonita(group, [0.98, 0.95, 0.72], tronco, [0, 2.42, 0]);
+  caixaBonita(group, [1.06, 0.5, 0.76], troncoEscuro, [0, 2.98, 0]);
+  // Cabeca larga de tronco, fundida no corpo, embaixo da copa.
+  caixaBonita(group, [1.18, 0.92, 0.84], tronco, [0, 3.55, 0]);
+  caixaBonita(group, [1.26, 0.3, 0.9], troncoEscuro, [0, 3.98, 0]);
+  // Listras de casca verticais (marrom claro/escuro) no tronco.
+  for (let i = 0; i < 14; i++) {
+    const lx = -0.48 + sorte(i + 3) * 0.96;
+    const ly = 1.75 + sorte(i + 40) * 2.1;
+    caixaBonita(group, [0.13, 0.55 + sorte(i + 80) * 0.7, 0.05],
+      i % 2 ? troncoClaro : troncoEscuro, [lx, ly, 0.4]);
   }
-  // Olhos amarelos brilhantes + boca escura no tronco (a cara da foto).
-  const olhoMat = new THREE.MeshBasicMaterial({ color: '#fde047' });
-  for (const sx of [-0.17, 0.17]) {
-    const olho = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.17, 0.05), olhoMat);
-    olho.position.set(sx, 2.42, 0.345);
+  for (const sx of [-0.56, 0.56]) {
+    caixaBonita(group, [0.05, 1.5, 0.3], troncoEscuro, [sx, 2.6, 0.1]);
+    caixaBonita(group, [0.05, 0.9, 0.24], troncoClaro, [sx, 3.5, -0.12]);
+  }
+
+  // Olhos amarelos QUADRADOS e grandes, brilhantes, com fundo escuro
+  // (a cara da foto: dois quadrados acesos no tronco alto).
+  const olhoMat = new THREE.MeshBasicMaterial({ color: '#fbbf24' });
+  const olhoCentroMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
+  for (const sx of [-0.3, 0.3]) {
+    caixaBonita(group, [0.36, 0.36, 0.06], '#1c1005', [sx, 3.62, 0.43]);
+    const olho = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.06), olhoMat);
+    olho.position.set(sx, 3.62, 0.47);
     group.add(olho);
-    caixaBonita(group, [0.2, 0.07, 0.05], troncoEscuro, [sx, 2.58, 0.345], [0, 0, sx > 0 ? -0.35 : 0.35]);
+    const centro = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.03), olhoCentroMat);
+    centro.position.set(sx, 3.62, 0.51);
+    group.add(centro);
+    // Sobrancelha de casca por cima do olho, cara de bravo.
+    caixaBonita(group, [0.4, 0.11, 0.08], troncoEscuro, [sx, 3.86, 0.44], [0, 0, sx > 0 ? -0.28 : 0.28]);
   }
-  caixaBonita(group, [0.3, 0.08, 0.05], '#241505', [0, 2.08, 0.345]);
-  // Galhos segurando a copa.
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + 0.78;
-    caixaBonita(group, [0.13, 1.15, 0.13], troncoEscuro,
-      [Math.cos(a) * 0.55, 3.35, Math.sin(a) * 0.55],
-      [Math.sin(a) * 0.8, 0, -Math.cos(a) * 0.8]);
+  // Boca escura larga embaixo dos olhos.
+  caixaBonita(group, [0.44, 0.12, 0.06], '#241505', [0, 3.22, 0.44]);
+
+  // Colar de musgo grosso no peito/ombros, com fios escorrendo
+  // (na foto o musgo cobre o peito igual uma barba verde).
+  caixaBonita(group, [1.14, 0.36, 0.86], musgo, [0, 2.95, 0.02]);
+  for (let i = 0; i < 9; i++) {
+    const mx = -0.5 + i * 0.125;
+    const comp = 0.35 + sorte(i + 120) * 0.65;
+    caixaBonita(group, [0.14, comp, 0.09], i % 2 ? musgoClaro : musgo,
+      [mx, 2.82 - comp / 2, 0.42]);
   }
-  // Copa guarda-chuva: camadas largas de folha, descendo nas bordas.
-  caixaBonita(group, [3.5, 0.34, 3.5], folhaEscura, [0, 3.72, 0]);
-  caixaBonita(group, [3.1, 0.34, 3.1], folha, [0, 3.98, 0]);
-  caixaBonita(group, [2.35, 0.32, 2.35], folhaClara, [0, 4.24, 0]);
-  caixaBonita(group, [1.45, 0.3, 1.45], folha, [0, 4.48, 0]);
-  caixaBonita(group, [0.75, 0.28, 0.75], folhaClara, [0, 4.68, 0]);
-  for (const [bx, bz] of [[1.55, 1.55], [-1.55, 1.55], [1.55, -1.55], [-1.55, -1.55], [0, 1.8], [0, -1.8], [1.8, 0], [-1.8, 0]] as [number, number][]) {
-    caixaBonita(group, [0.72, 0.3, 0.72], folha, [bx, 3.52, bz]);
+  for (const sx of [-0.58, 0.58]) {
+    caixaBonita(group, [0.16, 0.7, 0.5], musgo, [sx, 2.8, 0]);
+    // Galho curto de ombro segurando a copa.
+    caixaBonita(group, [0.2, 0.95, 0.2], troncoEscuro,
+      [sx * 1.35, 3.85, 0], [0, 0, sx > 0 ? -0.65 : 0.65]);
   }
-  // Cipos pendurados da borda da copa.
-  const cipos: [number, number, number][] = [
-    [1.7, 0.4, 1.1], [1.2, -1.7, 1.4], [-1.7, 0.9, 0.9], [-0.6, 1.75, 1.25],
-    [0.8, 1.7, 0.8], [-1.75, -0.7, 1.2], [1.75, -1.1, 0.95], [-1.2, -1.7, 0.75],
-    [0.2, -1.8, 1.05], [-0.2, 1.82, 0.65],
-  ];
-  for (const [cx, cz, comp] of cipos) {
-    caixaBonita(group, [0.07, comp, 0.07], musgo, [cx, 3.6 - comp / 2, cz]);
-    caixaBonita(group, [0.16, 0.14, 0.16], folhaClara, [cx, 3.6 - comp, cz]);
+  caixaBonita(group, [0.2, 0.9, 0.2], troncoEscuro, [0, 4.25, -0.3], [0.5, 0, 0]);
+  caixaBonita(group, [0.2, 0.9, 0.2], troncoEscuro, [0, 4.25, 0.3], [-0.5, 0, 0]);
+
+  // COPA GUARDA-CHUVA bem larga: cupula de cubinhos de folha em
+  // camadas, alta no meio e caindo nas bordas, verde vivo da foto.
+  const passo = 0.42;
+  const raio = 1.95;
+  let n = 0;
+  for (let gx = -4; gx <= 4; gx++) {
+    for (let gz = -4; gz <= 4; gz++) {
+      const x = gx * passo;
+      const z = gz * passo;
+      const r = Math.hypot(x, z);
+      if (r > raio) continue;
+      n++;
+      if (r > 1.62 && sorte(n + 200) < 0.22) continue; // borda irregular
+      const altura = 4.32 + (1 - (r / raio) * (r / raio)) * 0.85
+        + (sorte(n + 300) - 0.5) * 0.14;
+      const cor = folhas[Math.floor(sorte(n + 400) * folhas.length)];
+      caixaBonita(group, [0.46, 0.4, 0.46], cor, [x, altura, z]);
+      // Segunda camada por baixo na parte de fora: borda grossa caida.
+      if (r > 0.95) {
+        const cor2 = folhas[Math.floor(sorte(n + 500) * folhas.length)];
+        caixaBonita(group, [0.44, 0.36, 0.44], cor2, [x, altura - 0.38, z]);
+      }
+      if (r < 0.75) {
+        caixaBonita(group, [0.44, 0.36, 0.44],
+          folhas[Math.floor(sorte(n + 600) * folhas.length)], [x, altura + 0.36, z]);
+      }
+    }
   }
+  // Topinho de folha no alto da copa.
+  caixaBonita(group, [0.62, 0.42, 0.62], musgoClaro, [0, 5.62, 0]);
+  caixaBonita(group, [0.42, 0.34, 0.42], '#84cc16', [0.12, 5.92, -0.08]);
+
+  // Cipos/folhas pendurados das bordas da copa, em fios de cubinhos
+  // de comprimentos variados (na foto penduram ate a altura dos olhos).
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + sorte(i + 700) * 0.3;
+    const rr = 1.78 + sorte(i + 750) * 0.22;
+    const cx = Math.cos(a) * rr;
+    const cz = Math.sin(a) * rr;
+    const fios = 3 + Math.floor(sorte(i + 800) * 5);
+    for (let f = 0; f < fios; f++) {
+      caixaBonita(group, [0.17, 0.2, 0.17],
+        folhas[Math.floor(sorte(i * 10 + f + 900) * folhas.length)],
+        [cx + (sorte(i + f + 950) - 0.5) * 0.08, 4.28 - f * 0.21, cz]);
+    }
+  }
+
   const grupoExterno = new THREE.Group();
   grupoExterno.add(group);
   return { group: grupoExterno, legs: [] as THREE.Mesh[], asas: [] as THREE.Mesh[] };
@@ -3200,14 +3271,230 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   const flashMaterials: (THREE.MeshStandardMaterial | THREE.MeshLambertMaterial)[] = [];
 
 
-  // VULTROX — Guardiao da Escuridao (imagem do Gilberto): alto e
-  // magro, corpo preto, chifres roxos brilhantes curvados pra cima,
-  // olhos roxos acesos, marca roxa no peito, bracos longos com
-  // degrade roxo ate garras grandes pretas, parte de baixo se
-  // dissolvendo em pixels roxos, particulas flutuando e brilho roxo
-  // no chao. A SOMBRA invocada e a versao pequena e fraca dele.
-  if (kind === 'vultrox' || kind === 'sombra') {
-    const grande = kind === 'vultrox';
+  // VULTROX — Guardiao da Escuridao (imagem nova do Gilberto 17/12):
+  // ser ALTO preto/roxo de armadura e manto preto com brilho roxo,
+  // coroa preta de pontas, olhos roxos brilhantes, FOICE grande
+  // preta/roxa numa mao, ORBE roxo flutuando na outra e aura roxa.
+  // "Um ser das trevas que protege os misterios do mundo."
+  if (kind === 'vultrox') {
+    const preto = new THREE.MeshStandardMaterial({ color: '#0b0b14', roughness: 0.85, emissive: '#150430', emissiveIntensity: 0.55 });
+    const armadura = new THREE.MeshStandardMaterial({ color: '#1b1626', roughness: 0.6, emissive: '#2a0a4a', emissiveIntensity: 0.6 });
+    const armaduraClara = new THREE.MeshStandardMaterial({ color: '#2e2440', roughness: 0.55, emissive: '#3b1170', emissiveIntensity: 0.65 });
+    const roxo = new THREE.MeshStandardMaterial({ color: '#a855f7', emissive: '#9333ea', emissiveIntensity: 2.0, roughness: 0.3 });
+    const roxoClaro = new THREE.MeshBasicMaterial({ color: '#f3e8ff' });
+    const roxoMedio = new THREE.MeshStandardMaterial({ color: '#7e22ce', emissive: '#7e22ce', emissiveIntensity: 1.45, roughness: 0.35 });
+    const roxoEscuro = new THREE.MeshStandardMaterial({ color: '#3b0764', emissive: '#581c87', emissiveIntensity: 1.0, roughness: 0.45 });
+    const materiaisCorpo = [preto, armadura, armaduraClara];
+    const materiaisBrilho = [roxo, roxoMedio, roxoEscuro];
+    const caixa = (pai: THREE.Object3D, sx: number, sy: number, sz: number, mat: THREE.Material, x: number, y: number, z: number, rz = 0, rx = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      m.position.set(x, y, z); m.rotation.z = rz; m.rotation.x = rx;
+      pai.add(m); return m;
+    };
+    const corpo = new THREE.Group(); group.add(corpo);
+
+    // Manto/saia longa em camadas, rasgada em pontas roxas embaixo
+    // (na foto ele nao tem pernas: o manto desce ate o chao).
+    const manto = new THREE.Group(); corpo.add(manto);
+    caixa(manto, 0.78, 0.55, 0.55, preto, 0, 1.18, 0);
+    caixa(manto, 0.95, 0.55, 0.66, armadura, 0, 0.78, 0);
+    caixa(manto, 1.12, 0.5, 0.78, preto, 0, 0.42, 0);
+    caixa(manto, 1.28, 0.34, 0.9, armadura, 0, 0.14, 0);
+    for (let i = 0; i < 9; i++) {
+      const px = -0.56 + i * 0.14;
+      caixa(manto, 0.13, 0.3 + (i % 3) * 0.12, 0.1, i % 2 ? roxoEscuro : preto, px, -0.08, 0.4, px * 0.35);
+      caixa(manto, 0.13, 0.26 + ((i + 1) % 3) * 0.12, 0.1, i % 2 ? preto : roxoEscuro, px, -0.06, -0.42, px * 0.35);
+    }
+    // Faixa roxa brilhante na barra do manto, frente.
+    caixa(manto, 1.0, 0.09, 0.05, roxoMedio, 0, 0.3, 0.42);
+    caixa(manto, 0.8, 0.08, 0.05, roxo, 0, 0.62, 0.36);
+
+    // Tronco largo de armadura com placas e nucleo roxo no peito.
+    caixa(corpo, 0.92, 0.72, 0.58, armadura, 0, 1.78, 0);
+    caixa(corpo, 1.02, 0.42, 0.64, armaduraClara, 0, 2.12, 0);
+    caixa(corpo, 0.8, 0.3, 0.52, preto, 0, 1.42, 0);
+    // Cinto de corrente com fivela roxa.
+    caixa(corpo, 0.86, 0.13, 0.56, armaduraClara, 0, 1.34, 0);
+    caixa(corpo, 0.18, 0.16, 0.06, roxo, 0, 1.34, 0.3);
+    for (const cx of [-0.3, -0.15, 0.15, 0.3]) caixa(corpo, 0.08, 0.08, 0.05, roxoEscuro, cx, 1.34, 0.3);
+    // Nucleo roxo em losango no peito + runas descendo.
+    caixa(corpo, 0.3, 0.3, 0.07, roxo, 0, 1.98, 0.33, Math.PI / 4);
+    caixa(corpo, 0.16, 0.16, 0.08, roxoClaro, 0, 1.98, 0.34, Math.PI / 4);
+    caixa(corpo, 0.09, 0.4, 0.06, roxoMedio, 0, 1.62, 0.31);
+    caixa(corpo, 0.34, 0.07, 0.06, roxoMedio, 0, 1.74, 0.31);
+    // Placas do peitoral dos lados.
+    for (const sx of [-1, 1]) {
+      caixa(corpo, 0.34, 0.5, 0.08, armaduraClara, sx * 0.32, 1.92, 0.3, sx * 0.12);
+      caixa(corpo, 0.1, 0.34, 0.06, roxoEscuro, sx * 0.32, 1.92, 0.35);
+    }
+
+    // Ombreiras grandes em camadas, pontas pra fora.
+    for (const sx of [-1, 1]) {
+      caixa(corpo, 0.52, 0.24, 0.62, armadura, sx * 0.66, 2.32, 0, sx * -0.18);
+      caixa(corpo, 0.44, 0.2, 0.54, armaduraClara, sx * 0.7, 2.16, 0, sx * -0.22);
+      caixa(corpo, 0.34, 0.18, 0.44, preto, sx * 0.74, 2.02, 0, sx * -0.26);
+      caixa(corpo, 0.12, 0.3, 0.12, roxoEscuro, sx * 0.88, 2.42, 0, sx * -0.5);
+    }
+
+    // Cabeca de elmo preto, olhos roxos acesos e COROA preta de
+    // pontas com brilho roxo (igual a foto).
+    const cabeca = new THREE.Group(); cabeca.position.set(0, 2.62, 0); corpo.add(cabeca);
+    caixa(cabeca, 0.52, 0.56, 0.48, preto, 0, 0, 0);
+    caixa(cabeca, 0.58, 0.2, 0.52, armadura, 0, 0.24, 0);
+    caixa(cabeca, 0.4, 0.22, 0.42, armadura, 0, -0.34, 0.03);
+    for (const sx of [-1, 1]) {
+      caixa(cabeca, 0.17, 0.08, 0.05, roxo, sx * 0.13, 0.03, 0.25, sx * -0.18);
+      caixa(cabeca, 0.08, 0.045, 0.055, roxoClaro, sx * 0.13, 0.03, 0.26, sx * -0.18);
+      caixa(cabeca, 0.2, 0.07, 0.06, armaduraClara, sx * 0.13, 0.14, 0.25, sx * -0.3);
+    }
+    caixa(cabeca, 0.1, 0.16, 0.05, roxoMedio, 0, -0.2, 0.25);
+    // Coroa: aro + 7 pontas, a do meio mais alta, pontas roxas.
+    caixa(cabeca, 0.62, 0.16, 0.56, armadura, 0, 0.4, 0);
+    const pontas: [number, number, number][] = [
+      [-0.28, 0.34, 0.1], [-0.19, 0.46, 0.16], [-0.09, 0.56, 0.2], [0, 0.66, 0.22],
+      [0.09, 0.56, 0.2], [0.19, 0.46, 0.16], [0.28, 0.34, 0.1],
+    ];
+    for (const [px, alt, pz] of pontas) {
+      caixa(cabeca, 0.11, alt, 0.11, preto, px, 0.46 + alt / 2, pz - 0.12, px * -0.55);
+      caixa(cabeca, 0.07, 0.12, 0.07, roxo, px * 1.12, 0.5 + alt, pz - 0.12, px * -0.55);
+    }
+    caixa(cabeca, 0.12, 0.12, 0.06, roxo, 0, 0.4, 0.3, Math.PI / 4);
+
+    // Braco direito (esquerda de quem olha) descendo com a FOICE
+    // grande preta/roxa: cabo longo e lamina curva em degraus.
+    const bracoFoice = new THREE.Group(); bracoFoice.position.set(-0.72, 2.2, 0); corpo.add(bracoFoice);
+    caixa(bracoFoice, 0.26, 0.62, 0.28, armadura, -0.08, -0.3, 0, 0.14);
+    caixa(bracoFoice, 0.22, 0.58, 0.24, preto, -0.16, -0.82, 0.04, 0.1);
+    caixa(bracoFoice, 0.24, 0.2, 0.24, armaduraClara, -0.2, -1.14, 0.06);
+    const foice = new THREE.Group(); foice.position.set(-0.2, -1.18, 0.1); bracoFoice.add(foice);
+    caixa(foice, 0.09, 3.1, 0.09, preto, 0, 0.55, 0, 0.06);
+    caixa(foice, 0.13, 0.3, 0.13, roxoEscuro, 0.02, -0.85, 0);
+    caixa(foice, 0.16, 0.22, 0.16, roxoMedio, -0.08, 2.08, 0);
+    // Lamina curva: degraus descendo pra fora, fio roxo brilhante.
+    const lamina: [number, number, number, number][] = [
+      [0.28, 2.22, 0.52, -0.35], [0.66, 2.14, 0.5, -0.62], [0.98, 1.94, 0.46, -0.92],
+      [1.2, 1.64, 0.42, -1.22], [1.32, 1.3, 0.38, -1.5], [1.36, 0.96, 0.32, -1.75],
+    ];
+    for (const [lx, ly, tam, rz] of lamina) {
+      caixa(foice, tam, 0.2, 0.07, armadura, lx, ly, 0, rz);
+      caixa(foice, tam * 0.92, 0.09, 0.08, roxo, lx + 0.05, ly - 0.13, 0, rz);
+    }
+    caixa(foice, 0.12, 0.34, 0.08, roxo, 1.38, 0.68, 0, -1.95);
+
+    // Braco esquerdo levantado segurando o ORBE roxo flutuante
+    // com anel de energia (igual a foto).
+    const bracoOrbe = new THREE.Group(); bracoOrbe.position.set(0.72, 2.2, 0); corpo.add(bracoOrbe);
+    caixa(bracoOrbe, 0.26, 0.58, 0.28, armadura, 0.14, -0.26, 0.05, -0.4);
+    caixa(bracoOrbe, 0.22, 0.52, 0.24, preto, 0.42, -0.52, 0.18, -1.15, -0.3);
+    caixa(bracoOrbe, 0.26, 0.16, 0.26, armaduraClara, 0.62, -0.34, 0.34);
+    for (let d = 0; d < 4; d++) {
+      caixa(bracoOrbe, 0.06, 0.24, 0.06, preto, 0.52 + d * 0.07, -0.16, 0.4, -0.3 + d * 0.18, -0.5);
+    }
+    const orbe = new THREE.Group(); orbe.position.set(0.66, 0.08, 0.42); bracoOrbe.add(orbe);
+    const orbeMesh = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), roxoMedio);
+    orbe.add(orbeMesh);
+    const orbeCentro = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), roxoClaro);
+    orbe.add(orbeCentro);
+    const anel = new THREE.Mesh(
+      new THREE.TorusGeometry(0.34, 0.035, 8, 28),
+      new THREE.MeshBasicMaterial({ color: '#c084fc', transparent: true, opacity: 0.85 }),
+    );
+    anel.rotation.x = Math.PI / 2.4; orbe.add(anel);
+    const anel2 = new THREE.Mesh(
+      new THREE.TorusGeometry(0.42, 0.025, 8, 28),
+      new THREE.MeshBasicMaterial({ color: '#a855f7', transparent: true, opacity: 0.6 }),
+    );
+    anel2.rotation.x = Math.PI / 1.7; anel2.rotation.y = 0.6; orbe.add(anel2);
+
+    // Aura roxa: particulas quadradas subindo em volta + brilho no chao.
+    const particulas: { mesh: THREE.Mesh; fase: number; raio: number; altura: number }[] = [];
+    for (let i = 0; i < 22; i++) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), i % 3 === 0 ? roxoClaro : roxo);
+      group.add(p);
+      particulas.push({ mesh: p, fase: i * 0.83, raio: 0.8 + (i % 4) * 0.26, altura: 0.2 + (i % 7) * 0.45 });
+    }
+    const brilhoChao = new THREE.Mesh(
+      new THREE.CircleGeometry(1.25, 26),
+      new THREE.MeshBasicMaterial({ color: '#a855f7', transparent: true, opacity: 0.32, depthWrite: false }),
+    );
+    brilhoChao.rotation.x = -Math.PI / 2; brilhoChao.position.y = 0.03; group.add(brilhoChao);
+    const brilhoChao2 = new THREE.Mesh(
+      new THREE.CircleGeometry(0.7, 26),
+      new THREE.MeshBasicMaterial({ color: '#d8b4fe', transparent: true, opacity: 0.34, depthWrite: false }),
+    );
+    brilhoChao2.rotation.x = -Math.PI / 2; brilhoChao2.position.y = 0.045; group.add(brilhoChao2);
+    const barreira = new THREE.Mesh(
+      new THREE.SphereGeometry(1.25, 18, 14),
+      new THREE.MeshBasicMaterial({ color: '#a855f7', transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    barreira.position.y = 1.7; barreira.scale.set(1, 1.4, 1); barreira.visible = false; group.add(barreira);
+    const barreiraFio = new THREE.Mesh(
+      new THREE.SphereGeometry(1.27, 12, 9),
+      new THREE.MeshBasicMaterial({ color: '#e9d5ff', transparent: true, opacity: 0.35, wireframe: true, depthWrite: false }),
+    );
+    barreiraFio.position.copy(barreira.position); barreiraFio.scale.copy(barreira.scale); barreiraFio.visible = false; group.add(barreiraFio);
+
+    let invisivel = false;
+    return {
+      group,
+      kind,
+      setBurning: () => {},
+      setInvisivel: (on) => {
+        invisivel = on;
+        for (const m of materiaisCorpo) { m.transparent = on; m.opacity = on ? 0.1 : 1; m.depthWrite = !on; }
+        for (const m of materiaisBrilho) { m.transparent = on; m.opacity = on ? 0.75 : 1; }
+        (brilhoChao.material as THREE.MeshBasicMaterial).opacity = on ? 0.1 : 0.32;
+        (brilhoChao2.material as THREE.MeshBasicMaterial).opacity = on ? 0.12 : 0.34;
+      },
+      setBarreira: (on) => { barreira.visible = on; barreiraFio.visible = on; },
+      animate: (elapsed, walking, hitFlash, aim = 0) => {
+        for (const m of materiaisCorpo) {
+          m.emissive.setHex(hitFlash ? 0xef4444 : m === preto ? 0x150430 : m === armadura ? 0x2a0a4a : 0x3b1170);
+          m.emissiveIntensity = hitFlash ? 0.9 : 0.6;
+        }
+        corpo.position.y = 0.14 + Math.sin(elapsed * 1.9) * 0.08;
+        corpo.rotation.z = Math.sin(elapsed * 1.2) * 0.035;
+        corpo.rotation.x = walking ? 0.1 : Math.sin(elapsed * 1.5) * 0.025;
+        manto.rotation.y = Math.sin(elapsed * 1.6) * 0.05;
+        cabeca.rotation.y = Math.sin(elapsed * 0.8) * 0.12;
+        cabeca.rotation.x = aim > 0 ? 0.2 * aim : Math.sin(elapsed * 1.3) * 0.04;
+        // Foice: repouso ao lado; atacando, levanta e corta.
+        bracoFoice.rotation.x = Math.sin(elapsed * (walking ? 3.6 : 1.6)) * 0.12 - aim * 1.7;
+        bracoFoice.rotation.z = 0.1 + aim * 0.45;
+        foice.rotation.z = Math.sin(elapsed * 1.4) * 0.05 + aim * 0.6;
+        // Orbe flutuando e pulsando na outra mao.
+        bracoOrbe.rotation.x = -0.15 - aim * 0.9 + Math.sin(elapsed * 2.0) * 0.06;
+        orbe.position.y = 0.08 + Math.sin(elapsed * 2.6) * 0.07;
+        const pulsoOrbe = 1 + Math.sin(elapsed * 4.2) * 0.14 + aim * 0.35;
+        orbe.scale.setScalar(pulsoOrbe);
+        anel.rotation.z = elapsed * 2.4;
+        anel2.rotation.z = -elapsed * 1.8;
+        for (const p of particulas) {
+          const a = elapsed * 1.0 + p.fase;
+          p.mesh.position.set(Math.cos(a) * p.raio, p.altura + Math.sin(elapsed * 1.9 + p.fase * 2) * 0.18, Math.sin(a) * p.raio);
+          p.mesh.rotation.set(elapsed + p.fase, elapsed * 1.3 + p.fase, 0);
+          p.mesh.visible = !invisivel || p.fase % 2 < 1;
+        }
+        const pulso = 0.28 + Math.sin(elapsed * 3.2) * 0.08;
+        if (!invisivel) {
+          (brilhoChao.material as THREE.MeshBasicMaterial).opacity = pulso;
+          (brilhoChao2.material as THREE.MeshBasicMaterial).opacity = pulso + 0.05;
+        }
+        if (barreira.visible) {
+          barreira.rotation.y = elapsed * 1.6;
+          barreiraFio.rotation.y = -elapsed * 2.2;
+          const bp = 1 + Math.sin(elapsed * 6) * 0.035;
+          barreira.scale.set(bp, 1.4 * bp, bp);
+          barreiraFio.scale.set(bp, 1.4 * bp, bp);
+        }
+      },
+    };
+  }
+
+  // SOMBRA invocada pelo VULTROX: versao pequena e fraca, magra,
+  // de chifres roxos e garras, dissolvendo em pixels roxos.
+  if (kind === 'sombra') {
+    const grande = false;
     const preto = new THREE.MeshStandardMaterial({ color: '#0a0a12', roughness: 0.92, emissive: '#12041f', emissiveIntensity: 0.5 });
     const preto2 = new THREE.MeshStandardMaterial({ color: '#171221', roughness: 0.9, emissive: '#1e0533', emissiveIntensity: 0.55 });
     const roxo = new THREE.MeshStandardMaterial({ color: '#a855f7', emissive: '#9333ea', emissiveIntensity: 1.9, roughness: 0.35 });
