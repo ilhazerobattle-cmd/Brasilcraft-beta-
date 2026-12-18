@@ -261,6 +261,15 @@ export const BLOCK_IDS = {
   LOG_PINHEIRO: 669,
   FOLHA_PINHEIRO: 670,
   GRAMA_FLORIDA: 671,
+  // Pantanal Brasileiro (pedido do Gilberto 17/12, capa dele):
+  // madeira exclusiva, folha e flor-do-pantanal (vitoria-regia).
+  LOG_PANTANAL: 672,
+  FOLHA_PANTANAL: 673,
+  FLOR_PANTANAL: 674,
+  TABUA_PANTANAL: 675,
+  // Bau escondido da cachoeira do Pantanal: bloco bem diferente,
+  // exclusivo, nao craftavel (so achando o bau raro).
+  BLOCO_CRISTAL_PANTANAL: 676,
 } as const;
 
 /** Funil colocado (qualquer direcao)? */
@@ -748,6 +757,17 @@ export const ITEM_IDS = {
   GARRAFA_VAZIA: 656,
   GARRAFA_AGUA_MAR: 657,
   GARRAFA_AGUA_POTAVEL: 658,
+  // TESOUROS DAS CACHOEIRAS (foto que o Gilberto trouxe do
+  // ChatGPT, 17/12): 5 itens lendarios, dourado + azul agua,
+  // NAO craftaveis — so no bau escondido da cachoeira do Pantanal.
+  COROA_CACHOEIRAS: 677,
+  CETRO_CACHOEIRAS: 678,
+  VARA_LENDARIA_PESCA: 679,
+  POCAO_VIDA_DIVINA: 680,
+  CRISTAL_CACHOEIRA: 681,
+  // Drop do Guarda-Chuva do Brejo (mob do Pantanal, foto do
+  // Gilberto 17/12): lama com raio, usada pra deixar lento.
+  LAMA_CONDUTORA: 682,
 } as const;
 
 export const ITENS_TELHADO = [
@@ -2151,6 +2171,35 @@ ITEM_DEFS[ITEM_IDS.BOTAS_FARAO] = {
   materialTier: 'gold', armorSlot: 'boots', defense: 8,
   miningSpeed: 1, placeable: false, previewColor: '#f59e0b', accentColor: '#1d4ed8',
 };
+// Tesouros das Cachoeiras: lendarios, sem receita, so no bau
+// escondido atras da cachoeira do Pantanal Brasileiro.
+ITEM_DEFS[ITEM_IDS.COROA_CACHOEIRAS] = {
+  id: ITEM_IDS.COROA_CACHOEIRAS, name: 'Coroa das Cachoeiras', kind: 'armor', tier: 7,
+  materialTier: 'gold', armorSlot: 'helmet', defense: 9,
+  miningSpeed: 1, placeable: false, previewColor: '#facc15', accentColor: '#38bdf8',
+};
+ITEM_DEFS[ITEM_IDS.CETRO_CACHOEIRAS] = {
+  id: ITEM_IDS.CETRO_CACHOEIRAS, name: 'Cetro das Cachoeiras', kind: 'sword', tier: 7,
+  materialTier: 'gold', damage: 11, miningSpeed: 1, placeable: false,
+  previewColor: '#facc15', accentColor: '#0284c7',
+};
+ITEM_DEFS[ITEM_IDS.VARA_LENDARIA_PESCA] = {
+  id: ITEM_IDS.VARA_LENDARIA_PESCA, name: 'Vara Lendária de Pesca', kind: 'material', tier: 7,
+  miningSpeed: 1, placeable: false, previewColor: '#b45309', accentColor: '#38bdf8',
+};
+ITEM_DEFS[ITEM_IDS.POCAO_VIDA_DIVINA] = {
+  id: ITEM_IDS.POCAO_VIDA_DIVINA, name: 'Poção da Vida Divina', kind: 'potion', tier: 7,
+  healAmount: 20, miningSpeed: 1, placeable: false,
+  previewColor: '#38bdf8', accentColor: '#facc15',
+};
+ITEM_DEFS[ITEM_IDS.CRISTAL_CACHOEIRA] = {
+  id: ITEM_IDS.CRISTAL_CACHOEIRA, name: 'Cristal da Cachoeira', kind: 'material', tier: 7,
+  miningSpeed: 1, placeable: false, previewColor: '#38bdf8', accentColor: '#facc15',
+};
+ITEM_DEFS[ITEM_IDS.LAMA_CONDUTORA] = {
+  id: ITEM_IDS.LAMA_CONDUTORA, name: 'Lama Condutora', kind: 'material', tier: 5,
+  miningSpeed: 1, placeable: false, previewColor: '#6b4423', accentColor: '#facc15',
+};
 ITEM_DEFS[ITEM_IDS.VARA_PESCA] = {
   id: ITEM_IDS.VARA_PESCA, name: 'Vara de Pesca', kind: 'material', tier: 0,
   miningSpeed: 1, placeable: false, previewColor: '#92400e', accentColor: '#38bdf8',
@@ -2457,14 +2506,16 @@ BLOCK_MINING[BLOCK_IDS.CORAL] = { hardness: 0.2, preferredTool: 'any', minPickax
 BLOCK_MINING[BLOCK_IDS.ALGA_MARINHA] = { hardness: 0.1, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.ALGA_MARINHA };
 BLOCK_MINING[BLOCK_IDS.ESTRELA_DO_MAR] = { hardness: 0.1, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.ESTRELA_DO_MAR };
 // Biomas novos: tronco no machado, folha/flor na mao, bambu rapido.
-for (const id of [BLOCK_IDS.LOG_CARVALHO_ESCURO, BLOCK_IDS.LOG_BETULA, BLOCK_IDS.LOG_CEREJEIRA, BLOCK_IDS.LOG_MANGUE, BLOCK_IDS.LOG_PINHEIRO]) {
+for (const id of [BLOCK_IDS.LOG_CARVALHO_ESCURO, BLOCK_IDS.LOG_BETULA, BLOCK_IDS.LOG_CEREJEIRA, BLOCK_IDS.LOG_MANGUE, BLOCK_IDS.LOG_PINHEIRO, BLOCK_IDS.LOG_PANTANAL, BLOCK_IDS.TABUA_PANTANAL]) {
   BLOCK_MINING[id] = { hardness: 1.05, preferredTool: 'axe', minPickaxeTier: 0 };
 }
-for (const id of [BLOCK_IDS.FOLHA_CARVALHO_ESCURO, BLOCK_IDS.FOLHA_BETULA, BLOCK_IDS.FOLHA_CEREJEIRA, BLOCK_IDS.FOLHA_SELVA, BLOCK_IDS.FOLHA_MANGUE, BLOCK_IDS.FOLHA_PINHEIRO]) {
+for (const id of [BLOCK_IDS.FOLHA_CARVALHO_ESCURO, BLOCK_IDS.FOLHA_BETULA, BLOCK_IDS.FOLHA_CEREJEIRA, BLOCK_IDS.FOLHA_SELVA, BLOCK_IDS.FOLHA_MANGUE, BLOCK_IDS.FOLHA_PINHEIRO, BLOCK_IDS.FOLHA_PANTANAL]) {
   BLOCK_MINING[id] = { hardness: 0.22, preferredTool: 'any', minPickaxeTier: 0 };
 }
 BLOCK_MINING[BLOCK_IDS.BAMBU_GRANDE] = { hardness: 0.3, preferredTool: 'axe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.BAMBU_GRANDE };
 BLOCK_MINING[BLOCK_IDS.FLOR_CAMPO] = { hardness: 0.1, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.FLOR_CAMPO };
+BLOCK_MINING[BLOCK_IDS.FLOR_PANTANAL] = { hardness: 0.1, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.FLOR_PANTANAL };
+BLOCK_MINING[BLOCK_IDS.BLOCO_CRISTAL_PANTANAL] = { hardness: 1.4, preferredTool: 'pickaxe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.BLOCO_CRISTAL_PANTANAL };
 BLOCK_MINING[BLOCK_IDS.GRAMA_FLORIDA] = { hardness: 0.55, preferredTool: 'shovel', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.ARENITO] = { hardness: 0.9, preferredTool: 'pickaxe', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.TERRA_RACHADA] = { hardness: 0.55, preferredTool: 'shovel', minPickaxeTier: 0 };
@@ -3209,6 +3260,11 @@ for (const crop of CROPS) {
     [BLOCK_IDS.LOG_PINHEIRO, 'Tronco de Pinheiro', false, true, '#4e3421', '#2f1f12'],
     [BLOCK_IDS.FOLHA_PINHEIRO, 'Folha de Pinheiro', true, true, '#1e5631', '#123a20'],
     [BLOCK_IDS.GRAMA_FLORIDA, 'Grama Florida', false, true, '#66bb4a', '#f472b6'],
+    [BLOCK_IDS.LOG_PANTANAL, 'Madeira do Pantanal', false, true, '#8a5a2b', '#5d3a17'],
+    [BLOCK_IDS.FOLHA_PANTANAL, 'Folha do Pantanal', true, true, '#2f8f4e', '#1c5c30'],
+    [BLOCK_IDS.FLOR_PANTANAL, 'Flor-do-Pantanal', true, false, '#f9a8d4', '#ec4899'],
+    [BLOCK_IDS.TABUA_PANTANAL, 'Tábuas do Pantanal', false, true, '#a9713a', '#7c4f22'],
+    [BLOCK_IDS.BLOCO_CRISTAL_PANTANAL, 'Bloco de Cristal do Pantanal', false, true, '#14b8a6', '#f472b6'],
   ];
   for (const [id, name, transparent, solid, previewColor, accentColor] of novos) {
     BLOCK_DEFS[id] = {
@@ -3473,6 +3529,11 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.LOG_PINHEIRO,
   BLOCK_IDS.FOLHA_PINHEIRO,
   BLOCK_IDS.GRAMA_FLORIDA,
+  BLOCK_IDS.LOG_PANTANAL,
+  BLOCK_IDS.FOLHA_PANTANAL,
+  BLOCK_IDS.FLOR_PANTANAL,
+  BLOCK_IDS.TABUA_PANTANAL,
+  BLOCK_IDS.BLOCO_CRISTAL_PANTANAL,
 ];
 
 export type WeatherKind = 'sol' | 'chuva' | 'tempestade';
@@ -3962,6 +4023,7 @@ export const ENCANTAMENTOS: EncantamentoDef[] = [
   { tipo: 'queda_suave', nome: 'Queda Suave', livroId: ITEM_IDS.LIVRO_QUEDA_SUAVE, maxNivel: 4, kinds: ['armor'], slots: ['boots'], ondeEntra: 'Botas', efeito: 'Queda machuca bem menos', preco: 9 },
   { tipo: 'velocidade', nome: 'Velocidade', livroId: ITEM_IDS.LIVRO_VELOCIDADE, maxNivel: 3, kinds: ['armor', 'sword', 'pickaxe', 'axe', 'shovel'], slots: ['boots'], ondeEntra: 'Botas e ferramenta', efeito: 'Anda e corre mais rápido', preco: 6 },
   { tipo: 'inquebravel', nome: 'Inquebrável', livroId: ITEM_IDS.LIVRO_DURABILIDADE, maxNivel: 3, kinds: ['sword', 'pickaxe', 'axe', 'shovel', 'armor', 'shield', 'bow'], ondeEntra: 'Arma, ferramenta, armadura, escudo e arco', efeito: 'Durabilidade gasta bem menos', preco: 5 },
+  { tipo: 'forca_cachoeira', nome: 'Força da Cachoeira', livroId: ITEM_IDS.CRISTAL_CACHOEIRA, maxNivel: 3, kinds: ['sword', 'pickaxe', 'axe', 'shovel', 'armor', 'shield', 'bow'], ondeEntra: 'Qualquer equipamento', efeito: 'Cristal da Cachoeira fundido: equipamento um pouco mais forte (dano, defesa e quebra)', preco: 999 },
   { tipo: 'remendo', nome: 'Remendo', livroId: ITEM_IDS.LIVRO_REMENDO, maxNivel: 1, kinds: ['sword', 'pickaxe', 'axe', 'shovel', 'armor', 'shield', 'bow'], ondeEntra: 'Arma, ferramenta, armadura, escudo e arco', efeito: 'Derrotar mob e minerar conserta o item', preco: 16, conflitos: ['infinidade'] },
 ];
 

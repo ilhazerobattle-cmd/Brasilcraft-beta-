@@ -1439,6 +1439,16 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     formaGrade: ['1', '1'],
   },
   {
+    id: 'rec-tabua-pantanal',
+    name: 'Tábuas do Pantanal (x8)',
+    description: '2 madeiras do Pantanal (a árvore de raiz exposta do bioma raro) viram tábuas douradas exclusivas, boas para casa de palafita.',
+    category: 'materiais',
+    ingredients: [{ blockId: BLOCK_IDS.LOG_PANTANAL, count: 2 }],
+    outputBlockId: BLOCK_IDS.TABUA_PANTANAL,
+    outputCount: 8,
+    formaGrade: ['1', '1'],
+  },
+  {
     id: 'rec-bloco-quartzo',
     name: 'Bloco de Quartzo',
     description: 'Bloco branco de quartzo para construção bonita e decoração.',

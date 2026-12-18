@@ -46,7 +46,8 @@ export type BiomeId =
   | 'campo-flores'
   | 'mata-pinheiros'
   | 'ilha-tropical'
-  | 'polo-norte';
+  | 'polo-norte'
+  | 'pantanal-brasileiro';
 
 // Vulcão do Sertão: bioma vulcânico fixo no sudoeste do mapa.
 // Centro (-170, 150), raio 30, pico em y ~48 com cratera e lago de lava.
@@ -54,6 +55,17 @@ export type BiomeId =
 // neve bem longe ao norte (1.500 blocos), com iglu, icebergs, mar
 // congelado e os animais reais do artico so la. Viajar Rapido leva.
 export const POLO_NORTE = { x: 0, z: -1500, raio: 340, y: 19 } as const;
+// PANTANAL BRASILEIRO (pedido do Gilberto 17/12, capa dele):
+// bioma NOVO bem longe e raro, a ~2.200 blocos do spawn, no
+// sudeste do mundo. Nao nasce perto de vila nem do spawn: so
+// explorando muito longe ou pelo Viajar Rapido. Pantano, rios,
+// floresta alagada, casas de palafita, onca-pintada, boto-cor-
+// de-rosa, jacare-do-pantanal e a cheia nas noites determinadas.
+export const PANTANAL_BRASILEIRO = { x: 1750, z: 1350, raio: 330 } as const;
+// Cachoeira do Pantanal (pedido do Gilberto 17/12): paredao de
+// pedra com queda d'agua e, ESCONDIDO atras da cortina de agua,
+// um bau bem raro com o tesouro escondido.
+export const BAU_CACHOEIRA_PANTANAL = { x: 1870, y: 16, z: 1253 } as const;
 export const VOLCANO_CENTER = { x: -170, z: 150 };
 export const VOLCANO_RADIUS = 30;
 export const VOLCANO_PEAK_Y = 48;
@@ -279,6 +291,14 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     accent: '#7dd3fc',
     temperatura: -18, climaRotulo: 'Gelado', chanceChuva: 0.7, quedaNoite: 3,
     corCeu: '#d7ecf7', neblina: 0.0042, particula: 'neve',
+  },
+  'pantanal-brasileiro': {
+    id: 'pantanal-brasileiro',
+    name: 'Pantanal Brasileiro',
+    subtitle: 'Bioma raro bem longe: rios, palafitas, onça-pintada e boto-cor-de-rosa',
+    accent: '#0d9488',
+    temperatura: 31, climaRotulo: 'Quente e úmido', chanceChuva: 1.7, quedaNoite: 5,
+    corCeu: '#bfe8d8', neblina: 0.0056, particula: 'vagalumes',
   },
 };
 
@@ -561,6 +581,8 @@ function getBiomeAtSemCache(x: number, z: number): BiomeId {
   // Polo Norte: regiao fixa de gelo bem longe ao norte, separada
   // de todos os outros biomas (pedido do Gilberto 17/12).
   if (Math.hypot(x - POLO_NORTE.x, z - POLO_NORTE.z) < POLO_NORTE.raio) return 'polo-norte';
+  // Pantanal Brasileiro: regiao fixa bem longe e rara (so la).
+  if (Math.hypot(x - PANTANAL_BRASILEIRO.x, z - PANTANAL_BRASILEIRO.z) < PANTANAL_BRASILEIRO.raio) return 'pantanal-brasileiro';
   // Keep main trophy & road landmarks predictable while adding seeded macro variation further out
   const distCore = Math.hypot(x, z);
   const warp = distCore > 145 ? (fbm2D((x + seedOffsetX) * 0.008, (z + seedOffsetZ) * 0.008, 2) - 0.5) * 40 : 0;
@@ -887,6 +909,23 @@ function getTerrainHeightSemCache(x: number, z: number): number {
     // Ilha de areia no mar: sobe da agua com duna baixa no meio.
     const ilha = Math.max(0, macro - 0.5) * 26 + Math.max(0, n1 - 0.45) * 14;
     targetH = Math.max(9, WATER_LEVEL + 0.5 + ilha + (n2 - 0.5) * 1.6);
+  } else if (biome === 'pantanal-brasileiro') {
+    // Planicie alagada: solo umido colado no nivel da agua, lagoas
+    // e um rio sinuoso cortando o bioma. No centro, a lagoa das
+    // palafitas (agua de verdade embaixo das casas).
+    targetH = WATER_LEVEL + 0.8 + (n1 - 0.5) * 2.8 + (macro - 0.5) * 1.6;
+    const lagoa = fbm2D(x * 0.04 + 812.4, z * 0.04 - 377.9, 2);
+    if (lagoa > 0.68) targetH = Math.min(targetH, WATER_LEVEL - 2);
+    const rioPantanal = Math.abs(fbm2D(sx * 0.006 + 517.3, sz * 0.006 + 208.6, 2) - 0.5);
+    if (rioPantanal < 0.02) targetH = Math.min(targetH, WATER_LEVEL - 3);
+    else if (rioPantanal < 0.035) targetH = Math.min(targetH, WATER_LEVEL - 1);
+    const distCentro = Math.hypot(x - PANTANAL_BRASILEIRO.x, z - PANTANAL_BRASILEIRO.z);
+    if (distCentro < 44) {
+      // Lagoa central das palafitas: fundo a 12, agua 13-14, com
+      // ilhotas de terra molhada na beira (rampa suave ate 64).
+      const t = Math.max(0, (distCentro - 30) / 14);
+      targetH = lerp(WATER_LEVEL - 2, targetH, t * t);
+    }
   } else if (biome === 'polo-norte') {
     // Planicie de neve com icebergs (morros de gelo) e canais de
     // mar congelado: o canal desce abaixo da agua e ganha capa
@@ -914,7 +953,7 @@ function getTerrainHeightSemCache(x: number, z: number): number {
   return Math.max(7, Math.min(WORLD_HEIGHT - 8, Math.round(lerp(BASE_GROUND_Y, targetH, blend))));
 }
 
-export type TreeKind = 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | 'mangueira' | 'jatoba' | 'umbuzeiro' | 'carvalho_escuro' | 'betula' | 'cerejeira' | 'selva' | 'mangue' | 'pinheiro';
+export type TreeKind = 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | 'mangueira' | 'jatoba' | 'umbuzeiro' | 'carvalho_escuro' | 'betula' | 'cerejeira' | 'selva' | 'mangue' | 'pinheiro' | 'pantanal';
 export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): TreeKind | null {
   // No vulcão não nasce árvore: só pedra vulcânica, cinzas e lava.
   // No deserto tambem nao: so cacto e arbusto seco (oasis tem palmeira fixa).
@@ -975,6 +1014,7 @@ export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): Tre
   if (biome === 'ilha-tropical') return r < 0.75 ? 'coqueiro' : 'mangueira';
   if (biome === 'campo-flores') return r < 0.6 ? 'ipe_yellow' : 'ipe_purple';
   if (biome === 'polo-norte') return 'pinheiro'; // pinheiro raro na beira do gelo
+  if (biome === 'pantanal-brasileiro') return r < 0.78 ? 'pantanal' : 'ipe_yellow';
   // Pampa: campo aberto, sem árvores
   return null;
 }
@@ -1200,6 +1240,19 @@ function stampTree(
     const altura = 5 + Math.floor(hash2D(tx, tz) * 2);
     for (let i = 1; i <= altura; i++) setLocal(blocks, cx, cz, tx, baseY + i, tz, BLOCK_IDS.LOG_MANGUE);
     copa(tx, baseY + altura, tz, 2, BLOCK_IDS.FOLHA_MANGUE, 2);
+    return;
+  }
+  if (kind === 'pantanal') {
+    // Arvore do Pantanal: raizes expostas saindo da agua/lama
+    // (pernas de madeira exclusiva) e copa redonda e cheia.
+    for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]] as const) {
+      setLocal(blocks, cx, cz, tx + ox, baseY + 1, tz + oz, BLOCK_IDS.LOG_PANTANAL);
+      setLocal(blocks, cx, cz, tx + ox * 2, baseY, tz + oz * 2, BLOCK_IDS.LOG_PANTANAL, false);
+      setLocal(blocks, cx, cz, tx + ox, baseY + 2, tz + oz, BLOCK_IDS.LOG_PANTANAL, false);
+    }
+    const altura = 6 + Math.floor(hash2D(tx, tz) * 3);
+    for (let i = 1; i <= altura; i++) setLocal(blocks, cx, cz, tx, baseY + i, tz, BLOCK_IDS.LOG_PANTANAL);
+    copa(tx, baseY + altura, tz, 3, BLOCK_IDS.FOLHA_PANTANAL, 2);
     return;
   }
   if (kind === 'pinheiro') {
@@ -2132,7 +2185,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
           } else if (biome === 'deserto') {
             // Areia fofa por cima, arenito prensado embaixo.
             block = y >= h - 2 ? BLOCK_IDS.SAND : BLOCK_IDS.ARENITO;
-          } else if (h <= WATER_LEVEL && biome !== 'pantanal') {
+          } else if (h <= WATER_LEVEL && biome !== 'pantanal' && biome !== 'pantanal-brasileiro') {
             // Mar vivo: areia debaixo d'agua (fundo do mar/rio/lago),
             // nao terra/pedra feia onde e praia/mar.
             block = BLOCK_IDS.SAND;
@@ -2153,11 +2206,11 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             block = BLOCK_IDS.SAND;
           } else if (biome === 'praia') {
             block = xIslandGrass(wx, wz, h) ? BLOCK_IDS.GRASS : BLOCK_IDS.SAND;
-          } else if (h <= WATER_LEVEL && biome !== 'pantanal') {
+          } else if (h <= WATER_LEVEL && biome !== 'pantanal' && biome !== 'pantanal-brasileiro') {
             // Fundo de areia debaixo d'agua em todo mar/rio/lago
             // (mundo infinito: vale nas terras longe tambem).
             block = BLOCK_IDS.SAND;
-          } else if (biome === 'pantanal' && h < WATER_LEVEL) {
+          } else if ((biome === 'pantanal' || biome === 'pantanal-brasileiro') && h < WATER_LEVEL) {
             block = hash2D(wx * 3, wz * 3) > 0.45 ? BLOCK_IDS.SAND : BLOCK_IDS.DIRT;
           } else if (biome === 'deserto') {
             // Duna de areia; afloramento de arenito de vez em quando
@@ -2189,8 +2242,8 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             const mancha = fbm2D(wx * 0.05 + 31.1, wz * 0.05 - 17.7, 2);
             block = mancha > 0.66 ? BLOCK_IDS.TERRA_VERMELHA
               : mancha < 0.34 ? BLOCK_IDS.DIRT : BLOCK_IDS.GRASS;
-          } else if (biome === 'pantanal') {
-            // Pantanal: lama e terra molhada na beira da agua
+          } else if (biome === 'pantanal' || biome === 'pantanal-brasileiro') {
+            // Pantanal: solo umido, lama e terra molhada na beira
             block = h <= WATER_LEVEL + 2
               ? (hash2D(wx * 3, wz * 3) > 0.4 ? BLOCK_IDS.DIRT : BLOCK_IDS.GRASS)
               : BLOCK_IDS.GRASS;
@@ -2900,6 +2953,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         : biome === 'praia' ? 0.38
         : biome === 'cerrado' ? 0.24
         : biome === 'pantanal' ? 0.12
+        : biome === 'pantanal-brasileiro' ? 0.42
         : biome === 'caatinga' ? 0.16
         : biome === 'sertao' ? 0.18
         : biome === 'deserto' ? 0
@@ -2920,7 +2974,10 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       const jx = wx + Math.floor((hash2D(wx, wz + 1) - 0.5) * 3);
       const jz = wz + Math.floor((hash2D(wx + 1, wz) - 0.5) * 3);
       const h = getTerrainHeight(jx, jz);
-      if (h <= WATER_LEVEL + 1 || h >= 39) continue;
+      // No Pantanal Brasileiro a arvore nasce na beira e dentro
+      // do alagado (raiz exposta na agua); nos outros, so terra.
+      const hMinArvore = biome === 'pantanal-brasileiro' ? WATER_LEVEL - 2 : WATER_LEVEL + 2;
+      if (h < hMinArvore || h >= 39) continue;
 
       // Arvore nao vaza pro bioma vizinho: tronco sorteado com
       // jitter pode cair do outro lado da fronteira e a copa
@@ -2929,6 +2986,10 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       if (jx >= -322 && jx <= -262 && jz >= -56 && jz <= 8) continue;
       // Piramide separada: arvore nao nasce no plato dela.
       if (Math.hypot(jx - PIRAMIDE_FARAO.x, jz - PIRAMIDE_FARAO.z) < 34) continue;
+      // Lagoa das palafitas e cachoeira livres: arvore nao tampa
+      // as casas, o pier nem a cortina de agua.
+      if (Math.hypot(jx - PANTANAL_BRASILEIRO.x, jz - PANTANAL_BRASILEIRO.z) < 46) continue;
+      if (Math.hypot(jx - BAU_CACHOEIRA_PANTANAL.x, jz - BAU_CACHOEIRA_PANTANAL.z) < 22) continue;
       const biomaTronco = getBiomeAt(jx, jz);
       if (biomaTronco === 'deserto' || biomaTronco === 'vulcao') continue;
       let copaNoDeserto = false;
@@ -2951,6 +3012,15 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
     yield; // fatia anti-congelamento
     for (let wz = startZ - 1; wz < startZ + CHUNK_SIZE + 1; wz++) {
       const biome = getBiomeAt(wx, wz);
+      if (biome === 'pantanal-brasileiro') {
+        // Flor-do-pantanal (vitoria-regia rosa) boiando na agua
+        // calma das lagoas e do rio, so neste bioma raro.
+        const hAgua = getTerrainHeight(wx, wz);
+        if (hAgua < WATER_LEVEL && hash2D(wx * 23 + 5, wz * 29 - 7) < 0.14) {
+          setLocal(blocks, cx, cz, wx, WATER_LEVEL + 1, wz, BLOCK_IDS.FLOR_PANTANAL, false);
+        }
+        continue;
+      }
       if (biome !== 'selva-bambu' && biome !== 'campo-flores' && biome !== 'cerejeira') continue;
       const h = getTerrainHeight(wx, wz);
       if (h <= WATER_LEVEL + 1 || h >= 39) continue;
@@ -3058,7 +3128,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       if (biome === 'amazonia' || biome === 'mata-atlantica') {
         if (r < 0.05) por(BLOCK_IDS.LEAVES_GREEN); // arbusto da mata
         else if (r < 0.058) por(BLOCK_IDS.COGUMELO_SOMBRIO);
-      } else if (biome === 'pantanal') {
+      } else if (biome === 'pantanal' || biome === 'pantanal-brasileiro') {
         if (r < 0.035) por(BLOCK_IDS.LEAVES_GREEN);
         else if (r < 0.05 && h <= WATER_LEVEL + 2) por(BLOCK_IDS.ARBUSTO_SECO);
       } else if (biome === 'cerrado') {
@@ -3274,6 +3344,8 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
   stampBausGuardiao(blocks, cx, cz);
   stampPiramideFarao(blocks, cx, cz);
   stampIgluPoloNorte(blocks, cx, cz);
+  stampPalafitasPantanal(blocks, cx, cz);
+  stampCachoeiraPantanal(blocks, cx, cz);
 
   return blocks;
 }
@@ -4457,6 +4529,127 @@ function stampPiramideFarao(blocks: Uint16Array, cx: number, cz: number) {
 }
 
 
+/** Casas de palafita do Pantanal Brasileiro: 5 casas de madeira
+ *  exclusiva sobre estacas na lagoa central, ligadas por pier de
+ *  tabuas do pantanal, com bau, cama e lampiao. Chao a y=17, bem
+ *  acima da agua (e da cheia da noite, que sobe ate 15). */
+function stampPalafitasPantanal(blocks: Uint16Array, cx: number, cz: number) {
+  const { x: px, z: pz } = PANTANAL_BRASILEIRO;
+  if (cx * CHUNK_SIZE > px + 34 || cx * CHUNK_SIZE + CHUNK_SIZE < px - 34 ||
+      cz * CHUNK_SIZE > pz + 38 || cz * CHUNK_SIZE + CHUNK_SIZE < pz - 34) return;
+  const S = (x: number, y: number, z: number, id: BlockId) => setLocal(blocks, cx, cz, x, y, z, id);
+  const chaoY = WATER_LEVEL + 3; // 17
+  const casa = (hx: number, hz: number) => {
+    // Estacas (palafitas) descendo ate o fundo da lagoa.
+    for (const [ox, oz] of [[-2, -2], [2, -2], [-2, 2], [2, 2], [0, -2], [0, 2]] as const) {
+      for (let y = WATER_LEVEL - 2; y < chaoY; y++) S(hx + ox, y, hz + oz, BLOCK_IDS.LOG_PANTANAL);
+    }
+    // Chao de tabuas exclusivas.
+    for (let dx = -3; dx <= 3; dx++)
+      for (let dz = -3; dz <= 3; dz++) S(hx + dx, chaoY, hz + dz, BLOCK_IDS.TABUA_PANTANAL);
+    // Paredes de madeira do pantanal com janela aberta.
+    for (let dy = 1; dy <= 3; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        for (const dz of [-3, 3]) {
+          if (dy === 2 && Math.abs(dx) <= 1) continue; // janela
+          if (dz === 3 && dx === 0 && dy <= 2) continue; // porta
+          S(hx + dx, chaoY + dy, hz + dz, BLOCK_IDS.LOG_PANTANAL);
+        }
+      }
+      for (let dz = -2; dz <= 2; dz++) {
+        for (const dx of [-3, 3]) {
+          if (dy === 2 && dz === 0) continue; // janela lateral
+          S(hx + dx, chaoY + dy, hz + dz, BLOCK_IDS.LOG_PANTANAL);
+        }
+      }
+    }
+    // Telhado de palha em duas aguas.
+    for (let dx = -4; dx <= 4; dx++) {
+      for (let dz = -4; dz <= 4; dz++) {
+        const dy = 4 + (Math.abs(dz) <= 1 ? 2 : Math.abs(dz) <= 3 ? 1 : 0);
+        S(hx + dx, chaoY + dy, hz + dz, BLOCK_IDS.TABUA_PANTANAL);
+      }
+    }
+    S(hx - 2, chaoY + 1, hz - 2, BLOCK_IDS.CHEST);
+    S(hx + 2, chaoY + 1, hz - 2, BLOCK_IDS.BED);
+    S(hx + 2, chaoY + 1, hz - 1, BLOCK_IDS.BED_CABECEIRA);
+    S(hx, chaoY + 3, hz, BLOCK_IDS.LANTERN);
+  };
+  const casas: [number, number][] = [[-16, -10], [14, -14], [-20, 12], [18, 10], [0, -24]];
+  for (const [ox, oz] of casas) casa(px + ox, pz + oz);
+  // Pier principal de tabuas do pantanal ligando as casas, com
+  // estacas e lampioes; o Viajar Rapido pousa na ponta sul.
+  for (let dz = -24; dz <= 22; dz++) {
+    for (const dx of [-1, 0, 1]) S(px + dx, chaoY, pz + dz, BLOCK_IDS.TABUA_PANTANAL);
+    if (dz % 6 === 0) {
+      for (const dx of [-1, 1]) for (let y = WATER_LEVEL - 2; y < chaoY; y++) S(px + dx, y, pz + dz, BLOCK_IDS.LOG_PANTANAL);
+    }
+    if (dz % 11 === 0) { S(px + 1, chaoY + 1, pz + dz, BLOCK_IDS.LOG_PANTANAL); S(px + 1, chaoY + 2, pz + dz, BLOCK_IDS.LANTERN); }
+  }
+  for (const [ox, oz] of casas) {
+    const passoX = ox > 0 ? -1 : 1;
+    for (let x = px + ox; x !== px; x += passoX) {
+      S(x, chaoY, pz + oz + 4, BLOCK_IDS.TABUA_PANTANAL);
+      S(x, chaoY, pz + oz + 5, BLOCK_IDS.TABUA_PANTANAL);
+    }
+  }
+}
+
+/** Cachoeira do Pantanal Brasileiro: paredao de pedra musgosa
+ *  com cortina de agua caindo na lagoa e uma grutinha escondida
+ *  ATRAS da agua, com o bau bem raro escondido. */
+function stampCachoeiraPantanal(blocks: Uint16Array, cx: number, cz: number) {
+  const bx = BAU_CACHOEIRA_PANTANAL.x;
+  const bz = BAU_CACHOEIRA_PANTANAL.z;
+  if (cx * CHUNK_SIZE > bx + 16 || cx * CHUNK_SIZE + CHUNK_SIZE < bx - 16 ||
+      cz * CHUNK_SIZE > bz + 18 || cz * CHUNK_SIZE + CHUNK_SIZE < bz - 10) return;
+  const S = (x: number, y: number, z: number, id: BlockId) => setLocal(blocks, cx, cz, x, y, z, id);
+  // Paredao: pedra com musgo, do fundo da lagoa ate y=30, com
+  // topo irregular de terra/grama e arvore do pantanal em cima.
+  for (let dx = -13; dx <= 13; dx++) {
+    const topo = 29 + Math.floor(hash2D(bx + dx, bz) * 3) - (Math.abs(dx) > 9 ? 3 : 0);
+    for (let dz = -4; dz <= 1; dz++) {
+      for (let y = WATER_LEVEL - 3; y <= topo; y++) {
+        const musgo = hash2D(bx + dx * 3 + y, bz + dz) > 0.72;
+        S(bx + dx, y, bz + dz, y === topo ? BLOCK_IDS.GRASS : musgo ? BLOCK_IDS.MUSGO_CAVERNA : BLOCK_IDS.STONE);
+      }
+    }
+  }
+  // Gruta escondida atras da cortina: sala oca na pedra com o bau.
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -3; dz <= 2; dz++) {
+      for (let y = 15; y <= 18; y++) S(bx + dx, y, bz + dz, BLOCK_IDS.AIR);
+      S(bx + dx, 14, bz + dz, BLOCK_IDS.STONE);
+    }
+  }
+  S(bx, BAU_CACHOEIRA_PANTANAL.y, bz, BLOCK_IDS.CHEST);
+  S(bx - 2, 15, bz - 2, BLOCK_IDS.LANTERN);
+  S(bx + 2, 15, bz - 2, BLOCK_IDS.BLOCO_CRISTAL_PANTANAL);
+  // Cortina de agua: queda larga na frente da gruta, do topo do
+  // paredao ate a lagoa (atravessa a agua pra achar o bau).
+  for (let dx = -4; dx <= 4; dx++) {
+    for (let y = WATER_LEVEL; y <= 29; y++) {
+      S(bx + dx, y, bz + 3, BLOCK_IDS.WATER);
+      if (Math.abs(dx) <= 2) S(bx + dx, y, bz + 4, BLOCK_IDS.WATER);
+    }
+  }
+  // Riozinho no topo alimentando a queda + lagoa embaixo.
+  for (let dz = -4; dz <= 3; dz++)
+    for (let dx = -3; dx <= 3; dx++) S(bx + dx, 30, bz + dz, BLOCK_IDS.WATER);
+  for (let dx = -11; dx <= 11; dx++) {
+    for (let dz = 4; dz <= 14; dz++) {
+      const fundo = WATER_LEVEL - 2 - (Math.abs(dx) < 6 && dz < 9 ? 1 : 0);
+      for (let y = fundo; y <= WATER_LEVEL; y++) {
+        S(bx + dx, y, bz + dz, y === fundo ? BLOCK_IDS.SAND : BLOCK_IDS.WATER);
+      }
+    }
+  }
+  // Flor-do-pantanal boiando na lagoa da cachoeira.
+  for (const [ox, oz] of [[-7, 8], [6, 10], [-3, 12], [9, 6]] as const) {
+    S(bx + ox, WATER_LEVEL + 1, bz + oz, BLOCK_IDS.FLOR_PANTANAL);
+  }
+}
+
 /** Iglu do Polo Norte: cupula de neve com tunel de entrada,
  *  lampiao e bau dentro, no plato do centro do bioma. */
 function stampIgluPoloNorte(blocks: Uint16Array, cx: number, cz: number) {
@@ -4521,6 +4714,7 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Deserto Sem Fim', x: -720, z: -380, desc: 'Terra longe: deserto enorme a mais de 800 blocos do centro' },
   { name: 'Chapada Longe', x: 680, z: -520, desc: 'Terra longe: cerrado de chapadas a mais de 800 blocos do centro' },
   { name: 'Polo Norte', x: 0, z: -1486, desc: 'Bioma de gelo bem longe ao norte: iglu, icebergs, mar congelado, urso polar, pinguim, foca, morsa e rena' },
+  { name: 'Pantanal Brasileiro', x: 1750, z: 1372, desc: 'Bioma raro bem longe (2.200 blocos): rios, casas de palafita, onça-pintada, boto-cor-de-rosa, jacaré-do-pantanal e cheia à noite' },
 ];
 
 /**

@@ -9,7 +9,7 @@
 // tela para não pesar no celular (mesmo culling das capivaras).
 // ============================================================================
 
-import { ITEM_IDS } from '../shared/types.ts';
+import { BLOCK_IDS, ITEM_IDS } from '../shared/types.ts';
 
 export type AnimalKind =
   | 'porco'
@@ -46,7 +46,12 @@ export type AnimalKind =
   | 'morsa'
   | 'raposaArtico'
   | 'corujaNeve'
-  | 'rena';
+  | 'rena'
+  // Pantanal Brasileiro (so la, pedido do Gilberto 17/12)
+  | 'jacarePantanal'
+  // Mob misterioso do Pantanal (foto do Gilberto 17/12): parado
+  // disfarcado de arvore perto de pontes/baus, cospe lama eletrica.
+  | 'guardaChuvaBrejo';
 
 export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   porco: 'Porco',
@@ -83,6 +88,8 @@ export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   raposaArtico: 'Raposa-do-ártico',
   corujaNeve: 'Coruja-das-neves',
   rena: 'Rena',
+  jacarePantanal: 'Jacaré-do-pantanal',
+  guardaChuvaBrejo: 'Guarda-Chuva do Brejo',
 };
 
 // Cores de lã das ovelhas (pedido do Gilberto): branca, preta, marrom,
@@ -149,6 +156,8 @@ export const ANIMAL_TAMANHO: Record<AnimalKind, { escala: number; raio: number; 
   raposaArtico: { escala: 1.1, raio: 0.3, alturaMira: 0.45 },
   corujaNeve: { escala: 1.1, raio: 0.28, alturaMira: 0.5 },
   rena: { escala: 1.5, raio: 0.45, alturaMira: 0.9 },
+  jacarePantanal: { escala: 1.45, raio: 0.48, alturaMira: 0.42 },
+  guardaChuvaBrejo: { escala: 1.0, raio: 0.55, alturaMira: 1.7 }, // arvore alta de ~4 blocos
 };
 
 export interface AnimalSpawn {
@@ -194,6 +203,8 @@ export const ANIMAL_BEHAVIOR: Record<AnimalKind, { speed: number; radius: number
   raposaArtico: { speed: 0.64, radius: 5 },
   corujaNeve: { speed: 0.6, radius: 7 },
   rena: { speed: 0.55, radius: 6 },
+  jacarePantanal: { speed: 0.32, radius: 3.5 },
+  guardaChuvaBrejo: { speed: 0.01, radius: 0.1 }, // paradão disfarçado de árvore
 };
 
 export const ANIMAL_SPAWNS: AnimalSpawn[] = [
@@ -329,6 +340,26 @@ export const ANIMAL_SPAWNS: AnimalSpawn[] = [
   { id: 'pol-ren-1', kind: 'rena', x: 20, z: -1536 },
   { id: 'pol-ren-2', kind: 'rena', x: 26, z: -1532 },
   { id: 'pol-ren-3', kind: 'rena', x: -26, z: -1538 },
+  // --- Pantanal Brasileiro (1750,1350), bem longe e raro: onca-
+  // pintada cacando na beira, jacare-do-pantanal na lagoa das
+  // palafitas, arara-azul e anta so neste bioma. ---
+  { id: 'pan-onc-1', kind: 'onca', x: 1722, z: 1322 },
+  { id: 'pan-onc-2', kind: 'onca', x: 1786, z: 1388 },
+  { id: 'pan-onc-3', kind: 'onca', x: 1698, z: 1406 },
+  { id: 'pan-jac-1', kind: 'jacarePantanal', x: 1738, z: 1342 },
+  { id: 'pan-jac-2', kind: 'jacarePantanal', x: 1764, z: 1362 },
+  { id: 'pan-jac-3', kind: 'jacarePantanal', x: 1744, z: 1374 },
+  { id: 'pan-jac-4', kind: 'jacarePantanal', x: 1772, z: 1330 },
+  { id: 'pan-ara-1', kind: 'arara', x: 1730, z: 1310 },
+  { id: 'pan-ara-2', kind: 'arara', x: 1778, z: 1402 },
+  { id: 'pan-ant-1', kind: 'anta', x: 1710, z: 1370 },
+  { id: 'pan-pat-1', kind: 'pato', x: 1758, z: 1328 },
+  // Guarda-Chuva do Brejo: perto do pier/ponte das palafitas, de
+  // uma casa com bau e da cachoeira do bau escondido (1870,1253).
+  { id: 'pan-gcb-1', kind: 'guardaChuvaBrejo', x: 1743, z: 1368 },
+  { id: 'pan-gcb-2', kind: 'guardaChuvaBrejo', x: 1763, z: 1344 },
+  { id: 'pan-gcb-3', kind: 'guardaChuvaBrejo', x: 1861, z: 1263 },
+  { id: 'pan-gcb-4', kind: 'guardaChuvaBrejo', x: 1732, z: 1382 },
 ];
 
 // ============================================================================
@@ -371,6 +402,8 @@ export const ANIMAL_HP: Record<AnimalKind, number> = {
   raposaArtico: 10,
   corujaNeve: 8,
   rena: 18,
+  jacarePantanal: 22,
+  guardaChuvaBrejo: 60,
 };
 
 export interface AnimalDrop {
@@ -446,6 +479,14 @@ export const ANIMAL_DROPS: Record<AnimalKind, AnimalDrop[]> = {
   crocodilo: [
     { itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 3, chance: 1 },
     { itemId: ITEM_IDS.COURO, min: 1, max: 2, chance: 1 },
+  ],
+  jacarePantanal: [
+    { itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 2, chance: 1 },
+    { itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 },
+  ],
+  guardaChuvaBrejo: [
+    { itemId: ITEM_IDS.LAMA_CONDUTORA, min: 2, max: 4, chance: 1 },
+    { itemId: BLOCK_IDS.LOG_PANTANAL, min: 1, max: 2, chance: 0.8 },
   ],
   urso: [
     { itemId: ITEM_IDS.RAW_MEAT, min: 2, max: 4, chance: 1 },

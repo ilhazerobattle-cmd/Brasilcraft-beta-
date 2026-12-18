@@ -2347,9 +2347,87 @@ const ANIMAL_VISUAL: Record<AnimalKind, AnimalVisual> = {
   raposaArtico: { body: [0.42, 0.42, 0.82], bodyColor: '#f8fafc', headColor: '#ffffff', legColor: '#e2e8f0', headPos: [0, 0.6, 0.48], headSize: [0.36, 0.34, 0.4], legSize: [0.1, 0.26, 0.1], legCount: 4, snout: '#e7e5e4', ears: 'pontuda', tail: 'comprida' },
   corujaNeve: { body: [0.44, 0.5, 0.52], bodyColor: '#f8fafc', headColor: '#ffffff', legColor: '#f59e0b', headPos: [0, 0.84, 0.14], headSize: [0.4, 0.36, 0.38], legSize: [0.07, 0.2, 0.07], legCount: 2, beak: '#1c1917', wings: true, tail: 'pena' },
   rena: { body: [0.54, 0.58, 1.08], bodyColor: '#8a5a2b', headColor: '#7c4a21', legColor: '#5d3416', headPos: [0, 1.0, 0.6], headSize: [0.34, 0.4, 0.48], legSize: [0.12, 0.48, 0.12], legCount: 4, snout: '#e7c39a', ears: 'curta', horns: '#d6c7a8', tail: 'curta' },
+  // Jacare-do-pantanal: verde-escuro de alagado, focinho largo.
+  jacarePantanal: { body: [0.6, 0.32, 1.4], bodyColor: '#3f6212', headColor: '#365314', legColor: '#2c440c', headPos: [0, 0.32, 0.8], headSize: [0.52, 0.26, 0.68], legSize: [0.14, 0.15, 0.14], legCount: 4, tail: 'comprida' },
+  // Guarda-Chuva do Brejo tem modelo proprio (createAnimalModel);
+  // esta linha so completa o Record.
+  guardaChuvaBrejo: { body: [0.62, 2.2, 0.62], bodyColor: '#5b3a1e', headColor: '#5b3a1e', legColor: '#4a2f18', headPos: [0, 2.3, 0], headSize: [0.5, 0.5, 0.5], legSize: [0.16, 0.9, 0.16], legCount: 4 },
 };
 
+/**
+ * Guarda-Chuva do Brejo (foto do Gilberto, 17/12): tronco marrom
+ * musgoso alto, copa larga tipo guarda-chuva de folhas verdes com
+ * cipos pendurados, olhos amarelos brilhantes e pernas de raiz na
+ * agua rasa. Parado, parece uma arvore do Pantanal.
+ */
+function createGuardaChuvaBrejoModel() {
+  const group = new THREE.Group();
+  const tronco = '#5b3a1e';
+  const troncoEscuro = '#453016';
+  const musgo = '#4d7c0f';
+  const folha = '#3f7d1e';
+  const folhaClara = '#57a639';
+  const folhaEscura = '#2c5a14';
+  // Pernas de raiz saindo da agua rasa (5 raizes tortas).
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.4;
+    const rx = Math.cos(a) * 0.42;
+    const rz = Math.sin(a) * 0.42;
+    caixaBonita(group, [0.17, 1.15, 0.17], troncoEscuro, [rx * 0.62, 0.48, rz * 0.62], [rz * 0.85, 0, -rx * 0.85]);
+    caixaBonita(group, [0.13, 0.5, 0.13], tronco, [rx, 0.16, rz], [rz * 1.15, 0, -rx * 1.15]);
+  }
+  // Tronco alto e grosso, com musgo escorrendo.
+  caixaBonita(group, [0.66, 2.3, 0.66], tronco, [0, 2.0, 0]);
+  caixaBonita(group, [0.78, 0.5, 0.78], troncoEscuro, [0, 1.05, 0]);
+  caixaBonita(group, [0.7, 0.34, 0.7], tronco, [0, 3.05, 0]);
+  for (const [mx, my, mz, mh] of [
+    [0.34, 2.5, 0.12, 0.9], [-0.34, 2.2, -0.1, 1.1], [0.1, 2.75, 0.34, 0.7],
+    [-0.14, 1.7, 0.34, 0.8], [0.34, 1.55, -0.18, 0.75], [-0.34, 2.85, 0.16, 0.6],
+  ] as [number, number, number, number][]) {
+    caixaBonita(group, [0.06, mh, 0.3], musgo, [mx, my, mz]);
+  }
+  // Olhos amarelos brilhantes + boca escura no tronco (a cara da foto).
+  const olhoMat = new THREE.MeshBasicMaterial({ color: '#fde047' });
+  for (const sx of [-0.17, 0.17]) {
+    const olho = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.17, 0.05), olhoMat);
+    olho.position.set(sx, 2.42, 0.345);
+    group.add(olho);
+    caixaBonita(group, [0.2, 0.07, 0.05], troncoEscuro, [sx, 2.58, 0.345], [0, 0, sx > 0 ? -0.35 : 0.35]);
+  }
+  caixaBonita(group, [0.3, 0.08, 0.05], '#241505', [0, 2.08, 0.345]);
+  // Galhos segurando a copa.
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.78;
+    caixaBonita(group, [0.13, 1.15, 0.13], troncoEscuro,
+      [Math.cos(a) * 0.55, 3.35, Math.sin(a) * 0.55],
+      [Math.sin(a) * 0.8, 0, -Math.cos(a) * 0.8]);
+  }
+  // Copa guarda-chuva: camadas largas de folha, descendo nas bordas.
+  caixaBonita(group, [3.5, 0.34, 3.5], folhaEscura, [0, 3.72, 0]);
+  caixaBonita(group, [3.1, 0.34, 3.1], folha, [0, 3.98, 0]);
+  caixaBonita(group, [2.35, 0.32, 2.35], folhaClara, [0, 4.24, 0]);
+  caixaBonita(group, [1.45, 0.3, 1.45], folha, [0, 4.48, 0]);
+  caixaBonita(group, [0.75, 0.28, 0.75], folhaClara, [0, 4.68, 0]);
+  for (const [bx, bz] of [[1.55, 1.55], [-1.55, 1.55], [1.55, -1.55], [-1.55, -1.55], [0, 1.8], [0, -1.8], [1.8, 0], [-1.8, 0]] as [number, number][]) {
+    caixaBonita(group, [0.72, 0.3, 0.72], folha, [bx, 3.52, bz]);
+  }
+  // Cipos pendurados da borda da copa.
+  const cipos: [number, number, number][] = [
+    [1.7, 0.4, 1.1], [1.2, -1.7, 1.4], [-1.7, 0.9, 0.9], [-0.6, 1.75, 1.25],
+    [0.8, 1.7, 0.8], [-1.75, -0.7, 1.2], [1.75, -1.1, 0.95], [-1.2, -1.7, 0.75],
+    [0.2, -1.8, 1.05], [-0.2, 1.82, 0.65],
+  ];
+  for (const [cx, cz, comp] of cipos) {
+    caixaBonita(group, [0.07, comp, 0.07], musgo, [cx, 3.6 - comp / 2, cz]);
+    caixaBonita(group, [0.16, 0.14, 0.16], folhaClara, [cx, 3.6 - comp, cz]);
+  }
+  const grupoExterno = new THREE.Group();
+  grupoExterno.add(group);
+  return { group: grupoExterno, legs: [] as THREE.Mesh[], asas: [] as THREE.Mesh[] };
+}
+
 export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: string; woolRare?: boolean }) {
+  if (kind === 'guardaChuvaBrejo') return createGuardaChuvaBrejoModel();
   const v = ANIMAL_VISUAL[kind];
   const group = new THREE.Group();
   const desenho = PADRAO_TERRESTRE[kind] ?? { padrao: 'pelagem' as PadraoAnimal };
@@ -2815,6 +2893,8 @@ const AQUATIC_VISUAL: Record<AquaticKind, AquaticVisual> = {
   tucunare: { body: [0.35, 0.4, 0.85], bodyColor: '#65a30d', bellyColor: '#d9f99d', tail: 'vertical', tailColor: '#4d7c0f', dorsal: true, pectoral: true, spots: '#1a2e05' },
   cavaloMarinho: { body: [0.18, 0.55, 0.18], bodyColor: '#f59e0b', tail: 'none', vertical: true },
   lula: { body: [0.4, 0.7, 0.4], bodyColor: '#e879f9', tail: 'tentacles', tailColor: '#c026d3', pectoral: true },
+  // Boto-cor-de-rosa: rosa de verdade, bico comprido, so no Pantanal.
+  boto: { body: [0.42, 0.42, 1.5], bodyColor: '#f472b6', bellyColor: '#fbcfe8', tail: 'horizontal', tailColor: '#ec4899', dorsal: true, pectoral: true, snout: '#f9a8d4' },
 };
 
 export function createAquaticModel(kind: AquaticKind, variante = 0): {
@@ -2855,7 +2935,7 @@ export function createAquaticModel(kind: AquaticKind, variante = 0): {
 
 
   // Cabeça blocada dos peixes: segmento da frente + faixa da guelra.
-  if (kind === 'peixe' || kind === 'piranha' || kind === 'dourado' || kind === 'tucunare' || kind === 'tubarao' || kind === 'golfinho') {
+  if (kind === 'peixe' || kind === 'piranha' || kind === 'dourado' || kind === 'tucunare' || kind === 'tubarao' || kind === 'golfinho' || kind === 'boto') {
     caixaBonita(group, [bw * 0.92, bh * 0.96, bl * 0.3], v.bodyColor, [0, bh * 0.03, bl * 0.36]);
     for (const sx of [-1, 1]) caixaBonita(group, [0.025, bh * 0.7, 0.05], sombrearCor(v.bodyColor, 0.72), [sx * (bw / 2 + 0.01), 0, bl * 0.2]);
   }
@@ -2876,7 +2956,7 @@ export function createAquaticModel(kind: AquaticKind, variante = 0): {
     olhoFofinhoLado(group, sx, bw / 2 + 0.01, bh * 0.12, bl * 0.28, olhoTam);
   }
   // Bochechinha nos mais fofinhos.
-  if (kind === 'polvo' || kind === 'golfinho' || kind === 'peixeBoi' || kind === 'tartaruga' || kind === 'cavaloMarinho' || kind === 'lula') {
+  if (kind === 'polvo' || kind === 'golfinho' || kind === 'boto' || kind === 'peixeBoi' || kind === 'tartaruga' || kind === 'cavaloMarinho' || kind === 'lula') {
     for (const sx of [-1, 1]) {
       caixaBonita(group, [0.025, 0.06, 0.1], '#f9a8d4', [sx * (bw / 2 + 0.012), -bh * 0.08, bl * 0.3]);
     }
@@ -2895,7 +2975,7 @@ export function createAquaticModel(kind: AquaticKind, variante = 0): {
     caixaBonita(group, [0.26, 0.22, 0.26], '#4d7c0f', [0, 0.02, bl / 2 + 0.12]);
     for (const sx of [-1, 1]) olhoFofinho(group, sx * 0.07, 0.08, bl / 2 + 0.26, 0.07);
     bochechas(group, 0.11, -0.02, bl / 2 + 0.25, 0.06);
-  } else if (kind === 'golfinho') {
+  } else if (kind === 'golfinho' || kind === 'boto') {
     // Sorrisinho e barriga clarinha até a cauda.
     caixaBonita(group, [0.16, 0.04, 0.04], '#334155', [0, -0.12, bl / 2 + 0.28]);
     caixaBonita(group, [bw * 0.6, 0.06, bl * 0.5], '#f1f5f9', [0, -bh * 0.42, 0.1]);

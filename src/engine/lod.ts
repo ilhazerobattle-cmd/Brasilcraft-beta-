@@ -175,7 +175,7 @@ export function buildLowPolyChunkMesh(
 // sem saturacao estourada — mesma cara clara do jogo).
 const COR_SUPERFICIE: Partial<Record<BiomeId, string>> = {
   vila: '#5da653', praia: '#e3d29b', amazonia: '#3f7d3a', sertao: '#c98d54',
-  caatinga: '#b5a05e', cerrado: '#8aa653', pantanal: '#5d8a4e', pampa: '#7fae56',
+  caatinga: '#b5a05e', cerrado: '#8aa653', pantanal: '#5d8a4e', 'pantanal-brasileiro': '#3e7a4e', pampa: '#7fae56',
   'mata-atlantica': '#4c8a45', serra: '#5f7a52', deserto: '#e8d49a', vulcao: '#6b5548',
   'floresta-escura': '#33512e', betula: '#6fae57', cerejeira: '#d9a7bd',
   'selva-bambu': '#4e9a44', manguezal: '#4a7a52', 'campo-flores': '#86b85c',

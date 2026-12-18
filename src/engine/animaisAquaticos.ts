@@ -30,7 +30,8 @@ export type AquaticKind =
   | 'dourado'
   | 'tucunare'
   | 'cavaloMarinho'
-  | 'lula';
+  | 'lula'
+  | 'boto';
 
 export const AQUATIC_NAMES: Record<AquaticKind, string> = {
   peixe: 'Peixe tropical',
@@ -48,6 +49,7 @@ export const AQUATIC_NAMES: Record<AquaticKind, string> = {
   tucunare: 'Tucunaré',
   cavaloMarinho: 'Cavalo-marinho',
   lula: 'Lula',
+  boto: 'Boto-cor-de-rosa',
 };
 
 /** Tamanho de verdade dos aquáticos (mesmo pedido dos animais de
@@ -68,6 +70,7 @@ export const AQUATIC_ESCALA: Record<AquaticKind, number> = {
   tucunare: 1.2,
   cavaloMarinho: 1.1,
   lula: 1.4,
+  boto: 1.45,
 };
 
 export interface AquaticSpawn {
@@ -106,6 +109,7 @@ export const AQUATIC_BEHAVIOR: Record<AquaticKind, AquaticBehavior> = {
   tucunare: { speed: 1, radius: 4, depth: 1.2, bob: 0.3 },
   cavaloMarinho: { speed: 0.25, radius: 1.5, depth: 1.5, bob: 0.2 },
   lula: { speed: 0.9, radius: 4, depth: 2, bob: 0.4 },
+  boto: { speed: 1.15, radius: 5, depth: 1.1, bob: 0.55 },
 };
 
 export const AQUATIC_SPAWNS: AquaticSpawn[] = [
@@ -172,4 +176,11 @@ export const AQUATIC_SPAWNS: AquaticSpawn[] = [
   { id: 'cam-4', kind: 'camarao', x: 205, z: 142 },
   { id: 'px-7', kind: 'peixe', x: 177, z: 202 },
   { id: 'px-8', kind: 'peixe', x: 164, z: 208 },
+  // --- Pantanal Brasileiro (1750,1350): boto-cor-de-rosa so na
+  // agua de la (lagoa das palafitas), com piranha e dourado. ---
+  { id: 'pan-boto-1', kind: 'boto', x: 1742, z: 1358 },
+  { id: 'pan-boto-2', kind: 'boto', x: 1762, z: 1344 },
+  { id: 'pan-boto-3', kind: 'boto', x: 1752, z: 1332 },
+  { id: 'pan-pir-1', kind: 'piranha', x: 1736, z: 1368 },
+  { id: 'pan-dou-1', kind: 'dourado', x: 1768, z: 1376 },
 ];

@@ -4895,7 +4895,7 @@ export default function App() {
               detalhe: `${e.ondeEntra} · ${e.efeito}`, custo: moeda(e.preco),
             })),
           ],
-          'Bibliotecário': ENCANTAMENTOS.map((e, i) => ({
+          'Bibliotecário': ENCANTAMENTOS.filter((e) => e.tipo !== 'forca_cachoeira').map((e, i) => ({
             nivel: Math.min(5, 1 + Math.floor(i / Math.max(1, Math.ceil(ENCANTAMENTOS.length / 5)))),
             recebe: e.livroId, qtd: 1,
             nome: `Livro de ${e.nome}${e.maxNivel > 1 ? ` (até nível ${e.maxNivel})` : ''}`,
@@ -4967,7 +4967,7 @@ export default function App() {
         <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 px-4">
           <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-2xl border-2 border-slate-600 bg-[#10151d] p-5 text-white shadow-2xl">
             <div className="text-xl font-black">🔨 Mesa de Fusão</div>
-            <p className="mt-1 text-sm text-slate-300">Escolhe o equipamento e depois o livro para fundir nele. O mesmo livro de novo sobe o nível (I–V).</p>
+            <p className="mt-1 text-sm text-slate-300">Escolhe o equipamento e depois o livro para fundir nele. O mesmo livro de novo sobe o nível (I–V). O 💎 Cristal da Cachoeira também funde aqui e deixa o equipamento um pouco mais forte!</p>
             <div className="mt-3 text-sm font-black text-slate-400">EQUIPAMENTO</div>
             <div className="mt-1 flex flex-wrap gap-1.5">
               {[...new Set([...hotbar, offhandItem, armor.helmet, armor.chestplate, armor.leggings, armor.boots,
@@ -4993,7 +4993,7 @@ export default function App() {
                   <button key={e.tipo} disabled={!tem || !fusaoEquip || noMaximo || !aceita}
                     onClick={() => fundirLivro(fusaoEquip, e.tipo)}
                     className="flex items-center justify-between gap-2 rounded-xl border border-slate-700 bg-black/40 px-3 py-2 text-left font-bold disabled:opacity-40">
-                    <span>📖 {e.nome}{e.maxNivel > 1 ? ` ${romanos[Math.min(5, nivelAtual + 1)]}` : ''}
+                                          <span>{e.tipo === 'forca_cachoeira' ? '💎' : '📖'} {e.nome}{e.maxNivel > 1 ? ` ${romanos[Math.min(5, nivelAtual + 1)]}` : ''}
                       <span className="block text-xs font-semibold text-slate-400">{e.ondeEntra} · {e.efeito}</span>
                     </span>
                     <span className="shrink-0 text-sm text-slate-400">

@@ -228,6 +228,9 @@ export const TILE_INDEX = {
   LOG_MANGUE_LADO: 197, FOLHA_MANGUE: 198, FLOR_CAMPO: 199,
   LOG_PINHEIRO_LADO: 200, FOLHA_PINHEIRO: 201,
   GRAMA_FLORIDA_TOPO: 202, GRAMA_FLORIDA_LADO: 203,
+  // Pantanal Brasileiro: madeira exclusiva, folha e flor.
+  LOG_PANTANAL_LADO: 204, LOG_PANTANAL_TOPO: 205, FOLHA_PANTANAL: 206,
+  FLOR_PANTANAL: 207, TABUA_PANTANAL: 208, BLOCO_CRISTAL_PANTANAL: 209,
 } as const;
 
 export const TELHADO_TILES = {
@@ -285,6 +288,11 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
   if (blockId === BLOCK_IDS.LOG_PINHEIRO) return TILE_INDEX.LOG_PINHEIRO_LADO;
   if (blockId === BLOCK_IDS.FOLHA_PINHEIRO) return TILE_INDEX.FOLHA_PINHEIRO;
   if (blockId === BLOCK_IDS.GRAMA_FLORIDA) return faceDir === 'top' ? TILE_INDEX.GRAMA_FLORIDA_TOPO : faceDir === 'bottom' ? TILE_INDEX.DIRT : TILE_INDEX.GRAMA_FLORIDA_LADO;
+  if (blockId === BLOCK_IDS.LOG_PANTANAL) return faceDir === 'side' ? TILE_INDEX.LOG_PANTANAL_LADO : TILE_INDEX.LOG_PANTANAL_TOPO;
+  if (blockId === BLOCK_IDS.FOLHA_PANTANAL) return TILE_INDEX.FOLHA_PANTANAL;
+  if (blockId === BLOCK_IDS.FLOR_PANTANAL) return TILE_INDEX.FLOR_PANTANAL;
+  if (blockId === BLOCK_IDS.TABUA_PANTANAL) return TILE_INDEX.TABUA_PANTANAL;
+  if (blockId === BLOCK_IDS.BLOCO_CRISTAL_PANTANAL) return TILE_INDEX.BLOCO_CRISTAL_PANTANAL;
   if (ehPistao(blockId) || ehCabecaPistao(blockId)) {
     const grudento = infoPistao(blockId)?.grudento ??
       blockId >= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N;
@@ -2432,6 +2440,36 @@ export function createWorldMaterials(
     if (r > 0.84) return '#ffffff';
     if (r > 0.8) return '#c084fc';
     return noiseByte(x, y, 436) > 0.6 ? '#74c94f' : '#63b845';
+  });
+  // Pantanal Brasileiro: tronco dourado, folha verde-viva de
+  // alagado, vitoria-regia com flor rosa e tabua exclusiva.
+  troncoTile(TILE_INDEX.LOG_PANTANAL_LADO, '#8a5a2b', '#5d3a17', '#b07a3f', 441);
+  topoTile(TILE_INDEX.LOG_PANTANAL_TOPO, '#d9b47c', '#8a5a2b', 442);
+  copaFolhas(TILE_INDEX.FOLHA_PANTANAL, ['#7ed957', '#2f8f4e', '#1f6e3a', '#14522a'], 443);
+  drawTile(ctx, TILE_INDEX.FLOR_PANTANAL, (x, y) => {
+    const d = Math.hypot(x - 7.5, y - 9.5);
+    if (Math.hypot(x - 7.5, y - 5.5) <= 2.6) {
+      return Math.hypot(x - 7.5, y - 5.5) <= 1 ? '#fde68a' : '#f472b6';
+    }
+    if (d <= 6.2 && !(x >= 12 && y >= 11)) {
+      return noiseByte(x, y, 444) > 0.75 ? '#35a852' : '#237a3d';
+    }
+    return 'rgba(0,0,0,0)';
+  });
+  drawTile(ctx, TILE_INDEX.TABUA_PANTANAL, (x, y) => {
+    if (y % 4 === 3) return '#7c4f22';
+    if ((x + (Math.floor(y / 4) % 2) * 8) % 16 === 15) return '#8a5a2b';
+    return noiseByte(x, y, 445) > 0.72 ? '#b07a3f' : '#a9713a';
+  });
+  // Bloco de Cristal do Pantanal: bem diferente de tudo — cristal
+  // verde-agua com veios rosa do boto, so no bau da cachoeira.
+  drawTile(ctx, TILE_INDEX.BLOCO_CRISTAL_PANTANAL, (x, y) => {
+    const veio = Math.abs(((x + y * 2) % 9) - 4);
+    if (veio === 0) return '#f472b6';
+    if (veio === 1) return '#5eead4';
+    const r = noiseByte(x, y, 446);
+    if (r > 0.9) return '#ccfbf1';
+    return r > 0.55 ? '#14b8a6' : '#0f766e';
   });
   drawTile(ctx, TILE_INDEX.GRAMA_FLORIDA_LADO, (x, y) => {
     if (y <= 3) return noiseByte(x, y, 437) > 0.85 ? '#f472b6' : '#63b845';

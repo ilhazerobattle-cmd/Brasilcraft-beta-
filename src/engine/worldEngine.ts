@@ -122,6 +122,8 @@ import {
   CAVERNA_CRISTAL,
   BAUS_GUARDIAO,
   PIRAMIDE_FARAO,
+  PANTANAL_BRASILEIRO,
+  BAU_CACHOEIRA_PANTANAL,
   WORLD_Y_MIN,
 } from './noise.ts';
 import { BRAZILIAN_NPCS, CAPYBARA_SPAWNS, JACARE_SPAWNS, type NpcProfile } from './npcs.ts';
@@ -1219,6 +1221,18 @@ export class BrasilWorldEngine {
   private maldicaoAte = 0;
   private maldicaoTick = 0;
   private fantasmaAvisoNoite = false;
+  // Pantanal Brasileiro: cheia das noites determinadas (a agua
+  // sobe 1 bloco e alaga a terra baixa; de manha baixa de novo).
+  private cheiaPantanalAtiva = false;
+  private cheiaPantanalCelulas: { x: number; y: number; z: number }[] = [];
+  private cheiaPantanalTimer = 0;
+  private cetroCachoeiraCdAte = 0;
+  // Guarda-Chuva do Brejo: projeteis de lama eletrica (nao explodem)
+  // e a lentidao leve que a lama causa no jogador.
+  private lentidaoLamaAte = 0;
+  private projeteisLama: { mesh: THREE.Mesh; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number }[] = [];
+  private pescariaLendaria = false;
+  private vidaDivinaAte = 0;
   private meteoroTimer = 90 + Math.random() * 120;
   private meteoroAtivoAte = 0;
   private meteoroQuedaTimer = 0;
@@ -3229,6 +3243,7 @@ export class BrasilWorldEngine {
       // clique sem arrastar (onMouseUp); aqui só não abre nada.
       // O escudo agora defende só quando agacha, então nunca mais
       // atrapalha colocar bloco no chão nem comer comida.
+      if (this.usarTesourosCachoeira()) return;
       if (this.usarItemOceano()) return;
       const vitrolaMira = this.vitrolaNaMira();
       if (vitrolaMira && this.alternarVitrola(vitrolaMira.x, vitrolaMira.y, vitrolaMira.z)) return;
@@ -4529,6 +4544,7 @@ export class BrasilWorldEngine {
     for (const id of [this.armor.helmet, this.armor.chestplate, this.armor.leggings, this.armor.boots]) {
       const nvProt = this.nivelEnc(id, 'protecao');
       if (nvProt > 0) def += nvProt + 1;
+      def += this.nivelEnc(id, 'forca_cachoeira'); // Cristal fundido na armadura
     }
     const offInfo = getItemInfo(this.offhandItem);
     if (offInfo?.kind === 'shield' && offInfo.defense) def += offInfo.defense;
@@ -5264,6 +5280,62 @@ export class BrasilWorldEngine {
    * ocasional com aviso: meteoro cai perto, sem destruir construção
    * — pousa como Minério Estrela coletável em cima do chão).
    */
+  /**
+   * Cheia do Pantanal Brasileiro (pedido do Gilberto 17/12):
+   * em determinadas noites (1 a cada 3 pelo calendario, e nas
+   * noites de chuva/tempestade)
+   * o nivel da agua sobe 1 bloco e alaga a terra baixa em volta
+   * do jogador; de manha a agua baixa e a terra aparece de novo.
+   * So mexe em celula de ar sobre terra baixa do bioma (nunca
+   * dentro de casa/palafita: o chao delas fica a y=17) e so
+   * retira a agua que a propria cheia colocou.
+   */
+  private updateCheiaPantanal(dt: number, daylight: number) {
+    if (this.dimension !== 'overworld' || this.morto) return;
+    this.cheiaPantanalTimer -= dt;
+    if (this.cheiaPantanalTimer > 0) return;
+    this.cheiaPantanalTimer = 0.6;
+    const t = this.getTimeOfDay();
+    const noite = daylight < 0.32 || t >= 0.8 || t < 0.22;
+    const diaDoAno = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000);
+    const noiteDeCheia = noite && (diaDoAno % 3 === 0 || this.weather !== 'sol');
+    const noPantanal = getBiomeAt(this.pos.x, this.pos.z) === 'pantanal-brasileiro'
+      || Math.hypot(this.pos.x - PANTANAL_BRASILEIRO.x, this.pos.z - PANTANAL_BRASILEIRO.z) < PANTANAL_BRASILEIRO.raio + 60;
+    if (noiteDeCheia && noPantanal && !this.cheiaPantanalAtiva) {
+      const nivelCheia = WATER_LEVEL + 1;
+      const celulas: { x: number; y: number; z: number; bloco: number }[] = [];
+      const raio = 42;
+      for (let dx = -raio; dx <= raio; dx++) {
+        for (let dz = -raio; dz <= raio; dz++) {
+          if (dx * dx + dz * dz > raio * raio) continue;
+          const x = Math.floor(this.pos.x) + dx;
+          const z = Math.floor(this.pos.z) + dz;
+          if (getBiomeAt(x, z) !== 'pantanal-brasileiro') continue;
+          const h = getTerrainHeight(x, z);
+          // Alaga a terra baixa (topo a 14) e sobe a superficie
+          // das lagoas/rios; terra alta (15+) vira ilha seca.
+          if (h > WATER_LEVEL) continue;
+          if (this.getBlockAt(x, nivelCheia, z) !== BLOCK_IDS.AIR) continue;
+          celulas.push({ x, y: nivelCheia, z, bloco: BLOCK_IDS.WATER });
+        }
+      }
+      if (celulas.length > 0) {
+        this.cheiaPantanalCelulas = celulas.map(({ x, y, z }) => ({ x, y, z }));
+        this.aplicarBlocosEmLote(celulas);
+        this.cheiaPantanalAtiva = true;
+        this.callbacks.onPlayerStatusMsg?.('🌊 Noite de cheia no Pantanal Brasileiro: a água subiu e alagou a terra baixa! De manhã ela baixa.');
+      }
+    } else if ((!noite || !noPantanal) && this.cheiaPantanalAtiva) {
+      const retirar = this.cheiaPantanalCelulas
+        .filter((c) => this.getBlockAt(c.x, c.y, c.z) === BLOCK_IDS.WATER)
+        .map((c) => ({ ...c, bloco: BLOCK_IDS.AIR }));
+      if (retirar.length > 0) this.aplicarBlocosEmLote(retirar);
+      this.cheiaPantanalCelulas = [];
+      this.cheiaPantanalAtiva = false;
+      if (!noite) this.callbacks.onPlayerStatusMsg?.('☀️ A cheia baixou: a terra do Pantanal Brasileiro apareceu de novo.');
+    }
+  }
+
   private updatePirataCristal(dt: number, daylight: number) {
     if (this.menuOpen || this.dimension !== 'overworld' || this.morto) return;
     const agora = performance.now();
@@ -5561,9 +5633,313 @@ export class BrasilWorldEngine {
     this.salvarBaus();
   }
 
+
+  /**
+   * Itens nos baus igual Minecraft (pedido do Gilberto 17/12):
+   * TODO bau de estrutura do mundo (casa de vila, palafita, iglu,
+   * vila do deserto, capital, sertao...) nasce com loot sorteado
+   * por raridade do lugar, uma vez por bau e por mundo. Bau que o
+   * JOGADOR colocou nao ganha nada (edicao registrada), e os baus
+   * com loot proprio (mina, masmorra, pirata, piramide, guardiao,
+   * cachoeira) continuam com o tesouro deles.
+   */
+  private semearLootGeralBaus(bauKey: string): void {
+    const partes = bauKey.split(':');
+    if (partes[0] !== 'overworld' || !partes[1]) return;
+    const [x, y, z] = partes[1].split(',').map(Number);
+    if (![x, y, z].every(Number.isFinite)) return;
+    const bloco = this.getBlockAt(x, y, z);
+    if (bloco !== BLOCK_IDS.CHEST && bloco !== BLOCK_IDS.CARRINHO_BAU) return;
+    // Bau colocado pelo jogador: nao enche sozinho.
+    if (this.blockEdits.get(`${x},${y},${z}`) === BLOCK_IDS.CHEST) return;
+    // Baús com tesouro próprio já semeado: não mistura.
+    const jaTem = this.bausGuardados.get(bauKey);
+    if (jaTem && Object.keys(jaTem).length > 0) return;
+    // Mina/masmorra/pirata/fantasma/piramide tem loot proprio.
+    if (y <= 10) return;
+    if (Math.hypot(x - NAVIO_PIRATA.x, z - NAVIO_PIRATA.z) < 30) return;
+    if (Math.hypot(x - CIDADE_FANTASMA.x, z - CIDADE_FANTASMA.z) < 34) return;
+    if (Math.hypot(x - PIRAMIDE_FARAO.x, z - PIRAMIDE_FARAO.z) < 30) return;
+    if (x === BAU_CACHOEIRA_PANTANAL.x && y === BAU_CACHOEIRA_PANTANAL.y && z === BAU_CACHOEIRA_PANTANAL.z) return;
+    const chave = `brasilcraft_loot_baus_${this.worldId}`;
+    let semeados: string[] = [];
+    try {
+      const raw = localStorage.getItem(chave);
+      if (raw) semeados = JSON.parse(raw) as string[];
+    } catch { /* segue sem registro */ }
+    if (semeados.includes(bauKey)) return;
+    semeados.push(bauKey);
+    try { localStorage.setItem(chave, JSON.stringify(semeados)); } catch { /* storage cheio */ }
+
+    // Raridade pelo lugar: longe/perigoso = loot melhor.
+    const distSpawn = Math.hypot(x, z);
+    const bioma = getBiomeAt(x, z);
+    let nivel = 1; // 1 comum (vila), 2 bom, 3 raro, 4 lendariozinho
+    if (distSpawn > 260) nivel = 2;
+    if (distSpawn > 700 || bioma === 'polo-norte' || bioma === 'pantanal-brasileiro') nivel = 3;
+    if (distSpawn > 1400) nivel = 4;
+    if (bioma === 'deserto' || bioma === 'vulcao') nivel = Math.max(nivel, 2);
+
+    // Sorteio deterministico por bau (mesmo bau, mesmo loot).
+    let semente = Math.abs((x * 73856093) ^ (z * 19349663) ^ (y * 83492791) ^ 0x5eed);
+    const sorte = () => {
+      semente = (Math.imul(semente, 1103515245) + 12345) & 0x7fffffff;
+      return semente / 0x7fffffff;
+    };
+    const loot: Record<number, number> = {};
+    const por = (id: number, qtd: number) => { if (qtd > 0) loot[id] = (loot[id] || 0) + qtd; };
+    const pegar = (lista: [number, number, number][]) => {
+      const [id, min, max] = lista[Math.floor(sorte() * lista.length)];
+      por(id, min + Math.floor(sorte() * (max - min + 1)));
+    };
+    const comum: [number, number, number][] = [
+      [ITEM_IDS.PAO, 1, 3], [ITEM_IDS.PAO_DE_QUEIJO, 1, 2], [ITEM_IDS.COAL, 2, 6],
+      [ITEM_IDS.STICK, 2, 5], [ITEM_IDS.SEMENTE_TRIGO, 2, 6], [ITEM_IDS.CENOURA, 1, 4],
+      [ITEM_IDS.BATATA, 1, 4], [ITEM_IDS.STRING, 1, 4], [ITEM_IDS.BONE, 1, 3],
+      [ITEM_IDS.COURO, 1, 3], [ITEM_IDS.FLECHA, 3, 10], [ITEM_IDS.GOLD_COIN, 3, 14],
+    ];
+    const bom: [number, number, number][] = [
+      [ITEM_IDS.IRON_INGOT, 1, 4], [ITEM_IDS.GOLD_INGOT, 1, 3], [ITEM_IDS.GOLD_COIN, 8, 26],
+      [ITEM_IDS.POCAO_CURAR, 1, 1], [ITEM_IDS.ARCO, 1, 1], [ITEM_IDS.FLECHA, 6, 16],
+      [ITEM_IDS.TOPAZ, 1, 2], [ITEM_IDS.AMETISTA, 1, 2], [ITEM_IDS.PAO_DE_QUEIJO, 2, 4],
+    ];
+    const raro: [number, number, number][] = [
+      [ITEM_IDS.DIAMOND, 1, 3], [ITEM_IDS.EMERALD, 1, 3], [ITEM_IDS.OPALA, 1, 2],
+      [ITEM_IDS.GOLD_COIN, 20, 55], [ITEM_IDS.POCAO_CURAR, 1, 2], [ITEM_IDS.ESPADA_OPALA, 1, 1],
+      [ITEM_IDS.CRISTAL_ESTELAR, 1, 2], [ITEM_IDS.MACA_DOURADA, 1, 1],
+    ];
+    const pilhas = 3 + nivel + Math.floor(sorte() * 3);
+    for (let i = 0; i < pilhas; i++) {
+      const r = sorte();
+      if (nivel >= 3 && r > 0.72) pegar(raro);
+      else if (nivel >= 2 && r > 0.45) pegar(bom);
+      else pegar(comum);
+    }
+    if (nivel >= 4 && sorte() > 0.55) pegar(raro);
+    this.bausGuardados.set(bauKey, loot);
+    this.salvarBaus();
+  }
+
+  /**
+   * Bau escondido da cachoeira do Pantanal (pedido do Gilberto
+   * 17/12): bem raro, atras da cortina de agua. Por enquanto loot
+   * bom generico + o bloco bem diferente e os TESOUROS DAS
+   * CACHOEIRAS da foto que ele trouxe (5 itens lendarios).
+   */
+  private semearLootBauCachoeira(bauKey: string): void {
+    const partes = bauKey.split(':');
+    if (partes[0] !== 'overworld' || !partes[1]) return;
+    const [x, y, z] = partes[1].split(',').map(Number);
+    if (x !== BAU_CACHOEIRA_PANTANAL.x || y !== BAU_CACHOEIRA_PANTANAL.y || z !== BAU_CACHOEIRA_PANTANAL.z) return;
+    const chave = `brasilcraft_bau_cachoeira_${this.worldId}`;
+    let semeados: string[] = [];
+    try {
+      const raw = localStorage.getItem(chave);
+      if (raw) semeados = JSON.parse(raw) as string[];
+    } catch { /* segue */ }
+    if (semeados.includes(bauKey)) return;
+    semeados.push(bauKey);
+    try { localStorage.setItem(chave, JSON.stringify(semeados)); } catch { /* cheio */ }
+    const atual = { ...(this.bausGuardados.get(bauKey) || {}) };
+    const por = (id: number, qtd: number) => { atual[id] = (atual[id] || 0) + qtd; };
+    // TESOUROS DAS CACHOEIRAS (foto do Gilberto): os 5 lendarios.
+    por(ITEM_IDS.COROA_CACHOEIRAS, 1);
+    por(ITEM_IDS.CETRO_CACHOEIRAS, 1);
+    por(ITEM_IDS.VARA_LENDARIA_PESCA, 1);
+    por(ITEM_IDS.POCAO_VIDA_DIVINA, 2);
+    por(ITEM_IDS.CRISTAL_CACHOEIRA, 3);
+    por(BLOCK_IDS.BLOCO_CRISTAL_PANTANAL, 8);
+    por(ITEM_IDS.DIAMOND, 12);
+    por(ITEM_IDS.EMERALD, 10);
+    por(ITEM_IDS.GOLD_INGOT, 16);
+    por(ITEM_IDS.GOLD_COIN, 400);
+    por(ITEM_IDS.CRISTAL_ESTELAR, 4);
+    por(ITEM_IDS.MACA_DOURADA, 3);
+    por(ITEM_IDS.POCAO_CURAR, 2);
+    this.bausGuardados.set(bauKey, atual);
+    this.salvarBaus();
+    this.callbacks.onPlayerStatusMsg?.('🌟 TESOUROS DAS CACHOEIRAS! Coroa das Cachoeiras, Cetro das Cachoeiras, Vara Lendária de Pesca, Poção da Vida Divina e Cristal da Cachoeira — lendários, não dá pra craftar!');
+  }
+
+
+  /**
+   * Tesouros das Cachoeiras em uso (foto do Gilberto 17/12):
+   * Cetro = jato/onda de agua que empurra e da dano nos mobs e
+   * animais na frente; Vara Lendaria = pesca rapida com tesouro.
+   */
+  /** Lama elétrica do Guarda-Chuva do Brejo: voa, NÃO explode;
+   *  acertando o jogador dá dano + lentidão leve por 2,5 s. */
+  private atualizarProjeteisLama(stepDt: number) {
+    for (let i = this.projeteisLama.length - 1; i >= 0; i--) {
+      const pr = this.projeteisLama[i];
+      pr.life += stepDt;
+      pr.vy -= 9.5 * stepDt;
+      pr.x += pr.vx * stepDt;
+      pr.y += pr.vy * stepDt;
+      pr.z += pr.vz * stepDt;
+      pr.mesh.position.set(pr.x, pr.y, pr.z);
+      pr.mesh.rotation.x += stepDt * 7;
+      pr.mesh.rotation.y += stepDt * 5;
+      // Faísca amarela do raio na lama.
+      if (Math.random() < 0.55) {
+        this.debrisParticles.push({
+          mesh: (() => {
+            const m = new THREE.Mesh(this.debrisGeo, new THREE.MeshBasicMaterial({ color: '#fde047' }));
+            m.position.set(pr.x, pr.y, pr.z);
+            m.scale.setScalar(0.1 + Math.random() * 0.1);
+            this.scene.add(m);
+            return m;
+          })(),
+          vx: (Math.random() - 0.5) * 1.6, vy: 0.6, vz: (Math.random() - 0.5) * 1.6,
+          life: 0, maxLife: 0.32,
+        });
+      }
+      const distJog = Math.hypot(this.pos.x - pr.x, this.pos.y + 0.9 - pr.y, this.pos.z - pr.z);
+      const bloco = this.getBlockAt(Math.floor(pr.x), Math.floor(pr.y), Math.floor(pr.z));
+      const bateuBloco = bloco !== 0 && bloco !== BLOCK_IDS.WATER;
+      if (distJog < 1.0 && !this.creativeMode && !this.modoEspectador && !this.morto) {
+        this.lentidaoLamaAte = performance.now() + 2500;
+        this.receberDanoPvP(4, pr.vx * 0.22, pr.vz * 0.22, 1.6, '🌳 Guarda-Chuva do Brejo', pr.x, pr.z);
+        this.callbacks.onPlayerStatusMsg?.('⚡ Lama elétrica! Você ficou lento por uns segundos!');
+        this.respingoLama(pr.x, pr.y, pr.z);
+        this.scene.remove(pr.mesh);
+        this.projeteisLama.splice(i, 1);
+      } else if (bateuBloco || pr.life > 3.2 || pr.y < 0) {
+        this.respingoLama(pr.x, pr.y, pr.z);
+        this.scene.remove(pr.mesh);
+        this.projeteisLama.splice(i, 1);
+      }
+    }
+  }
+
+  private respingoLama(x: number, y: number, z: number) {
+    for (let i = 0; i < 14; i++) {
+      this.debrisParticles.push({
+        mesh: (() => {
+          const m = new THREE.Mesh(this.debrisGeo, new THREE.MeshBasicMaterial({ color: i % 3 ? '#6b4423' : '#fde047' }));
+          m.position.set(x, y, z);
+          m.scale.setScalar(0.12 + Math.random() * 0.14);
+          this.scene.add(m);
+          return m;
+        })(),
+        vx: (Math.random() - 0.5) * 4, vy: 1.5 + Math.random() * 2, vz: (Math.random() - 0.5) * 4,
+        life: 0, maxLife: 0.5,
+      });
+    }
+  }
+
+  public usarTesourosCachoeira(): boolean {
+    if (this.morto) return false;
+    const mao = this.heldBlock;
+    const esquerda = this.offhandItem;
+    if (mao === ITEM_IDS.CETRO_CACHOEIRAS || esquerda === ITEM_IDS.CETRO_CACHOEIRAS) {
+      const agora = performance.now();
+      if (agora < this.cetroCachoeiraCdAte) return true;
+      this.cetroCachoeiraCdAte = agora + 900;
+      this.handSwing = 1;
+      const fx = -Math.sin(this.yaw);
+      const fz = -Math.cos(this.yaw);
+      let acertou = 0;
+      for (const mob of [...this.mobs]) {
+        const dx = mob.x - this.pos.x;
+        const dz = mob.z - this.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 11 || dist < 0.1) continue;
+        if ((dx * fx + dz * fz) / dist < 0.55) continue; // cone na frente
+        this.aplicarDanoMob(mob, 9, false, 7);
+        acertou++;
+      }
+      for (const an of [...this.animals]) {
+        if (an.morto) continue;
+        const dx = an.x - this.pos.x;
+        const dz = an.z - this.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 11 || dist < 0.1) continue;
+        if ((dx * fx + dz * fz) / dist < 0.55) continue;
+        this.atacarAnimal(an, 7);
+        acertou++;
+      }
+      // Onda de agua: bolhas/agua voando na frente do jogador.
+      for (let i = 0; i < 26; i++) {
+        const d = 1 + Math.random() * 8;
+        const lado = (Math.random() - 0.5) * 2.4;
+        this.debrisParticles.push({
+          mesh: (() => {
+            const m = new THREE.Mesh(this.debrisGeo, new THREE.MeshBasicMaterial({ color: i % 3 ? '#38bdf8' : '#e0f2fe' }));
+            m.position.set(this.pos.x + fx * d - fz * lado, this.pos.y + 0.6 + Math.random() * 1.4, this.pos.z + fz * d + fx * lado);
+            m.scale.setScalar(0.16 + Math.random() * 0.2);
+            this.scene.add(m);
+            return m;
+          })(),
+          vx: fx * 7, vy: 1.6, vz: fz * 7, life: 0, maxLife: 0.55,
+        });
+      }
+      this.callbacks.onPlayerStatusMsg?.(acertou > 0
+        ? `💦 Cetro das Cachoeiras: onda de água acertou ${acertou}!`
+        : '💦 Cetro das Cachoeiras: onda de água!');
+      this.pushHudSnapshot(true);
+      return true;
+    }
+    if (mao === ITEM_IDS.VARA_LENDARIA_PESCA || esquerda === ITEM_IDS.VARA_LENDARIA_PESCA) {
+      if (performance.now() < this.pescariaAte) {
+        this.callbacks.onPlayerStatusMsg?.('🎣✨ A isca lendária já está na água...');
+        return true;
+      }
+      if (!this.aguaPerto(6)) {
+        this.callbacks.onPlayerStatusMsg?.('🎣✨ Chega perto da água pra pescar com a Vara Lendária!');
+        return true;
+      }
+      this.pescariaLendaria = true;
+      this.pescariaAte = performance.now() + 1000 * (1.2 + Math.random() * 1.6);
+      this.handSwing = 1;
+      this.callbacks.onPlayerStatusMsg?.('🎣✨ Isca lendária na água... vem tesouro!');
+      return true;
+    }
+    if (mao === ITEM_IDS.LAMA_CONDUTORA || esquerda === ITEM_IDS.LAMA_CONDUTORA) {
+      // Lama Condutora (drop do Guarda-Chuva do Brejo): joga lama
+      // elétrica na frente e deixa mob/animal lento por 4 s.
+      const consumir = this.creativeMode || !this.callbacks.onConsumeItem
+        || this.callbacks.onConsumeItem(ITEM_IDS.LAMA_CONDUTORA);
+      if (!consumir) return true;
+      this.handSwing = 1;
+      const fx = -Math.sin(this.yaw);
+      const fz = -Math.cos(this.yaw);
+      let acertou = 0;
+      for (const mob of [...this.mobs]) {
+        const dx = mob.x - this.pos.x;
+        const dz = mob.z - this.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 9 || dist < 0.1) continue;
+        if ((dx * fx + dz * fz) / dist < 0.5) continue;
+        (mob as unknown as { lentidaoAte?: number }).lentidaoAte = performance.now() + 4000;
+        this.aplicarDanoMob(mob, 2, false, 2.5);
+        acertou++;
+      }
+      for (const an of [...this.animals]) {
+        if (an.morto) continue;
+        const dx = an.x - this.pos.x;
+        const dz = an.z - this.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 9 || dist < 0.1) continue;
+        if ((dx * fx + dz * fz) / dist < 0.5) continue;
+        (an as unknown as { lentidaoAte?: number }).lentidaoAte = performance.now() + 4000;
+        acertou++;
+      }
+      this.respingoLama(this.pos.x + fx * 2.2, this.pos.y + 1.1, this.pos.z + fz * 2.2);
+      this.callbacks.onPlayerStatusMsg?.(acertou > 0
+        ? `⚡ Lama Condutora: ${acertou} ficou lento!`
+        : '⚡ Lama Condutora jogada!');
+      this.pushHudSnapshot(true);
+      return true;
+    }
+    return false;
+  }
+
   public abrirBau(bauKey: string): void {
     if (!this.tentarAbrirBauGuardiao(bauKey)) return;
     if (!this.tentarAbrirTumbaFarao(bauKey)) return;
+    this.semearLootBauCachoeira(bauKey);
+    this.semearLootGeralBaus(bauKey);
     this.semearLootPiramide(bauKey);
     this.semearLootPirataCristal(bauKey);
     this.semearLootDaMina(bauKey);
@@ -6485,6 +6861,7 @@ export class BrasilWorldEngine {
       // colocar. Sem item de colocar, mirar no baú/fornalha abre.
       // Comida na mao: tocar Colocar come (antes bau/fornalha
       // mirados roubavam o toque e ele nao conseguia comer).
+      if (this.usarTesourosCachoeira()) return;
       if (this.usarItemOceano()) return;
       if (this.hasFoodInHands()) {
         this.eatHeldFood();
@@ -9465,6 +9842,7 @@ export class BrasilWorldEngine {
         pantanal: ['anta', 'arara', 'tucano', 'veado', 'onca', 'pato', 'cavalo', 'hipopotamo', 'crocodilo'],
         vulcao: ['cabra', 'burro'],
         'polo-norte': ['ursoPolar', 'pinguim', 'pinguim', 'foca', 'morsa', 'raposaArtico', 'corujaNeve', 'rena', 'rena'],
+        'pantanal-brasileiro': ['onca', 'jacarePantanal', 'jacarePantanal', 'arara', 'anta', 'pato', 'veado', 'tucano', 'guardaChuvaBrejo'],
       };
       const lista = tipos[bioma] ?? tipos.cerrado;
       const kind = lista[Math.floor(Math.random() * lista.length)];
@@ -9529,7 +9907,9 @@ export class BrasilWorldEngine {
       const rio = bioma === 'amazonia' || bioma === 'pantanal' || bioma === 'mata-atlantica' || bioma === 'manguezal' || bioma === 'selva-bambu';
       // Oceano vivo real: tubarao, BALEIA (rarinha), golfinho,
       // tartaruga, polvo, arraia, cavalo-marinho, lula e cardume.
-      const lista: AquaticKind[] = rio
+      const lista: AquaticKind[] = bioma === 'pantanal-brasileiro'
+        ? ['boto', 'boto', 'piranha', 'dourado', 'tucunare', 'tartaruga', 'camarao']
+        : rio
         ? ['piranha', 'dourado', 'tucunare', 'peixeBoi', 'camarao', 'tartaruga']
         : ['peixe', 'peixe', 'peixe', 'tartaruga', 'golfinho', 'golfinho', 'arraia', 'polvo', 'caranguejo', 'cavaloMarinho', 'lula', 'tubarao', 'tubarao', 'baleia'];
       const kind = lista[Math.floor(Math.random() * lista.length)];
@@ -10244,6 +10624,7 @@ export class BrasilWorldEngine {
       cooldown = 0.55;
     }
     dano += Math.min(2, this.nivelEnc(this.heldBlock, 'afiacao'));
+    dano += this.nivelEnc(this.heldBlock, 'forca_cachoeira'); // Cristal fundido
     // Java: critico so com a carga quase cheia, caindo.
     const crit = carga >= 0.9 && !this.onGround && this.vel.y < -0.35;
     if (crit) dano = Math.round(dano * 1.5);
@@ -10531,6 +10912,7 @@ export class BrasilWorldEngine {
     // Encantamentos em livro: Afiação/Julgamento/Ruína somam dano.
     const nvAfia = this.nivelEnc(this.heldBlock, 'afiacao');
     if (nvAfia > 0) dmg += nvAfia + 2;
+    dmg += this.nivelEnc(this.heldBlock, 'forca_cachoeira') * 2; // Cristal fundido
     if (hitMob.kind === 'zombie' || hitMob.kind === 'skeleton') {
       dmg += this.nivelEnc(this.heldBlock, 'julgamento') * 2;
     }
@@ -12395,6 +12777,15 @@ export class BrasilWorldEngine {
   /** Bebe a poção que está na mão: cura na hora, força ou velocidade por 60 s. */
   private drinkPotion(potion: { id: number; name: string; healAmount?: number; potionEffect?: 'forca' | 'velocidade'; potionSeconds?: number }) {
     const secs = potion.potionSeconds ?? 60;
+    if (potion.id === ITEM_IDS.POCAO_VIDA_DIVINA) {
+      // Vida Divina: cura tudo e da +5 coracoes extras por 3 min.
+      this.vidaDivinaAte = performance.now() + 180000;
+      this.maxHp = 30;
+      this.hp = this.maxHp;
+      this.hunger = this.maxHunger;
+      this.callbacks.onPlayerStatusMsg?.('💙 Poção da Vida Divina: vida cheia + 5 corações extras por 3 minutos!');
+      return;
+    }
     if (potion.healAmount) {
       this.hp = Math.min(this.maxHp, this.hp + potion.healAmount);
       this.callbacks.onPlayerStatusMsg?.(`${potion.name}: +${potion.healAmount} de vida!`);
@@ -14621,7 +15012,9 @@ export class BrasilWorldEngine {
         // Respiracao igual Minecraft: 300 de ar / 20 por segundo =
         // 15 s de folego (antes 28/s acabava em ~10,7 s). Encanto
         // Respiracao estica; acabou o ar, 1 coracao/s de dano.
-        this.oxygen = Math.max(0, this.oxygen - (20 / (1 + this.nivelEnc(this.armor.helmet, 'respiracao') * 0.8)) * dt);
+        this.oxygen = Math.max(0, this.oxygen - (20 / (1 + this.nivelEnc(this.armor.helmet, 'respiracao') * 0.8
+          // Coroa das Cachoeiras: respira embaixo d'agua (folego 6x).
+          + (this.armor.helmet === ITEM_IDS.COROA_CACHOEIRAS ? 5 : 0))) * dt);
         // Bolhas de ar subindo da cabeca, igual Minecraft (poucas,
         // reaproveita particula de detrito: leve no Moto G9).
         this.bolhaArTimer -= dt;
@@ -14660,6 +15053,34 @@ export class BrasilWorldEngine {
       }
       // Addon Sobrevivência no Oceano: sede + pescaria (sem addon, nada).
       if (!this.menuOpen) this.tickAddonOceano(dt);
+      if (this.pescariaLendaria && this.pescariaAte > 0 && performance.now() >= this.pescariaAte) {
+        this.pescariaLendaria = false;
+        this.pescariaAte = 0;
+        const sorte = Math.random();
+        if (sorte < 0.4) {
+          this.callbacks.onItemCollected(ITEM_IDS.GOLD_COIN, 12 + Math.floor(Math.random() * 20));
+          this.callbacks.onPlayerStatusMsg?.('🎣✨ Vara Lendária: tesouro fisgado — moedas de ouro!');
+        } else if (sorte < 0.62) {
+          const gemas = [ITEM_IDS.DIAMOND, ITEM_IDS.EMERALD, ITEM_IDS.OPALA, ITEM_IDS.AMETISTA, ITEM_IDS.CRISTAL_ESTELAR];
+          this.callbacks.onItemCollected(gemas[Math.floor(Math.random() * gemas.length)], 1);
+          this.callbacks.onPlayerStatusMsg?.('🎣✨ Vara Lendária: gema rara fisgada!');
+        } else if (sorte < 0.8) {
+          this.callbacks.onItemCollected(ITEM_IDS.MACA_DOURADA, 1);
+          this.callbacks.onPlayerStatusMsg?.('🎣✨ Vara Lendária: maçã dourada fisgada!');
+        } else {
+          this.callbacks.onItemCollected(ITEM_IDS.RAW_FISH, 3);
+          this.callbacks.onPlayerStatusMsg?.('🎣✨ Vara Lendária: 3 peixes de uma vez!');
+        }
+        this.handSwing = 1;
+        this.pushHudSnapshot(true);
+      }
+      if (this.vidaDivinaAte > 0 && performance.now() > this.vidaDivinaAte) {
+        this.vidaDivinaAte = 0;
+        this.maxHp = 20;
+        this.hp = Math.min(this.hp, this.maxHp);
+        this.callbacks.onPlayerStatusMsg?.('💙 O efeito da Vida Divina acabou.');
+        this.pushHudSnapshot(true);
+      }
       // Espinho de cacto/mandacaru/xique-xique igual Minecraft:
       // encostou, espetou (1 de dano a cada 0,5 s). Criativo nao.
       if (!this.morto && !this.activeVehicleId && !this.creativeMode) {
@@ -14842,6 +15263,7 @@ export class BrasilWorldEngine {
         this.updateGuardioes(dtEnt, elapsed);
         this.updateBauGuardioes(dtEnt, elapsed);
         this.updatePirataCristal(dtEnt, daylight);
+        this.updateCheiaPantanal(dtEnt, daylight);
         this.updatePiramideFarao(dtEnt);
         // Fisica na agua dos mobs (empuxo/balanco/correnteza/queda):
         // depois da IA decidir o rumo, a agua decide a altura.
@@ -15837,6 +16259,8 @@ export class BrasilWorldEngine {
       jac.rig.legs[2].rotation.x = -swing;
     }
 
+    this.atualizarProjeteisLama(stepDt);
+
     // Animais do mundo e da farm — passeio manso (com 82m culling),
     // fuga quando apanha, segue a comida na mão, não atravessa cerca
     // nem portão, galinha/pato bota ovo e abatido renasce em ~1 min.
@@ -15931,7 +16355,7 @@ export class BrasilWorldEngine {
           alvoX = this.pos.x; alvoZ = this.pos.z;
           velocidade = distJogador > 9 ? 6.2 : 4.3;
         }
-      } else if (!an.domado && ['onca','arara','tucano','veado','loboGuara','tamandua','anta','macaco','leao','elefante','girafa','zebra','hipopotamo','crocodilo','urso','lobo','raposa','galinha','cavalo','ursoPolar','pinguim','foca','morsa','raposaArtico','corujaNeve','rena'].includes(an.kind)) {
+      } else if (!an.domado && ['onca','arara','tucano','veado','loboGuara','tamandua','anta','macaco','leao','elefante','girafa','zebra','hipopotamo','crocodilo','urso','lobo','raposa','galinha','cavalo','ursoPolar','pinguim','foca','morsa','raposaArtico','corujaNeve','rena','jacarePantanal','guardaChuvaBrejo'].includes(an.kind)) {
         // ===== Comportamento de verdade (animais-vivos) =====
         const hora = this.getTimeOfDay();
         const ehDia = hora > 0.3 && hora < 0.78;
@@ -16126,13 +16550,47 @@ export class BrasilWorldEngine {
             morderJogador(5, 'O urso', '🐻');
           } else if (Math.sin(elapsed * 0.15 + i * 2.2) > 0.4) { an.estado = 'farejando'; ficar(); }
           else an.estado = 'passeio';
-        } else if (an.kind === 'crocodilo' || an.kind === 'hipopotamo') {
-          // Crocodilo paradão na margem dá o bote; hipopótamo mora na
-          // água, boia e morde quem encosta.
-          const ehCro = an.kind === 'crocodilo';
+        } else if (an.kind === 'guardaChuvaBrejo') {
+          // Guarda-Chuva do Brejo: paradão disfarçado de árvore perto
+          // de ponte/baú; jogador chegou perto, ele acorda e cospe
+          // lama elétrica (projétil que NÃO explode: dano + lentidão
+          // leve). Dropa Lama Condutora.
+          an.ataqueCd -= stepDt;
+          alvoX = this.pos.x; alvoZ = this.pos.z; velocidade = 0.001; // só vira a cara
+          if (distJogador < 13 && distJogador > 1.6 && !this.creativeMode && !this.modoEspectador && this.dimension === 'overworld') {
+            an.estado = 'atacando';
+            if (an.ataqueCd <= 0) {
+              an.ataqueCd = 2.4;
+              an.alturaExtra = 0.22; // a copa balança ao cuspir
+              const ox = an.x; const oy = an.y + 3.15; const oz = an.z;
+              const tx = this.pos.x; const ty = this.pos.y + 1.1; const tz = this.pos.z;
+              const dl = Math.max(0.5, Math.hypot(tx - ox, ty - oy, tz - oz));
+              const vel = 11.5;
+              const mesh = new THREE.Mesh(
+                new THREE.BoxGeometry(0.34, 0.34, 0.34),
+                new THREE.MeshBasicMaterial({ color: '#6b4423' }),
+              );
+              mesh.position.set(ox, oy, oz);
+              this.scene.add(mesh);
+              this.projeteisLama.push({
+                mesh, x: ox, y: oy, z: oz,
+                vx: ((tx - ox) / dl) * vel,
+                vy: ((ty - oy) / dl) * vel + dl * 0.32,
+                vz: ((tz - oz) / dl) * vel,
+                life: 0,
+              });
+              this.callbacks.onPlayerStatusMsg?.('🌳⚡ O Guarda-Chuva do Brejo acordou e cuspiu lama elétrica!');
+            }
+          } else {
+            an.estado = 'disfarcado';
+          }
+        } else if (an.kind === 'crocodilo' || an.kind === 'jacarePantanal' || an.kind === 'hipopotamo') {
+          // Crocodilo/jacare-do-pantanal paradão na margem dá o bote;
+          // hipopótamo mora na água, boia e morde quem encosta.
+          const ehCro = an.kind !== 'hipopotamo';
           if (distJogador < (ehCro ? 5 : 4.5) && !this.creativeMode && !this.modoEspectador) {
             an.estado = 'atacando'; alvoX = this.pos.x; alvoZ = this.pos.z; velocidade = ehCro ? 5.2 : 4.2;
-            morderJogador(ehCro ? 4 : 5, ehCro ? 'O crocodilo' : 'O hipopótamo', ehCro ? '🐊' : '🦛');
+            morderJogador(ehCro ? 4 : 5, an.kind === 'jacarePantanal' ? 'O jacaré-do-pantanal' : ehCro ? 'O crocodilo' : 'O hipopótamo', ehCro ? '🐊' : '🦛');
           } else if (ehCro) { an.estado = 'parado'; ficar(); }
           else {
             an.estado = 'agua'; alvoX = an.homeX; alvoZ = an.homeZ; velocidade = 1.0;
@@ -16209,7 +16667,7 @@ export class BrasilWorldEngine {
       const ehBoiador = an.kind === 'pato' || an.kind === 'anta' || an.kind === 'hipopotamo' || an.kind === 'crocodilo';
       if (
         superficieAqui !== null && an.y < superficieAqui + 0.2 && !ehBoiador &&
-        an.kind !== 'onca' && an.kind !== 'leao' && !ehPetDomado && an.fleeTimer <= 0 &&
+        an.kind !== 'onca' && an.kind !== 'leao' && an.kind !== 'guardaChuvaBrejo' && !ehPetDomado && an.fleeTimer <= 0 &&
         an.estado !== 'voando'
       ) {
         let melhor: { x: number; z: number; d: number } | null = null;
@@ -16231,6 +16689,9 @@ export class BrasilWorldEngine {
           velocidade = Math.max(velocidade, 3.1);
           an.estado = 'nadando';
         }
+      }
+      if (performance.now() < ((an as unknown as { lentidaoAte?: number }).lentidaoAte ?? 0)) {
+        velocidade *= 0.5; // Lama Condutora: lentidão leve
       }
       if (alvoX !== null && alvoZ !== null) {
         const dx = alvoX - an.x;
@@ -19152,7 +19613,8 @@ export class BrasilWorldEngine {
     const encantoVelMult = 1 + nvVel * 0.12;
     // Agachado anda devagarinho (pontezinha com calma), igual Minecraft.
     const maldicaoMult = performance.now() < this.maldicaoAte ? 0.55 : 1;
-    const maxSpeed = (boosted ? baseSpd * 1.45 : baseSpd) * bootsBonus * potionSpeedMult * encantoVelMult * maldicaoMult * (this.agachado ? 0.34 : 1);
+    const lamaMult = performance.now() < this.lentidaoLamaAte ? 0.55 : 1;
+    const maxSpeed = (boosted ? baseSpd * 1.45 : baseSpd) * bootsBonus * potionSpeedMult * encantoVelMult * maldicaoMult * lamaMult * (this.agachado ? 0.34 : 1);
 
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);
