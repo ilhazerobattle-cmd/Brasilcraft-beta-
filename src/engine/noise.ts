@@ -1856,7 +1856,7 @@ function solidoNaturalGerado(wx: number, y: number, wz: number): boolean {
 // blocos de distância e tipos diferentes nunca encostam. O tipo sai
 // da faixa de profundidade do centro: raros só bem fundo, ouro e
 // esmeralda fundo, ferro e carvão mais acima.
-const VEIO_CELULA_XZ = 8;
+const VEIO_CELULA_XZ = 12; // veios separados e espalhados (18/12)
 const VEIO_CELULA_Y = 5; // faixas y 2..6, 7..11, 12..16
 
 export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId): BlockId {
@@ -1872,7 +1872,7 @@ export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId)
   const celZ = Math.floor((wz + deslocZ) / VEIO_CELULA_XZ);
   // Presença do veio nesta célula (nem toda célula tem veio):
   // raso tem menos veio, fundo tem mais, igual ao Minecraft.
-  const presenca = faixaBruta >= 2 ? 0.74 : faixaBruta === 1 ? 0.84 : 0.92;
+  const presenca = faixaBruta >= 2 ? 0.38 : faixaBruta === 1 ? 0.45 : 0.52; // raro igual Minecraft (18/12)
   if (hash3D(celX * 3 + 101, faixaBruta * 7 + 13, celZ * 3 + 57) > presenca) return BLOCK_IDS.STONE;
   // Centro do veio, sempre a 2..5 dentro da célula (longe da borda).
   const centroX = celX * VEIO_CELULA_XZ - deslocX + 2 + Math.floor(hash3D(celX * 5 + 7, faixaBruta * 11 + 3, celZ * 5 + 29) * 4);
@@ -1903,8 +1903,8 @@ export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId)
     { tipo: BLOCK_IDS.CITRINO_ORE, raio: 1.18, peso: 0.12 * triangulo(-38, 22) },
     { tipo: BLOCK_IDS.TOPAZ_ORE, raio: 1.18, peso: 0.14 * triangulo(-44, 22) },
     { tipo: BLOCK_IDS.OPALA_ORE, raio: 1.18, peso: 0.11 * triangulo(-50, 20) },
-    { tipo: BLOCK_IDS.DIAMOND_ORE, raio: 1.25, peso: 0.16 * triangulo(-58, 22) },
-    { tipo: BLOCK_IDS.BRASA_VIVA_ORE, raio: 1.3, peso: 0.12 * triangulo(-58, 20) },
+    { tipo: BLOCK_IDS.DIAMOND_ORE, raio: 1.15, peso: 0.07 * triangulo(-58, 22) },
+    { tipo: BLOCK_IDS.BRASA_VIVA_ORE, raio: 1.2, peso: 0.06 * triangulo(-58, 20) },
   ];
   const totalPeso = candidatos.reduce((a, c) => a + c.peso, 0);
   if (totalPeso <= 0) return BLOCK_IDS.STONE;
@@ -2160,11 +2160,11 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
           // Fundo fundo do mar: areia por cima mesmo abaixo do Y 0.
           block = BLOCK_IDS.SAND;
         } else if (y <= 0) {
-          // Parte funda nova (Y -23..0): pedra profunda escura
-          // (deepslate) igual ao fundo do Minecraft. Y 0, que era a
-          // rocha-mãe antiga, vira pedra profunda escavável ligando
+          // Parte funda nova (Y -23..0): pedra NORMAL (Gilberto 18/12: pedras no lugar das
+          // pedras profundas das cavernas). Y 0, que era a
+          // rocha-mãe antiga, vira pedra escavável ligando
           // a caverna de cima com a parte funda.
-          block = BLOCK_IDS.PEDRA_PROFUNDA;
+          block = BLOCK_IDS.STONE;
         } else if (y < h - 3) {
           // Mais terra no mundo: a camada de terra desce até 8 blocos
           // abaixo da superfície (antes eram só 3) — o Brasil tem terra de sobra.
@@ -2291,7 +2291,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
 
         // Deep 3D Caves & Underground Minerals (y = 2..h-2)
         if (block === BLOCK_IDS.STONE || block === BLOCK_IDS.DIRT ||
-            block === BLOCK_IDS.PEDRA_PROFUNDA) {
+            block === BLOCK_IDS.STONE) {
           // Área protegida (vila/capital/etc.): em cima continua sem
           // caverna furando construção; bem fundo (y <= -10) a rede
           // funda passa por baixo sem abrir buraco na superfície.
@@ -2350,7 +2350,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
           // pequeno por célula, tipos separados, raros só bem fundo.
           // SÓ embaixo da terra: y <= 16 e pelo menos 6 blocos abaixo
           // da superfície — nenhum minério aparece na superfície.
-          if ((block === BLOCK_IDS.STONE || block === BLOCK_IDS.PEDRA_PROFUNDA) &&
+          if ((block === BLOCK_IDS.STONE || block === BLOCK_IDS.STONE) &&
               y >= WORLD_Y_MIN + 2 && y <= 16 && y <= h - 6) {
             const veio = veioMinerioEm(wx, y, wz, biome);
             if (veio !== BLOCK_IDS.STONE) block = veio;
@@ -2394,7 +2394,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         // andando. Só onde o piso é plano e firme em volta, pra
         // lava não escorrer e virar mar de novo.
         if (floorSolid && ((y >= -37 && y <= -35) || (y >= -61 && y <= -59)) && pocaLavaCavernaEm(wx, wz) &&
-            (below === BLOCK_IDS.STONE || below === BLOCK_IDS.PEDRA_PROFUNDA ||
+            (below === BLOCK_IDS.STONE || below === BLOCK_IDS.STONE ||
              below === BLOCK_IDS.DIRT || below === BLOCK_IDS.TERRA_VERMELHA ||
              below === BLOCK_IDS.TERRA_RACHADA || below === BLOCK_IDS.ARENITO ||
              below === BLOCK_IDS.SAND || below === BLOCK_IDS.BASALT)) {
@@ -2434,8 +2434,8 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
           if (!fundoDeAreia && (blocks[nIdx] === BLOCK_IDS.STONE || blocks[nIdx] === BLOCK_IDS.DIRT ||
               blocks[nIdx] === BLOCK_IDS.TERRA_VERMELHA || blocks[nIdx] === BLOCK_IDS.TERRA_RACHADA ||
               blocks[nIdx] === BLOCK_IDS.ARENITO || blocks[nIdx] === BLOCK_IDS.SAND)) {
-            if (ny <= 8) blocks[nIdx] = BLOCK_IDS.PEDRA_PROFUNDA;
-            else if (ny === 9 && hash3D(wx + dx, ny, wz + dz) > 0.45) blocks[nIdx] = BLOCK_IDS.PEDRA_PROFUNDA;
+            if (ny <= 8) blocks[nIdx] = BLOCK_IDS.STONE;
+            else if (ny === 9 && hash3D(wx + dx, ny, wz + dz) > 0.45) blocks[nIdx] = BLOCK_IDS.STONE;
             else if (fbm3D((wx + dx) * 0.07 + 9.4, ny * 0.07, (wz + dz) * 0.07 - 3.1) > 0.62) blocks[nIdx] = BLOCK_IDS.DIRT;
             else blocks[nIdx] = BLOCK_IDS.STONE;
           }
@@ -2496,11 +2496,11 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             if (natural.has(b) && vizSolidos <= 1) {
               blocks[idx] = BLOCK_IDS.AIR;
             } else if (b === BLOCK_IDS.AIR && y <= 16 && vizSolidos === 6) {
-              blocks[idx] = y <= 8 ? BLOCK_IDS.PEDRA_PROFUNDA : BLOCK_IDS.STONE;
+              blocks[idx] = y <= 8 ? BLOCK_IDS.STONE : BLOCK_IDS.STONE;
             } else if ((b === BLOCK_IDS.STONE || b === BLOCK_IDS.DIRT) && y <= 8 && vizAr > 0) {
               // Parede profunda por igual: pedra profunda escura,
               // sem remendo na borda do chunk (igual deepslate).
-              blocks[idx] = BLOCK_IDS.PEDRA_PROFUNDA;
+              blocks[idx] = BLOCK_IDS.STONE;
             } else if (b === BLOCK_IDS.STONE && y >= 10 && vizAr > 0 &&
                 fbm3D(wx * 0.07 + 9.4, y * 0.07, wz * 0.07 - 3.1) > 0.62) {
               // Bolsão de terra na parede, igual Minecraft.
@@ -2538,19 +2538,19 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
       if (mar <= 0.47) continue;
       const idx1 = ((-60 - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
       const idx2 = ((-59 - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
-      blocks[idx1] = BLOCK_IDS.PEDRA_PROFUNDA;
+      blocks[idx1] = BLOCK_IDS.STONE;
       const pisoAtual = blocks[idx2];
       const pisoTrocavel =
         pisoAtual === BLOCK_IDS.AIR || pisoAtual === BLOCK_IDS.WATER ||
         pisoAtual === BLOCK_IDS.LAVA || pisoAtual === BLOCK_IDS.STONE ||
-        pisoAtual === BLOCK_IDS.DIRT || pisoAtual === BLOCK_IDS.PEDRA_PROFUNDA ||
+        pisoAtual === BLOCK_IDS.DIRT || pisoAtual === BLOCK_IDS.STONE ||
         pisoAtual === BLOCK_IDS.TERRA_VERMELHA || pisoAtual === BLOCK_IDS.TERRA_RACHADA ||
         pisoAtual === BLOCK_IDS.ARENITO || pisoAtual === BLOCK_IDS.SAND ||
         pisoAtual === BLOCK_IDS.BASALT;
       if (pisoTrocavel) {
         blocks[idx2] = pocaLavaCavernaEm(wx, wz)
           ? BLOCK_IDS.LAVA
-          : BLOCK_IDS.PEDRA_PROFUNDA;
+          : BLOCK_IDS.STONE;
       }
       // Salão aberto sobre o chão de pedra onde a região funda é
       // forte: teto alto para explorar o fundo caminhando.
@@ -2559,7 +2559,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
           const idx = ((y - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
           const b = blocks[idx];
           if (b === BLOCK_IDS.STONE || b === BLOCK_IDS.DIRT ||
-              b === BLOCK_IDS.PEDRA_PROFUNDA || b === BLOCK_IDS.TERRA_VERMELHA ||
+              b === BLOCK_IDS.STONE || b === BLOCK_IDS.TERRA_VERMELHA ||
               b === BLOCK_IDS.TERRA_RACHADA || b === BLOCK_IDS.ARENITO ||
               b === BLOCK_IDS.SAND) {
             blocks[idx] = BLOCK_IDS.AIR;
@@ -2635,7 +2635,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
             b === BLOCK_IDS.TERRA_VERMELHA || b === BLOCK_IDS.TERRA_RACHADA ||
             b === BLOCK_IDS.ARENITO || b === BLOCK_IDS.SAND) &&
             (y <= 8 || hash3D(wx, y, wz) > 0.55)) {
-          blocks[idx] = BLOCK_IDS.PEDRA_PROFUNDA;
+          blocks[idx] = BLOCK_IDS.STONE;
         }
       }
     }
@@ -3417,7 +3417,7 @@ function stampDescidaGigante(blocks: Uint16Array, cx: number, cz: number) {
               // Chao da rampa firme mesmo cruzando caverna/lava.
               const chao = getLocal(bx + dx, y - 1, bz + dz);
               if (chao === BLOCK_IDS.AIR || chao === BLOCK_IDS.WATER || chao === BLOCK_IDS.LAVA) {
-                setLocal(blocks, cx, cz, bx + dx, y - 1, bz + dz, y <= 6 ? BLOCK_IDS.PEDRA_PROFUNDA : BLOCK_IDS.DIRT);
+                setLocal(blocks, cx, cz, bx + dx, y - 1, bz + dz, y <= 6 ? BLOCK_IDS.STONE : BLOCK_IDS.DIRT);
               }
             }
           }
@@ -3562,7 +3562,7 @@ function stampRavinas(blocks: Uint16Array, cx: number, cz: number) {
             for (let y = 3; y <= h; y++) {
               const atual = getLocal(wx, y, wz);
               if (atual !== BLOCK_IDS.STONE && atual !== BLOCK_IDS.DIRT &&
-                  atual !== BLOCK_IDS.PEDRA_PROFUNDA && atual !== BLOCK_IDS.GRASS) continue;
+                  atual !== BLOCK_IDS.STONE && atual !== BLOCK_IDS.GRASS) continue;
               const veio = y <= 16 ? veioMinerioEm(wx, y, wz, b2) : BLOCK_IDS.STONE;
               if (veio !== BLOCK_IDS.STONE && y <= h - 4) {
                 setLocal(blocks, cx, cz, wx, y, wz, veio);
@@ -3607,7 +3607,7 @@ function stampMasmorra(blocks: Uint16Array, cx: number, cz: number) {
         const r = hash3D(wx * 3 + 1, wy * 5 + 2, wz * 3 + 7);
         return r > 0.72 ? BLOCK_IDS.MUSGO_CAVERNA
           : r > 0.3 ? BLOCK_IDS.PEDRA_QUEBRADA
-          : BLOCK_IDS.PEDRA_PROFUNDA;
+          : BLOCK_IDS.STONE;
       };
       for (let dx = -meia - 1; dx <= meia + 1; dx++) {
         for (let dz = -meia - 1; dz <= meia + 1; dz++) {
@@ -3698,7 +3698,7 @@ function stampDetalhesCaverna(blocks: Uint16Array, cx: number, cz: number) {
           // Chão de musgo no bolsão exuberante.
           if (bolsoMusgo && r < 0.55 &&
               (abaixo === BLOCK_IDS.STONE || abaixo === BLOCK_IDS.DIRT ||
-               abaixo === BLOCK_IDS.PEDRA_PROFUNDA)) {
+               abaixo === BLOCK_IDS.STONE)) {
             setLocal(blocks, cx, cz, wx, y - 1, wz, BLOCK_IDS.MUSGO_CAVERNA);
           }
         }
@@ -3919,7 +3919,7 @@ function stampMinasEspalhadas(blocks: Uint16Array, cx: number, cz: number) {
               const paredeZ = wz + oz;
               for (let y = chaoY + 1; y <= chaoY + 3; y++) {
                 const atual = getLocal(paredeX, y, paredeZ);
-                if (atual === BLOCK_IDS.STONE || atual === BLOCK_IDS.PEDRA_PROFUNDA || atual === BLOCK_IDS.DIRT) {
+                if (atual === BLOCK_IDS.STONE || atual === BLOCK_IDS.STONE || atual === BLOCK_IDS.DIRT) {
                   const veio = veioMinerioEm(paredeX, y, paredeZ, getBiomeAt(paredeX, paredeZ));
                   if (veio !== BLOCK_IDS.STONE) por(paredeX, y, paredeZ, veio);
                 }
@@ -4147,7 +4147,7 @@ function stampBausGuardiao(blocks: Uint16Array, cx: number, cz: number) {
   for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
     for (let y = 14; y <= 17; y++) setLocal(blocks, cx, cz, -124 + dx, y, 150 + dz, BLOCK_IDS.BASALT);
     setLocal(blocks, cx, cz, -124 + dx, 18, 150 + dz,
-      (Math.abs(dx) === 3 || Math.abs(dz) === 3) ? BLOCK_IDS.BASALT : BLOCK_IDS.PEDRA_PROFUNDA);
+      (Math.abs(dx) === 3 || Math.abs(dz) === 3) ? BLOCK_IDS.BASALT : BLOCK_IDS.STONE);
     for (let y = 19; y <= 23; y++) setLocal(blocks, cx, cz, -124 + dx, y, 150 + dz, BLOCK_IDS.AIR);
   }
   for (const [px, pz] of [[-127, 147], [-121, 147], [-127, 153], [-121, 153]] as const) {
@@ -4318,16 +4318,16 @@ function stampCavernaCristal(blocks: Uint16Array, cx: number, cz: number) {
       setLocal(blocks, cx, cz, x, chaoY, z,
         rChao > 0.9 ? BLOCK_IDS.MINERIO_ESTRELA_ORE
           : rChao > 0.8 ? BLOCK_IDS.CRISTAL_LUMINOSO
-            : BLOCK_IDS.PEDRA_PROFUNDA);
+            : BLOCK_IDS.STONE);
       setLocal(blocks, cx, cz, x, chaoY + 8, z,
-        hash2D(x * 5, z * 5) > 0.86 ? BLOCK_IDS.CRISTAL_LUMINOSO : BLOCK_IDS.PEDRA_PROFUNDA);
+        hash2D(x * 5, z * 5) > 0.86 ? BLOCK_IDS.CRISTAL_LUMINOSO : BLOCK_IDS.STONE);
       for (let y = chaoY + 1; y <= chaoY + 7; y++) {
         if (borda) {
           const r = hash3D(x * 7, y * 3, z * 7);
           setLocal(blocks, cx, cz, x, y, z,
             r > 0.88 ? BLOCK_IDS.CRISTAL_LUMINOSO
               : r > 0.78 ? BLOCK_IDS.MINERIO_ESTRELA_ORE
-                : BLOCK_IDS.PEDRA_PROFUNDA);
+                : BLOCK_IDS.STONE);
         } else {
           setLocal(blocks, cx, cz, x, y, z, BLOCK_IDS.AIR);
         }
