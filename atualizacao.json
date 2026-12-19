@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "live-tiktok-dono · 19/12",
-  "novidades": "🎵 LIVE TIKTOK INTERATIVA — SÓ PRO DONO (19/12)\n\n• No Painel do Dono (👑, só o IIBERTOX autenticado vê): Live TikTok @iibertox, só pelo nick, sem senha.\n• Presente = esqueletos, curtidas = zumbis, comentário = mob com nome, compartilhar = aranhas. Quantidades ajustáveis e botão TESTAR.\n• Precisa do servidor da live no ar (pasta servidor-tiktok no Render) — sem ele, só o teste funciona.\n• Mantido: TNT média/forte com isqueiro, árvore inteira, folhas com mudas, gruta gelada e atualização manual.\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'live-tiktok-dono · 19/12' em Configurações.",
-  "versionCode": 2026121285,
-  "versionName": "live-tiktok-dono"
+  "marca": "sem-live-tiktok-atualizar-apk · 19/12",
+  "novidades": "SEM LIVE TIKTOK + BOTÃO ATUALIZAR APK (19/12)\n\n• Tirei o sistema de live interativa do TikTok do jogo, como tu pediu — sem risco de ban por isso.\n• Igual ao Universo Chat: ao abrir/reiniciar o jogo, se tiver versão nova, aparece no lobby o aviso com botão 'Atualizar APK' — tu toca e baixa/instala por cima. Nunca atualiza sozinho nem fecha o jogo.\n• Mantido: isqueiro, TNT média e forte, árvore inteira quebrando junto, folhas sumindo com mudas, gruta gelada e atualização manual.\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'sem-live-tiktok-atualizar-apk · 19/12' em Configurações.",
+  "versionCode": 2026121286,
+  "versionName": "sem-live-tiktok-atualizar-apk"
 }

@@ -58,12 +58,6 @@ import type { EstruturaPlanta } from './shared/construcoes.ts';
 import type { PreviaEstruturaInfo } from './engine/worldEngine.ts';
 import { LojaEmBreve } from './components/LojaEmBreve.tsx';
 import { AddonsMundo } from './components/AddonsMundo.tsx';
-import {
-  carregarConfigTiktok,
-  salvarConfigTiktok,
-  type ConfigLiveTiktok,
-  type EventoTiktok,
-} from './engine/liveTiktok.ts';
 import { ADDON_OCEANO_ID, addonLiberadoPara } from './engine/addons.ts';
 import { PainelDono } from './components/PainelDono.tsx';
 import { PainelAmizade } from './components/PainelAmizade.tsx';
@@ -1298,96 +1292,6 @@ export default function App() {
     ]);
   }, []);
 
-
-  // ===== LIVE INTERATIVA DO TIKTOK — SÓ PRO DONO (19/12) =====
-  // Só conecta no aparelho do dono autenticado IIBERTOX (euSouDono:
-  // nick travado com a chave do dono; digitar o nick não libera).
-  // Jogador comum não vê painel nem conecta em nada.
-  const [configTiktok, setConfigTiktok] = useState<ConfigLiveTiktok>(() => carregarConfigTiktok());
-  const [statusTiktok, setStatusTiktok] = useState('desligada');
-  const configTiktokRef = useRef(configTiktok);
-  configTiktokRef.current = configTiktok;
-  const curtidasAcumuladasRef = useRef(0);
-  const ultimoEventoTiktokRef = useRef<Record<string, number>>({});
-
-  const aplicarEventoTiktok = useCallback((ev: EventoTiktok) => {
-    const cfg = configTiktokRef.current;
-    const engine = engineRef.current;
-    if (!engine) return;
-    // Teto anti-spam: mesmo tipo no máximo 1x a cada 1,2 s.
-    const agora = Date.now();
-    if (agora - (ultimoEventoTiktokRef.current[ev.tipo] ?? 0) < 1200) return;
-    ultimoEventoTiktokRef.current[ev.tipo] = agora;
-    const nome = (ev.nome || 'Alguém da live').slice(0, 24);
-    const teto = (n: number) => Math.max(0, Math.min(10, Math.round(n)));
-    if (ev.tipo === 'presente') {
-      const qtd = teto(cfg.qtdPresente);
-      if (!qtd) return;
-      const nascidos = engine.spawnMobsLive('skeleton', qtd, nome);
-      showToast(`🎁 ${nome} mandou ${ev.presente || 'presente'} no TikTok! ${nascidos} esqueletos nasceram!`);
-      mensagemSistemaChat(`🎁 Live TikTok: ${nome} mandou ${ev.presente || 'um presente'} — ${nascidos} esqueletos com o nome dele!`);
-    } else if (ev.tipo === 'curtida') {
-      curtidasAcumuladasRef.current += Math.max(1, ev.quantidade || 1);
-      const precisa = Math.max(1, cfg.curtidasPorDisparo);
-      if (curtidasAcumuladasRef.current < precisa) return;
-      curtidasAcumuladasRef.current = 0;
-      const qtd = teto(cfg.qtdCurtida);
-      if (!qtd) return;
-      const nascidos = engine.spawnMobsLive('zombie', qtd, nome);
-      showToast(`❤️ ${precisa} curtidas na live do TikTok! ${nascidos} zumbis nasceram!`);
-      mensagemSistemaChat(`❤️ Live TikTok: ${precisa} curtidas — ${nascidos} zumbis nasceram perto de ti!`);
-    } else if (ev.tipo === 'comentario') {
-      const qtd = teto(cfg.qtdComentario);
-      if (!qtd) return;
-      const texto = (ev.texto || '').toLowerCase();
-      const kind = texto.includes('esqueleto') ? 'skeleton'
-        : texto.includes('aranha') ? 'spider'
-        : texto.includes('mumia') || texto.includes('múmia') ? 'mumia'
-        : texto.includes('farao') || texto.includes('faraó') ? 'farao'
-        : 'zombie';
-      const nascidos = engine.spawnMobsLive(kind, qtd, nome);
-      showToast(`💬 ${nome} comentou na live do TikTok! ${nascidos} mob(s) nasceram!`);
-      mensagemSistemaChat(`💬 Live TikTok: ${nome} comentou "${(ev.texto || '').slice(0, 60)}" — ${nascidos} mob(s) com o nome dele!`);
-    } else if (ev.tipo === 'compartilhamento' || ev.tipo === 'republicar') {
-      const qtd = teto(cfg.qtdCompartilhar);
-      if (!qtd) return;
-      const nascidos = engine.spawnMobsLive('spider', qtd, nome);
-      showToast(`🔁 ${nome} compartilhou a live do TikTok! ${nascidos} aranhas nasceram!`);
-      mensagemSistemaChat(`🔁 Live TikTok: ${nome} compartilhou — ${nascidos} aranhas com o nome dele!`);
-    }
-  }, [showToast, mensagemSistemaChat]);
-
-  useEffect(() => {
-    if (!euSouDono || !entered || !configTiktok.ligado) {
-      setStatusTiktok('desligada');
-      return undefined;
-    }
-    const base = configTiktok.servidor.replace(/\/+$/, '');
-    setStatusTiktok('conectando no servidor da live...');
-    let fonte: EventSource | null = null;
-    try {
-      fonte = new EventSource(`${base}/eventos`);
-    } catch {
-      setStatusTiktok('endereço do servidor inválido');
-      return undefined;
-    }
-    fonte.onopen = () => setStatusTiktok('ligada — esperando presente/curtida da live @iibertox 🎵');
-    fonte.onerror = () => setStatusTiktok('servidor não respondeu (ele tá no ar? Render dormindo acorda em ~1 min)');
-    fonte.onmessage = (msg) => {
-      try {
-        const ev = JSON.parse(msg.data) as EventoTiktok;
-        if (ev && ev.tipo) aplicarEventoTiktok(ev);
-      } catch {
-        // evento estranho do servidor: ignora
-      }
-    };
-    return () => fonte?.close();
-  }, [euSouDono, entered, configTiktok.ligado, configTiktok.servidor, aplicarEventoTiktok]);
-
-  const mudarConfigTiktok = useCallback((cfg: ConfigLiveTiktok) => {
-    setConfigTiktok(cfg);
-    salvarConfigTiktok(cfg);
-  }, []);
 
   // Pedido recebido expira sozinho com aviso.
   useEffect(() => {
@@ -4116,7 +4020,7 @@ export default function App() {
             onClick={() => atualizarAgora()}
             className="mt-2 w-full rounded-lg border border-emerald-300 bg-emerald-600 px-3 py-2 text-sm font-extrabold text-white"
           >
-            {baixandoAtualizacao ? '⬇️ Baixando… o Android vai pedir um toque para instalar por cima' : '⬇️ Atualizar agora (instala por cima, o mundo fica)'}
+            {baixandoAtualizacao ? '⬇️ Baixando… o Android vai pedir um toque para instalar por cima' : '⬇️ Atualizar APK (instala por cima, o mundo fica)'}
           </button>
         </>
       ) : (
@@ -6321,6 +6225,8 @@ export default function App() {
           skin={skin}
           armor={armor}
           atualizacaoDisponivel={estadoAtualizacao.tipo === 'nova'}
+          marcaAtualizacao={estadoAtualizacao.tipo === 'nova' ? estadoAtualizacao.info.marca : undefined}
+          onAtualizarApk={() => atualizarAgora()}
           onJogar={() => setLobbyView('worlds')}
           onConfiguracao={() => setLobbyView('settings')}
           onSair={sairDoJogo}
@@ -7463,10 +7369,6 @@ export default function App() {
         onEncerrarEvento={encerrarEventoDono}
         onCancelarEvento={cancelarEventoDono}
         onResetarSenha={resetarSenhaDono}
-        configTiktok={configTiktok}
-        statusTiktok={statusTiktok}
-        onMudarConfigTiktok={mudarConfigTiktok}
-        onTestarTiktok={aplicarEventoTiktok}
       />
     </div>
   );

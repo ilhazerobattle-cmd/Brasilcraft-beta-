@@ -46,6 +46,8 @@ interface LobbyNovoProps {
   skin: SkinConfig;
   armor?: ArmorLoadout;
   atualizacaoDisponivel: boolean;
+  marcaAtualizacao?: string;
+  onAtualizarApk?: () => void;
   onJogar: () => void;
   onConfiguracao: () => void;
   onSair: () => void;
@@ -231,6 +233,20 @@ export function LobbyNovo(props: LobbyNovoProps) {
           </span>
           <span className="text-[17px] text-[#fde047] [text-shadow:1px_1px_0_#92400e]">★</span>
         </div>
+
+        {props.atualizacaoDisponivel && props.onAtualizarApk && (
+          <div className="pointer-events-auto mt-[10px] flex w-[330px] items-center gap-[8px] rounded-md border-2 border-emerald-300 bg-emerald-700/95 px-[10px] py-[8px] shadow">
+            <span className="flex-1 text-[13px] font-black leading-tight text-white">
+              ✨ Versão nova{props.marcaAtualizacao ? `: ${props.marcaAtualizacao}` : ''}!
+            </span>
+            <button
+              {...toqueImediato(props.onAtualizarApk)}
+              className="rounded-md border-2 border-black/70 bg-gradient-to-b from-[#22c55e] to-[#15803d] px-[12px] py-[8px] text-[14px] font-black uppercase text-white shadow active:translate-y-[2px]"
+            >
+              ⬇️ Atualizar APK
+            </button>
+          </div>
+        )}
 
         <div className="mt-[10px] flex w-[330px] flex-col gap-[6px]">
           <button {...toqueImediato(props.onJogar)} className={botaoJogar}>

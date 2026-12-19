@@ -87,7 +87,6 @@ import {
   type SpawnNaCama,
 } from '../engine/dono.ts';
 import type { EventoAtivo } from '../engine/eventos.ts';
-import type { ConfigLiveTiktok, EventoTiktok } from '../engine/liveTiktok.ts';
 import {
   buscarItemLoja,
   liberarPedido,
@@ -120,11 +119,6 @@ interface PainelDonoProps {
   onCancelarEvento: () => string;
   /** Reseta a senha de um jogador (exige a chave do dono). */
   onResetarSenha: (nick: string, chaveDono: string) => Promise<string>;
-  /** Live interativa do TikTok — só o dono vê e usa. */
-  configTiktok: ConfigLiveTiktok;
-  statusTiktok: string;
-  onMudarConfigTiktok: (cfg: ConfigLiveTiktok) => void;
-  onTestarTiktok: (ev: EventoTiktok) => void;
 }
 
 export function PainelDono({
@@ -142,10 +136,6 @@ export function PainelDono({
   onEncerrarEvento,
   onCancelarEvento,
   onResetarSenha,
-  configTiktok,
-  statusTiktok,
-  onMudarConfigTiktok,
-  onTestarTiktok,
 }: PainelDonoProps) {
   const [banidos, setBanidos] = useState<JogadorBanido[]>([]);
   const [pendentes, setPendentes] = useState<PedidoLoja[]>([]);
@@ -324,87 +314,6 @@ export function PainelDono({
             </div>
           )}
 
-
-          {/* Live interativa do TikTok — SÓ o dono (19/12) */}
-          <div>
-            <h3 className="mb-2 text-sm font-bold text-white">🎵 Live TikTok interativa — só pra ti, dono</h3>
-            <p className="mb-2 text-xs text-slate-300">
-              Conecta na tua live do TikTok (<b>@iibertox</b>, só pelo nick, sem senha)
-              e o que a galera mandar nasce no jogo: presente = esqueletos,
-              curtidas = zumbis, comentário = mob com o nome (escreveu
-              esqueleto/aranha/múmia/faraó, nasce esse), compartilhar = aranhas.
-              Jogador comum não vê isto. O TikTok não tem API oficial: quem lê
-              a live é o servidor da pasta <b>servidor-tiktok</b> no Render
-              (passo a passo no LEIA-ME dela) — sem ele no ar, só o TESTAR funciona.
-              Risco de ban baixo, não zero.
-            </p>
-            <div className="space-y-2 rounded-lg border border-rose-400/40 bg-rose-500/10 p-3">
-              <div className="text-xs font-bold text-rose-200">
-                Estado: {statusTiktok}
-              </div>
-              <input
-                type="text"
-                value={configTiktok.servidor}
-                onChange={(e) => onMudarConfigTiktok({ ...configTiktok, servidor: e.target.value.trim() })}
-                placeholder="Endereço do servidor (https://...onrender.com)"
-                className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-rose-400"
-              />
-              <button
-                onClick={() => onMudarConfigTiktok({ ...configTiktok, ligado: !configTiktok.ligado })}
-                className={`w-full rounded-lg border px-4 py-2 text-sm font-extrabold text-white ${configTiktok.ligado ? 'border-rose-300 bg-rose-600' : 'border-emerald-300 bg-emerald-600'}`}
-              >
-                {configTiktok.ligado ? '🎵 DESLIGAR live TikTok' : '🎵 LIGAR live TikTok (@iibertox)'}
-              </button>
-              {([
-                ['🎁 Presente → esqueletos', 'qtdPresente'],
-                ['❤️ Curtidas → zumbis', 'qtdCurtida'],
-                ['💬 Comentário → mob', 'qtdComentario'],
-                ['🔁 Compartilhar → aranhas', 'qtdCompartilhar'],
-              ] as const).map(([rotulo, campo]) => (
-                <div key={campo} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-1.5">
-                  <span className="text-xs font-bold text-white">{rotulo}</span>
-                  <span className="flex items-center gap-2">
-                    <button
-                      onClick={() => onMudarConfigTiktok({ ...configTiktok, [campo]: Math.max(0, configTiktok[campo] - 1) })}
-                      className="h-7 w-7 rounded-lg border border-white/20 bg-slate-800 text-base font-extrabold text-white"
-                    >−</button>
-                    <b className="w-6 text-center text-sm text-white">{configTiktok[campo]}</b>
-                    <button
-                      onClick={() => onMudarConfigTiktok({ ...configTiktok, [campo]: Math.min(10, configTiktok[campo] + 1) })}
-                      className="h-7 w-7 rounded-lg border border-white/20 bg-slate-800 text-base font-extrabold text-white"
-                    >+</button>
-                  </span>
-                </div>
-              ))}
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-1.5">
-                <span className="text-xs font-bold text-white">❤️ Curtidas pra disparar</span>
-                <span className="flex items-center gap-2">
-                  <button
-                    onClick={() => onMudarConfigTiktok({ ...configTiktok, curtidasPorDisparo: Math.max(1, configTiktok.curtidasPorDisparo - 1) })}
-                    className="h-7 w-7 rounded-lg border border-white/20 bg-slate-800 text-base font-extrabold text-white"
-                  >−</button>
-                  <b className="w-6 text-center text-sm text-white">{configTiktok.curtidasPorDisparo}</b>
-                  <button
-                    onClick={() => onMudarConfigTiktok({ ...configTiktok, curtidasPorDisparo: Math.min(100, configTiktok.curtidasPorDisparo + 1) })}
-                    className="h-7 w-7 rounded-lg border border-white/20 bg-slate-800 text-base font-extrabold text-white"
-                  >+</button>
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <button onClick={() => onTestarTiktok({ tipo: 'presente', nome: 'TestePresente', quantidade: 1, presente: 'Coxinha' })}
-                  className="rounded-lg border border-rose-300 bg-rose-600 px-3 py-1.5 text-xs font-bold text-white">🧪 Testar presente</button>
-                <button onClick={() => onTestarTiktok({ tipo: 'curtida', nome: 'TesteCurtida', quantidade: configTiktok.curtidasPorDisparo })}
-                  className="rounded-lg border border-rose-300 bg-rose-600 px-3 py-1.5 text-xs font-bold text-white">🧪 Testar curtidas</button>
-                <button onClick={() => onTestarTiktok({ tipo: 'comentario', nome: 'TesteChat', quantidade: 1, texto: 'zumbi' })}
-                  className="rounded-lg border border-rose-300 bg-rose-600 px-3 py-1.5 text-xs font-bold text-white">🧪 Testar comentário</button>
-                <button onClick={() => onTestarTiktok({ tipo: 'compartilhamento', nome: 'TesteShare', quantidade: 1 })}
-                  className="rounded-lg border border-rose-300 bg-rose-600 px-3 py-1.5 text-xs font-bold text-white">🧪 Testar compartilhar</button>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Fecha o painel depois de testar pra ver os mobs nascendo perto de ti.
-              </p>
-            </div>
-          </div>
 
           {/* Modo espectador */}
           <div>
