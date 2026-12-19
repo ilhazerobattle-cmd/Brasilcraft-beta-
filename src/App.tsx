@@ -5252,9 +5252,9 @@ export default function App() {
                 { rotulo: 'Sair', Icone: LogOut, cor: 'text-amber-300', acao: () => sairDoMundo() },
               ] as const).map(({ rotulo, Icone, cor, acao }) => (
                 <button key={rotulo} onClick={acao} aria-label={rotulo} data-hud-novo={rotulo}
-                  className="relative flex h-[48px] w-[48px] flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-sky-400/80 bg-slate-950/85 px-0.5 py-1 shadow-[0_0_10px_rgba(56,189,248,0.45)] active:scale-95 sm:h-[54px] sm:w-[54px]">
-                  <Icone className={`h-5 w-5 sm:h-6 sm:w-6 ${cor}`} />
-                  <span className="text-[9px] font-extrabold leading-none text-white sm:text-[10px]">{rotulo}</span>
+                  className="relative flex h-[60px] w-[60px] flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-sky-400/80 bg-slate-950/85 px-0.5 py-1 shadow-[0_0_10px_rgba(56,189,248,0.45)] active:scale-95 sm:h-[68px] sm:w-[68px]">
+                  <Icone className={`h-7 w-7 sm:h-8 sm:w-8 ${cor}`} />
+                  <span className="text-[11px] font-extrabold leading-none text-white sm:text-[12px]">{rotulo}</span>
                   {rotulo === 'Config.' && estadoAtualizacao.tipo === 'nova' && (
                     <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-black bg-emerald-400" aria-label="Atualização disponível" />
                   )}
@@ -5263,8 +5263,8 @@ export default function App() {
               <div data-minimapa="1" className="pointer-events-auto">
                 <Minimap playerX={hud.x} playerZ={hud.z} playerYaw={hud.yaw} players={hud.players}
                   vehicles={hud.vehicles} localPlayerId={localPlayerId} collectedTrophies={hud.collectedTrophies}
-                  tamanho={showTouchHud ? 78 : 104} onClick={() => setMapaAberto(true)} />
-                <div className="mt-0.5 rounded-md bg-slate-950/85 px-1 py-0.5 text-center font-mono-hud text-[9px] font-bold text-white">X: {hud.x} Y: {hud.y} Z: {hud.z}</div>
+                  tamanho={showTouchHud ? 98 : 128} onClick={() => setMapaAberto(true)} />
+                <div className="mt-0.5 rounded-md bg-slate-950/85 px-1 py-0.5 text-center font-mono-hud text-[11px] font-bold text-white">X: {hud.x} Y: {hud.y} Z: {hud.z}</div>
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
@@ -6175,13 +6175,13 @@ export default function App() {
                       key={idx}
                       onClick={() => setActiveSlot(idx)}
                       title={info ? `${info.name} (${count})` : `Slot ${idx + 1} (Vazio)`}
-                      className={`relative flex h-11 w-11 items-center justify-center rounded-xl border-2 transition-transform sm:h-12 sm:w-12 ${
+                      className={`relative flex h-[52px] w-[52px] items-center justify-center rounded-xl border-2 transition-transform sm:h-[60px] sm:w-[60px] ${
                         active
                           ? '-translate-y-1 border-sky-300 bg-sky-500/25 shadow-[0_0_10px_rgba(56,189,248,0.8)]'
                           : 'border-white/10 bg-slate-900/95 hover:border-sky-400/50'
                       }`}
                     >
-                      {bid > 0 && <ItemIcon itemId={bid} sizeClass="h-7 w-7" />}
+                      {bid > 0 && <ItemIcon itemId={bid} sizeClass="h-9 w-9" />}
                       <span className="font-mono-hud absolute left-1 top-0.5 text-[9px] text-slate-500">
                         {idx + 1}
                       </span>
@@ -6205,7 +6205,7 @@ export default function App() {
                   );
                 })}
                 <button onClick={() => openMenuTab('blocos')} aria-label="Abrir inventário" title="Inventário (slot 9 e mochila)"
-                  className="flex h-11 w-11 items-center justify-center rounded-xl border-2 border-white/10 bg-slate-900/95 text-xl font-extrabold tracking-widest text-white active:scale-95 sm:h-12 sm:w-12">
+                  className="flex h-[52px] w-[52px] items-center justify-center rounded-xl border-2 border-white/10 bg-slate-900/95 text-2xl font-extrabold tracking-widest text-white active:scale-95 sm:h-[60px] sm:w-[60px]">
                   ...
                 </button>
               </div>
