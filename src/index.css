@@ -106,3 +106,37 @@ button {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+
+/* HUD CLEAN 19/12 (print do Gilberto no Moto G9: tudo sobreposto).
+   Celular em paisagem tem ~360px de altura CSS: topo (68+minimapa
+   98+coords+fileira) + grade de acoes nao cabiam e um tampava o
+   outro. Em tela baixa, cada grupo encolhe proporcional e sobra
+   folga entre topo, acoes, hotbar e analogico - nada sobreposto,
+   tela espacosa. Tela alta (PC/emulador) mantem o tamanho vc292. */
+@media (max-height: 460px) {
+  [data-hud-novo] { width: 48px !important; height: 48px !important; }
+  [data-hud-novo] svg { width: 21px !important; height: 21px !important; }
+  [data-hud-novo] span { font-size: 9px !important; }
+  .bc-minimapa-wrap { width: 70px; height: 86px; }
+  .bc-minimapa { transform: scale(0.68); transform-origin: top right; }
+  /* fileira utilitaria so embaixo dos 5 botoes, longe do minimapa */
+  .bc-hud-util { padding-right: 76px; }
+  .bc-touch-hud { bottom: 10px !important; }
+  .bc-acoes { gap: 5px !important; }
+  .bc-acao { width: 58px !important; height: 46px !important; font-size: 10px !important; }
+  .bc-acao-grande { width: 58px !important; height: 52px !important; }
+  .bc-acao-grande svg { width: 22px !important; height: 22px !important; }
+  .bc-acao-grande span { font-size: 10px !important; }
+  .bc-analogico { width: 96px !important; height: 96px !important; }
+  .bc-chat { bottom: 118px !important; }
+  [data-hotbar-nova] { padding: 5px !important; gap: 4px !important; }
+  [data-hotbar-nova] > button { width: 44px !important; height: 44px !important; }
+  .bc-bioma { max-width: 26vw !important; }
+}
+@media (max-height: 460px) {
+  .bc-coords { white-space: nowrap; font-size: 9.5px !important; width: 132px; margin-left: -62px; }
+  /* livro na mao: botao sai do meio da tela, vai pra esquerda */
+  .bc-livro { position: fixed; left: 8px; bottom: 152px; z-index: 30; }
+  /* FPS sai de cima do analogico, vai embaixo da caixa do bioma */
+  #fps-visivel { top: 94px; bottom: auto !important; }
+}

@@ -5165,7 +5165,7 @@ export default function App() {
       {entered && (
         <div className="bc-safe-x bc-safe-top pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 pb-2 sm:pb-3.5">
           {/* Top-Left: Biome, Clock/Phase, Coordinates, Seed/Mode */}
-          <div className="pointer-events-auto flex max-w-[31vw] flex-col gap-0.5 lg:max-w-none rounded-md border border-white/15 bg-slate-950/88 px-2 py-1 shadow-lg sm:px-2 sm:py-1">
+          <div className="bc-bioma pointer-events-auto flex max-w-[31vw] flex-col gap-0.5 lg:max-w-none rounded-md border border-white/15 bg-slate-950/88 px-2 py-1 shadow-lg sm:px-2 sm:py-1">
             <div className="flex flex-wrap items-center gap-1 text-[10px] font-medium text-slate-200 sm:text-[11px]">
               <span className="font-display font-bold text-white">{activeWorldName}</span>
               <span className="text-slate-500">·</span>
@@ -5260,14 +5260,14 @@ export default function App() {
                   )}
                 </button>
               ))}
-              <div data-minimapa="1" className="pointer-events-auto">
+              <div data-minimapa-wrap="1" className="bc-minimapa-wrap pointer-events-auto"><div data-minimapa="1" className="bc-minimapa">
                 <Minimap playerX={hud.x} playerZ={hud.z} playerYaw={hud.yaw} players={hud.players}
                   vehicles={hud.vehicles} localPlayerId={localPlayerId} collectedTrophies={hud.collectedTrophies}
                   tamanho={showTouchHud ? 98 : 128} onClick={() => setMapaAberto(true)} />
-                <div className="mt-0.5 rounded-md bg-slate-950/85 px-1 py-0.5 text-center font-mono-hud text-[11px] font-bold text-white">X: {hud.x} Y: {hud.y} Z: {hud.z}</div>
-              </div>
+                <div className="bc-coords mt-0.5 rounded-md bg-slate-950/85 px-1 py-0.5 text-center font-mono-hud text-[11px] font-bold text-white">X: {hud.x} Y: {hud.y} Z: {hud.z}</div>
+              </div></div>
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
+            <div data-hud-util="1" className="bc-hud-util flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
               <button
                 onClick={() => openMenuTab('crafting')}
                 className="flex items-center gap-1 flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-slate-950/88 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 lg:h-auto lg:w-auto lg:px-2 lg:py-1 lg:text-[11px]"
@@ -5293,18 +5293,6 @@ export default function App() {
               >
                 <Menu className="h-3.5 w-3.5 text-emerald-400" />
                 <span className="hidden lg:inline">Menu</span>
-              </button>
-              <button
-                onClick={() => openMenuTab('configuracoes')}
-                title="Configurações (gráficos, otimização, som e controles) sem sair do jogo"
-                aria-label="Configurações"
-                className="relative flex items-center gap-1 flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-slate-950/88 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 lg:h-auto lg:w-auto lg:px-2 lg:py-1 lg:text-[11px]"
-              >
-                <Settings className="h-3.5 w-3.5 text-sky-300" />
-                {estadoAtualizacao.tipo === 'nova' && (
-                  <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-black bg-emerald-400" aria-label="Atualização disponível" />
-                )}
-                <span className="hidden lg:inline">Configurações</span>
               </button>
               <button
                 onClick={() => engineRef.current?.toggleCameraMode()}
@@ -5334,45 +5322,6 @@ export default function App() {
                 )}
               </button>
               )}
-              <button
-                onClick={cycleTouchHud}
-                title={`Botões na tela: ${touchHudMode === 'auto' ? 'automático' : touchHudMode === 'on' ? 'ligados' : 'desligados'} (trocar)`}
-                aria-label={`Botões na tela: ${touchHudMode === 'auto' ? 'automático' : touchHudMode === 'on' ? 'ligados' : 'desligados'} (trocar)`}
-                className={`flex h-7 w-7 items-center justify-center rounded-lg border sm:h-8 sm:w-8 ${
-                  showTouchHud
-                    ? 'border-emerald-400/60 bg-emerald-600/25 text-emerald-200'
-                    : 'border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900'
-                }`}
-              >
-                <Smartphone className="h-3.5 w-3.5" />
-              </button>
-              <button
-                onClick={requestLandscapeFullscreen}
-                title="Tela Cheia Paisagem"
-                aria-label="Tela Cheia Paisagem"
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 sm:h-8 sm:w-8"
-              >
-                <Maximize2 className="h-3.5 w-3.5 text-sky-300" />
-              </button>
-              <button
-                onClick={() => engineRef.current?.unstuck()}
-                title="Destravar personagem (R)"
-                aria-label="Destravar personagem"
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 sm:h-8 sm:w-8"
-              >
-                <RotateCcw className="h-3.5 w-3.5 text-amber-300" />
-              </button>
-              <button
-                onClick={toggleMute}
-                aria-label={muted ? 'Ativar som' : 'Silenciar som'}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 sm:h-8 sm:w-8"
-              >
-                {muted ? (
-                  <VolumeX className="h-3.5 w-3.5 text-rose-400" />
-                ) : (
-                  <Volume2 className="h-3.5 w-3.5 text-emerald-400" />
-                )}
-              </button>
             </div>
           </div>
         </div>
@@ -5424,7 +5373,7 @@ export default function App() {
       {/* Bottom-Left: Live Multiplayer Chat */}
       {entered && (
         <div
-          className={`bc-safe-left pointer-events-auto fixed left-0 z-20 flex w-[190px] max-w-[26vw] flex-col gap-1 ${
+          className={`bc-chat bc-safe-left pointer-events-auto fixed left-0 z-20 flex w-[190px] max-w-[26vw] flex-col gap-1 ${
             showTouchHud ? 'bottom-[136px]' : 'bottom-3'
           }`}
         >
@@ -5512,12 +5461,7 @@ export default function App() {
       {/* Diagnóstico fotografável: mouse em uso mas captura real não
           pegou - caixinha discreta pra ele mandar print e a próxima
           rodada não ser no escuro. Some quando a captura pega. */}
-      {entered && !menuOpen && !chatOpen && !hud.mousePresoReal &&
-        (hud.inputSource === 'mouse' || hud.inputSource === 'teclado' || hud.mouseDetectado) && (
-          <div className="bc-safe-left pointer-events-none fixed left-0 top-[104px] z-20 max-w-[30vw] rounded-lg border border-amber-400/50 bg-slate-950/85 px-2 py-1 text-[9px] leading-tight text-amber-100">
-            🖱️ {hud.mouseDiag}
-          </div>
-        )}
+      {/* HUD clean 19/12: diagnostico do mouse fora da tela. */}
       {entered && hud.inputSource === 'controle' && hud.gamepadConnected && (
         <div className="bc-safe-left pointer-events-none fixed left-0 top-[104px] z-20 max-w-[30vw] rounded-lg border border-sky-400/40 bg-sky-950/80 px-2.5 py-1 text-[11px] font-bold text-sky-200">
           🎮 Controle conectado{hud.gamepadName ? `: ${hud.gamepadName}` : ''}
@@ -5925,7 +5869,7 @@ export default function App() {
           {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_PORTAIS || offhandItem === ITEM_IDS.LIVRO_PORTAIS) && (
             <button
               onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); setLivroPagina(0); }}
-              className="pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-2 py-1 text-[10px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
+              className="bc-livro pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-2 py-1 text-[10px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
             >
               <BookOpen className="h-3.5 w-3.5 text-amber-400" />
               <span>📖 Guia dos Portais</span>
@@ -5935,7 +5879,7 @@ export default function App() {
           {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_CONSTRUCAO || offhandItem === ITEM_IDS.LIVRO_CONSTRUCAO) && (
             <button
               onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); openMenuTab('construcao'); }}
-              className="pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-2 py-1 text-[10px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
+              className="bc-livro pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/95 px-2 py-1 text-[10px] font-extrabold text-amber-200 shadow-lg hover:bg-amber-900"
             >
               <BookOpen className="h-3.5 w-3.5 text-amber-400" />
               <span>📕 Livro de Construção</span>
@@ -5945,7 +5889,7 @@ export default function App() {
           {!hud.inVehicle && (itemNaMaoId === ITEM_IDS.LIVRO_FARMS || offhandItem === ITEM_IDS.LIVRO_FARMS) && (
             <button
               onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); openMenuTab('farms'); }}
-              className="pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-950/95 px-2 py-1 text-[10px] font-extrabold text-emerald-200 shadow-lg hover:bg-emerald-900"
+              className="bc-livro pointer-events-auto touch-none select-none flex items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-950/95 px-2 py-1 text-[10px] font-extrabold text-emerald-200 shadow-lg hover:bg-emerald-900"
             >
               <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
               <span>📗 Livro de Farms</span>

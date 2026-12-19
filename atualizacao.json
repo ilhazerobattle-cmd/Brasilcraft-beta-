@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "sem-fisica-fragmentos · 19/12",
-  "novidades": "SEM FISICA DE FRAGMENTOS (19/12)\n\n• Tirei os pedacinhos voando ao quebrar bloco, TNT e folhas: quebrar volta a ser limpo.\n• Mantido tudo da anterior: HUD na direita maior, conjuntos de armadura/equipamento, mao corrigida, picareta de lado, Offline + Online, servidor novo, TNT, arvore inteira com drops, Atualizar APK manual, sem TikTok.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
-  "versionCode": 2026121293,
-  "versionName": "sem-fisica-fragmentos"
+  "marca": "hud-organizado · 19/12",
+  "novidades": "HUD ORGANIZADO CLEAN (19/12)\n\n• Arrumado o HUD baguncado: nada sobreposto, tela limpa e espacosa no celular.\n• Tudo na direita quadradinho, coordenadas visiveis embaixo do minimapa, faixa de debug fora da tela, Chat sem tampar o analogico.\n• Mantido: sem fisica de fragmentos, conjuntos, mao/picareta, Offline + Online, servidor novo, Atualizar APK manual.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
+  "versionCode": 2026121294,
+  "versionName": "hud-organizado"
 }
