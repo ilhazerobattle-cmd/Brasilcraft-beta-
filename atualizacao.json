@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "guerra-bolas-gelo · 19/12",
-  "novidades": "GUERRA DE BOLAS DE GELO (19/12)\n\n• Evento novo SO do dono: Painel do Dono > Ativar Guerra de Bolas de Gelo, ou /evento gelo 100. Valendo moedas de ouro!\n• Jogador entra com /evento entrar e ganha 64 bolas de gelo. Bola na mao + Colocar/botao direito arremessa nos outros jogadores (dano leve + empurrao), placar de acertos no evento.\n• Gelo atingido racha visivelmente em etapas antes de quebrar. Dono encerra premiando o vencedor em ouros.\n• Receita na Mesa: 1 Gelo Quebradico = 4 bolas.\n• Mantido: HUD do lado, tocha viva, inventario so inventario, One Block, sem fisica, Offline + Online, servidor novo.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
-  "versionCode": 2026121297,
-  "versionName": "guerra-bolas-gelo"
+  "marca": "bau-slots · 19/12",
+  "novidades": "BAU COM SLOTS IGUAL MINECRAFT (19/12)\n\n• Baú arrumado igual ao Minecraft: grade de slots do baú em cima (9x3; baú duplo 9x6) e inventário embaixo com mochila + barra.\n• Toca num item pra mover a pilha entre baú e inventário. Botão Mover alterna pra 1 por vez; botão direito também move 1. Quantidade aparece no cantinho do slot.\n• Mantido: guerra de bolas de gelo do dono valendo ouro, HUD do lado, tocha viva, inventário só inventário, One Block, sem física, Offline + Online, servidor novo.\n\n⚠️ Instala POR CIMA (não desinstala, senão apaga o mundo). Confere a marca em Configurações.",
+  "versionCode": 2026121298,
+  "versionName": "bau-slots"
 }

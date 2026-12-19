@@ -194,6 +194,7 @@ import {
   ITEM_IDS,
   PILHA_MAXIMA,
   quantoCabe,
+  tamanhoDaPilha,
   type HatStyle,
   type SavedWorldMeta,
   type ShipwreckInfo,
@@ -831,6 +832,10 @@ export default function App() {
   const [activeBau, setActiveBau] = useState<{ key: string; itens: Record<number, number>; duplo?: boolean; capacidade?: number } | null>(null);
   const activeBauRef = useRef(activeBau);
   activeBauRef.current = activeBau;
+  // Baú com slots (igual Minecraft): tocar move a pilha; o botão
+  // alterna pra mover 1 por vez. Nome do item tocado aparece embaixo.
+  const [bauMoverUm, setBauMoverUm] = useState(false);
+  const [bauItemNome, setBauItemNome] = useState('');
   // Livro Guia dos Portais aberto (página atual da leitura).
   const [livroPagina, setLivroPagina] = useState<number | null>(null);
   const livroPaginaRef = useRef<number | null>(null);
@@ -1515,8 +1520,14 @@ export default function App() {
       const bau = activeBauRef.current;
       if (!bau) return;
       const guardado = bau.itens[itemId] || 0;
-      const mover = Math.min(quantidade, guardado);
-      if (mover <= 0) return;
+      const cabeNoInventario = creativeRef.current
+        ? quantidade
+        : quantoCabe(inventoryRef.current, itemId);
+      const mover = Math.min(quantidade, guardado, cabeNoInventario);
+      if (mover <= 0) {
+        if (guardado > 0) showToast('🎒 Inventário cheio! Guarda alguma coisa no baú pra abrir espaço.');
+        return;
+      }
       const itens = { ...bau.itens, [itemId]: guardado - mover };
       if (itens[itemId] <= 0) delete itens[itemId];
       engineRef.current?.definirItensDoBau(bau.key, itens);
@@ -1524,7 +1535,7 @@ export default function App() {
       ensureInHotbar(itemId);
       setActiveBau({ ...bau, itens });
     },
-    [ensureInHotbar],
+    [ensureInHotbar, showToast],
   );
 
   // Botão "Pegar todos os itens" do caixãozinho da morte: transfere
@@ -7112,121 +7123,158 @@ export default function App() {
         </div>
       )}
 
-      {/* Baú de madeira: guardar / tirar itens (salvo naquele mundo) */}
-      {activeBau && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3">
-          <div className={`flex max-h-[92vh] w-full ${activeBau.duplo ? 'max-w-3xl' : 'max-w-lg'} flex-col rounded-2xl border border-amber-400/50 bg-slate-900 p-4 shadow-2xl sm:p-5`}>
-            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
-              <div>
-                <h3 className="font-display text-sm font-bold text-white sm:text-base">{activeBau.duplo ? '🧰🧰 Baú Duplo' : '🧰 Baú de Madeira'}</h3>
-                <p className="text-[11px] text-amber-300">
-                  Toque em Guardar para pôr no baú e em Tirar para pegar de volta. Fica salvo neste mundo.
-                  {activeBau.duplo
-                    ? ' Dois baús lado a lado: o dobro de espaço!'
-                    : ' Coloca outro baú do lado pra virar baú duplo.'}
-                  {' '}Pilhas: {engineRef.current?.pilhasDoConteudo(activeBau.itens) ?? 0}/{activeBau.capacidade ?? 27}
-                </p>
+      {/* Baú de madeira igual Minecraft: grade de slots do baú em cima,
+          inventário embaixo (mochila + barra), tocar move a pilha. */}
+      {activeBau && (() => {
+        const capacidade = activeBau.capacidade ?? (activeBau.duplo ? 54 : 27);
+        type Pilha = { itemId: number; qtd: number };
+        const pilhasDe = (itens: Record<number, number>): Pilha[] => {
+          const pilhas: Pilha[] = [];
+          for (const [idStr, total] of Object.entries(itens)
+            .filter(([, q]) => q > 0)
+            .sort((a, b) => Number(a[0]) - Number(b[0]))) {
+            const itemId = Number(idStr);
+            if (!getItemInfo(itemId)) continue;
+            const tam = tamanhoDaPilha(itemId);
+            let resto = Math.floor(total);
+            while (resto > 0) {
+              const qtd = Math.min(tam, resto);
+              pilhas.push({ itemId, qtd });
+              resto -= qtd;
+            }
+          }
+          return pilhas;
+        };
+        const pilhasBau = pilhasDe(activeBau.itens);
+        const slotsBau: (Pilha | null)[] = Array.from(
+          { length: capacidade },
+          (_, i) => pilhasBau[i] ?? null,
+        );
+        // Inventário: barra (hotbar) na última fileira, mochila nas 3
+        // de cima; pilha que não couber na mochila ocupa slot livre da
+        // barra pra nenhum item sumir da tela.
+        const pilhasInv = pilhasDe(inventory);
+        const slotsBarra: (Pilha | null)[] = Array.from({ length: 9 }, () => null);
+        const restantes: Pilha[] = [];
+        for (const pilha of pilhasInv) {
+          const idx = hotbar.indexOf(pilha.itemId);
+          if (idx >= 0 && idx < 9 && !slotsBarra[idx]) slotsBarra[idx] = pilha;
+          else restantes.push(pilha);
+        }
+        const slotsMochila: (Pilha | null)[] = Array.from({ length: 27 }, () => null);
+        let sobra = 0;
+        for (const pilha of restantes) {
+          const livreMochila = slotsMochila.indexOf(null);
+          if (livreMochila >= 0) { slotsMochila[livreMochila] = pilha; continue; }
+          const livreBarra = slotsBarra.indexOf(null);
+          if (livreBarra >= 0) { slotsBarra[livreBarra] = pilha; continue; }
+          sobra += 1;
+        }
+        const fecharBau = () => { setActiveBau(null); setBauItemNome(''); retomarJogoComGesto(); };
+        const slot = (pilha: Pilha | null, origem: 'bau' | 'inv', chave: string) => {
+          const info = pilha ? getItemInfo(pilha.itemId) : null;
+          return (
+            <button
+              key={chave}
+              type="button"
+              disabled={!pilha}
+              title={info ? `${info.name} x${pilha!.qtd}` : undefined}
+              aria-label={info ? `${info.name}, ${pilha!.qtd}` : 'Slot vazio'}
+              onMouseEnter={() => info && setBauItemNome(`${info.name} x${pilha!.qtd}`)}
+              onFocus={() => info && setBauItemNome(`${info.name} x${pilha!.qtd}`)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                if (!pilha) return;
+                setBauItemNome(`${info?.name ?? ''} x${pilha.qtd}`);
+                if (origem === 'bau') transferirDoBau(pilha.itemId, 1);
+                else transferirParaBau(pilha.itemId, 1);
+              }}
+              onClick={() => {
+                if (!pilha) return;
+                setBauItemNome(`${info?.name ?? ''} x${pilha.qtd}`);
+                const qtd = bauMoverUm ? 1 : pilha.qtd;
+                if (origem === 'bau') transferirDoBau(pilha.itemId, qtd);
+                else transferirParaBau(pilha.itemId, qtd);
+              }}
+              className="relative aspect-square w-full select-none bg-[#8b8b8b] shadow-[inset_2px_2px_0_#373737,inset_-2px_-2px_0_#ffffff] enabled:hover:bg-[#a8c8a8] enabled:active:bg-[#7fa87f] disabled:cursor-default"
+            >
+              {pilha && (
+                <>
+                  <span className="absolute inset-0 flex items-center justify-center p-[12%]">
+                    <ItemIcon itemId={pilha.itemId} sizeClass="h-full w-full" />
+                  </span>
+                  {pilha.qtd > 1 && (
+                    <span className="absolute bottom-0 right-[3px] text-[11px] font-extrabold leading-none text-white [text-shadow:1px_1px_0_#3f3f3f] sm:text-xs">
+                      {pilha.qtd}
+                    </span>
+                  )}
+                </>
+              )}
+            </button>
+          );
+        };
+        const grade = (slots: (Pilha | null)[], origem: 'bau' | 'inv', prefixo: string) => (
+          <div className="grid grid-cols-9 gap-[3px]">
+            {slots.map((pilha, i) => slot(pilha, origem, `${prefixo}-${i}`))}
+          </div>
+        );
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-2">
+            <div
+              className="flex max-h-[96vh] flex-col overflow-y-auto rounded-[4px] border-2 border-black bg-[#c6c6c6] p-3 text-[#3f3f3f] shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#555555] sm:p-4"
+              style={{ width: activeBau.duplo ? 'min(520px, 96vw, 66vh)' : 'min(520px, 96vw, 90vh)' }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold sm:text-base">
+                    {activeBau.duplo ? 'Baú Grande' : 'Baú'}
+                  </h3>
+                  <p className="whitespace-nowrap text-[11px] leading-tight">
+                    Toca pra mover {bauMoverUm ? '1' : 'a pilha'} • Pilhas: {pilhasBau.length}/{capacidade}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setBauMoverUm((v) => !v)}
+                    className="rounded-[3px] border border-[#555555] bg-[#8b8b8b] px-2 py-1 text-[11px] font-bold text-white shadow-[inset_1px_1px_0_#ffffff,inset_-1px_-1px_0_#373737] hover:bg-[#9a9a9a]"
+                  >
+                    Mover: {bauMoverUm ? '1 por vez' : 'pilha'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={fecharBau}
+                    aria-label="Fechar baú"
+                    className="flex h-7 w-7 items-center justify-center rounded-[3px] border border-[#555555] bg-[#8b8b8b] font-bold text-white shadow-[inset_1px_1px_0_#ffffff,inset_-1px_-1px_0_#373737] hover:bg-[#9a9a9a]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-              <button
-                onClick={() => { setActiveBau(null); retomarJogoComGesto(); }}
-                aria-label="Fechar baú"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-300 hover:bg-white/10"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            <div className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
-              <section>
-                <h4 className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-amber-300">
-                  Dentro do baú
-                </h4>
-                {Object.entries(activeBau.itens).filter(([, q]) => q > 0).length === 0 ? (
-                  <p className="rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-xs text-slate-400">
-                    Baú vazio — guarda alguma coisa do teu inventário aqui embaixo.
-                  </p>
-                ) : (
-                  <div className="space-y-1.5">
-                    {Object.entries(activeBau.itens)
-                      .filter(([, q]) => q > 0)
-                      .sort((a, b) => Number(a[0]) - Number(b[0]))
-                      .map(([idStr, qtd]) => {
-                        const itemId = Number(idStr);
-                        const info = getItemInfo(itemId);
-                        if (!info) return null;
-                        return (
-                          <div key={itemId} className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/20 bg-slate-950 px-2.5 py-1.5">
-                            <div className="flex min-w-0 items-center gap-2">
-                              <ItemIcon itemId={itemId} sizeClass="h-7 w-7" />
-                              <span className="truncate text-xs font-bold text-white">{info.name}</span>
-                              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-extrabold text-amber-300">x{qtd}</span>
-                            </div>
-                            <div className="flex shrink-0 gap-1">
-                              <button onClick={() => transferirDoBau(itemId, 1)} className="rounded-lg border border-emerald-400/50 bg-emerald-600/80 px-2 py-1 text-[11px] font-bold text-white hover:bg-emerald-500">
-                                Tirar 1
-                              </button>
-                              <button onClick={() => transferirDoBau(itemId, qtd)} className="rounded-lg bg-emerald-500 px-2 py-1 text-[11px] font-extrabold text-slate-950 hover:bg-emerald-400">
-                                Tirar tudo
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                  </div>
-                )}
-              </section>
+              <div className="mt-2">{grade(slotsBau, 'bau', 'bau')}</div>
 
-              <section>
-                <h4 className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-sky-300">
-                  Teu inventário
-                </h4>
-                {Object.entries(inventory).filter(([, q]) => q > 0).length === 0 ? (
-                  <p className="rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-xs text-slate-400">
-                    Inventário vazio.
-                  </p>
-                ) : (
-                  <div className="space-y-1.5">
-                    {Object.entries(inventory)
-                      .filter(([, q]) => q > 0)
-                      .sort((a, b) => Number(a[0]) - Number(b[0]))
-                      .map(([idStr, qtd]) => {
-                        const itemId = Number(idStr);
-                        const info = getItemInfo(itemId);
-                        if (!info) return null;
-                        return (
-                          <div key={itemId} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950 px-2.5 py-1.5">
-                            <div className="flex min-w-0 items-center gap-2">
-                              <ItemIcon itemId={itemId} sizeClass="h-7 w-7" />
-                              <span className="truncate text-xs font-bold text-white">{info.name}</span>
-                              <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[11px] font-extrabold text-sky-300">x{qtd}</span>
-                            </div>
-                            <div className="flex shrink-0 gap-1">
-                              <button onClick={() => transferirParaBau(itemId, 1)} className="rounded-lg border border-amber-400/50 bg-amber-600/80 px-2 py-1 text-[11px] font-bold text-white hover:bg-amber-500">
-                                Guardar 1
-                              </button>
-                              <button onClick={() => transferirParaBau(itemId, qtd)} className="rounded-lg bg-amber-500 px-2 py-1 text-[11px] font-extrabold text-slate-950 hover:bg-amber-400">
-                                Guardar tudo
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                  </div>
-                )}
-              </section>
-            </div>
+              <h4 className="mb-1 mt-2 text-sm font-bold leading-tight">Inventário</h4>
+              {grade(slotsMochila, 'inv', 'mochila')}
+              <div className="mt-2">{grade(slotsBarra, 'inv', 'barra')}</div>
 
-            <div className="mt-4 flex items-center justify-end border-t border-white/10 pt-3">
-              <button
-                onClick={() => { setActiveBau(null); retomarJogoComGesto(); }}
-                className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400"
-              >
-                Fechar baú
-              </button>
+              <div className="mt-2 flex min-h-5 items-center justify-between gap-2">
+                <span className="truncate text-xs font-bold">
+                  {bauItemNome || (pilhasBau.length === 0 ? 'Baú vazio — toca num item do inventário pra guardar.' : '')}
+                  {sobra > 0 ? ` (+${sobra} pilha(s) fora da grade)` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={fecharBau}
+                  className="shrink-0 rounded-[3px] border border-[#555555] bg-[#8b8b8b] px-3 py-1 text-xs font-bold text-white shadow-[inset_1px_1px_0_#ffffff,inset_-1px_-1px_0_#373737] hover:bg-[#9a9a9a]"
+                >
+                  Fechar
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Caixãozinho da morte: lista os itens e o botão grande de pegar tudo */}
       {caixaoAbertoId && (() => {
