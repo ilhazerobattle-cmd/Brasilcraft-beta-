@@ -1802,7 +1802,7 @@ export default function App() {
         if (creativeRef.current) return true;
         const curr = inventoryRef.current[blockId] || 0;
         if (curr <= 0) {
-          showToast('Sem este bloco! Quebre recursos ou fabrique no Crafting (Tab).');
+          showToast('Sem este bloco! Quebre recursos ou fabrique na Mesa de Construção.');
           return false;
         }
         const remaining = curr - 1;
@@ -1856,7 +1856,7 @@ export default function App() {
           }));
         }
         soundEngine.playBreak();
-        showToast(`💥 Sua ${nome} quebrou! Faz outra no Crafting.`);
+        showToast(`💥 Sua ${nome} quebrou! Faz outra na Mesa de Construção.`);
       },
       onRepararItem: (itemId, quantidade) => {
         // Remendo: derrotar mob/minerar conserta o item encantado.
@@ -2421,6 +2421,22 @@ export default function App() {
           showToast('📖 Você ganhou o Guia dos Portais e das Dimensões! Pega ele na mão e lê.');
         }
       } catch { /* storage cheio: segue sem o livro */ }
+      // Craft SO na Mesa de Construcao (pedido 19/12): inventario e
+      // so inventario. Pra ninguem travar sem mesa (antes ela saia
+      // da grade 2x2 do inventario), cada mundo da 1 mesa de presente
+      // uma vez - coloca no chao, abre ela e crafta na grade 3x3.
+      try {
+        const chaveMesa = `brasilcraft_mesa_mundo_${world.id}`;
+        if (!localStorage.getItem(chaveMesa)) {
+          localStorage.setItem(chaveMesa, '1');
+          setInventory((prev) => ({
+            ...prev,
+            [BLOCK_IDS.MESA_CONSTRUCAO]: (prev[BLOCK_IDS.MESA_CONSTRUCAO] || 0) + 1,
+          }));
+          ensureInHotbar(BLOCK_IDS.MESA_CONSTRUCAO);
+          showToast('🪵 Você ganhou uma Mesa de Construção! Craftar agora é só nela: coloca no chão e abre ela.');
+        }
+      } catch { /* storage cheio: mesa tambem tem nas vilas */ }
       // Livro de Construção + Livro de Farms: todo mundo ganha os
       // dois uma vez em cada mundo (inclusive mundo antigo salvo).
       try {
@@ -2663,10 +2679,10 @@ export default function App() {
       activeSlotRef.current = 0;
       engineRef.current?.setHeldBlock(ITEM_IDS.WOOD_SWORD);
     } else if (Object.keys(inventoryRef.current).length === 0) {
-      const kit: Record<number, number> = { [ITEM_IDS.STONE_PICKAXE]: 1, [ITEM_IDS.MACA]: 3 };
+      const kit: Record<number, number> = { [ITEM_IDS.STONE_PICKAXE]: 1, [ITEM_IDS.MACA]: 3, [BLOCK_IDS.MESA_CONSTRUCAO]: 1 };
       inventoryRef.current = kit;
       setInventory(kit);
-      const barra = [ITEM_IDS.STONE_PICKAXE, ITEM_IDS.MACA, 0, 0, 0, 0, 0, 0, 0];
+      const barra = [ITEM_IDS.STONE_PICKAXE, ITEM_IDS.MACA, BLOCK_IDS.MESA_CONSTRUCAO, 0, 0, 0, 0, 0, 0];
       hotbarRef.current = barra;
       setHotbar(barra);
       engineRef.current?.setHeldBlock(ITEM_IDS.STONE_PICKAXE);
@@ -5252,9 +5268,9 @@ export default function App() {
                 { rotulo: 'Sair', Icone: LogOut, cor: 'text-amber-300', acao: () => sairDoMundo() },
               ] as const).map(({ rotulo, Icone, cor, acao }) => (
                 <button key={rotulo} onClick={acao} aria-label={rotulo} data-hud-novo={rotulo}
-                  className="relative flex h-[54px] w-[54px] flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-sky-400/80 bg-slate-950/85 px-0.5 py-1 shadow-[0_0_10px_rgba(56,189,248,0.45)] active:scale-95 sm:h-[60px] sm:w-[60px]">
-                  <Icone className={`h-6 w-6 sm:h-7 sm:w-7 ${cor}`} />
-                  <span className="text-[11px] font-extrabold leading-none text-white sm:text-[12px]">{rotulo}</span>
+                  className="relative flex h-[48px] w-[48px] flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-sky-400/80 bg-slate-950/85 px-0.5 py-1 shadow-[0_0_10px_rgba(56,189,248,0.45)] active:scale-95 sm:h-[54px] sm:w-[54px]">
+                  <Icone className={`h-5 w-5 sm:h-6 sm:w-6 ${cor}`} />
+                  <span className="text-[10px] font-extrabold leading-none text-white sm:text-[11px]">{rotulo}</span>
                   {rotulo === 'Config.' && estadoAtualizacao.tipo === 'nova' && (
                     <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-black bg-emerald-400" aria-label="Atualização disponível" />
                   )}
@@ -5267,61 +5283,73 @@ export default function App() {
                 <div className="bc-coords mt-0.5 rounded-md bg-slate-950/85 px-1 py-0.5 text-center font-mono-hud text-[11px] font-bold text-white">X: {hud.x} Y: {hud.y} Z: {hud.z}</div>
               </div></div>
             </div>
-            <div data-hud-util="1" className="bc-hud-util flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
-              <button
-                onClick={() => openMenuTab('crafting')}
-                className="flex items-center gap-1 flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-slate-950/88 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 lg:h-auto lg:w-auto lg:px-2 lg:py-1 lg:text-[11px]"
-              >
-                <Hammer className="h-3.5 w-3.5 text-amber-400" />
-                <span className="hidden lg:inline">Crafting</span>
-              </button>
-              {/* A Loja saiu do HUD em jogo: ela só abre pelo botão LOJA da tela inicial (lobby). */}
-              {euSouDono && (
+            {/* Colunas do lado (pedido 19/12): voz/camera/picareta um
+                abaixo do outro (1,2,3), e do lado outra coluna
+                Menu/Dono (1,2,3 tambem) - embaixo das opcoes de cima,
+                perto do mapa, sem tampar as acoes. */}
+            <div data-hud-util="1" className="bc-hud-util flex items-start justify-end gap-1.5">
+              <div className="flex flex-col gap-1.5" data-hud-coluna="voz-camera-picareta">
                 <button
-                  onClick={() => setPainelDonoAberto(true)}
-                  title="Painel do Dono: banir, arrumar o mundo, mover casas e liberar pedidos"
-                  aria-label="Painel do Dono"
-                  className="flex items-center gap-1 flex h-7 w-7 items-center justify-center rounded-md border border-amber-400 bg-amber-500 text-[10px] font-bold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0 lg:h-auto lg:w-auto lg:px-2 lg:py-1 lg:text-[11px]"
+                  onClick={handleToggleVoice}
+                  title="Chat de Voz por Aproximação"
+                  aria-label="Chat de voz"
+                  data-hud-util-botao="voz"
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg border text-[11px] font-semibold shrink-0 ${
+                    hud.voiceActive
+                      ? hud.voiceSpeaking
+                        ? 'border-emerald-400 bg-emerald-500/35 text-emerald-100'
+                        : 'border-emerald-400/60 bg-emerald-600/20 text-emerald-200'
+                      : 'border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900'
+                  }`}
                 >
-                  <Crown className="h-3.5 w-3.5" />
-                  <span className="hidden lg:inline">Dono</span>
+                  {hud.voiceActive ? (
+                    <Mic className="h-4 w-4 text-emerald-400" />
+                  ) : (
+                    <MicOff className="h-4 w-4 text-slate-400" />
+                  )}
                 </button>
-              )}
-              <button
-                onClick={handleToggleMenu}
-                className="flex items-center gap-1 flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-slate-950/88 text-[10px] font-semibold text-white hover:bg-slate-900 whitespace-nowrap shrink-0 lg:h-auto lg:w-auto lg:px-2 lg:py-1 lg:text-[11px]"
-              >
-                <Menu className="h-3.5 w-3.5 text-emerald-400" />
-                <span className="hidden lg:inline">Menu</span>
-              </button>
-              <button
-                onClick={() => engineRef.current?.toggleCameraMode()}
-                title={`Câmera: ${CAMERA_NAMES[hud.cameraMode]} (trocar)`}
-                aria-label={`Câmera: ${CAMERA_NAMES[hud.cameraMode]} (trocar)`}
-                className="flex h-7 items-center gap-0.5 rounded-lg border border-white/15 bg-slate-950/88 px-1.5 text-slate-200 hover:bg-slate-900 sm:h-8"
-              >
-                <Camera className="h-3.5 w-3.5 text-sky-400" />
-                <span className="font-mono-hud text-[10px] font-bold text-sky-200">{CAMERA_SHORT[hud.cameraMode]}</span>
-              </button>
-              {chatVozAtivado && (
-              <button
-                onClick={handleToggleVoice}
-                title="Chat de Voz por Aproximação"
-                className={`flex items-center gap-1 flex h-7 w-7 items-center justify-center rounded-lg border text-[11px] font-semibold whitespace-nowrap shrink-0 lg:h-auto lg:w-auto lg:px-2 lg:py-1.5 lg:text-xs ${
-                  hud.voiceActive
-                    ? hud.voiceSpeaking
-                      ? 'border-emerald-400 bg-emerald-500/35 text-emerald-100'
-                      : 'border-emerald-400/60 bg-emerald-600/20 text-emerald-200'
-                    : 'border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900'
-                }`}
-              >
-                {hud.voiceActive ? (
-                  <Mic className="h-3.5 w-3.5 text-emerald-400" />
-                ) : (
-                  <MicOff className="h-3.5 w-3.5 text-slate-400" />
+                <button
+                  onClick={() => engineRef.current?.toggleCameraMode()}
+                  title={`Câmera: ${CAMERA_NAMES[hud.cameraMode]} (trocar)`}
+                  aria-label={`Câmera: ${CAMERA_NAMES[hud.cameraMode]} (trocar)`}
+                  data-hud-util-botao="camera"
+                  className="flex h-8 w-10 items-center justify-center gap-0.5 rounded-lg border border-white/15 bg-slate-950/88 px-1 text-slate-200 hover:bg-slate-900 shrink-0"
+                >
+                  <Camera className="h-4 w-4 text-sky-400" />
+                  <span className="font-mono-hud text-[10px] font-bold text-sky-200">{CAMERA_SHORT[hud.cameraMode]}</span>
+                </button>
+                <button
+                  onClick={() => openMenuTab('crafting')}
+                  title="Criação — craftar só na Mesa de Construção"
+                  aria-label="Criação"
+                  data-hud-util-botao="picareta"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-[10px] font-semibold text-white hover:bg-slate-900 shrink-0"
+                >
+                  <Hammer className="h-4 w-4 text-amber-400" />
+                </button>
+              </div>
+              <div className="flex flex-col gap-1.5" data-hud-coluna="menu-dono">
+                <button
+                  onClick={handleToggleMenu}
+                  title="Menu"
+                  aria-label="Menu"
+                  data-hud-util-botao="menu"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-[10px] font-semibold text-white hover:bg-slate-900 shrink-0"
+                >
+                  <Menu className="h-4 w-4 text-emerald-400" />
+                </button>
+                {euSouDono && (
+                  <button
+                    onClick={() => setPainelDonoAberto(true)}
+                    title="Painel do Dono: banir, arrumar o mundo, mover casas e liberar pedidos"
+                    aria-label="Painel do Dono"
+                    data-hud-util-botao="dono"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-400 bg-amber-500 text-[10px] font-bold text-slate-950 hover:bg-amber-400 shrink-0"
+                  >
+                    <Crown className="h-4 w-4" />
+                  </button>
                 )}
-              </button>
-              )}
+              </div>
             </div>
           </div>
         </div>

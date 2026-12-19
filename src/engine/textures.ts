@@ -2702,7 +2702,7 @@ export function createWorldMaterials(
   drawTile(ctx, TILE_INDEX.TOCHA_LADO, (x, y) => {
     if (y <= 3) {
       const r = noiseByte(x, y, 349);
-      return r > 0.72 ? '#f97316' : r > 0.4 ? '#292524' : '#171412';
+      return r > 0.55 ? '#ff7a00' : r > 0.3 ? '#7c2d12' : '#292524';
     }
     if (y === 4) return noiseByte(x, y, 350) > 0.5 ? '#b45309' : '#78350f';
     const r = noiseByte(Math.floor(x / 2), Math.floor(y / 2), 351);
@@ -2713,16 +2713,16 @@ export function createWorldMaterials(
   // Tocha (topo/chama): nucleo amarelo quente com borda laranja.
   drawTile(ctx, TILE_INDEX.TOCHA_TOPO, (x, y) => {
     const d = Math.hypot(x - 7.5, y - 7.5);
-    if (d < 3.2) return noiseByte(x, y, 352) > 0.4 ? '#fef08a' : '#fde047';
-    if (d < 5.6) return noiseByte(x, y, 353) > 0.5 ? '#facc15' : '#fb923c';
+    if (d < 3.2) return noiseByte(x, y, 352) > 0.4 ? '#fff8c9' : '#ffe14d';
+    if (d < 5.6) return noiseByte(x, y, 353) > 0.5 ? '#ffb020' : '#ff7a00';
     if (d < 7.4) return '#ea580c';
     return '#7c2d12';
   });
   drawTile(ctx, TILE_INDEX.TOCHA_CHAMA, (x, y) => {
     const d = Math.hypot(x - 7.5, y - 8.5);
-    if (d < 2.6) return '#fef08a';
-    if (d < 4.8) return noiseByte(x, y, 354) > 0.45 ? '#fde047' : '#facc15';
-    if (d < 7) return noiseByte(x, y, 355) > 0.5 ? '#fb923c' : '#f97316';
+    if (d < 2.6) return '#fff8c9';
+    if (d < 4.8) return noiseByte(x, y, 354) > 0.45 ? '#ffe14d' : '#ffb020';
+    if (d < 7) return noiseByte(x, y, 355) > 0.5 ? '#ff8a1e' : '#ff6a00';
     return '#c2410c';
   });
 

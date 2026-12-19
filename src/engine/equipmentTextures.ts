@@ -1250,13 +1250,17 @@ function desenharItemProprio(
     // Tocha igual Minecraft, encorpada: cabo grosso diagonal, cabeca
     // de carvao e chama amarela/laranja grande com contorno.
     caboGrosso(ctx, 4, 14, 9, 7);
-    px(ctx, 7, 4, '#292524', 5, 5); // cabeca de carvao
-    px(ctx, 8, 5, '#44403c', 3, 3);
-    px(ctx, 9, 0, '#f97316', 2, 3); // ponta da chama
-    px(ctx, 7, 2, '#f97316', 6, 4);
-    px(ctx, 8, 2, '#facc15', 4, 4);
-    px(ctx, 9, 3, '#fef08a', 2, 3);
-    px(ctx, 8, 6, '#ea580c', 4, 2); // brasa na base da chama
+    px(ctx, 7, 5, '#292524', 5, 4); // cabeca de carvao
+    px(ctx, 8, 6, '#57534e', 3, 2);
+    // Chama mais viva e maior (19/12): halo, laranja forte,
+    // amarelo e nucleo quase branco.
+    px(ctx, 6, 1, 'rgba(255,122,0,0.45)', 8, 6);
+    px(ctx, 9, 0, '#ff7a00', 2, 3); // ponta da chama
+    px(ctx, 7, 1, '#ff7a00', 6, 5);
+    px(ctx, 8, 1, '#ffb020', 4, 5);
+    px(ctx, 9, 2, '#ffe14d', 2, 4);
+    px(ctx, 9, 3, '#fff8c9', 2, 2); // nucleo quente
+    px(ctx, 7, 6, '#ea580c', 6, 1); // brasa na base da chama
     contorno(ctx, '#1c0a00');
     return true;
   }

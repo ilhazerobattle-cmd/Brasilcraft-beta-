@@ -65,7 +65,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-madeira',
     name: 'Madeira de Lei (x4)',
-    description: '1 Tronco Pau-Brasil = 4 Madeiras de Lei, na grade 2x2. Pilha de 64 troncos na grade faz 256 madeiras de uma vez!',
+    description: '1 Tronco Pau-Brasil = 4 Madeiras de Lei, na Mesa de Construção. Pilha de 64 troncos na grade faz 256 madeiras de uma vez!',
     category: 'materiais',
     ingredients: [{ blockId: BLOCK_IDS.LOG_PAU_BRASIL, count: 1 }],
     outputBlockId: BLOCK_IDS.WOOD_PLANKS,
@@ -74,7 +74,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-madeira-coqueiro',
     name: 'Madeira de Coqueiro (x4)',
-    description: '1 Tronco de Coqueiro = 4 Madeiras de Lei, na grade 2x2. Pilha de 64 troncos na grade faz 256 madeiras de uma vez!',
+    description: '1 Tronco de Coqueiro = 4 Madeiras de Lei, na Mesa de Construção. Pilha de 64 troncos na grade faz 256 madeiras de uma vez!',
     category: 'materiais',
     ingredients: [{ blockId: BLOCK_IDS.LOG_PALM, count: 1 }],
     outputBlockId: BLOCK_IDS.WOOD_PLANKS,

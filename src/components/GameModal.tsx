@@ -164,7 +164,7 @@ interface GameModalProps {
   onResetHudLayout: () => void;
   // Painel de configurações do lobby, reusado dentro do jogo (mesma fonte).
   painelConfiguracoes?: ReactNode;
-  /** Mesa de Construção aberta no mundo: grade 3x3 (sem mesa, 2x2). */
+  /** Mesa de Construção aberta no mundo: grade 3x3. Sem mesa NAO crafta (pedido 19/12). */
   mesaConstrucao?: boolean;
   /** Mesa de Encantamento aberta no mundo. */
   mesaEncantamento?: boolean;
@@ -278,7 +278,7 @@ export function GameModal({
   const [draftSkin, setDraftSkin] = useState<SkinConfig>(skin);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [craftMessage, setCraftMessage] = useState<string | null>(null);
-  // Grade de montar receita (Mesa de Construção 3x3 / inventário 2x2):
+  // Grade de montar receita SO na Mesa de Construção 3x3 (inventario e so inventario):
   // cada quadradinho guarda um item com quantidade; tocar no item do
   // inventário seleciona, tocar no quadradinho põe 1 dele ali.
   const [grade, setGrade] = useState<({ id: number; count: number } | null)[]>(Array(9).fill(null));
@@ -311,11 +311,11 @@ export function GameModal({
     }
   }, [open, initialTab, playerName, skin, mesaConstrucao, mesaEncantamento]);
 
-  // Trocar 3x3 -> 2x2 limpa as células que somem: item escondido na
-  // grade reservava quantidade e parecia sumido da mochila.
+  // Sem mesa aberta nao tem grade: limpa tudo pra item nao ficar
+  // reservado escondido parecendo sumido da mochila.
   useEffect(() => {
     if (mesaConstrucao) return;
-    setGrade((prev) => prev.map((c, i) => ([0, 1, 3, 4].includes(i) ? c : null)));
+    setGrade(Array(9).fill(null));
   }, [mesaConstrucao]);
 
   if (!open) return null;
@@ -498,8 +498,8 @@ export function GameModal({
   };
 
   // --- Grade de montar receita ---
-  const tamanhoGrade = mesaConstrucao ? 3 : 2;
-  const celulasGrade = mesaConstrucao ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [0, 1, 3, 4];
+  const tamanhoGrade = 3;
+  const celulasGrade = [0, 1, 2, 3, 4, 5, 6, 7, 8];
   const naGrade = (id: number) =>
     celulasGrade.reduce((soma, idx) => {
       const c = grade[idx];
@@ -508,6 +508,7 @@ export function GameModal({
   const disponivel = (id: number) =>
     creativeMode ? PILHA_MAXIMA : Math.max(0, (inventory[id] || 0) - naGrade(id));
   const receitaDaGrade = (() => {
+    if (!mesaConstrucao) return null; // craft so na mesa
     const postos = new Map<number, number>();
     for (const idx of celulasGrade) {
       const c = grade[idx];
@@ -588,6 +589,7 @@ export function GameModal({
     return null;
   })();
   const tocarCelula = (idx: number) => {
+    if (!mesaConstrucao) return;
     setGrade((prev) => {
       const next = [...prev];
       const cel = next[idx];
@@ -600,6 +602,7 @@ export function GameModal({
     });
   };
   const fabricarDaGrade = () => {
+    if (!mesaConstrucao) { setCraftMessage('Craftar é só na Mesa de Construção: coloca ela no chão e abre ela.'); return; }
     if (!receitaDaGrade) return;
     const { rec, vezes } = receitaDaGrade;
     // Só comemora/limpa a grade se fabricou de verdade (ingrediente
@@ -664,6 +667,10 @@ export function GameModal({
   const temIngredientes = (rec: CraftingRecipe) =>
     creativeMode || rec.ingredients.every((ing) => (inventory[ing.blockId] || 0) >= ing.count);
   const montarNaGrade = (rec: CraftingRecipe) => {
+    if (!mesaConstrucao) {
+      setCraftMessage('Craftar é só na Mesa de Construção: coloca ela no chão e abre ela.');
+      return;
+    }
     const desenho = desenhoDaReceita(rec);
     if (!desenho) return;
     if (desenho.tamanho > tamanhoGrade) {
@@ -896,12 +903,12 @@ export function GameModal({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 p-3">
                 <div>
                   <div className="text-sm font-semibold text-white">
-                    {mesaConstrucao ? '🪵 Mesa de Construção — grade 3x3' : '🎒 Inventário — grade 2x2'}
+                    {mesaConstrucao ? '🪵 Mesa de Construção — grade 3x3' : '🪵 Criação — só na Mesa de Construção'}
                   </div>
                   <div className="text-xs text-slate-400">
                     {mesaConstrucao
                       ? 'Monta a receita nos quadradinhos com os mesmos itens do jogo e toca no resultado para fabricar.'
-                      : 'Grade pequena do inventário. Para a grade 3x3, faz a Mesa de Construção com 4 madeiras, coloca no mundo e abre ela.'}
+                      : 'Inventário é só inventário: craftar itens é só na Mesa de Construção. Coloca a mesa no chão, abre ela e monta a receita na grade 3x3. O guia aqui embaixo só ensina as receitas.'}
                   </div>
                 </div>
                 {craftMessage && (
@@ -911,7 +918,19 @@ export function GameModal({
                 )}
               </div>
 
-              {/* Grade de montar receita + inventário em quadradinhos */}
+              {!mesaConstrucao && (
+                <div data-craft-so-mesa="1" className="rounded-2xl border-2 border-amber-400/50 bg-amber-950/40 p-4 text-center">
+                  <div className="text-3xl">🪵</div>
+                  <div className="mt-1 text-sm font-extrabold text-amber-200">Craftar é só na Mesa de Construção</div>
+                  <p className="mx-auto mt-1 max-w-md text-xs text-slate-300">
+                    O inventário é só pra guardar e trocar itens. Coloca a Mesa de Construção no chão,
+                    chega perto, abre ela e monta a receita na grade 3x3. Você ganhou uma mesa em cada
+                    mundo — e nas vilas também tem mesa.
+                  </p>
+                </div>
+              )}
+              {/* Grade de montar receita + inventário em quadradinhos (so na mesa) */}
+              {mesaConstrucao && (
               <div className="grid grid-cols-1 gap-3 rounded-2xl border border-amber-400/30 bg-gradient-to-br from-amber-950/60 via-slate-950/85 to-emerald-950/50 p-3 min-[980px]:grid-cols-[auto_1fr] min-[980px]:p-4">
                 <div className="flex items-center justify-center gap-3">
                   <div
@@ -1006,7 +1025,7 @@ export function GameModal({
                   </div>
                   {ownedIds.length === 0 && !creativeMode ? (
                     <div className="rounded-lg border border-dashed border-white/15 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
-                      Inventário vazio. Quebra uma árvore: 1 tronco vira 4 madeiras, e 4 madeiras fazem a Mesa de Construção!
+                      Inventário vazio. Quebra uma árvore e junta madeira pra craftar na Mesa de Construção!
                     </div>
                   ) : (
                     <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto pr-1">
@@ -1040,6 +1059,8 @@ export function GameModal({
                   </p>
                 </div>
               </div>
+
+              )}
 
               {/* Guia de craft: livro de receitas com o desenho na grade */}
               <div className="rounded-2xl border border-sky-400/30 bg-gradient-to-br from-sky-950/60 via-slate-950/85 to-amber-950/40 p-3 sm:p-4">
@@ -1156,9 +1177,13 @@ export function GameModal({
                           );
                         })}
                       </div>
-                      {desenhoGuia && desenhoGuia.tamanho > tamanhoGrade ? (
+                      {!mesaConstrucao ? (
                         <p className="mt-2 text-[11px] font-semibold text-amber-300">
-                          ⚠️ Precisa da grade 3x3: faz a Mesa de Construção (4 madeiras), coloca no mundo e abre ela.
+                          🪵 Pra montar e fabricar, abre a Mesa de Construção no mundo. Aqui o guia só ensina.
+                        </p>
+                      ) : desenhoGuia && desenhoGuia.tamanho > tamanhoGrade ? (
+                        <p className="mt-2 text-[11px] font-semibold text-amber-300">
+                          ⚠️ Craftar é só na Mesa de Construção: coloca ela no mundo e abre ela.
                         </p>
                       ) : desenhoGuia ? (
                         <button
@@ -1528,7 +1553,7 @@ export function GameModal({
 
           {tab === 'blocos' && (
             <div className="space-y-3">
-              {/* Inventario estilo imagem: personagem + armadura + criacao 2x2 */}
+              {/* Inventario estilo imagem: personagem + armadura (sem craft: so na mesa) */}
               <div className="rounded-2xl border-2 border-sky-400/40 bg-[#0d1d38] p-2.5">
                 <div className="flex flex-nowrap items-start gap-2">
                   <div className="flex items-start gap-2">
@@ -1565,64 +1590,16 @@ export function GameModal({
                       ))}
                     </div>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="mb-1 text-sm font-bold text-white">Criação</div>
-                    <div className="flex items-center gap-2">
-                      <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-sky-400/30 bg-slate-950/80 p-1.5">
-                        {[0, 1, 3, 4].map((idx) => {
-                          const cel = grade[idx];
-                          return (
-                            <button
-                              key={idx}
-                              onClick={() => tocarCelula(idx)}
-                              aria-label={`Grade de criação ${idx}`}
-                              title={cel ? `${nomeItem(cel.id)} x${cel.count}` : 'Toca num item da mochila e depois aqui'}
-                              className={`relative flex h-11 w-11 items-center justify-center rounded-lg border-2 ${
-                                cel ? 'border-sky-300 bg-sky-500/20' : 'border-white/15 bg-slate-900/80'
-                              }`}
-                            >
-                              {cel && <ItemIcon itemId={cel.id} sizeClass="h-8 w-8" />}
-                              {cel && cel.count > 1 && (
-                                <span className="font-mono-hud absolute bottom-0 right-1 text-[11px] font-black text-white">
-                                  {cel.count}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <ArrowRight className="h-7 w-7 shrink-0 text-slate-400" />
-                      <button
-                        onClick={fabricarDaGrade}
-                        disabled={!receitaDaGrade}
-                        aria-label="Resultado da criação"
-                        title={receitaDaGrade ? `Fabricar: ${receitaDaGrade.rec.name}` : 'Monta uma receita na grade 2x2'}
-                        className={`relative flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border-2 ${
-                          receitaDaGrade
-                            ? 'border-emerald-300 bg-emerald-500/25 shadow-[0_0_16px_rgba(52,211,153,0.5)]'
-                            : 'cursor-not-allowed border-white/15 bg-slate-900/80 opacity-70'
-                        }`}
-                      >
-                        {receitaDaGrade?.rec.outputBlockId ? (
-                          <ItemIcon itemId={receitaDaGrade.rec.outputBlockId} sizeClass="h-10 w-10" />
-                        ) : null}
-                        {receitaDaGrade && (receitaDaGrade.rec.outputCount || 1) * receitaDaGrade.vezes > 1 && (
-                          <span className="font-mono-hud absolute bottom-0 right-1 text-xs font-black text-white">
-                            {(receitaDaGrade.rec.outputCount || 1) * receitaDaGrade.vezes}
-                          </span>
-                        )}
-                      </button>
+                  <div className="min-w-0 flex-1" data-inventario-so-inventario="1">
+                    <div className="mb-1 text-sm font-bold text-white">🎒 Inventário</div>
+                    <div className="rounded-xl border border-amber-400/40 bg-amber-950/40 p-3">
+                      <div className="text-xs font-extrabold text-amber-200">🪵 Craftar é só na Mesa de Construção</div>
+                      <p className="mt-1 text-[11px] leading-tight text-slate-300">
+                        Aqui é só guardar, trocar de lugar e botar na barra/mão esquerda.
+                        Pra fabricar item, coloca a Mesa de Construção no chão e abre ela —
+                        a grade 3x3 fica lá. Ex.: na mesa, carvão em cima do graveto = 4 tochas!
+                      </p>
                     </div>
-                    <div className="mt-1 text-[11px] leading-tight text-slate-300">
-                      {receitaDaGrade
-                        ? `Toca no resultado: ${receitaDaGrade.rec.name}`
-                        : 'Toca num item da mochila, põe na grade 2x2 e fabrica. Ex.: carvão em cima do graveto = 4 tochas!'}
-                    </div>
-                    {craftMessage && (
-                      <div className="mt-1 rounded-md bg-emerald-600/25 px-2 py-0.5 text-[11px] font-semibold text-emerald-200">
-                        {craftMessage}
-                      </div>
-                    )}
                     <div className="mt-1 text-[11px] font-semibold text-sky-200">
                       {playerName} · Defesa +{totalDefense} ({defesaPct}%)
                     </div>

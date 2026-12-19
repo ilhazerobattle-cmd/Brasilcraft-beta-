@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "hud-menor-oneblock · 19/12",
-  "novidades": "HUD ORGANIZADO CLEAN (19/12)\n\n• Arrumado o HUD baguncado: nada sobreposto, tela limpa e espacosa no celular.\n• Tudo na direita quadradinho, coordenadas visiveis embaixo do minimapa, faixa de debug fora da tela, Chat sem tampar o analogico.\n• Mantido: sem fisica de fragmentos, conjuntos, mao/picareta, Offline + Online, servidor novo, Atualizar APK manual.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
-  "versionCode": 2026121295,
-  "versionName": "hud-menor-oneblock"
+  "marca": "hud-lado-tocha-viva · 19/12",
+  "novidades": "HUD DO LADO + TOCHA VIVA (19/12)\n\n• Opcoes de cima perto do mapa um pouco menores.\n• Chat de voz, camera e picareta um abaixo do outro, do lado (1,2,3), com Menu/Dono na outra coluna.\n• Inventario so pra inventario: craftar itens SO na Mesa de Construcao (grade 3x3). Cada mundo da 1 mesa de presente.\n• Tocha mais viva na mao: chama maior e luz mais forte andando a noite/na caverna.\n• Mantido: One Block fases/baus, sem fisica, conjuntos, mao/picareta, Offline + Online, servidor novo, Atualizar APK manual.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
+  "versionCode": 2026121296,
+  "versionName": "hud-lado-tocha-viva"
 }

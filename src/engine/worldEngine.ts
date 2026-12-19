@@ -15646,10 +15646,13 @@ export class BrasilWorldEngine {
         // (decay menor) pra iluminar a caverna andando sem virar
         // holofote nem estourar a cor natural do jogo.
         const fraqueza = vultroxPerto ? 0.42 + Math.abs(Math.sin(elapsed * 17)) * 0.3 : 1;
-        this.offhandLight.color.setHex(0xffa63d);
-        this.offhandLight.intensity = 4.15 * tremor * fraqueza;
-        this.offhandLight.distance = 19;
-        this.offhandLight.decay = 1.2;
+        // Tocha MAIS VIVA na mao (19/12): luz bem mais forte e
+        // quente, alcance maior, queda mais suave - ilumina a
+        // noite/caverna andando, sem estourar a cor natural.
+        this.offhandLight.color.setHex(0xff9a2e);
+        this.offhandLight.intensity = 5.2 * tremor * fraqueza;
+        this.offhandLight.distance = 24;
+        this.offhandLight.decay = 1.05;
         this.offhandLight.position.set(this.pos.x, this.pos.y + 1.45, this.pos.z);
       } else if (holdsLantern) {
         this.offhandLight.color.setHex(0xffedd5);

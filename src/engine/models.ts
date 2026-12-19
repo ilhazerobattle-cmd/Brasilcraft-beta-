@@ -713,25 +713,33 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     cabo.position.y = 0.1;
     const carvao = new THREE.Mesh(
       new THREE.BoxGeometry(0.12, 0.11, 0.12),
-      new THREE.MeshStandardMaterial({ color: '#292524', roughness: 0.9, emissive: '#9a3412', emissiveIntensity: 0.95 }),
+      new THREE.MeshStandardMaterial({ color: '#292524', roughness: 0.9, emissive: '#c2410c', emissiveIntensity: 1.5 }),
     );
     carvao.position.y = 0.28;
+    // Chama MAIS VIVA (19/12, desenho proprio): maior, nucleo
+    // quase branco de tao quente e halo laranja em volta.
+    const halo = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.22, 0.18),
+      new THREE.MeshBasicMaterial({ color: '#ff7a00', transparent: true, opacity: 0.15, depthWrite: false }),
+    );
+    halo.position.y = 0.44;
     const chamaFora = new THREE.Mesh(
-      new THREE.BoxGeometry(0.13, 0.15, 0.13),
-      new THREE.MeshBasicMaterial({ color: '#ff8a1e', transparent: true, opacity: 0.95 }),
+      new THREE.BoxGeometry(0.14, 0.17, 0.14),
+      new THREE.MeshBasicMaterial({ color: '#ff7a00', transparent: true, opacity: 0.97 }),
     );
-    chamaFora.position.y = 0.4;
+    chamaFora.position.y = 0.42;
     const chamaDentro = new THREE.Mesh(
-      new THREE.BoxGeometry(0.075, 0.18, 0.075),
-      new THREE.MeshBasicMaterial({ color: '#ffd23e' }),
+      new THREE.BoxGeometry(0.08, 0.2, 0.08),
+      new THREE.MeshBasicMaterial({ color: '#ffcf2e' }),
     );
-    chamaDentro.position.y = 0.42;
+    chamaDentro.position.y = 0.44;
     const ponta = new THREE.Mesh(
-      new THREE.BoxGeometry(0.055, 0.1, 0.055),
-      new THREE.MeshBasicMaterial({ color: '#fff3a6' }),
+      new THREE.BoxGeometry(0.05, 0.1, 0.05),
+      new THREE.MeshBasicMaterial({ color: '#fff8c9' }),
     );
-    ponta.position.y = 0.68;
-    g.add(cabo, carvao, chamaFora, chamaDentro, ponta);
+    ponta.position.y = 0.57;
+    g.add(cabo, carvao, halo, chamaFora, chamaDentro, ponta);
+    g.scale.setScalar(0.78); // nao tampar a tela em 1a pessoa
   } else if (itemId === ITEM_IDS.STICK) {
     const stick = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.34, 0.055), handleMat);
     stick.position.y = 0.15;
