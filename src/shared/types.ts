@@ -284,6 +284,80 @@ export const BLOCK_IDS = {
   TNT_FORTE: 689,
   TNT_MEDIA_ACESA: 690,
   TNT_FORTE_ACESA: 691,
+  // Conjuntos novos 19/12 (print do Gilberto): couro/esmeralda/ametista/
+  // rubi negro/sombrio/gelo/real azul&ouro/demonio — ids novos, save intacto.
+  CAPACETE_COURO: 692,
+  PEITORAL_COURO: 693,
+  CALCA_COURO: 694,
+  BOTAS_COURO: 695,
+  ESPADA_COURO: 696,
+  PICARETA_COURO: 697,
+  MACHADO_COURO: 698,
+  PA_COURO: 699,
+  ARCO_COURO: 700,
+  CAPACETE_ESMERALDA: 701,
+  PEITORAL_ESMERALDA: 702,
+  CALCA_ESMERALDA: 703,
+  BOTAS_ESMERALDA: 704,
+  ESPADA_ESMERALDA: 705,
+  PICARETA_ESMERALDA: 706,
+  MACHADO_ESMERALDA: 707,
+  PA_ESMERALDA: 708,
+  ARCO_ESMERALDA: 709,
+  CAPACETE_AMETISTA: 710,
+  PEITORAL_AMETISTA: 711,
+  CALCA_AMETISTA: 712,
+  BOTAS_AMETISTA: 713,
+  ESPADA_AMETISTA: 714,
+  PICARETA_AMETISTA: 715,
+  MACHADO_AMETISTA: 716,
+  PA_AMETISTA: 717,
+  ARCO_AMETISTA: 718,
+  CAPACETE_RUBI_NEGRO: 719,
+  PEITORAL_RUBI_NEGRO: 720,
+  CALCA_RUBI_NEGRO: 721,
+  BOTAS_RUBI_NEGRO: 722,
+  ESPADA_RUBI_NEGRO: 723,
+  PICARETA_RUBI_NEGRO: 724,
+  MACHADO_RUBI_NEGRO: 725,
+  PA_RUBI_NEGRO: 726,
+  ARCO_RUBI_NEGRO: 727,
+  CAPACETE_SOMBRIO: 728,
+  PEITORAL_SOMBRIO: 729,
+  CALCA_SOMBRIO: 730,
+  BOTAS_SOMBRIO: 731,
+  ESPADA_SOMBRIO: 732,
+  PICARETA_SOMBRIO: 733,
+  MACHADO_SOMBRIO: 734,
+  PA_SOMBRIO: 735,
+  ARCO_SOMBRIO: 736,
+  CAPACETE_GELO: 737,
+  PEITORAL_GELO: 738,
+  CALCA_GELO: 739,
+  BOTAS_GELO: 740,
+  ESPADA_GELO: 741,
+  PICARETA_GELO: 742,
+  MACHADO_GELO: 743,
+  PA_GELO: 744,
+  ARCO_GELO: 745,
+  CAPACETE_REAL_AZUL_OURO: 746,
+  PEITORAL_REAL_AZUL_OURO: 747,
+  CALCA_REAL_AZUL_OURO: 748,
+  BOTAS_REAL_AZUL_OURO: 749,
+  ESPADA_REAL_AZUL_OURO: 750,
+  PICARETA_REAL_AZUL_OURO: 751,
+  MACHADO_REAL_AZUL_OURO: 752,
+  PA_REAL_AZUL_OURO: 753,
+  ARCO_REAL_AZUL_OURO: 754,
+  CAPACETE_DEMONIO: 755,
+  PEITORAL_DEMONIO: 756,
+  CALCA_DEMONIO: 757,
+  BOTAS_DEMONIO: 758,
+  ESPADA_DEMONIO: 759,
+  PICARETA_DEMONIO: 760,
+  MACHADO_DEMONIO: 761,
+  PA_DEMONIO: 762,
+  ARCO_DEMONIO: 763,
 } as const;
 
 /** TNT colocada (media ou forte, acesa ou nao)? */
@@ -2624,6 +2698,89 @@ export function durabilidadeMaxima(itemId: number): number {
     return porMaterial[info.materialTier || ''] ?? porTier[Math.min(6, info.tier)] ?? 0;
   }
   return 0;
+}
+
+
+// Conjuntos de armadura/equipamento 19/12 (desenho proprio, pixel brilhante
+// igual a referencia): capacete/peitoral/calca/bota + espada/picareta/
+// machado/pa/arco por material. Aparecem no criativo/inventario; defesa e
+// dano sobem com o material. Arco novo atira igual ao arco comum (ehArco).
+ITEM_DEFS[ITEM_IDS.CAPACETE_COURO] = { id: ITEM_IDS.CAPACETE_COURO, name: 'Capacete de Couro', kind: 'armor', tier: 1, materialTier: 'wood', armorSlot: 'helmet', defense: 2, miningSpeed: 1, placeable: false, previewColor: '#b45309', accentColor: '#78350f' };
+ITEM_DEFS[ITEM_IDS.PEITORAL_COURO] = { id: ITEM_IDS.PEITORAL_COURO, name: 'Peitoral de Couro', kind: 'armor', tier: 1, materialTier: 'wood', armorSlot: 'chestplate', defense: 3, miningSpeed: 1, placeable: false, previewColor: '#b45309', accentColor: '#78350f' };
+ITEM_DEFS[ITEM_IDS.CALCA_COURO] = { id: ITEM_IDS.CALCA_COURO, name: 'Calça de Couro', kind: 'armor', tier: 1, materialTier: 'wood', armorSlot: 'leggings', defense: 2, miningSpeed: 1, placeable: false, previewColor: '#b45309', accentColor: '#78350f' };
+ITEM_DEFS[ITEM_IDS.BOTAS_COURO] = { id: ITEM_IDS.BOTAS_COURO, name: 'Botas de Couro', kind: 'armor', tier: 1, materialTier: 'wood', armorSlot: 'boots', defense: 1, miningSpeed: 1, placeable: false, previewColor: '#b45309', accentColor: '#78350f' };
+ITEM_DEFS[ITEM_IDS.ESPADA_COURO] = { id: ITEM_IDS.ESPADA_COURO, name: 'Espada de Couro', kind: 'sword', tier: 1, materialTier: 'wood', damage: 4, miningSpeed: 1, placeable: false, previewColor: '#b45309', accentColor: '#78350f' };
+ITEM_DEFS[ITEM_IDS.PICARETA_COURO] = { id: ITEM_IDS.PICARETA_COURO, name: 'Picareta de Couro', kind: 'pickaxe', tier: 1, materialTier: 'wood', miningSpeed: 1.2, placeable: false, previewColor: '#b45309', accentColor: '#78350f' };
+ITEM_DEFS[ITEM_IDS.MACHADO_COURO] = { id: ITEM_IDS.MACHADO_COURO, name: 'Machado de Couro', kind: 'axe', tier: 1, materialTier: 'wood', damage: 2, miningSpeed: 1.2, placeable: false, previewColor: '#b45309', accentColor: '#78350f' };
+ITEM_DEFS[ITEM_IDS.PA_COURO] = { id: ITEM_IDS.PA_COURO, name: 'Pá de Couro', kind: 'shovel', tier: 1, materialTier: 'wood', miningSpeed: 1.2, placeable: false, previewColor: '#b45309', accentColor: '#78350f' };
+ITEM_DEFS[ITEM_IDS.ARCO_COURO] = { id: ITEM_IDS.ARCO_COURO, name: 'Arco de Couro', kind: 'sword', tier: 1, materialTier: 'wood', damage: 3, miningSpeed: 1, placeable: false, previewColor: '#b45309', accentColor: '#78350f' };
+ITEM_DEFS[ITEM_IDS.CAPACETE_ESMERALDA] = { id: ITEM_IDS.CAPACETE_ESMERALDA, name: 'Capacete de Esmeralda', kind: 'armor', tier: 5, materialTier: 'emerald', armorSlot: 'helmet', defense: 5, miningSpeed: 1, placeable: false, previewColor: '#22c55e', accentColor: '#14532d' };
+ITEM_DEFS[ITEM_IDS.PEITORAL_ESMERALDA] = { id: ITEM_IDS.PEITORAL_ESMERALDA, name: 'Peitoral de Esmeralda', kind: 'armor', tier: 5, materialTier: 'emerald', armorSlot: 'chestplate', defense: 7, miningSpeed: 1, placeable: false, previewColor: '#22c55e', accentColor: '#14532d' };
+ITEM_DEFS[ITEM_IDS.CALCA_ESMERALDA] = { id: ITEM_IDS.CALCA_ESMERALDA, name: 'Calça de Esmeralda', kind: 'armor', tier: 5, materialTier: 'emerald', armorSlot: 'leggings', defense: 6, miningSpeed: 1, placeable: false, previewColor: '#22c55e', accentColor: '#14532d' };
+ITEM_DEFS[ITEM_IDS.BOTAS_ESMERALDA] = { id: ITEM_IDS.BOTAS_ESMERALDA, name: 'Botas de Esmeralda', kind: 'armor', tier: 5, materialTier: 'emerald', armorSlot: 'boots', defense: 4, miningSpeed: 1, placeable: false, previewColor: '#22c55e', accentColor: '#14532d' };
+ITEM_DEFS[ITEM_IDS.ESPADA_ESMERALDA] = { id: ITEM_IDS.ESPADA_ESMERALDA, name: 'Espada de Esmeralda', kind: 'sword', tier: 5, materialTier: 'emerald', damage: 9, miningSpeed: 1, placeable: false, previewColor: '#22c55e', accentColor: '#14532d' };
+ITEM_DEFS[ITEM_IDS.PICARETA_ESMERALDA] = { id: ITEM_IDS.PICARETA_ESMERALDA, name: 'Picareta de Esmeralda', kind: 'pickaxe', tier: 5, materialTier: 'emerald', miningSpeed: 7, placeable: false, previewColor: '#22c55e', accentColor: '#14532d' };
+ITEM_DEFS[ITEM_IDS.MACHADO_ESMERALDA] = { id: ITEM_IDS.MACHADO_ESMERALDA, name: 'Machado de Esmeralda', kind: 'axe', tier: 5, materialTier: 'emerald', damage: 7, miningSpeed: 7, placeable: false, previewColor: '#22c55e', accentColor: '#14532d' };
+ITEM_DEFS[ITEM_IDS.PA_ESMERALDA] = { id: ITEM_IDS.PA_ESMERALDA, name: 'Pá de Esmeralda', kind: 'shovel', tier: 5, materialTier: 'emerald', miningSpeed: 7, placeable: false, previewColor: '#22c55e', accentColor: '#14532d' };
+ITEM_DEFS[ITEM_IDS.ARCO_ESMERALDA] = { id: ITEM_IDS.ARCO_ESMERALDA, name: 'Arco de Esmeralda', kind: 'sword', tier: 5, materialTier: 'emerald', damage: 8, miningSpeed: 1, placeable: false, previewColor: '#22c55e', accentColor: '#14532d' };
+ITEM_DEFS[ITEM_IDS.CAPACETE_AMETISTA] = { id: ITEM_IDS.CAPACETE_AMETISTA, name: 'Capacete de Ametista', kind: 'armor', tier: 5, materialTier: 'diamond', armorSlot: 'helmet', defense: 5, miningSpeed: 1, placeable: false, previewColor: '#a855f7', accentColor: '#581c87' };
+ITEM_DEFS[ITEM_IDS.PEITORAL_AMETISTA] = { id: ITEM_IDS.PEITORAL_AMETISTA, name: 'Peitoral de Ametista', kind: 'armor', tier: 5, materialTier: 'diamond', armorSlot: 'chestplate', defense: 7, miningSpeed: 1, placeable: false, previewColor: '#a855f7', accentColor: '#581c87' };
+ITEM_DEFS[ITEM_IDS.CALCA_AMETISTA] = { id: ITEM_IDS.CALCA_AMETISTA, name: 'Calça de Ametista', kind: 'armor', tier: 5, materialTier: 'diamond', armorSlot: 'leggings', defense: 6, miningSpeed: 1, placeable: false, previewColor: '#a855f7', accentColor: '#581c87' };
+ITEM_DEFS[ITEM_IDS.BOTAS_AMETISTA] = { id: ITEM_IDS.BOTAS_AMETISTA, name: 'Botas de Ametista', kind: 'armor', tier: 5, materialTier: 'diamond', armorSlot: 'boots', defense: 4, miningSpeed: 1, placeable: false, previewColor: '#a855f7', accentColor: '#581c87' };
+ITEM_DEFS[ITEM_IDS.ESPADA_AMETISTA] = { id: ITEM_IDS.ESPADA_AMETISTA, name: 'Espada de Ametista', kind: 'sword', tier: 5, materialTier: 'diamond', damage: 9, miningSpeed: 1, placeable: false, previewColor: '#a855f7', accentColor: '#581c87' };
+ITEM_DEFS[ITEM_IDS.PICARETA_AMETISTA] = { id: ITEM_IDS.PICARETA_AMETISTA, name: 'Picareta de Ametista', kind: 'pickaxe', tier: 5, materialTier: 'diamond', miningSpeed: 7, placeable: false, previewColor: '#a855f7', accentColor: '#581c87' };
+ITEM_DEFS[ITEM_IDS.MACHADO_AMETISTA] = { id: ITEM_IDS.MACHADO_AMETISTA, name: 'Machado de Ametista', kind: 'axe', tier: 5, materialTier: 'diamond', damage: 7, miningSpeed: 7, placeable: false, previewColor: '#a855f7', accentColor: '#581c87' };
+ITEM_DEFS[ITEM_IDS.PA_AMETISTA] = { id: ITEM_IDS.PA_AMETISTA, name: 'Pá de Ametista', kind: 'shovel', tier: 5, materialTier: 'diamond', miningSpeed: 7, placeable: false, previewColor: '#a855f7', accentColor: '#581c87' };
+ITEM_DEFS[ITEM_IDS.ARCO_AMETISTA] = { id: ITEM_IDS.ARCO_AMETISTA, name: 'Arco de Ametista', kind: 'sword', tier: 5, materialTier: 'diamond', damage: 8, miningSpeed: 1, placeable: false, previewColor: '#a855f7', accentColor: '#581c87' };
+ITEM_DEFS[ITEM_IDS.CAPACETE_RUBI_NEGRO] = { id: ITEM_IDS.CAPACETE_RUBI_NEGRO, name: 'Capacete de Rubi Negro', kind: 'armor', tier: 6, materialTier: 'diamond', armorSlot: 'helmet', defense: 6, miningSpeed: 1, placeable: false, previewColor: '#dc2626', accentColor: '#111827' };
+ITEM_DEFS[ITEM_IDS.PEITORAL_RUBI_NEGRO] = { id: ITEM_IDS.PEITORAL_RUBI_NEGRO, name: 'Peitoral de Rubi Negro', kind: 'armor', tier: 6, materialTier: 'diamond', armorSlot: 'chestplate', defense: 8, miningSpeed: 1, placeable: false, previewColor: '#dc2626', accentColor: '#111827' };
+ITEM_DEFS[ITEM_IDS.CALCA_RUBI_NEGRO] = { id: ITEM_IDS.CALCA_RUBI_NEGRO, name: 'Calça de Rubi Negro', kind: 'armor', tier: 6, materialTier: 'diamond', armorSlot: 'leggings', defense: 7, miningSpeed: 1, placeable: false, previewColor: '#dc2626', accentColor: '#111827' };
+ITEM_DEFS[ITEM_IDS.BOTAS_RUBI_NEGRO] = { id: ITEM_IDS.BOTAS_RUBI_NEGRO, name: 'Botas de Rubi Negro', kind: 'armor', tier: 6, materialTier: 'diamond', armorSlot: 'boots', defense: 5, miningSpeed: 1, placeable: false, previewColor: '#dc2626', accentColor: '#111827' };
+ITEM_DEFS[ITEM_IDS.ESPADA_RUBI_NEGRO] = { id: ITEM_IDS.ESPADA_RUBI_NEGRO, name: 'Espada de Rubi Negro', kind: 'sword', tier: 6, materialTier: 'diamond', damage: 11, miningSpeed: 1, placeable: false, previewColor: '#dc2626', accentColor: '#111827' };
+ITEM_DEFS[ITEM_IDS.PICARETA_RUBI_NEGRO] = { id: ITEM_IDS.PICARETA_RUBI_NEGRO, name: 'Picareta de Rubi Negro', kind: 'pickaxe', tier: 6, materialTier: 'diamond', miningSpeed: 8, placeable: false, previewColor: '#dc2626', accentColor: '#111827' };
+ITEM_DEFS[ITEM_IDS.MACHADO_RUBI_NEGRO] = { id: ITEM_IDS.MACHADO_RUBI_NEGRO, name: 'Machado de Rubi Negro', kind: 'axe', tier: 6, materialTier: 'diamond', damage: 9, miningSpeed: 8, placeable: false, previewColor: '#dc2626', accentColor: '#111827' };
+ITEM_DEFS[ITEM_IDS.PA_RUBI_NEGRO] = { id: ITEM_IDS.PA_RUBI_NEGRO, name: 'Pá de Rubi Negro', kind: 'shovel', tier: 6, materialTier: 'diamond', miningSpeed: 8, placeable: false, previewColor: '#dc2626', accentColor: '#111827' };
+ITEM_DEFS[ITEM_IDS.ARCO_RUBI_NEGRO] = { id: ITEM_IDS.ARCO_RUBI_NEGRO, name: 'Arco de Rubi Negro', kind: 'sword', tier: 6, materialTier: 'diamond', damage: 10, miningSpeed: 1, placeable: false, previewColor: '#dc2626', accentColor: '#111827' };
+ITEM_DEFS[ITEM_IDS.CAPACETE_SOMBRIO] = { id: ITEM_IDS.CAPACETE_SOMBRIO, name: 'Capacete de Sombrio', kind: 'armor', tier: 6, materialTier: 'diamond', armorSlot: 'helmet', defense: 6, miningSpeed: 1, placeable: false, previewColor: '#6d28d9', accentColor: '#1e1b4b' };
+ITEM_DEFS[ITEM_IDS.PEITORAL_SOMBRIO] = { id: ITEM_IDS.PEITORAL_SOMBRIO, name: 'Peitoral de Sombrio', kind: 'armor', tier: 6, materialTier: 'diamond', armorSlot: 'chestplate', defense: 8, miningSpeed: 1, placeable: false, previewColor: '#6d28d9', accentColor: '#1e1b4b' };
+ITEM_DEFS[ITEM_IDS.CALCA_SOMBRIO] = { id: ITEM_IDS.CALCA_SOMBRIO, name: 'Calça de Sombrio', kind: 'armor', tier: 6, materialTier: 'diamond', armorSlot: 'leggings', defense: 7, miningSpeed: 1, placeable: false, previewColor: '#6d28d9', accentColor: '#1e1b4b' };
+ITEM_DEFS[ITEM_IDS.BOTAS_SOMBRIO] = { id: ITEM_IDS.BOTAS_SOMBRIO, name: 'Botas de Sombrio', kind: 'armor', tier: 6, materialTier: 'diamond', armorSlot: 'boots', defense: 5, miningSpeed: 1, placeable: false, previewColor: '#6d28d9', accentColor: '#1e1b4b' };
+ITEM_DEFS[ITEM_IDS.ESPADA_SOMBRIO] = { id: ITEM_IDS.ESPADA_SOMBRIO, name: 'Espada de Sombrio', kind: 'sword', tier: 6, materialTier: 'diamond', damage: 11, miningSpeed: 1, placeable: false, previewColor: '#6d28d9', accentColor: '#1e1b4b' };
+ITEM_DEFS[ITEM_IDS.PICARETA_SOMBRIO] = { id: ITEM_IDS.PICARETA_SOMBRIO, name: 'Picareta de Sombrio', kind: 'pickaxe', tier: 6, materialTier: 'diamond', miningSpeed: 8, placeable: false, previewColor: '#6d28d9', accentColor: '#1e1b4b' };
+ITEM_DEFS[ITEM_IDS.MACHADO_SOMBRIO] = { id: ITEM_IDS.MACHADO_SOMBRIO, name: 'Machado de Sombrio', kind: 'axe', tier: 6, materialTier: 'diamond', damage: 9, miningSpeed: 8, placeable: false, previewColor: '#6d28d9', accentColor: '#1e1b4b' };
+ITEM_DEFS[ITEM_IDS.PA_SOMBRIO] = { id: ITEM_IDS.PA_SOMBRIO, name: 'Pá de Sombrio', kind: 'shovel', tier: 6, materialTier: 'diamond', miningSpeed: 8, placeable: false, previewColor: '#6d28d9', accentColor: '#1e1b4b' };
+ITEM_DEFS[ITEM_IDS.ARCO_SOMBRIO] = { id: ITEM_IDS.ARCO_SOMBRIO, name: 'Arco de Sombrio', kind: 'sword', tier: 6, materialTier: 'diamond', damage: 10, miningSpeed: 1, placeable: false, previewColor: '#6d28d9', accentColor: '#1e1b4b' };
+ITEM_DEFS[ITEM_IDS.CAPACETE_GELO] = { id: ITEM_IDS.CAPACETE_GELO, name: 'Capacete de Gelo', kind: 'armor', tier: 5, materialTier: 'diamond', armorSlot: 'helmet', defense: 5, miningSpeed: 1, placeable: false, previewColor: '#7dd3fc', accentColor: '#e0f2fe' };
+ITEM_DEFS[ITEM_IDS.PEITORAL_GELO] = { id: ITEM_IDS.PEITORAL_GELO, name: 'Peitoral de Gelo', kind: 'armor', tier: 5, materialTier: 'diamond', armorSlot: 'chestplate', defense: 7, miningSpeed: 1, placeable: false, previewColor: '#7dd3fc', accentColor: '#e0f2fe' };
+ITEM_DEFS[ITEM_IDS.CALCA_GELO] = { id: ITEM_IDS.CALCA_GELO, name: 'Calça de Gelo', kind: 'armor', tier: 5, materialTier: 'diamond', armorSlot: 'leggings', defense: 6, miningSpeed: 1, placeable: false, previewColor: '#7dd3fc', accentColor: '#e0f2fe' };
+ITEM_DEFS[ITEM_IDS.BOTAS_GELO] = { id: ITEM_IDS.BOTAS_GELO, name: 'Botas de Gelo', kind: 'armor', tier: 5, materialTier: 'diamond', armorSlot: 'boots', defense: 4, miningSpeed: 1, placeable: false, previewColor: '#7dd3fc', accentColor: '#e0f2fe' };
+ITEM_DEFS[ITEM_IDS.ESPADA_GELO] = { id: ITEM_IDS.ESPADA_GELO, name: 'Espada de Gelo', kind: 'sword', tier: 5, materialTier: 'diamond', damage: 9, miningSpeed: 1, placeable: false, previewColor: '#7dd3fc', accentColor: '#e0f2fe' };
+ITEM_DEFS[ITEM_IDS.PICARETA_GELO] = { id: ITEM_IDS.PICARETA_GELO, name: 'Picareta de Gelo', kind: 'pickaxe', tier: 5, materialTier: 'diamond', miningSpeed: 7, placeable: false, previewColor: '#7dd3fc', accentColor: '#e0f2fe' };
+ITEM_DEFS[ITEM_IDS.MACHADO_GELO] = { id: ITEM_IDS.MACHADO_GELO, name: 'Machado de Gelo', kind: 'axe', tier: 5, materialTier: 'diamond', damage: 7, miningSpeed: 7, placeable: false, previewColor: '#7dd3fc', accentColor: '#e0f2fe' };
+ITEM_DEFS[ITEM_IDS.PA_GELO] = { id: ITEM_IDS.PA_GELO, name: 'Pá de Gelo', kind: 'shovel', tier: 5, materialTier: 'diamond', miningSpeed: 7, placeable: false, previewColor: '#7dd3fc', accentColor: '#e0f2fe' };
+ITEM_DEFS[ITEM_IDS.ARCO_GELO] = { id: ITEM_IDS.ARCO_GELO, name: 'Arco de Gelo', kind: 'sword', tier: 5, materialTier: 'diamond', damage: 8, miningSpeed: 1, placeable: false, previewColor: '#7dd3fc', accentColor: '#e0f2fe' };
+ITEM_DEFS[ITEM_IDS.CAPACETE_REAL_AZUL_OURO] = { id: ITEM_IDS.CAPACETE_REAL_AZUL_OURO, name: 'Capacete de Real Azul & Ouro', kind: 'armor', tier: 7, materialTier: 'gold', armorSlot: 'helmet', defense: 7, miningSpeed: 1, placeable: false, previewColor: '#2563eb', accentColor: '#facc15' };
+ITEM_DEFS[ITEM_IDS.PEITORAL_REAL_AZUL_OURO] = { id: ITEM_IDS.PEITORAL_REAL_AZUL_OURO, name: 'Peitoral de Real Azul & Ouro', kind: 'armor', tier: 7, materialTier: 'gold', armorSlot: 'chestplate', defense: 9, miningSpeed: 1, placeable: false, previewColor: '#2563eb', accentColor: '#facc15' };
+ITEM_DEFS[ITEM_IDS.CALCA_REAL_AZUL_OURO] = { id: ITEM_IDS.CALCA_REAL_AZUL_OURO, name: 'Calça de Real Azul & Ouro', kind: 'armor', tier: 7, materialTier: 'gold', armorSlot: 'leggings', defense: 8, miningSpeed: 1, placeable: false, previewColor: '#2563eb', accentColor: '#facc15' };
+ITEM_DEFS[ITEM_IDS.BOTAS_REAL_AZUL_OURO] = { id: ITEM_IDS.BOTAS_REAL_AZUL_OURO, name: 'Botas de Real Azul & Ouro', kind: 'armor', tier: 7, materialTier: 'gold', armorSlot: 'boots', defense: 6, miningSpeed: 1, placeable: false, previewColor: '#2563eb', accentColor: '#facc15' };
+ITEM_DEFS[ITEM_IDS.ESPADA_REAL_AZUL_OURO] = { id: ITEM_IDS.ESPADA_REAL_AZUL_OURO, name: 'Espada de Real Azul & Ouro', kind: 'sword', tier: 7, materialTier: 'gold', damage: 12, miningSpeed: 1, placeable: false, previewColor: '#2563eb', accentColor: '#facc15' };
+ITEM_DEFS[ITEM_IDS.PICARETA_REAL_AZUL_OURO] = { id: ITEM_IDS.PICARETA_REAL_AZUL_OURO, name: 'Picareta de Real Azul & Ouro', kind: 'pickaxe', tier: 7, materialTier: 'gold', miningSpeed: 9, placeable: false, previewColor: '#2563eb', accentColor: '#facc15' };
+ITEM_DEFS[ITEM_IDS.MACHADO_REAL_AZUL_OURO] = { id: ITEM_IDS.MACHADO_REAL_AZUL_OURO, name: 'Machado de Real Azul & Ouro', kind: 'axe', tier: 7, materialTier: 'gold', damage: 10, miningSpeed: 9, placeable: false, previewColor: '#2563eb', accentColor: '#facc15' };
+ITEM_DEFS[ITEM_IDS.PA_REAL_AZUL_OURO] = { id: ITEM_IDS.PA_REAL_AZUL_OURO, name: 'Pá de Real Azul & Ouro', kind: 'shovel', tier: 7, materialTier: 'gold', miningSpeed: 9, placeable: false, previewColor: '#2563eb', accentColor: '#facc15' };
+ITEM_DEFS[ITEM_IDS.ARCO_REAL_AZUL_OURO] = { id: ITEM_IDS.ARCO_REAL_AZUL_OURO, name: 'Arco de Real Azul & Ouro', kind: 'sword', tier: 7, materialTier: 'gold', damage: 11, miningSpeed: 1, placeable: false, previewColor: '#2563eb', accentColor: '#facc15' };
+ITEM_DEFS[ITEM_IDS.CAPACETE_DEMONIO] = { id: ITEM_IDS.CAPACETE_DEMONIO, name: 'Capacete de Demônio', kind: 'armor', tier: 7, materialTier: 'diamond', armorSlot: 'helmet', defense: 8, miningSpeed: 1, placeable: false, previewColor: '#ef4444', accentColor: '#450a0a' };
+ITEM_DEFS[ITEM_IDS.PEITORAL_DEMONIO] = { id: ITEM_IDS.PEITORAL_DEMONIO, name: 'Peitoral de Demônio', kind: 'armor', tier: 7, materialTier: 'diamond', armorSlot: 'chestplate', defense: 10, miningSpeed: 1, placeable: false, previewColor: '#ef4444', accentColor: '#450a0a' };
+ITEM_DEFS[ITEM_IDS.CALCA_DEMONIO] = { id: ITEM_IDS.CALCA_DEMONIO, name: 'Calça de Demônio', kind: 'armor', tier: 7, materialTier: 'diamond', armorSlot: 'leggings', defense: 9, miningSpeed: 1, placeable: false, previewColor: '#ef4444', accentColor: '#450a0a' };
+ITEM_DEFS[ITEM_IDS.BOTAS_DEMONIO] = { id: ITEM_IDS.BOTAS_DEMONIO, name: 'Botas de Demônio', kind: 'armor', tier: 7, materialTier: 'diamond', armorSlot: 'boots', defense: 7, miningSpeed: 1, placeable: false, previewColor: '#ef4444', accentColor: '#450a0a' };
+ITEM_DEFS[ITEM_IDS.ESPADA_DEMONIO] = { id: ITEM_IDS.ESPADA_DEMONIO, name: 'Espada de Demônio', kind: 'sword', tier: 7, materialTier: 'diamond', damage: 14, miningSpeed: 1, placeable: false, previewColor: '#ef4444', accentColor: '#450a0a' };
+ITEM_DEFS[ITEM_IDS.PICARETA_DEMONIO] = { id: ITEM_IDS.PICARETA_DEMONIO, name: 'Picareta de Demônio', kind: 'pickaxe', tier: 7, materialTier: 'diamond', miningSpeed: 10, placeable: false, previewColor: '#ef4444', accentColor: '#450a0a' };
+ITEM_DEFS[ITEM_IDS.MACHADO_DEMONIO] = { id: ITEM_IDS.MACHADO_DEMONIO, name: 'Machado de Demônio', kind: 'axe', tier: 7, materialTier: 'diamond', damage: 12, miningSpeed: 10, placeable: false, previewColor: '#ef4444', accentColor: '#450a0a' };
+ITEM_DEFS[ITEM_IDS.PA_DEMONIO] = { id: ITEM_IDS.PA_DEMONIO, name: 'Pá de Demônio', kind: 'shovel', tier: 7, materialTier: 'diamond', miningSpeed: 10, placeable: false, previewColor: '#ef4444', accentColor: '#450a0a' };
+ITEM_DEFS[ITEM_IDS.ARCO_DEMONIO] = { id: ITEM_IDS.ARCO_DEMONIO, name: 'Arco de Demônio', kind: 'sword', tier: 7, materialTier: 'diamond', damage: 13, miningSpeed: 1, placeable: false, previewColor: '#ef4444', accentColor: '#450a0a' };
+
+/** Arco comum ou arco de conjunto novo (atira flecha igual). */
+export function ehArco(itemId: number): boolean {
+  return itemId === ITEM_IDS.ARCO || (getItemInfo(itemId)?.name.startsWith('Arco de ') ?? false);
 }
 
 export function getItemInfo(id: number): ItemDef | null {

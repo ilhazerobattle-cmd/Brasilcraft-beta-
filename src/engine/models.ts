@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   type ArmorLoadout,
   BLOCK_IDS,
+  ehArco,
   getItemInfo,
   ITEM_IDS,
   type ShirtStyle,
@@ -790,9 +791,9 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     lombada.position.set(-0.095, 0.18, 0);
     g.add(paginas, capa, lombada);
     g.scale.setScalar(0.78);
-  } else if (itemId === ITEM_IDS.ARCO) {
+  } else if (ehArco(itemId)) {
     // Arco na mão: madeira curvada, corda e flecha encaixada.
-    const madeira = new THREE.MeshLambertMaterial({ color: '#7c4d29'});
+    const madeira = new THREE.MeshLambertMaterial({ color: info.previewColor });
     const punho = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.05), madeira);
     punho.position.y = 0.2;
     g.add(punho);
@@ -1500,8 +1501,16 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
         rightArm.rotation.x = -idle;
       }
       if (mining && !swimming) {
-        rightArm.rotation.x = -0.95 - Math.abs(Math.sin(time * 18)) * 0.85;
-        rightArm.rotation.z = 0.15;
+        // Picareta igual Minecraft vista de fora: braco sobe e desce
+        // batendo, com a ferramenta inclinada de lado (eixo Y/Z).
+        const batida = Math.abs(Math.sin(time * 14));
+        rightArm.rotation.x = -0.75 - batida * 1.05;
+        rightArm.rotation.y = -0.5 * batida;
+        rightArm.rotation.z = 0.15 + 0.35 * batida;
+        heldSlot.rotation.z = -0.55 * batida;
+      } else {
+        rightArm.rotation.y = 0;
+        heldSlot.rotation.z = 0;
       }
       // Escudo levantado: braco esquerdo sobe na frente do corpo,
       // segurando o escudo virado para quem ataca (3a pessoa).
@@ -1534,7 +1543,7 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
         rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, bracoAlvo + passo * 0.22, c);
         if (mining) {
           // Minerando agachado, o braço direito continua batendo.
-          rightArm.rotation.x = -lean - 0.95 - Math.abs(Math.sin(time * 18)) * 0.85;
+          rightArm.rotation.x = -lean - 0.75 - Math.abs(Math.sin(time * 14)) * 1.05;
         }
         // Pernas: resolve coxa/canela para o pé ficar no alvo (plantado
         // no chão parado; passinho curto e baixo andando agachado).

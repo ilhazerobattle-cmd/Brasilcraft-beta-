@@ -13,6 +13,12 @@ import {
   Utensils,
   Volume2,
   Zap,
+  Swords,
+  ChevronsUp,
+  ChevronUp,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { type VehicleState } from '../shared/types.ts';
 import type { HudOffset } from '../engine/touchHudLayout.ts';
@@ -172,9 +178,9 @@ export function TouchGamepadHud({
   // Tamanho médio: analógico e botões menores que antes, para a visão ficar
   // mais limpa. O tamanho exato vem de hudScale (Pequeno / Médio / Grande).
   const btnPrimary =
-    'flex h-[28px] min-w-[48px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 text-[10px] font-bold text-white active:scale-95';
+    'flex h-[30px] min-w-[52px] touch-none select-none items-center justify-center gap-1 rounded-full border-2 border-sky-400/60 bg-slate-950/85 px-2 text-[10px] font-bold text-white shadow-[0_0_8px_rgba(56,189,248,0.35)] active:scale-95';
   const btnSecondary =
-    'flex h-[26px] min-w-[48px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 text-[10px] font-bold active:scale-95';
+    'flex h-[28px] min-w-[52px] touch-none select-none items-center justify-center gap-1 rounded-full border-2 border-sky-400/40 bg-slate-950/85 px-2 text-[10px] font-bold shadow-[0_0_8px_rgba(56,189,248,0.25)] active:scale-95';
 
   return (
     <div className="pointer-events-none bc-safe-x pointer-events-none fixed inset-x-0 bottom-[50px] z-20 flex items-end justify-between">
@@ -230,11 +236,15 @@ export function TouchGamepadHud({
             onMouseUp={() => { if (stickPointerId.current === -1) { stickPointerId.current = null; resetStick(); } }}
             onMouseLeave={() => { if (stickPointerId.current === -1) { stickPointerId.current = null; resetStick(); } }}
             onContextMenu={(e) => e.preventDefault()}
-            className="pointer-events-auto relative flex h-[76px] w-[76px] touch-none select-none items-center justify-center rounded-full border-2 border-white/25 bg-slate-950/75 shadow-xl"
+            className="pointer-events-auto relative flex h-[92px] w-[92px] touch-none select-none items-center justify-center rounded-full border-2 border-sky-400 bg-slate-950/70 shadow-[0_0_16px_rgba(56,189,248,0.55)]"
           >
-            <div className="pointer-events-none absolute inset-3 rounded-full border border-white/10" />
+            <div className="pointer-events-none absolute inset-2.5 rounded-full border border-sky-400/40" />
+            <ChevronUp className="pointer-events-none absolute left-1/2 top-1 h-4 w-4 -translate-x-1/2 text-sky-200" />
+            <ChevronDown className="pointer-events-none absolute bottom-1 left-1/2 h-4 w-4 -translate-x-1/2 text-sky-200" />
+            <ChevronLeft className="pointer-events-none absolute left-1 top-1/2 h-4 w-4 -translate-y-1/2 text-sky-200" />
+            <ChevronRight className="pointer-events-none absolute right-1 top-1/2 h-4 w-4 -translate-y-1/2 text-sky-200" />
             <div
-              className="pointer-events-none h-[30px] w-[30px] rounded-full border-2 border-emerald-400 bg-emerald-500/80 shadow-lg"
+              className="pointer-events-none h-[38px] w-[38px] rounded-full border-2 border-sky-300 bg-sky-500/90 shadow-[0_0_14px_rgba(56,189,248,0.9)]"
               style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
             />
             {editMode && (
@@ -291,11 +301,11 @@ export function TouchGamepadHud({
                   </button>
                 )}
                 <button
-                  {...segurar(onBreakHold)}
-                  className={`${btnPrimary} border-rose-400/40 bg-slate-950/90 text-rose-300`}
+                  {...segurar(onBreakHold)} aria-label="Quebrar / atacar"
+                  className="flex h-[62px] w-[62px] touch-none select-none flex-col items-center justify-center gap-0 rounded-full border-2 border-sky-400 bg-slate-950/85 text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.6)] active:scale-95"
                 >
-                  <Hammer className="h-[14px] w-[14px]" />
-                  <span>Quebrar</span>
+                  <Swords className="h-[26px] w-[26px]" />
+                  <span className="text-[8px] font-extrabold leading-none">Quebrar</span>
                 </button>
                 <button
                   {...tocar(() => onAction('place'))}
@@ -350,10 +360,10 @@ export function TouchGamepadHud({
                     pouso. */}
                 <button
                   {...segurar((h) => { if (h) { if (isFlying || underwater) onVirtualKey('jump', true); else onAction('jump'); } else onVirtualKey('jump', false); })}
-                  className={`${btnPrimary} border-sky-400/50 bg-sky-600/85`}
+                  className="flex h-[56px] w-[56px] touch-none select-none flex-col items-center justify-center gap-0 rounded-full border-2 border-sky-400 bg-slate-950/85 text-white shadow-[0_0_14px_rgba(56,189,248,0.6)] active:scale-95"
                 >
-                  <ArrowUp className="h-[14px] w-[14px]" />
-                  <span>{isFlying || underwater ? 'Subir' : 'Pular'}</span>
+                  <ChevronsUp className="h-[26px] w-[26px]" />
+                  <span className="text-[8px] font-extrabold leading-none">{isFlying || underwater ? 'Subir' : 'Pular'}</span>
                 </button>
                 {creativeMode && (
                   <button

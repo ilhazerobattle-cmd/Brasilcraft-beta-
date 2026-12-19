@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK_IDS, getItemInfo, ITEM_IDS, type ItemKind } from '../shared/types.ts';
+import { BLOCK_IDS, ehArco, getItemInfo, ITEM_IDS, type ItemKind } from '../shared/types.ts';
 import { ATLAS_GRID_TILES, ATLAS_TILE_PX, getAtlasCanvas, getBlockFaceTile } from './textures.ts';
 
 /**
@@ -1000,11 +1000,11 @@ function desenharItemProprio(
     px(ctx, 7, 8, '#39ff14', 2, 2);
     return true;
   }
-  if (itemId === I.ARCO) {
+  if (ehArco(itemId)) {
     // Arco: madeira curvada com corda e flecha encaixada.
     const arco: [number, number][] = [[7,1],[5,2],[3,4],[2,6],[2,9],[3,11],[5,13],[7,14]];
-    for (const [x,y] of arco) pincel(ctx, x, y, '#8b5a2b', 3);
-    for (const [x,y] of arco) px(ctx, x - 1, y - 1, '#c98f4e', 2, 2);
+    for (const [x,y] of arco) pincel(ctx, x, y, itemId === I.ARCO ? '#8b5a2b' : main, 3);
+    for (const [x,y] of arco) px(ctx, x - 1, y - 1, itemId === I.ARCO ? '#c98f4e' : hi, 2, 2);
     px(ctx, 7, 1, '#f8fafc', 2, 14); // corda grossa
     px(ctx, 1, 7, '#d6c7a8', 13, 2); // flecha encaixada
     px(ctx, 13, 6, '#94a3b8', 3, 4); // ponta
@@ -1422,6 +1422,15 @@ function desenharItemProprio(
 }
 
 
+// Brilho pixel dos conjuntos novos (referencia 19/12): faisca branca +
+// gema do accent, desenho proprio no estilo brilhante da imagem.
+function brilhoConjunto(ctx: CanvasRenderingContext2D, itemId: number, accent: string) {
+  if (itemId < 692) return;
+  px(ctx, 12, 1, '#ffffff', 2, 2); px(ctx, 13, 0, '#ffffff', 1, 1); px(ctx, 11, 2, '#ffffff', 1, 1);
+  px(ctx, 2, 12, '#ffffff', 1, 1);
+  px(ctx, 7, 7, accent, 2, 2);
+}
+
 function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
   const info = getItemInfo(itemId);
   if (!info) return;
@@ -1452,6 +1461,7 @@ function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
     pincel(ctx, 13, 7, lo, 2); // pontas na sombra
     px(ctx, 7, 2, accent, 3, 3); // cubo do meio
     px(ctx, 8, 3, hi, 1, 1);
+    brilhoConjunto(ctx, itemId, accent);
     contorno(ctx, contMadeira);
   } else if (itemId === ITEM_IDS.MOTOSSERRA) {
     // Motosserra encorpada: motor grande, sabre grosso com corrente.
@@ -1475,6 +1485,7 @@ function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
     px(ctx, 13, 2, hi, 2, 7); // fio cortante claro
     px(ctx, 8, 7, lo, 5, 2); // sombra de baixo
     px(ctx, 9, 4, accent, 2, 3); // detalhe do olho do machado
+    brilhoConjunto(ctx, itemId, accent);
     contorno(ctx, contMadeira);
   } else if (kind === 'shovel') {
     // Pa encorpada: cabo de 3px e concha grande com luz e sombra.
@@ -1484,6 +1495,7 @@ function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
     px(ctx, 9, 2, hi, 2, 5); // luz da esquerda
     px(ctx, 12, 1, accent, 3, 2); // pontinha
     px(ctx, 12, 6, lo, 2, 3); // sombra da direita
+    brilhoConjunto(ctx, itemId, accent);
     contorno(ctx, contMadeira);
   } else if (kind === 'bucket') {
     // Balde encorpado: alca grossa, boca larga com o liquido (accent:
@@ -1520,6 +1532,7 @@ function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
       px(ctx, 5, 9, '#ffffff', 2, 2);
       px(ctx, 12, 5, '#ffffff', 2, 2); // faisca na lamina
     }
+    brilhoConjunto(ctx, itemId, accent);
     contorno(ctx, contMadeira);
   } else if (kind === 'shield') {
     // Escudo cheio: borda grossa de accent, campo com luz/sombra,
@@ -1633,6 +1646,7 @@ function drawEquipmentPixels(ctx: CanvasRenderingContext2D, itemId: number) {
       }
       if (itemId === ITEM_IDS.DIAMOND_BOOTS) px(ctx, 12, 4, '#ffffff', 2, 2);
     }
+    brilhoConjunto(ctx, itemId, accent);
     contorno(ctx, cont);
   } else if (itemId === ITEM_IDS.GOLD_COIN) {
     // Moeda de ouro redondinha e cheia, com anel e estrela no meio.

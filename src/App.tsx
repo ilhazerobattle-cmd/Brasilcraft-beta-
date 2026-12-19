@@ -52,6 +52,10 @@ import {
   X,
   Crown,
   Lock,
+  ShoppingCart,
+  ClipboardCheck,
+  Users,
+  Zap,
 } from 'lucide-react';
 import { GameModal, type MenuTab } from './components/GameModal.tsx';
 import type { EstruturaPlanta } from './shared/construcoes.ts';
@@ -5236,6 +5240,30 @@ export default function App() {
               NAO rouba o toque de arrastar a visao no celular; so os
               botoes e o minimapa em si recebem toque. */}
           <div className="pointer-events-none flex flex-col items-end gap-1.5 [&_button]:pointer-events-auto">
+            {/* HUD novo 19/12 (print do Gilberto): Loja/Missões/Amigos/
+                Config. + minimapa quadrado no topo direito. */}
+            <div className="flex items-start justify-end gap-1.5">
+              {([
+                { rotulo: 'Loja', Icone: ShoppingCart, cor: 'text-amber-400', acao: () => setLojaAberta(true) },
+                { rotulo: 'Missões', Icone: ClipboardCheck, cor: 'text-amber-300', acao: () => showToast(`🏆 Missão: ${hud.questLabel}`) },
+                { rotulo: 'Amigos', Icone: Users, cor: 'text-cyan-300', acao: () => setAmizadeAberta(true) },
+                { rotulo: 'Config.', Icone: Settings, cor: 'text-slate-200', acao: () => openMenuTab('configuracoes') },
+              ] as const).map(({ rotulo, Icone, cor, acao }) => (
+                <button key={rotulo} onClick={acao} aria-label={rotulo} data-hud-novo={rotulo}
+                  className="relative flex w-11 flex-col items-center gap-0.5 rounded-xl border-2 border-sky-400/80 bg-slate-950/85 px-0.5 py-1 shadow-[0_0_10px_rgba(56,189,248,0.45)] active:scale-95 sm:w-14">
+                  <Icone className={`h-5 w-5 ${cor}`} />
+                  <span className="text-[9px] font-extrabold leading-none text-white sm:text-[10px]">{rotulo}</span>
+                  {rotulo === 'Config.' && estadoAtualizacao.tipo === 'nova' && (
+                    <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-black bg-emerald-400" aria-label="Atualização disponível" />
+                  )}
+                </button>
+              ))}
+              <div data-minimapa="1" className="pointer-events-auto">
+                <Minimap playerX={hud.x} playerZ={hud.z} playerYaw={hud.yaw} players={hud.players}
+                  vehicles={hud.vehicles} localPlayerId={localPlayerId} collectedTrophies={hud.collectedTrophies}
+                  tamanho={showTouchHud ? 72 : 110} onClick={() => setMapaAberto(true)} />
+              </div>
+            </div>
             <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
               <button
                 onClick={() => openMenuTab('crafting')}
@@ -5343,21 +5371,6 @@ export default function App() {
                 )}
               </button>
             </div>
-            {/* Minimapa pequeno no celular (pedido do Gilberto: nao
-                atrapalhar movimentar a visao); tocar abre o mapa grande */}
-            <div data-minimapa="1" className="pointer-events-auto">
-              <Minimap
-                playerX={hud.x}
-                playerZ={hud.z}
-                playerYaw={hud.yaw}
-                players={hud.players}
-                vehicles={hud.vehicles}
-                localPlayerId={localPlayerId}
-                collectedTrophies={hud.collectedTrophies}
-                tamanho={showTouchHud ? 60 : 128}
-                onClick={() => setMapaAberto(true)}
-              />
-            </div>
           </div>
         </div>
       )}
@@ -5399,7 +5412,7 @@ export default function App() {
       {entered && (
         <div
           id="fps-visivel"
-          className="pointer-events-none fixed bottom-1 left-2 z-30 text-[11px] font-bold text-white [text-shadow:1px_1px_2px_rgba(0,0,0,0.9)]"
+          className="pointer-events-none fixed bottom-1.5 left-2 z-30 rounded-full border border-emerald-400/50 bg-slate-950/85 px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-lg"
         >
           -- FPS
         </div>
@@ -5977,26 +5990,28 @@ export default function App() {
                 {/* Criativo sem coracoes, igual Minecraft (fome, oxigenio
                     e XP ja sumiam; escudo fica porque e botao do menu). */}
                 {!creativeMode && (
-                <div className="flex items-center gap-0.5" title={`Vida: ${hud.hp}/${hud.maxHp}`}>
+                <div className="flex flex-col gap-0.5" title={`Vida: ${hud.hp}/${hud.maxHp}`}>
+                  <div className="flex items-center gap-0.5">
                   {Array.from({ length: 10 }).map((_, idx) => {
                     const filled = idx < heartsCount;
                     return (
-                      <Heart
-                        key={idx}
-                        className={`h-[9px] w-[9px] lg:h-[11px] lg:w-[11px] ${
-                          filled ? 'fill-rose-500 text-rose-400' : 'text-slate-700'
-                        }`}
-                      />
+                      <Heart key={idx}
+                        className={`h-3 w-3 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)] lg:h-3.5 lg:w-3.5 ${
+                          filled ? 'fill-rose-500 text-rose-300' : 'fill-slate-800 text-slate-600'}`} />
                     );
                   })}
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full border border-black/70 bg-slate-900/90">
+                    <div className="h-full rounded-full bg-gradient-to-r from-red-600 to-rose-400 transition-[width] duration-300"
+                      style={{ width: `${Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100))}%` }} />
+                  </div>
                 </div>
                 )}
 
                 {!creativeMode && (
-                  <div
-                    className="ml-auto flex items-center gap-px"
-                    title={`Fome: ${hud.hunger}/${hud.maxHunger} · Saturação ${hud.saturation.toFixed(1)}`}
-                  >
+                  <div className="ml-auto flex flex-col gap-0.5"
+                    title={`Energia/Fome: ${hud.hunger}/${hud.maxHunger} · Saturação ${hud.saturation.toFixed(1)}`}>
+                  <div className="flex items-center gap-px">
                     {Array.from({ length: 10 }).map((_, idx) => {
                       // Meia coxinha igual Minecraft: cada ícone vale 2.
                       const fracao = Math.max(0, Math.min(1, (hud.hunger - idx * 2) / 2));
@@ -6007,18 +6022,23 @@ export default function App() {
                           className={`relative inline-block h-[9px] w-[9px] lg:h-[11px] lg:w-[11px] ${treme ? 'fome-treme' : ''}`}
                           style={treme ? { animationDelay: `${idx * 0.05}s` } : undefined}
                         >
-                          <Utensils className="absolute inset-0 h-full w-full text-slate-700" />
+                          <Zap className="absolute inset-0 h-full w-full fill-slate-800 text-slate-600" />
                           {fracao > 0 && (
                             <span
                               className="absolute inset-y-0 left-0 overflow-hidden"
                               style={{ width: `${fracao * 100}%` }}
                             >
-                              <Utensils className="h-2.5 w-2.5 text-amber-400 sm:h-3 sm:w-3" />
+                              <Zap className="h-3 w-3 fill-cyan-300 text-cyan-200" />
                             </span>
                           )}
                         </span>
                       );
                     })}
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full border border-black/70 bg-slate-900/90">
+                    <div className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-[width] duration-300"
+                      style={{ width: `${Math.max(0, Math.min(100, (hud.hunger / hud.maxHunger) * 100))}%` }} />
+                  </div>
                   </div>
                 )}
 
@@ -6114,7 +6134,7 @@ export default function App() {
               </div>
 
               {/* Left-Hand Offhand & 9 Hotbar Slots — tamanho médio único (32 px) */}
-              <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-white/15 bg-slate-950/92 p-0.5 shadow-xl sm:gap-1 sm:p-1">
+              <div data-hotbar-nova="1" className="pointer-events-auto flex items-center gap-1 rounded-2xl border-2 border-sky-400/70 bg-slate-950/90 p-1.5 shadow-[0_0_14px_rgba(56,189,248,0.4)]">
                 <button
                   onClick={handleSwapOffhand}
                   title={`Mão Esquerda (F): ${offhandInfo?.name || 'Vazia'}`}
@@ -6143,7 +6163,7 @@ export default function App() {
                   <ArrowLeftRight className="h-3 w-3" />
                 </button>
 
-                {hotbar.map((bid, idx) => {
+                {hotbar.slice(0, 8).map((bid, idx) => {
                   const info = getItemInfo(bid);
                   const active = idx === activeSlot;
                   const count = bid === 0 ? '' : Math.min(PILHA_MAXIMA, creativeMode ? PILHA_MAXIMA : inventory[bid] || 0);
@@ -6152,10 +6172,10 @@ export default function App() {
                       key={idx}
                       onClick={() => setActiveSlot(idx)}
                       title={info ? `${info.name} (${count})` : `Slot ${idx + 1} (Vazio)`}
-                      className={`relative flex h-6 w-6 items-center justify-center rounded-md border transition-transform lg:h-7 lg:w-7 ${
+                      className={`relative flex h-9 w-9 items-center justify-center rounded-xl border-2 transition-transform sm:h-10 sm:w-10 ${
                         active
-                          ? '-translate-y-1 border-emerald-400 bg-emerald-500/20'
-                          : 'border-white/10 bg-slate-900 hover:border-white/25'
+                          ? '-translate-y-1 border-sky-300 bg-sky-500/25 shadow-[0_0_10px_rgba(56,189,248,0.8)]'
+                          : 'border-white/10 bg-slate-900/95 hover:border-sky-400/50'
                       }`}
                     >
                       {bid > 0 && <ItemIcon itemId={bid} sizeClass="h-5 w-5" />}
@@ -6181,6 +6201,10 @@ export default function App() {
                     </button>
                   );
                 })}
+                <button onClick={() => openMenuTab('blocos')} aria-label="Abrir inventário" title="Inventário (slot 9 e mochila)"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-white/10 bg-slate-900/95 text-lg font-extrabold tracking-widest text-white active:scale-95 sm:h-10 sm:w-10">
+                  ...
+                </button>
               </div>
             </div>
           )}

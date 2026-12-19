@@ -172,7 +172,7 @@ export function Minimap({
   const toqueInicio = useRef<{ x: number; y: number } | null>(null);
   return (
     <div
-      className="rounded-lg border border-white/15 bg-slate-950/90 p-1 shadow-lg"
+      className="rounded-xl border-2 border-sky-400 bg-slate-950/90 p-0.5 shadow-[0_0_12px_rgba(56,189,248,0.65)]"
       onPointerDown={(e) => { toqueInicio.current = { x: e.clientX, y: e.clientY }; }}
       onClick={(e) => {
         const ini = toqueInicio.current;
@@ -189,7 +189,7 @@ export function Minimap({
         ref={canvasRef}
         width={tamanho}
         height={tamanho}
-        className="block rounded border border-white/10"
+        className="block rounded-lg"
         style={{ width: tamanho, height: tamanho, maxWidth: '42vw', maxHeight: '42vw' }}
       />
       {tamanho >= 100 && (

@@ -36,6 +36,7 @@ import {
   ehCabecaPistao,
   ehCacto,
   ehFunil,
+  ehArco,
   ehGeloQuebradico,
   ehTnt,
   ehTntAcesa,
@@ -477,6 +478,8 @@ interface DebrisParticle {
   /** Gravidade propria (chama/fumaca sobem devagar). */
   grav?: number;
   escalaBase?: number;
+  /** Chao simples pra quicar 1x sem colisao cara (fisica leve 19/12). */
+  chaoY?: number;
 }
 
 interface DroppedItemEntity {
@@ -921,6 +924,9 @@ export class BrasilWorldEngine {
   private tntsAcesas: { x: number; y: number; z: number; forte: boolean; resta: number; pisca: number }[] = [];
   // Folhas sem tronco por perto somem aos poucos dropando muda.
   private folhasCaindo = new Map<string, number>();
+  // Arvore inteira fatiada (19/12): troncos somem poucos por frame
+  // (fraco 8 · medio 16 · alto 32) em vez de 120 de uma vez travando.
+  private filaTroncosArvore: [number, number, number][] = [];
   // Agachar (botão no celular, C/Ctrl no PC, B no controle): anda devagar,
   // olho mais baixo, pose agachada e NÃO cai da borda — dá para ir até a
   // pontinha e colocar bloco do lado fazendo pontezinha, igual Minecraft.
@@ -1012,7 +1018,44 @@ export class BrasilWorldEngine {
   private mineHitTimer = 0;
   private blockedToastAt = 0;
   private debrisParticles: DebrisParticle[] = [];
-  private debrisGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+  private debrisGeo = new THREE.BoxGeometry(0.13, 0.13, 0.13);
+  // Fisica leve Android (19/12): pool de meshes + cache de material por
+  // cor — fragmento nao aloca nada novo depois de aquecer o pool.
+  private debrisPool: THREE.Mesh[] = [];
+  private debrisMatCache = new Map<string, THREE.MeshBasicMaterial>();
+
+  /** Teto de fragmentos simultaneos por nivel (baixo/medio/alto) e FPS:
+   *  baixo/fraco 36 · medio 72 · alto forte 120; frame lento corta metade. */
+  private tetoFragmentos(): number {
+    let teto = this.modoOtimizacao || this.configRender.graficos === 'baixo' || this.nivelAparelho === 'fraco' || this.autoNivel >= 2
+      ? 36
+      : this.configRender.graficos === 'alto' && this.nivelAparelho === 'forte' ? 120 : 72;
+    if (this.frameMsEma > 28) teto = Math.max(18, Math.floor(teto / 2));
+    return teto;
+  }
+
+  private pegarFragmento(cor: string, transparente = false): THREE.Mesh | null {
+    if (this.debrisParticles.length >= this.tetoFragmentos()) return null;
+    const chave = transparente ? cor + '|t' : cor;
+    let mat = this.debrisMatCache.get(chave);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color: cor, transparent: transparente, opacity: transparente ? 0.92 : 1 });
+      this.debrisMatCache.set(chave, mat);
+    }
+    const mesh = this.debrisPool.pop() ?? new THREE.Mesh(this.debrisGeo, mat);
+    mesh.material = mat;
+    mesh.visible = true;
+    mesh.rotation.set(0, 0, 0);
+    mesh.scale.setScalar(1);
+    this.scene.add(mesh);
+    return mesh;
+  }
+
+  private devolverFragmento(mesh: THREE.Mesh) {
+    this.scene.remove(mesh);
+    mesh.visible = false;
+    if (this.debrisPool.length < 128) this.debrisPool.push(mesh);
+  }
   private droppedItems = new Map<string, DroppedItemEntity>();
   // Árvore normal igual Minecraft (17/12): sem tombar — tronco e folha
   // quebram bloco por bloco e a copa fica no lugar, flutuando.
@@ -7214,7 +7257,7 @@ export class BrasilWorldEngine {
     if (this.portalParticleTimer > 0 || this.menuOpen) return;
     const poucas = this.modoOtimizacao || this.configRender.particulas === 'baixo';
     this.portalParticleTimer = poucas ? 0.8 : 0.4;
-    if (this.debrisParticles.length > 70) return;
+    if (this.debrisParticles.length >= this.tetoFragmentos()) return;
     const bx = Math.floor(this.pos.x);
     const by = Math.floor(this.pos.y);
     const bz = Math.floor(this.pos.z);
@@ -10750,25 +10793,29 @@ export class BrasilWorldEngine {
   }
 
   private spawnBlockDebris(x: number, y: number, z: number, blockId: number, count = 10) {
+    // Longe do jogador: sem fisica/fragmento (nao da pra ver mesmo).
+    const dx = x - this.pos.x, dz = z - this.pos.z;
+    if (dx * dx + dz * dz > 40 * 40) return;
     const def = BLOCK_DEFS[blockId];
     const color = def ? def.previewColor : '#94a3b8';
-    for (let i = 0; i < count; i++) {
-      if (this.debrisParticles.length > 75) break;
-      const mat = new THREE.MeshBasicMaterial({ color });
-      const mesh = new THREE.Mesh(this.debrisGeo, mat);
+    // Quantidade adapta ao teto: bloco comum nunca passa de ~12.
+    const total = Math.min(count, Math.max(4, Math.floor(this.tetoFragmentos() / 6)));
+    for (let i = 0; i < total; i++) {
+      const mesh = this.pegarFragmento(color);
+      if (!mesh) break;
       mesh.position.set(
         x + 0.25 + Math.random() * 0.5,
         y + 0.25 + Math.random() * 0.5,
         z + 0.25 + Math.random() * 0.5,
       );
-      this.scene.add(mesh);
       this.debrisParticles.push({
         mesh,
-        vx: (Math.random() - 0.5) * 4.5,
-        vy: 2.2 + Math.random() * 3.2,
-        vz: (Math.random() - 0.5) * 4.5,
+        vx: (Math.random() - 0.5) * 3.6,
+        vy: 1.8 + Math.random() * 2.6,
+        vz: (Math.random() - 0.5) * 3.6,
         life: 0,
-        maxLife: 0.45 + Math.random() * 0.35,
+        maxLife: 0.4 + Math.random() * 0.3,
+        chaoY: y,
       });
     }
   }
@@ -11234,7 +11281,7 @@ export class BrasilWorldEngine {
       dmg = Math.round(dmg * 1.5);
       soundEngine.playCritHit();
       for (let i = 0; i < 8; i++) {
-        if (this.debrisParticles.length > 75) break;
+        if (this.debrisParticles.length >= this.tetoFragmentos()) break;
         const mat = new THREE.MeshBasicMaterial({ color: '#facc15' });
         const mesh = new THREE.Mesh(this.debrisGeo, mat);
         mesh.position.set(
@@ -14079,7 +14126,7 @@ export class BrasilWorldEngine {
 
   /** Coraçãozinhos subindo (domar/alimentar), igual ao Minecraft. */
   private coracoes(x: number, y: number, z: number) {
-    for (let i = 0; i < 7 && this.debrisParticles.length <= 70; i++) {
+    for (let i = 0; i < 7 && this.debrisParticles.length < this.tetoFragmentos(); i++) {
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(0.13, 0.13, 0.05),
         new THREE.MeshBasicMaterial({ color: i % 2 ? '#f472b6' : '#e11d48' }),
@@ -15304,6 +15351,8 @@ export class BrasilWorldEngine {
       const dt = Math.min(0.05, dtBruto);
       const elapsed = this.clock.elapsedTime;
       this.frameContador++;
+      // Mao: balanco decai sempre (todas as visoes) — sem bater sozinha.
+      this.handSwing = Math.max(0, this.handSwing - Math.min(0.25, dtBruto) * 4.5);
       const agoraRealMs = performance.now();
       const dtReal = this.ultimoFrameRealMs ? (agoraRealMs - this.ultimoFrameRealMs) / 1000 : 0;
       this.ultimoFrameRealMs = agoraRealMs;
@@ -15926,7 +15975,7 @@ export class BrasilWorldEngine {
       // seco, neve na serra, vagalume no pantanal, cinza no vulcao.
       // Pouquinhas por segundo e teto baixo: nao pesa no Moto G9.
       this.particulaBiomaTimer -= dt;
-      if (this.particulaBiomaTimer <= 0 && this.pos.y > getTerrainHeight(Math.floor(this.pos.x), Math.floor(this.pos.z)) - 3 && this.debrisParticles.length < 60) {
+      if (this.particulaBiomaTimer <= 0 && this.pos.y > getTerrainHeight(Math.floor(this.pos.x), Math.floor(this.pos.z)) - 3 && this.debrisParticles.length < this.tetoFragmentos()) {
         this.particulaBiomaTimer = this.modoOtimizacao ? 1.4 : 0.55;
         const tipo = biomaCeu.particula;
         const noite = daylight < 0.35;
@@ -17295,7 +17344,7 @@ export class BrasilWorldEngine {
         // agua) quando o dorso encosta na superficie.
         const ciclo = Math.sin(elapsed * 0.16 + aq.phase);
         swimY = Math.max(swimY, WATER_LEVEL - 1.1 - Math.abs(ciclo) * 2.2);
-        if (ciclo > 0.985 && this.debrisParticles.length < 60) {
+        if (ciclo > 0.985 && this.debrisParticles.length < this.tetoFragmentos()) {
           for (let p = 0; p < 7; p++) {
             const mat = new THREE.MeshBasicMaterial({ color: '#e0f2fe' });
             const mesh = new THREE.Mesh(this.debrisGeo, mat);
@@ -17349,7 +17398,7 @@ export class BrasilWorldEngine {
 
   /** Arco na mao principal? (ataque de distancia do jogador) */
   public arcoNaMao(): boolean {
-    return this.heldBlock === ITEM_IDS.ARCO;
+    return ehArco(this.heldBlock);
   }
 
   /** Comeca a puxar o arco (segurar direito / tocar Colocar). */
@@ -17374,7 +17423,7 @@ export class BrasilWorldEngine {
     this.arcoPuxandoDesde = 0;
     if (!this.arcoNaMao() || this.menuOpen || this.morto) return false;
     // Infinidade: atirar não gasta flecha (precisa ter pelo menos 1).
-    if (!this.creativeMode && !this.temEncantamento(ITEM_IDS.ARCO, 'infinidade')
+    if (!this.creativeMode && !this.temEncantamento(this.heldBlock, 'infinidade')
       && this.callbacks.onConsumeItem && !this.callbacks.onConsumeItem(ITEM_IDS.FLECHA)) {
       this.callbacks.onPlayerStatusMsg?.('🏹 Sem flechas!');
       return false;
@@ -17412,7 +17461,7 @@ export class BrasilWorldEngine {
     mesh.position.set(ox, oy, oz);
     mesh.lookAt(ox + fx, oy + fy, oz + fz);
     this.scene.add(mesh);
-    const nvChama = this.temEncantamento(ITEM_IDS.ARCO, 'chama');
+    const nvChama = this.temEncantamento(this.heldBlock, 'chama');
     if (nvChama) {
       const chamaMesh = new THREE.Mesh(
         new THREE.SphereGeometry(0.11, 8, 8),
@@ -17424,15 +17473,15 @@ export class BrasilWorldEngine {
     this.flechas.push({
       doJogador: true,
       fogo: nvChama,
-      impacto: this.nivelEnc(ITEM_IDS.ARCO, 'impacto') * 3.2,
-      dano: Math.round(3 + 7 * forca) + this.nivelEnc(ITEM_IDS.ARCO, 'poder') * 2,
+      impacto: this.nivelEnc(this.heldBlock, 'impacto') * 3.2,
+      dano: Math.round(3 + 7 * forca) + this.nivelEnc(this.heldBlock, 'poder') * 2,
       mesh, x: ox, y: oy, z: oz,
       vx: fx * velocidade, vy: fy * velocidade, vz: fz * velocidade,
       life: 0, stuck: false,
     });
     this.handSwing = 1.0;
     this.addExhaustion(0.05);
-    this.gastarDurabilidade(ITEM_IDS.ARCO);
+    this.gastarDurabilidade(this.heldBlock);
     soundEngine.playBowShoot();
     return true;
   }
@@ -17602,12 +17651,12 @@ export class BrasilWorldEngine {
   /** Particula quadradinha (chama, fumaca, roxo do VULTROX). */
   private particulaQuadrada(x: number, y: number, z: number, cor: string, escala: number,
     vx: number, vy: number, vz: number, vida: number, grav = -1.2) {
-    if (this.debrisParticles.length > 85) return;
-    const mesh = new THREE.Mesh(this.debrisGeo,
-      new THREE.MeshBasicMaterial({ color: cor, transparent: true, opacity: 0.92 }));
+    const dx = x - this.pos.x, dz = z - this.pos.z;
+    if (dx * dx + dz * dz > 40 * 40) return;
+    const mesh = this.pegarFragmento(cor, true);
+    if (!mesh) return;
     mesh.scale.setScalar(escala);
     mesh.position.set(x, y, z);
-    this.scene.add(mesh);
     this.debrisParticles.push({
       mesh, vx, vy, vz, life: 0, maxLife: vida, grav, escalaBase: escala,
     });
@@ -18966,7 +19015,7 @@ export class BrasilWorldEngine {
           m.vx = cdx * 11;
           m.vz = cdz * 11;
           this.callbacks.onPlayerStatusMsg?.('O Guardião Dourado fez uma INVESTIDA! Desvia!');
-          for (let i = 0; i < 8 && this.debrisParticles.length <= 70; i++) {
+          for (let i = 0; i < 8 && this.debrisParticles.length < this.tetoFragmentos(); i++) {
             const mat = new THREE.MeshBasicMaterial({ color: i % 2 ? '#facc15' : '#fde047', transparent: true, opacity: 0.9 });
             const mesh = new THREE.Mesh(this.debrisGeo, mat);
             mesh.scale.setScalar(0.5);
@@ -19804,7 +19853,7 @@ export class BrasilWorldEngine {
     const poucas = this.modoOtimizacao || this.configRender.particulas === 'baixo';
     const tentativas = poucas ? 4 : 8;
     for (let i = 0; i < tentativas; i++) {
-      if (this.debrisParticles.length > 70) break;
+      if (this.debrisParticles.length >= this.tetoFragmentos()) break;
       const bx = Math.floor(this.pos.x) + Math.floor(Math.random() * 13) - 6;
       const bz = Math.floor(this.pos.z) + Math.floor(Math.random() * 13) - 6;
       // Acha a superfície da lava na coluna (perto da altura do jogador)
@@ -19838,7 +19887,7 @@ export class BrasilWorldEngine {
   private spawnBolhasAr() {
     const count = this.modoOtimizacao || this.configRender.particulas === 'baixo' ? 1 : 2;
     for (let i = 0; i < count; i++) {
-      if (this.debrisParticles.length > 70) break;
+      if (this.debrisParticles.length >= this.tetoFragmentos()) break;
       const mat = new THREE.MeshBasicMaterial({
         color: '#bae6fd', transparent: true, opacity: 0.75,
       });
@@ -19867,7 +19916,7 @@ export class BrasilWorldEngine {
     const poucas = this.modoOtimizacao || this.configRender.particulas === 'baixo';
     const count = poucas ? 1 : this.configRender.particulas === 'medio' ? 2 : 3;
     for (let i = 0; i < count; i++) {
-      if (this.debrisParticles.length > 70) break;
+      if (this.debrisParticles.length >= this.tetoFragmentos()) break;
       const mat = new THREE.MeshBasicMaterial({
         color: i === 0 ? '#e0f2fe' : '#8fc1ff',
         transparent: true,
@@ -20024,15 +20073,16 @@ export class BrasilWorldEngine {
     if (!temCopa || troncos.length < 2) return false;
     const drops = new Map<number, number>();
     for (const [cx, cy, cz, id] of troncos) {
-      this.setBlockLocal(cx, cy, cz, BLOCK_IDS.AIR);
-      this.sendWs({ type: 'block:set', x: cx, y: cy, z: cz, blockId: BLOCK_IDS.AIR });
+      // Fatiado: entra na fila e some nos proximos frames (processar
+      // em atualizarTntEFolhas). Drops ja agregados num item so.
+      this.filaTroncosArvore.push([cx, cy, cz]);
       drops.set(id, (drops.get(id) ?? 0) + 1);
     }
     soundEngine.playBreak();
     this.addExhaustion(0.02);
     const ferramenta = getItemInfo(this.heldBlock);
     if (ferramenta && ferramenta.kind === 'axe') this.gastarDurabilidade(this.heldBlock);
-    this.spawnBlockDebris(x, y, z, prevId, 16);
+    this.spawnBlockDebris(x, y, z, prevId, 10); // fragmentos limitados
     for (const [id, qtd] of drops) {
       this.spawnDroppedItem(id, qtd, x + 0.5, y + 0.7, z + 0.5, 0.15, 1.8, 0.1, true);
     }
@@ -20183,10 +20233,21 @@ export class BrasilWorldEngine {
       }
       this.tntsAcesas = restantes;
     }
+    if (this.filaTroncosArvore.length > 0) {
+      const porFrame = this.nivelAparelho === 'fraco' || this.modoOtimizacao ? 8
+        : this.configRender.graficos === 'alto' && this.nivelAparelho === 'forte' ? 32 : 16;
+      for (let i = 0; i < porFrame && this.filaTroncosArvore.length > 0; i++) {
+        const [cx, cy, cz] = this.filaTroncosArvore.shift()!;
+        this.setBlockLocal(cx, cy, cz, BLOCK_IDS.AIR);
+        this.sendWs({ type: 'block:set', x: cx, y: cy, z: cz, blockId: BLOCK_IDS.AIR });
+      }
+    }
     if (this.folhasCaindo.size > 0) {
       let processadas = 0;
+      const tetoFolhas = this.nivelAparelho === 'fraco' || this.modoOtimizacao ? 12
+        : this.configRender.graficos === 'alto' && this.nivelAparelho === 'forte' ? 40 : 24;
       for (const [chave, resta] of [...this.folhasCaindo]) {
-        if (processadas >= 60) break;
+        if (processadas >= tetoFolhas) break;
         processadas++;
         const novo = resta - dt;
         if (novo > 0) { this.folhasCaindo.set(chave, novo); continue; }
@@ -20196,7 +20257,7 @@ export class BrasilWorldEngine {
         if (!ehFolhaArvore(id)) continue;
         this.setBlockLocal(fx, fy, fz, BLOCK_IDS.AIR);
         this.sendWs({ type: 'block:set', x: fx, y: fy, z: fz, blockId: BLOCK_IDS.AIR });
-        this.spawnBlockDebris(fx, fy, fz, id, 4);
+        this.spawnBlockDebris(fx, fy, fz, id, 2);
         if (Math.random() < 0.14) {
           this.spawnDroppedItem(this.mudaDaFolha(fx, fz, id), 1,
             fx + 0.5, fy + 0.4, fz + 0.5, 0.1, 0.4, 0.1, true);
@@ -20666,6 +20727,10 @@ export class BrasilWorldEngine {
 
     if (!atualizarCamera) return;
     const dtCam = dtFrame ?? dt;
+    // HUD-novo-mao-picareta 19/12: o balanco da mao decai em TODAS as
+    // visoes. Antes so decaia na 1a pessoa: em 2a/3a o handSwing ficava
+    // preso >0.2 e o braco batia sozinho sem parar (bug do Gilberto).
+    this.handSwing = Math.max(0, this.handSwing - dtCam * 4.5);
     if (this.cameraMode === 'first') {
       this.camera.position.set(eyeX, eyeY, eyeZ);
       this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
@@ -20678,7 +20743,6 @@ export class BrasilWorldEngine {
       if (speedXZ > 0.4 && this.onGround) {
         this.walkPhase += dtCam * speedXZ * 1.4;
       }
-      this.handSwing = Math.max(0, this.handSwing - dtCam * 4.5);
       // Montado em 1ª pessoa: mãos baixas na frente segurando as
       // rédeas, balançando no ritmo do trote/galope do animal.
       const montadoFp = Boolean(this.montadoEm && this.montariaControlada);
@@ -20686,7 +20750,10 @@ export class BrasilWorldEngine {
       const bobY = Math.abs(Math.sin(this.walkPhase)) * (montadoFp ? 0.045 : 0.022);
       const guardLift = this.shieldBlocking ? 0.14 : 0;
       this.fpHand.rightGroup.position.set(bobX - (montadoFp ? 0.08 : 0), -bobY - this.handSwing * 0.12 - 0.07 * this.agacharBlend - (montadoFp ? 0.1 : 0) + (getItemInfo(this.heldBlock)?.kind === 'shield' ? guardLift : 0), -this.handSwing * 0.14 - (montadoFp ? 0.08 : 0));
-      this.fpHand.rightGroup.rotation.set(-this.handSwing * 0.85, 0, 0);
+      // Picareta igual Minecraft: balanca de lado (gira no eixo Y/Z
+      // inclinando a ferramenta) enquanto desce pra bater no bloco.
+      const balanco = Math.sin(Math.min(1, this.handSwing) * Math.PI);
+      this.fpHand.rightGroup.rotation.set(-balanco * 0.95, -balanco * 0.55, balanco * 0.38);
       this.fpHand.leftGroup.position.set(-bobX * 0.6 + (montadoFp ? 0.08 : 0), -bobY * 0.7 - (montadoFp ? 0.1 : 0) + (getItemInfo(this.offhandItem)?.kind === 'shield' ? guardLift : 0), guardLift * 0.4 - (montadoFp ? 0.08 : 0));
       this.fpHand.group.visible = !this.modoEspectador;
       this.localCharRig.group.visible = false;
@@ -20718,7 +20785,7 @@ export class BrasilWorldEngine {
         speedXZ > 0.5,
         inWater,
         false,
-        this.miningHeld || this.handSwing > 0.2,
+        (this.miningHeld || this.toqueQuebrando) && !this.menuOpen ? true : this.handSwing > 0.05,
         this.agachado && !this.montadoEm,
         this.montadoEm && this.montariaControlada
           ? { speed: speedXZ, airborne: !this.onGround, turn: this.montariaTurnRate }
@@ -21159,14 +21226,18 @@ export class BrasilWorldEngine {
       const d = this.debrisParticles[i];
       d.life += dt;
       if (d.life >= d.maxLife) {
-        this.scene.remove(d.mesh);
-        (d.mesh.material as THREE.Material).dispose();
+        this.devolverFragmento(d.mesh);
         this.debrisParticles.splice(i, 1);
       } else {
         d.vy -= (d.grav ?? 16) * dt;
         d.mesh.position.x += d.vx * dt;
         d.mesh.position.y += d.vy * dt;
         d.mesh.position.z += d.vz * dt;
+        // Colisao simplificada: quica 1x no chao do bloco quebrado.
+        if (d.chaoY !== undefined && d.mesh.position.y < d.chaoY + 0.08 && d.vy < 0) {
+          d.mesh.position.y = d.chaoY + 0.08;
+          d.vy *= -0.35; d.vx *= 0.6; d.vz *= 0.6;
+        }
         d.mesh.rotation.x += dt * 7;
         d.mesh.rotation.y += dt * 5;
         const sc = Math.max(0.12, 1 - d.life / d.maxLife) * (d.escalaBase ?? 1);
