@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "hud-maior · 19/12",
-  "novidades": "HUD MAIOR (19/12)\n\n• HUD um pouco maior e fácil de tocar: botões Loja, Missões, Amigos e Config. maiores, minimapa maior, corações e energia maiores, hotbar maior, analógico e botões circulares de quebrar/pular maiores — sem tampar a tela.\n• Mantido tudo da anterior: HUD novo, mão corrigida em 2ª/3ª pessoa, picareta de lado igual Minecraft, conjuntos de armadura/equipamento, física leve, Offline + Online, servidor novo, isqueiro, TNT, árvore inteira, Atualizar APK manual, sem TikTok.\n\n⚠️ Instala POR CIMA (não desinstala, senão apaga o mundo). Confere a marca em Configurações.",
-  "versionCode": 2026121290,
-  "versionName": "hud-maior"
+  "marca": "hud-direita · 19/12",
+  "novidades": "HUD NA DIREITA (19/12)\n\n• HUD estilo Minecraft com tudo num lado só, na direita: Loja, Missões, Amigos, Config. e Sair quadradinhos um pouco pequenos, minimapa com coordenadas embaixo, e Correr, Pular, Atacar, Colocar Bloco e os demais botões quadradinhos na direita.\n• Analógico continua na esquerda e hotbar, corações e fome embaixo no centro.\n• Mantido tudo da anterior: física leve, conjuntos de armadura/equipamento, mão corrigida, picareta de lado, Offline + Online, servidor novo, TNT, árvore inteira, Atualizar APK manual, sem TikTok.\n\n⚠️ Instala POR CIMA (não desinstala, senão apaga o mundo). Confere a marca em Configurações.",
+  "versionCode": 2026121291,
+  "versionName": "hud-direita"
 }

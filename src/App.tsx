@@ -56,6 +56,7 @@ import {
   ClipboardCheck,
   Users,
   Zap,
+  LogOut,
 } from 'lucide-react';
 import { GameModal, type MenuTab } from './components/GameModal.tsx';
 import type { EstruturaPlanta } from './shared/construcoes.ts';
@@ -5248,11 +5249,12 @@ export default function App() {
                 { rotulo: 'Missões', Icone: ClipboardCheck, cor: 'text-amber-300', acao: () => showToast(`🏆 Missão: ${hud.questLabel}`) },
                 { rotulo: 'Amigos', Icone: Users, cor: 'text-cyan-300', acao: () => setAmizadeAberta(true) },
                 { rotulo: 'Config.', Icone: Settings, cor: 'text-slate-200', acao: () => openMenuTab('configuracoes') },
+                { rotulo: 'Sair', Icone: LogOut, cor: 'text-amber-300', acao: () => sairDoMundo() },
               ] as const).map(({ rotulo, Icone, cor, acao }) => (
                 <button key={rotulo} onClick={acao} aria-label={rotulo} data-hud-novo={rotulo}
-                  className="relative flex w-[54px] flex-col items-center gap-0.5 rounded-xl border-2 border-sky-400/80 bg-slate-950/85 px-0.5 py-1.5 shadow-[0_0_10px_rgba(56,189,248,0.45)] active:scale-95 sm:w-[68px]">
-                  <Icone className={`h-6 w-6 sm:h-7 sm:w-7 ${cor}`} />
-                  <span className="text-[11px] font-extrabold leading-none text-white sm:text-[12px]">{rotulo}</span>
+                  className="relative flex h-[48px] w-[48px] flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-sky-400/80 bg-slate-950/85 px-0.5 py-1 shadow-[0_0_10px_rgba(56,189,248,0.45)] active:scale-95 sm:h-[54px] sm:w-[54px]">
+                  <Icone className={`h-5 w-5 sm:h-6 sm:w-6 ${cor}`} />
+                  <span className="text-[9px] font-extrabold leading-none text-white sm:text-[10px]">{rotulo}</span>
                   {rotulo === 'Config.' && estadoAtualizacao.tipo === 'nova' && (
                     <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-black bg-emerald-400" aria-label="Atualização disponível" />
                   )}
@@ -5261,7 +5263,8 @@ export default function App() {
               <div data-minimapa="1" className="pointer-events-auto">
                 <Minimap playerX={hud.x} playerZ={hud.z} playerYaw={hud.yaw} players={hud.players}
                   vehicles={hud.vehicles} localPlayerId={localPlayerId} collectedTrophies={hud.collectedTrophies}
-                  tamanho={showTouchHud ? 90 : 132} onClick={() => setMapaAberto(true)} />
+                  tamanho={showTouchHud ? 78 : 104} onClick={() => setMapaAberto(true)} />
+                <div className="mt-0.5 rounded-md bg-slate-950/85 px-1 py-0.5 text-center font-mono-hud text-[9px] font-bold text-white">X: {hud.x} Y: {hud.y} Z: {hud.z}</div>
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
