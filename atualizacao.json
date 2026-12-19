@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "gruta-gelada · 18/12",
-  "novidades": "❄️ GRUTA GELADA NA MONTANHA (18/12)\n\n• Gruta nova ao lado do Mirante da Serra (Viajar Rápido → Gruta Gelada): entrada na montanha, salão claro de gelo com lampiões.\n• Lago de gelo quebradiço: ficar PARADO em cima faz o gelo rachar e quebrar — cai na água gelada! Andando não racha, e o gelo recongela depois.\n• Cristais de Gelo coletáveis nas paredes (quebra e vai pra mochila) e baú escondido no fundo com cristais, gemas e moedas.\n• Mantido: tela preta arrumada, aranha na mina, Vultrox, spawner, funil, bambu, cursor, F5, tecla L e atualização manual.\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'gruta-gelada · 18/12' em Configurações.",
-  "versionCode": 2026121283,
-  "versionName": "gruta-gelada"
+  "marca": "isqueiro-tnt-arvore · 19/12",
+  "novidades": "🧨 ISQUEIRO + TNT + ÁRVORE INTEIRA (19/12)\n\n• TNT Média (pólvora + areia) e TNT Forte (4 TNT Médias + pólvora) no Crafting. Coloca, mira com o isqueiro na mão e acende: pavio piscando e BOOM! A forte explode bem maior.\n• Quebrou um tronco, a árvore inteira cai junto e dropa a madeira — igual mod, sem tombar igual vida real.\n• As folhas sem tronco somem sozinhas e dropam mudas pra replantar.\n• Mantido: gruta gelada, cursor, F5, tecla L, só barcos e atualização manual.\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'isqueiro-tnt-arvore · 19/12' em Configurações.",
+  "versionCode": 2026121284,
+  "versionName": "isqueiro-tnt-arvore"
 }

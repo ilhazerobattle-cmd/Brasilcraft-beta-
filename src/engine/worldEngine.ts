@@ -37,6 +37,10 @@ import {
   ehCacto,
   ehFunil,
   ehGeloQuebradico,
+  ehTnt,
+  ehTntAcesa,
+  ehTroncoArvore,
+  ehFolhaArvore,
   vetorFunil,
   tamanhoDaPilha,
   ehTocha,
@@ -913,6 +917,10 @@ export class BrasilWorldEngine {
   // gelo racha em 2 estagios e quebra; saiu de cima, recongela.
   private geloSobPes: { x: number; y: number; z: number; tempo: number } | null = null;
   private gelosRachados = new Map<string, number>();
+  // TNT acesa (19/12): pavio queimando ate explodir.
+  private tntsAcesas: { x: number; y: number; z: number; forte: boolean; resta: number; pisca: number }[] = [];
+  // Folhas sem tronco por perto somem aos poucos dropando muda.
+  private folhasCaindo = new Map<string, number>();
   // Agachar (botão no celular, C/Ctrl no PC, B no controle): anda devagar,
   // olho mais baixo, pose agachada e NÃO cai da borda — dá para ir até a
   // pontinha e colocar bloco do lado fazendo pontezinha, igual Minecraft.
@@ -11613,8 +11621,14 @@ export class BrasilWorldEngine {
         return;
       }
     }
-    // Árvore normal igual Minecraft: tronco quebra bloco por bloco,
-    // só sai o bloco quebrado e o resto fica (copa flutuando).
+    // Arvore inteira de uma vez (pedido do Gilberto 19/12, igual
+    // mod tree-feller): quebrou um tronco, todos os troncos
+    // conectados daquela arvore quebram juntos e dropam; as folhas
+    // depois somem sozinhas dropando mudas. Sem tombar igual vida
+    // real. Nos servidores (Bed Wars/One Block) nao vale.
+    if (ehTroncoArvore(prevId) && !this.servidor && this.derrubarArvore(x, y, z, prevId)) {
+      return;
+    }
     // Portal bonitinho: quebrar o miolo OU qualquer bloco da moldura
     // desmonta a estrutura inteira 4x5 e dropa 1 portal de volta.
     const parPortal: Record<number, number> = {
@@ -11964,18 +11978,8 @@ export class BrasilWorldEngine {
       // Folha quebrada dropa a muda DAQUELA arvore/bioma (Minecraft):
       // ipe amarelo/roxo pela cor da folha; folha verde pela arvore
       // tipica do bioma onde ela estava.
-      if ((prevId === BLOCK_IDS.LEAVES_GREEN || prevId === BLOCK_IDS.LEAVES_IPE_YELLOW ||
-           prevId === BLOCK_IDS.LEAVES_IPE_PURPLE) && Math.random() < 0.14) {
-        const biomaFolha = getBiomeAt(x, z);
-        const mudaDrop = prevId === BLOCK_IDS.LEAVES_IPE_YELLOW ? ITEM_IDS.MUDA_IPE_AMARELO
-          : prevId === BLOCK_IDS.LEAVES_IPE_PURPLE ? ITEM_IDS.MUDA_IPE_ROXO
-          : biomaFolha === 'praia' ? ITEM_IDS.MUDA_COQUEIRO
-          : biomaFolha === 'serra' ? ITEM_IDS.MUDA_ARAUCARIA
-          : biomaFolha === 'sertao' || biomaFolha === 'caatinga' ? ITEM_IDS.MUDA_UMBUZEIRO
-          : biomaFolha === 'cerrado' ? ITEM_IDS.MUDA_JATOBA
-          : biomaFolha === 'pantanal' ? ITEM_IDS.MUDA_MANGUEIRA
-          : ITEM_IDS.MUDA_PAU_BRASIL;
-        this.spawnDroppedItem(mudaDrop, 1, x + 0.5, y + 0.6, z + 0.5, 0.1, 0, 0.1, true);
+      if (ehFolhaArvore(prevId) && Math.random() < 0.14) {
+        this.spawnDroppedItem(this.mudaDaFolha(x, z, prevId), 1, x + 0.5, y + 0.6, z + 0.5, 0.1, 0, 0.1, true);
       }
       if ((prevId === BLOCK_IDS.LEAVES_GREEN || prevId === BLOCK_IDS.LEAVES_IPE_YELLOW ||
            prevId === BLOCK_IDS.LEAVES_IPE_PURPLE) && Math.random() < 0.08) {
@@ -12418,6 +12422,21 @@ export class BrasilWorldEngine {
       }
     }
     if (!this.targetBlock) return;
+    // Isqueiro na mao (principal ou esquerda) mirando numa TNT:
+    // acende o pavio. Sem TNT na mira, avisa como usar.
+    if (this.heldBlock === ITEM_IDS.ISQUEIRO || this.offhandItem === ITEM_IDS.ISQUEIRO) {
+      const { x, y, z } = this.targetBlock;
+      const alvo = this.getBlockAt(x, y, z);
+      this.handSwing = 1.0;
+      if (ehTntAcesa(alvo)) {
+        this.callbacks.onPlayerStatusMsg?.('🧨 Essa TNT já tá acesa! Corre!');
+      } else if (ehTnt(alvo)) {
+        this.acenderTnt(x, y, z, alvo === BLOCK_IDS.TNT_FORTE ? 4 : 3);
+      } else {
+        this.callbacks.onPlayerStatusMsg?.('🔥 Isqueiro: mira numa TNT Média ou Forte colocada e usa pra acender o pavio!');
+      }
+      return;
+    }
     // Pedido do Gilberto: NADA em cima da rocha-mae (bedrock do
     // fundo) - nem bloco, nem tocha, nem bau, nem cama. Mirando
     // nela (qualquer face) ou com a celula de destino bem em cima
@@ -15445,6 +15464,7 @@ export class BrasilWorldEngine {
       }
       // Gruta Gelada: gelo quebradico sob os pes (parado racha).
       if (!this.menuOpen) this.atualizarGeloQuebradico(dt);
+      this.atualizarTntEFolhas(dt);
       // Addon Sobrevivência no Oceano: sede + pescaria (sem addon, nada).
       if (!this.menuOpen) this.tickAddonOceano(dt);
       if (this.pescariaLendaria && this.pescariaAte > 0 && performance.now() >= this.pescariaAte) {
@@ -19951,6 +19971,241 @@ export class BrasilWorldEngine {
     this.camera.lookAt(eyeX, eyeY - 0.22, eyeZ);
   }
 
+
+
+  /** Muda que a folha dropa (da arvore/bioma dela, igual Minecraft). */
+  private mudaDaFolha(x: number, z: number, folhaId: number): number {
+    if (folhaId === BLOCK_IDS.LEAVES_IPE_YELLOW || folhaId === BLOCK_IDS.FOLHA_CEREJEIRA) return ITEM_IDS.MUDA_IPE_AMARELO;
+    if (folhaId === BLOCK_IDS.LEAVES_IPE_PURPLE) return ITEM_IDS.MUDA_IPE_ROXO;
+    if (folhaId === BLOCK_IDS.FOLHA_PINHEIRO) return ITEM_IDS.MUDA_ARAUCARIA;
+    if (folhaId === BLOCK_IDS.FOLHA_SECA) return ITEM_IDS.MUDA_UMBUZEIRO;
+    if (folhaId === BLOCK_IDS.FOLHA_MANGUE || folhaId === BLOCK_IDS.FOLHA_PANTANAL) return ITEM_IDS.MUDA_MANGUEIRA;
+    const bioma = getBiomeAt(x, z);
+    return bioma === 'praia' ? ITEM_IDS.MUDA_COQUEIRO
+      : bioma === 'serra' ? ITEM_IDS.MUDA_ARAUCARIA
+      : bioma === 'sertao' || bioma === 'caatinga' ? ITEM_IDS.MUDA_UMBUZEIRO
+      : bioma === 'cerrado' ? ITEM_IDS.MUDA_JATOBA
+      : bioma === 'pantanal' ? ITEM_IDS.MUDA_MANGUEIRA
+      : ITEM_IDS.MUDA_PAU_BRASIL;
+  }
+
+  /** Tree-feller (19/12): quebrou um tronco, a arvore inteira cai
+   *  junto (troncos conectados, teto de 120 pra nao travar o G9) e
+   *  dropa a madeira; folhas sem tronco somem dropando mudas.
+   *  Protecao: so derruba se tiver copa de folhas encostada e a
+   *  estrutura couber numa arvore (altura/largura limitadas) —
+   *  parede/pilar de tronco de casa nao quebra em cadeia. */
+  private derrubarArvore(x: number, y: number, z: number, prevId: number): boolean {
+    const visitados = new Set<string>([`${x},${y},${z}`]);
+    const fila: [number, number, number][] = [[x, y, z]];
+    const troncos: [number, number, number, number][] = [];
+    let minX = x, maxX = x, minY = y, maxY = y, minZ = z, maxZ = z;
+    let temCopa = false;
+    while (fila.length > 0) {
+      const [cx, cy, cz] = fila.pop()!;
+      const idAqui = cx === x && cy === y && cz === z ? prevId : this.getBlockAtSemGerar(cx, cy, cz);
+      troncos.push([cx, cy, cz, idAqui]);
+      if (troncos.length > 120) return false;
+      minX = Math.min(minX, cx); maxX = Math.max(maxX, cx);
+      minY = Math.min(minY, cy); maxY = Math.max(maxY, cy);
+      minZ = Math.min(minZ, cz); maxZ = Math.max(maxZ, cz);
+      if (maxY - minY > 26 || maxX - minX > 16 || maxZ - minZ > 16) return false;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+        if (!dx && !dy && !dz) continue;
+        const nx = cx + dx, ny = cy + dy, nz = cz + dz;
+        const viz = this.getBlockAtSemGerar(nx, ny, nz);
+        if (ehFolhaArvore(viz)) temCopa = true;
+        const chave = `${nx},${ny},${nz}`;
+        if (visitados.has(chave) || !ehTroncoArvore(viz)) continue;
+        visitados.add(chave);
+        fila.push([nx, ny, nz]);
+      }
+    }
+    if (!temCopa || troncos.length < 2) return false;
+    const drops = new Map<number, number>();
+    for (const [cx, cy, cz, id] of troncos) {
+      this.setBlockLocal(cx, cy, cz, BLOCK_IDS.AIR);
+      this.sendWs({ type: 'block:set', x: cx, y: cy, z: cz, blockId: BLOCK_IDS.AIR });
+      drops.set(id, (drops.get(id) ?? 0) + 1);
+    }
+    soundEngine.playBreak();
+    this.addExhaustion(0.02);
+    const ferramenta = getItemInfo(this.heldBlock);
+    if (ferramenta && ferramenta.kind === 'axe') this.gastarDurabilidade(this.heldBlock);
+    this.spawnBlockDebris(x, y, z, prevId, 16);
+    for (const [id, qtd] of drops) {
+      this.spawnDroppedItem(id, qtd, x + 0.5, y + 0.7, z + 0.5, 0.15, 1.8, 0.1, true);
+    }
+    // Coqueiro tambem dropa coco/muda igual antes.
+    if (prevId === BLOCK_IDS.LOG_PALM && Math.random() < 0.7) {
+      this.spawnDroppedItem(ITEM_IDS.COCO_VERDE, 1, x + 0.5, y + 0.9, z + 0.5, 0.2, 0, -0.1, true);
+      this.spawnDroppedItem(ITEM_IDS.MUDA_COQUEIRO, 1, x + 0.5, y + 1.1, z + 0.5, -0.1, 0, 0.1, true);
+    }
+    this.callbacks.onPlayerStatusMsg?.(`🪓 Árvore inteira derrubada! ${troncos.length} troncos — as folhas vão sumir e dropar mudas.`);
+    this.agendarQuedaFolhas(minX - 5, minY - 2, minZ - 5, maxX + 5, maxY + 5, maxZ + 5);
+    return true;
+  }
+
+  /** Marca folhas sem tronco alcancavel (distancia 4 pelas folhas,
+   *  igual Minecraft) pra sumirem aos poucos dropando mudas. */
+  private agendarQuedaFolhas(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+    const suportadas = new Set<string>();
+    const fila: [number, number, number, number][] = [];
+    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) for (let cz = z0; cz <= z1; cz++) {
+      if (ehTroncoArvore(this.getBlockAtSemGerar(cx, cy, cz))) fila.push([cx, cy, cz, 0]);
+    }
+    while (fila.length > 0) {
+      const [cx, cy, cz, dist] = fila.shift()!;
+      if (dist >= 4) continue;
+      for (const [dx, dy, dz] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]] as const) {
+        const nx = cx + dx, ny = cy + dy, nz = cz + dz;
+        const chave = `${nx},${ny},${nz}`;
+        if (suportadas.has(chave)) continue;
+        if (!ehFolhaArvore(this.getBlockAtSemGerar(nx, ny, nz))) continue;
+        suportadas.add(chave);
+        fila.push([nx, ny, nz, dist + 1]);
+      }
+    }
+    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) for (let cz = z0; cz <= z1; cz++) {
+      const chave = `${cx},${cy},${cz}`;
+      if (suportadas.has(chave) || this.folhasCaindo.has(chave)) continue;
+      if (ehFolhaArvore(this.getBlockAtSemGerar(cx, cy, cz))) {
+        this.folhasCaindo.set(chave, 0.4 + Math.random() * 3.2);
+      }
+    }
+  }
+
+  /** Acende o pavio da TNT (isqueiro ou explosao vizinha). */
+  private acenderTnt(x: number, y: number, z: number, pavioSegundos: number) {
+    const id = this.getBlockAtSemGerar(x, y, z);
+    if (!ehTnt(id) || ehTntAcesa(id)) return;
+    const forte = id === BLOCK_IDS.TNT_FORTE;
+    const acesa = forte ? BLOCK_IDS.TNT_FORTE_ACESA : BLOCK_IDS.TNT_MEDIA_ACESA;
+    this.setBlockLocal(x, y, z, acesa);
+    this.sendWs({ type: 'block:set', x, y, z, blockId: acesa });
+    this.tntsAcesas.push({ x, y, z, forte, resta: pavioSegundos, pisca: 0 });
+    soundEngine.playPlace();
+    this.callbacks.onPlayerStatusMsg?.(forte
+      ? '🧨 TNT FORTE ACESA! Corre, vai explodir grande!'
+      : '🧨 TNT Média acesa! Sai de perto!');
+  }
+
+  /** Explosao da TNT: destroi blocos em esfera (rocha-mae, agua,
+   *  lava, portal e bau aguentam), machuca jogador e mobs pela
+   *  distancia, acende TNT vizinha e dropa parte dos blocos. */
+  private explodirTnt(x: number, y: number, z: number, forte: boolean) {
+    const raio = forte ? 6.5 : 3.6;
+    const cx = x + 0.5, cy = y + 0.5, cz = z + 0.5;
+    this.setBlockLocal(x, y, z, BLOCK_IDS.AIR);
+    this.sendWs({ type: 'block:set', x, y, z, blockId: BLOCK_IDS.AIR });
+    soundEngine.playThunder();
+    this.spawnBlockDebris(x, y, z, forte ? BLOCK_IDS.TNT_FORTE : BLOCK_IDS.TNT_MEDIA, forte ? 42 : 26);
+    const cores = ['#f97316', '#facc15', '#ef4444', '#78716c', '#f8fafc'];
+    for (let i = 0; i < (forte ? 70 : 40); i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * raio * 0.55;
+      this.particulaQuadrada(
+        cx + Math.cos(a) * r, cy + Math.random() * 2.2, cz + Math.sin(a) * r,
+        cores[i % cores.length], 0.5 + Math.random() * 0.7,
+        Math.cos(a) * (2 + Math.random() * 4), 2 + Math.random() * 4,
+        Math.sin(a) * (2 + Math.random() * 4), 0.7 + Math.random() * 0.6, 3,
+      );
+    }
+    const rInt = Math.ceil(raio);
+    const drops = new Map<number, number>();
+    for (let bx = x - rInt; bx <= x + rInt; bx++)
+    for (let by = y - rInt; by <= y + rInt; by++)
+    for (let bz = z - rInt; bz <= z + rInt; bz++) {
+      const dist = Math.hypot(bx + 0.5 - cx, by + 0.5 - cy, bz + 0.5 - cz);
+      if (dist > raio || (bx === x && by === y && bz === z)) continue;
+      const id = this.getBlockAtSemGerar(bx, by, bz);
+      if (id === BLOCK_IDS.AIR || id === BLOCK_IDS.WATER || id === BLOCK_IDS.LAVA ||
+          id === BLOCK_IDS.ROCHA_MAE || id === BLOCK_IDS.CHEST || id === BLOCK_IDS.BED ||
+          id === BLOCK_IDS.BED_CABECEIRA || ehTntAcesa(id)) continue;
+      if (ehTnt(id)) { this.acenderTnt(bx, by, bz, 0.4 + Math.random() * 0.8); continue; }
+      // Borda da explosao falha as vezes (cratera irregular).
+      if (dist > raio - 1.2 && Math.random() < 0.45) continue;
+      this.setBlockLocal(bx, by, bz, BLOCK_IDS.AIR);
+      this.sendWs({ type: 'block:set', x: bx, y: by, z: bz, blockId: BLOCK_IDS.AIR });
+      if (!ehFolhaArvore(id) && Math.random() < 0.3) {
+        const dropId = BLOCK_MINING[id]?.dropItemId ?? id;
+        drops.set(dropId, (drops.get(dropId) ?? 0) + 1);
+      }
+    }
+    for (const [id, qtd] of drops) {
+      this.spawnDroppedItem(id, qtd, cx, cy + 0.4, cz,
+        (Math.random() - 0.5) * 2, 3.2, (Math.random() - 0.5) * 2, true);
+    }
+    // Dano no jogador pela distancia (criativo nao machuca).
+    const distJogador = Math.hypot(this.pos.x - cx, this.pos.y + 0.9 - cy, this.pos.z - cz);
+    const alcanceDano = raio * 2.1;
+    if (!this.creativeMode && distJogador < alcanceDano) {
+      const forca = 1 - distJogador / alcanceDano;
+      const dano = Math.max(1, Math.round((forte ? 34 : 18) * forca));
+      const hl = Math.max(0.001, Math.hypot(this.pos.x - cx, this.pos.z - cz));
+      this.vel.x += ((this.pos.x - cx) / hl) * (4 + 9 * forca);
+      this.vel.z += ((this.pos.z - cz) / hl) * (4 + 9 * forca);
+      this.vel.y = Math.max(this.vel.y, 3 + 6 * forca);
+      this.applyPlayerDamage(dano, forte ? '💥 A TNT Forte te pegou!' : '💥 A TNT te pegou!');
+    }
+    // Dano nos mobs noturnos perto.
+    for (const mob of [...this.mobs]) {
+      const distMob = Math.hypot(mob.x - cx, mob.y + 0.9 - cy, mob.z - cz);
+      if (distMob < alcanceDano) {
+        const danoMob = Math.max(2, Math.round((forte ? 40 : 22) * (1 - distMob / alcanceDano)));
+        mob.hp -= danoMob;
+        mob.vx += (mob.x - cx) * 0.8;
+        mob.vz += (mob.z - cz) * 0.8;
+        if (mob.hp <= 0) this.aplicarDanoMob(mob, 999, false, 4);
+      }
+    }
+    this.callbacks.onPlayerStatusMsg?.(forte ? '💥💥 BOOM! A TNT Forte explodiu!' : '💥 BOOM! A TNT Média explodiu!');
+    this.pushHudSnapshot(true);
+  }
+
+  /** Pavio da TNT (pisca branco, solta faisca) + folhas caindo. */
+  private atualizarTntEFolhas(dt: number) {
+    if (this.tntsAcesas.length > 0) {
+      const restantes: typeof this.tntsAcesas = [];
+      for (const tnt of this.tntsAcesas) {
+        const id = this.getBlockAtSemGerar(tnt.x, tnt.y, tnt.z);
+        if (!ehTntAcesa(id)) continue; // sumiu/quebrou: cancela
+        tnt.resta -= dt;
+        tnt.pisca -= dt;
+        if (tnt.pisca <= 0) {
+          tnt.pisca = 0.22;
+          this.particulaQuadrada(tnt.x + 0.5, tnt.y + 1.15, tnt.z + 0.5,
+            Math.random() < 0.5 ? '#facc15' : '#f97316', 0.35, 0, 1.1, 0, 0.32);
+          if (tnt.resta < 1.05) soundEngine.playUiClick();
+        }
+        if (tnt.resta <= 0) this.explodirTnt(tnt.x, tnt.y, tnt.z, tnt.forte);
+        else restantes.push(tnt);
+      }
+      this.tntsAcesas = restantes;
+    }
+    if (this.folhasCaindo.size > 0) {
+      let processadas = 0;
+      for (const [chave, resta] of [...this.folhasCaindo]) {
+        if (processadas >= 60) break;
+        processadas++;
+        const novo = resta - dt;
+        if (novo > 0) { this.folhasCaindo.set(chave, novo); continue; }
+        this.folhasCaindo.delete(chave);
+        const [fx, fy, fz] = chave.split(',').map(Number);
+        const id = this.getBlockAtSemGerar(fx, fy, fz);
+        if (!ehFolhaArvore(id)) continue;
+        this.setBlockLocal(fx, fy, fz, BLOCK_IDS.AIR);
+        this.sendWs({ type: 'block:set', x: fx, y: fy, z: fz, blockId: BLOCK_IDS.AIR });
+        this.spawnBlockDebris(fx, fy, fz, id, 4);
+        if (Math.random() < 0.14) {
+          this.spawnDroppedItem(this.mudaDaFolha(fx, fz, id), 1,
+            fx + 0.5, fy + 0.4, fz + 0.5, 0.1, 0.4, 0.1, true);
+        } else if (id === BLOCK_IDS.LEAVES_GREEN && Math.random() < 0.03) {
+          this.spawnDroppedItem(ITEM_IDS.MACA, 1, fx + 0.5, fy + 0.4, fz + 0.5, -0.1, 0.4, 0.1, true);
+        }
+      }
+    }
+  }
 
   /** Gelo quebradico da Gruta Gelada: ficar PARADO em cima faz o
    *  gelo rachar (estagio 1 ~0,9 s, estagio 2 ~1,8 s com aviso) e

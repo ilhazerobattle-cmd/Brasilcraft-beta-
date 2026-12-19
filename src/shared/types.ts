@@ -278,7 +278,38 @@ export const BLOCK_IDS = {
   GELO_RACHADO_1: 684,
   GELO_RACHADO_2: 685,
   CRISTAL_GELO_BLOCO: 686,
+  // TNT media e forte (19/12): blocos explosivos acendidos com o
+  // isqueiro; as versoes ACESA sao o pavio queimando (pisca e explode).
+  TNT_MEDIA: 688,
+  TNT_FORTE: 689,
+  TNT_MEDIA_ACESA: 690,
+  TNT_FORTE_ACESA: 691,
 } as const;
+
+/** TNT colocada (media ou forte, acesa ou nao)? */
+export function ehTnt(id: number): boolean {
+  return id >= BLOCK_IDS.TNT_MEDIA && id <= BLOCK_IDS.TNT_FORTE_ACESA;
+}
+/** TNT com o pavio queimando? */
+export function ehTntAcesa(id: number): boolean {
+  return id === BLOCK_IDS.TNT_MEDIA_ACESA || id === BLOCK_IDS.TNT_FORTE_ACESA;
+}
+/** Tronco de arvore natural (quebrar um derruba a arvore inteira)? */
+export function ehTroncoArvore(id: number): boolean {
+  return id === BLOCK_IDS.LOG_PAU_BRASIL || id === BLOCK_IDS.LOG_PALM ||
+    id === BLOCK_IDS.LOG_CARVALHO_ESCURO || id === BLOCK_IDS.LOG_BETULA ||
+    id === BLOCK_IDS.LOG_CEREJEIRA || id === BLOCK_IDS.LOG_MANGUE ||
+    id === BLOCK_IDS.LOG_PINHEIRO || id === BLOCK_IDS.LOG_PANTANAL;
+}
+/** Folha de arvore (some sozinha sem tronco por perto, dropa muda)? */
+export function ehFolhaArvore(id: number): boolean {
+  return id === BLOCK_IDS.LEAVES_GREEN || id === BLOCK_IDS.LEAVES_IPE_YELLOW ||
+    id === BLOCK_IDS.LEAVES_IPE_PURPLE || id === BLOCK_IDS.FOLHA_SECA ||
+    id === BLOCK_IDS.FOLHA_CARVALHO_ESCURO || id === BLOCK_IDS.FOLHA_BETULA ||
+    id === BLOCK_IDS.FOLHA_CEREJEIRA || id === BLOCK_IDS.FOLHA_SELVA ||
+    id === BLOCK_IDS.FOLHA_MANGUE || id === BLOCK_IDS.FOLHA_PINHEIRO ||
+    id === BLOCK_IDS.FOLHA_PANTANAL;
+}
 
 /** Gelo da Gruta Gelada (inteiro ou rachado)? */
 export function ehGeloQuebradico(id: number): boolean {
@@ -2542,6 +2573,9 @@ for (const id of [BLOCK_IDS.GELO_QUEBRADICO, BLOCK_IDS.GELO_RACHADO_1, BLOCK_IDS
   BLOCK_MINING[id] = { hardness: 0.5, preferredTool: 'pickaxe', minPickaxeTier: 0, dropItemId: BLOCK_IDS.GELO_QUEBRADICO };
 }
 BLOCK_MINING[BLOCK_IDS.CRISTAL_GELO_BLOCO] = { hardness: 0.9, preferredTool: 'pickaxe', minPickaxeTier: 0, dropItemId: ITEM_IDS.CRISTAL_GELO };
+// TNT quebra na mao e volta pra mochila (acesa nao quebra: ja vai explodir).
+BLOCK_MINING[BLOCK_IDS.TNT_MEDIA] = { hardness: 0.25, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.TNT_MEDIA };
+BLOCK_MINING[BLOCK_IDS.TNT_FORTE] = { hardness: 0.25, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.TNT_FORTE };
 BLOCK_MINING[BLOCK_IDS.GRAMA_FLORIDA] = { hardness: 0.55, preferredTool: 'shovel', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.ARENITO] = { hardness: 0.9, preferredTool: 'pickaxe', minPickaxeTier: 0 };
 BLOCK_MINING[BLOCK_IDS.TERRA_RACHADA] = { hardness: 0.55, preferredTool: 'shovel', minPickaxeTier: 0 };
@@ -3295,6 +3329,10 @@ for (const crop of CROPS) {
     [BLOCK_IDS.GELO_RACHADO_1, 'Gelo Rachado', true, true, '#a5d8f5', '#0284c7'],
     [BLOCK_IDS.GELO_RACHADO_2, 'Gelo Quase Quebrando', true, true, '#93c5fd', '#1d4ed8'],
     [BLOCK_IDS.CRISTAL_GELO_BLOCO, 'Cristal de Gelo', true, true, '#cffafe', '#0891b2'],
+    [BLOCK_IDS.TNT_MEDIA, 'TNT Média', false, true, '#dc2626', '#f8fafc'],
+    [BLOCK_IDS.TNT_FORTE, 'TNT Forte', false, true, '#7f1d1d', '#facc15'],
+    [BLOCK_IDS.TNT_MEDIA_ACESA, 'TNT Média Acesa', false, true, '#f8fafc', '#dc2626'],
+    [BLOCK_IDS.TNT_FORTE_ACESA, 'TNT Forte Acesa', false, true, '#fef08a', '#7f1d1d'],
   ];
   for (const [id, name, transparent, solid, previewColor, accentColor] of novos) {
     BLOCK_DEFS[id] = {
@@ -3566,6 +3604,8 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.BLOCO_CRISTAL_PANTANAL,
   BLOCK_IDS.GELO_QUEBRADICO,
   BLOCK_IDS.CRISTAL_GELO_BLOCO,
+  BLOCK_IDS.TNT_MEDIA,
+  BLOCK_IDS.TNT_FORTE,
 ];
 
 export type WeatherKind = 'sol' | 'chuva' | 'tempestade';

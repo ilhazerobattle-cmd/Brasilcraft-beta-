@@ -1604,13 +1604,37 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-isqueiro',
     name: 'Isqueiro',
-    description: 'Ferro e carvão fazem um isqueiro para acender fogueira e lampião.',
+    description: 'Ferro e carvão fazem um isqueiro para acender fogueira, lampião e TNT (mira na TNT e usa).',
     category: 'equipamentos',
     ingredients: [
       { blockId: ITEM_IDS.IRON_INGOT, count: 1 },
       { blockId: ITEM_IDS.COAL, count: 1 },
     ],
     outputBlockId: ITEM_IDS.ISQUEIRO,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-tnt-media',
+    name: 'TNT Média',
+    description: 'Pólvora e areia fazem a TNT Média. Coloca no chão e acende com o isqueiro: pavio de 3 segundos e BOOM!',
+    category: 'especiais',
+    ingredients: [
+      { blockId: ITEM_IDS.POLVORA, count: 4 },
+      { blockId: BLOCK_IDS.SAND, count: 5 },
+    ],
+    outputBlockId: BLOCK_IDS.TNT_MEDIA,
+    outputCount: 1,
+  },
+  {
+    id: 'rec-tnt-forte',
+    name: 'TNT Forte',
+    description: 'Quatro TNT Médias com pólvora viram a TNT Forte: explosão bem maior. Acende com o isqueiro e corre!',
+    category: 'especiais',
+    ingredients: [
+      { blockId: BLOCK_IDS.TNT_MEDIA, count: 4 },
+      { blockId: ITEM_IDS.POLVORA, count: 4 },
+    ],
+    outputBlockId: BLOCK_IDS.TNT_FORTE,
     outputCount: 1,
   },
   {

@@ -234,6 +234,9 @@ export const TILE_INDEX = {
   // Gruta Gelada: gelo inteiro, 2 estagios de rachadura e cristal.
   GELO_QUEBRADICO: 210, GELO_RACHADO_1: 211, GELO_RACHADO_2: 212,
   CRISTAL_GELO: 213,
+  // TNT media/forte: lado com faixa, topo com pavio, acesa piscando.
+  TNT_MEDIA_LADO: 214, TNT_MEDIA_TOPO: 215, TNT_FORTE_LADO: 216,
+  TNT_FORTE_TOPO: 217, TNT_ACESA_LADO: 218, TNT_ACESA_TOPO: 219,
 } as const;
 
 export const TELHADO_TILES = {
@@ -300,6 +303,11 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
   if (blockId === BLOCK_IDS.GELO_RACHADO_1) return TILE_INDEX.GELO_RACHADO_1;
   if (blockId === BLOCK_IDS.GELO_RACHADO_2) return TILE_INDEX.GELO_RACHADO_2;
   if (blockId === BLOCK_IDS.CRISTAL_GELO_BLOCO) return TILE_INDEX.CRISTAL_GELO;
+  if (blockId === BLOCK_IDS.TNT_MEDIA) return faceDir === 'side' ? TILE_INDEX.TNT_MEDIA_LADO : TILE_INDEX.TNT_MEDIA_TOPO;
+  if (blockId === BLOCK_IDS.TNT_FORTE) return faceDir === 'side' ? TILE_INDEX.TNT_FORTE_LADO : TILE_INDEX.TNT_FORTE_TOPO;
+  if (blockId === BLOCK_IDS.TNT_MEDIA_ACESA || blockId === BLOCK_IDS.TNT_FORTE_ACESA) {
+    return faceDir === 'side' ? TILE_INDEX.TNT_ACESA_LADO : TILE_INDEX.TNT_ACESA_TOPO;
+  }
   if (ehPistao(blockId) || ehCabecaPistao(blockId)) {
     const grudento = infoPistao(blockId)?.grudento ??
       blockId >= BLOCK_IDS.CABECA_PISTAO_GRUDENTO_N;
@@ -2513,6 +2521,44 @@ export function createWorldMaterials(
     const r = noiseByte(x, y, 449);
     return r > 0.6 ? '#e2e8f0' : '#cbd5e1';
   });
+  // TNT (19/12): caixa vermelha com faixa branca escrita TNT no
+  // meio (media) / faixa amarela e vermelho escuro (forte, mais
+  // perigosa); topo com pavio no centro. Acesa = branca piscando.
+  const letraTnt = (x: number, y: number) => {
+    // Letras T N T em pixel 3x5 dentro da faixa (y 6..10).
+    if (y < 6 || y > 10) return false;
+    const ly = y - 6;
+    const letra = (lx: number, tipo: number) => {
+      if (lx < 0 || lx > 2) return false;
+      if (tipo === 0) return ly === 0 || lx === 1; // T
+      return lx === 0 || lx === 2 || (ly >= 1 && ly <= 3 && lx === 1); // N
+    };
+    return letra(x - 1, 0) || letra(x - 6, 1) || letra(x - 11, 0);
+  };
+  const tntLado = (forte: boolean, acesa: boolean) => (x: number, y: number) => {
+    if (acesa && (x + y) % 2 === 0) return '#f8fafc';
+    if (y >= 5 && y <= 11) {
+      if (letraTnt(x, y)) return forte ? '#7f1d1d' : '#111827';
+      return forte ? '#facc15' : '#f8fafc';
+    }
+    const r = noiseByte(x, y, forte ? 461 : 460);
+    if (forte) return r > 0.7 ? '#991b1b' : '#7f1d1d';
+    return r > 0.7 ? '#ef4444' : '#dc2626';
+  };
+  const tntTopo = (forte: boolean, acesa: boolean) => (x: number, y: number) => {
+    const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+    if (d <= 1.5) return acesa ? '#fde047' : '#1f2937'; // pavio
+    if (d > 6.5) return forte ? '#450a0a' : '#991b1b';
+    const r = noiseByte(x, y, forte ? 463 : 462);
+    if (acesa && r > 0.5) return '#f8fafc';
+    return forte ? (r > 0.6 ? '#991b1b' : '#7f1d1d') : (r > 0.6 ? '#ef4444' : '#dc2626');
+  };
+  drawTile(ctx, TILE_INDEX.TNT_MEDIA_LADO, tntLado(false, false));
+  drawTile(ctx, TILE_INDEX.TNT_MEDIA_TOPO, tntTopo(false, false));
+  drawTile(ctx, TILE_INDEX.TNT_FORTE_LADO, tntLado(true, false));
+  drawTile(ctx, TILE_INDEX.TNT_FORTE_TOPO, tntTopo(true, false));
+  drawTile(ctx, TILE_INDEX.TNT_ACESA_LADO, tntLado(false, true));
+  drawTile(ctx, TILE_INDEX.TNT_ACESA_TOPO, tntTopo(false, true));
   drawTile(ctx, TILE_INDEX.GRAMA_FLORIDA_LADO, (x, y) => {
     if (y <= 3) return noiseByte(x, y, 437) > 0.85 ? '#f472b6' : '#63b845';
     if (y === 4 && noiseByte(x, y, 438) > 0.5) return '#63b845';
