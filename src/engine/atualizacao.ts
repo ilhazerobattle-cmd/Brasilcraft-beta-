@@ -19,8 +19,8 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121287;
-export const VERSAO_ATUAL_MARCA = 'offline-online · 19/12';
+export const VERSAO_ATUAL_CODIGO = 2026121288;
+export const VERSAO_ATUAL_MARCA = 'servidor-novo · 19/12';
 
 // Codigo REAL instalado, lido do Android pela ponte. Na quebrar-de-vez
 // a constante ficou 2026121231 com o APK/json em 2026121232: o jogo
@@ -44,7 +44,7 @@ export function codigoInstalado(): number {
 // Gilberto e depois no repositorio. Vale a maior versao que
 // responder (o servidor pode estar acordando ou um deploy atras).
 const URLS_VERSAO = [
-  'https://brasilcraft-beta.onrender.com/atualizacao.json',
+  'https://brasilcraft-servidor.onrender.com/atualizacao.json',
   'https://raw.githubusercontent.com/ilhazerobattle-cmd/Brasilcraft-beta-/main/atualizacao.json',
 ];
 // Artefato do Actions pelo nightly.link (zip com o APK dentro; a

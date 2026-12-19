@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "offline-online · 19/12",
-  "novidades": "MODO OFFLINE + MODO ONLINE (19/12)\n\n• No lobby agora tem dois botões grandes: Jogar Offline e Jogar Online.\n• Offline: joga sem internet, no teu mundo salvo no celular, sem servidor e sem login online. Sobrevivência e criativo do mesmo jeito, salva local.\n• Online: do mesmo jeito de sempre, com amigos.\n• Sem internet e tocar em Online: o jogo avisa e oferece o Offline, sem travar.\n• Mantido: isqueiro, TNT média e forte, árvore inteira, folhas com mudas, botão Atualizar APK manual e sem live do TikTok.\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'offline-online · 19/12' em Configurações.",
-  "versionCode": 2026121287,
-  "versionName": "offline-online"
+  "marca": "servidor-novo · 19/12",
+  "novidades": "SERVIDOR NOVO (19/12)\n\n• O jogo agora conecta no servidor novo: brasilcraft-servidor.onrender.com (o antigo foi suspenso no Render).\n• Online volta com amigos; os nicks registram de novo no servidor novo.\n• Mantido: modo Offline + Online, isqueiro, TNT média e forte, árvore inteira, folhas com mudas, Atualizar APK manual e sem live do TikTok.\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'servidor-novo · 19/12' em Configurações.",
+  "versionCode": 2026121288,
+  "versionName": "servidor-novo"
 }

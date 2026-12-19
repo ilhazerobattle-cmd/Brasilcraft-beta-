@@ -9,7 +9,7 @@
 // YouTube nao tem presente'), sem mob inventado.
 //
 // A chave do YouTube NUNCA fica no jogo: quem consulta o YouTube e
-// o servidor do Brasilcraft (brasilcraft-beta.onrender.com), com a
+// o servidor do Brasilcraft (brasilcraft-servidor.onrender.com), com a
 // chave guardada na variavel YOUTUBE_API_KEY do Render. O jogo so
 // pergunta os eventos prontos pro servidor, de tempos em tempos.
 

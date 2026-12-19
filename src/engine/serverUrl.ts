@@ -2,7 +2,7 @@
 // Usado pelo mundo online e pela sala (lobby), que ficam no mesmo servidor.
 
 // Link oficial do servidor do Gilberto, embutido nos DOIS APKs (PC e mobile).
-export const LINK_SERVIDOR = 'https://brasilcraft-beta.onrender.com';
+export const LINK_SERVIDOR = 'https://brasilcraft-servidor.onrender.com';
 
 // Sabor do APK: 'pc' (emulador MSI 5, nasce mobilador/teclado+mouse) ou
 // 'mobile' (celular, nasce toque manual). Definido no build via
