@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { LogOut, Play, Plus, QrCode, Settings, Shirt, Store, User, Users } from 'lucide-react';
+import { Globe, HardDrive, LogOut, Plus, QrCode, Settings, Shirt, Store, User, Users } from 'lucide-react';
 import { SkinPreview } from './SkinPreview.tsx';
 import { soundEngine } from '../engine/audio.ts';
 import { PAISAGEM_LOBBY as paisagemLobby } from '../assets/lobbyPaisagem.ts';
@@ -48,7 +48,9 @@ interface LobbyNovoProps {
   atualizacaoDisponivel: boolean;
   marcaAtualizacao?: string;
   onAtualizarApk?: () => void;
-  onJogar: () => void;
+  onJogarOffline: () => void;
+  onJogarOnline: () => void;
+  semRede?: boolean;
   onConfiguracao: () => void;
   onSair: () => void;
   onSkin: () => void;
@@ -119,6 +121,7 @@ function CenaLobby() {
 }
 
 export function LobbyNovo(props: LobbyNovoProps) {
+  const [avisoSemInternet, setAvisoSemInternet] = useState(false);
   const [onlineRede, setOnlineRede] = useState(
     () => typeof navigator === 'undefined' || navigator.onLine,
   );
@@ -249,10 +252,39 @@ export function LobbyNovo(props: LobbyNovoProps) {
         )}
 
         <div className="mt-[10px] flex w-[330px] flex-col gap-[6px]">
-          <button {...toqueImediato(props.onJogar)} className={botaoJogar}>
-            <Play className="h-[24px] w-[24px] fill-white text-white drop-shadow" />
-            Jogar
-          </button>
+          {/* OFFLINE x ONLINE (19/12): escolha clara logo no lobby.
+              Offline joga sem internet no mundo salvo; online e o
+              multiplayer de sempre. Sem internet, tocar em Online
+              avisa e oferece o Offline em vez de travar. */}
+          <div className="flex gap-[6px]">
+            <button {...toqueImediato(props.onJogarOffline)} className={`${botaoJogar} flex-1 whitespace-nowrap !gap-[6px] !px-[4px] !text-[15px]`}>
+              <HardDrive className="h-[18px] w-[18px] shrink-0 drop-shadow" />
+              Jogar Offline
+            </button>
+            <button
+              {...toqueImediato(() => {
+                if (props.semRede || !onlineRede) { setAvisoSemInternet(true); return; }
+                props.onJogarOnline();
+              })}
+              className={`${botaoBase} flex-1 whitespace-nowrap !gap-[6px] !px-[4px] !text-[15px] bg-gradient-to-b from-[#38bdf8] via-[#0284c7] to-[#075985] [text-shadow:2px_2px_0_#082f49] shadow-[inset_3px_3px_0_rgba(255,255,255,0.45),inset_-4px_-5px_0_rgba(0,0,0,0.35),0_6px_18px_rgba(2,132,199,0.45)]`}
+            >
+              <Globe className="h-[18px] w-[18px] shrink-0 drop-shadow" />
+              Jogar Online
+            </button>
+          </div>
+          {avisoSemInternet && (
+            <div className="pointer-events-auto flex items-center gap-[8px] rounded-md border-2 border-amber-300 bg-amber-700/95 px-[10px] py-[7px] shadow">
+              <span className="flex-1 text-[13px] font-black leading-tight text-white">
+                📴 Sem internet agora. Joga no Offline, no teu mundo salvo!
+              </span>
+              <button
+                {...toqueImediato(props.onJogarOffline)}
+                className="shrink-0 rounded-md border-2 border-black/70 bg-gradient-to-b from-[#22c55e] to-[#15803d] px-[10px] py-[7px] text-[13px] font-black uppercase text-white shadow active:translate-y-[2px]"
+              >
+                Jogar Offline
+              </button>
+            </div>
+          )}
           <button {...toqueImediato(props.onConfiguracao)} className={botaoPedra}>
             <Settings className="h-[22px] w-[22px] text-[#e5e7eb]" />
             Configuração

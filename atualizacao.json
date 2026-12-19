@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "sem-live-tiktok-atualizar-apk · 19/12",
-  "novidades": "SEM LIVE TIKTOK + BOTÃO ATUALIZAR APK (19/12)\n\n• Tirei o sistema de live interativa do TikTok do jogo, como tu pediu — sem risco de ban por isso.\n• Igual ao Universo Chat: ao abrir/reiniciar o jogo, se tiver versão nova, aparece no lobby o aviso com botão 'Atualizar APK' — tu toca e baixa/instala por cima. Nunca atualiza sozinho nem fecha o jogo.\n• Mantido: isqueiro, TNT média e forte, árvore inteira quebrando junto, folhas sumindo com mudas, gruta gelada e atualização manual.\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'sem-live-tiktok-atualizar-apk · 19/12' em Configurações.",
-  "versionCode": 2026121286,
-  "versionName": "sem-live-tiktok-atualizar-apk"
+  "marca": "offline-online · 19/12",
+  "novidades": "MODO OFFLINE + MODO ONLINE (19/12)\n\n• No lobby agora tem dois botões grandes: Jogar Offline e Jogar Online.\n• Offline: joga sem internet, no teu mundo salvo no celular, sem servidor e sem login online. Sobrevivência e criativo do mesmo jeito, salva local.\n• Online: do mesmo jeito de sempre, com amigos.\n• Sem internet e tocar em Online: o jogo avisa e oferece o Offline, sem travar.\n• Mantido: isqueiro, TNT média e forte, árvore inteira, folhas com mudas, botão Atualizar APK manual e sem live do TikTok.\n\n⚠️ Instala POR CIMA do BrasilCraft que já tem (não desinstala, senão apaga o mundo salvo). Confere a marca 'offline-online · 19/12' em Configurações.",
+  "versionCode": 2026121287,
+  "versionName": "offline-online"
 }

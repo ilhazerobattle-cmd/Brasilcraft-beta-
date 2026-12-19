@@ -2620,6 +2620,12 @@ export default function App() {
   // como mundos separados (save/inventario proprios), sem tocar no
   // mundo normal dele.
   const enterServidor = useCallback((modo: 'bedwars' | 'oneblock') => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setPlayMode('offline');
+      setLobbyView('worlds');
+      showToast('📴 Sem internet agora. Bed Wars e One Block são online — joga no Offline, no teu mundo salvo!');
+      return;
+    }
     // ONLINE de verdade no servidor dele: sala Bed Wars / One Block
     // com jogadores reais (bot completa vaga). Se o servidor cair,
     // o jogo segue local com bots e reconecta sozinho.
@@ -6227,7 +6233,18 @@ export default function App() {
           atualizacaoDisponivel={estadoAtualizacao.tipo === 'nova'}
           marcaAtualizacao={estadoAtualizacao.tipo === 'nova' ? estadoAtualizacao.info.marca : undefined}
           onAtualizarApk={() => atualizarAgora()}
-          onJogar={() => setLobbyView('worlds')}
+          semRede={semRede}
+          onJogarOffline={() => { setPlayMode('offline'); setLobbyView('worlds'); }}
+          onJogarOnline={() => {
+            if (semRede) {
+              setPlayMode('offline');
+              showToast('📴 Sem internet agora. Joga no Offline, no teu mundo salvo!');
+              setLobbyView('worlds');
+              return;
+            }
+            setPlayMode('online');
+            setLobbyView('worlds');
+          }}
           onConfiguracao={() => setLobbyView('settings')}
           onSair={sairDoJogo}
           onSkin={() => setLobbyView('skin')}
@@ -6454,6 +6471,11 @@ export default function App() {
             <div className="flex-1 overflow-y-auto p-3.5 sm:p-5">
               {lobbyView === 'worlds' && (
                 <div className="space-y-4">
+                  {semRede && (
+                    <div className="rounded-xl border border-amber-400/50 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200">
+                      📴 Sem internet agora — o modo Online volta quando a internet voltar. Toca em <b>Jogar Offline</b> e entra no teu mundo salvo, sem servidor e sem login.
+                    </div>
+                  )}
                   {/* Offline vs Online Selector */}
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -6468,12 +6490,11 @@ export default function App() {
                       <span>Jogar Offline</span>
                     </button>
                     <button
-                      onClick={() => { if (!semRede) setPlayMode('online'); }}
-                      disabled={semRede}
+                      onClick={() => { if (semRede) { setPlayMode('offline'); showToast('📴 Sem internet agora. Joga no Offline, no teu mundo salvo!'); } else setPlayMode('online'); }}
                       title={semRede ? 'Sem internet: jogue offline' : undefined}
                       className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-bold transition-colors sm:text-sm ${
                         semRede
-                          ? 'cursor-not-allowed border-white/5 bg-slate-950 text-slate-500 opacity-60'
+                          ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
                           : playMode === 'online'
                             ? 'border-sky-400 bg-sky-600/25 text-white'
                             : 'border-white/10 bg-slate-950 text-slate-300'
@@ -6622,7 +6643,7 @@ export default function App() {
                           </div>
                           <div className="flex items-center gap-1.5">
                             <button
-                              onClick={() => enterWorld(w)}
+                              onClick={() => enterWorld(semRede && w.mode === 'online' ? { ...w, mode: 'offline' } : w)}
                               className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
                             >
                               Jogar
