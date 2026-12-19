@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "hud-novo-mao-picareta · 19/12",
-  "novidades": "HUD NOVO + MÃO + PICARETA (19/12)\n\n• HUD igual ao print: Loja, Missões, Amigos e Config. + minimapa no topo direito; corações com barra vermelha e energia (raios) com barra azul; hotbar escura 8 slots + ... (inventário); analógico azul e botões circulares de pular/quebrar.\n• Corrigida a mão batendo sozinha em 2ª e 3ª pessoa: agora o braço só bate ao quebrar/atacar de verdade.\n• Animação de picareta igual Minecraft: balança de lado ao quebrar, em 1ª pessoa e vista de fora.\n• Conjuntos novos de armadura/equipamento: Couro, Esmeralda, Ametista, Rubi Negro, Sombrio, Gelo, Real Azul & Ouro e Demônio (capacete/peitoral/calça/bota + espada/picareta/machado/pá/arco), texturas pixel brilhantes no inventário e no personagem equipado.\n• Física leve no Android: fragmentos pequenos com limite por gráfico (baixo 36 · médio 72 · alto 120), reaproveitados (pool), sem física longe e sumindo rápido; árvore inteira quebra fatiada sem travar.\n• Mantido: Offline + Online, servidor novo, isqueiro, TNT, árvore inteira, Atualizar APK manual, sem TikTok.\n\n⚠️ Instala POR CIMA (não desinstala, senão apaga o mundo). Confere a marca em Configurações.",
-  "versionCode": 2026121289,
-  "versionName": "hud-novo-mao-picareta"
+  "marca": "hud-maior · 19/12",
+  "novidades": "HUD MAIOR (19/12)\n\n• HUD um pouco maior e fácil de tocar: botões Loja, Missões, Amigos e Config. maiores, minimapa maior, corações e energia maiores, hotbar maior, analógico e botões circulares de quebrar/pular maiores — sem tampar a tela.\n• Mantido tudo da anterior: HUD novo, mão corrigida em 2ª/3ª pessoa, picareta de lado igual Minecraft, conjuntos de armadura/equipamento, física leve, Offline + Online, servidor novo, isqueiro, TNT, árvore inteira, Atualizar APK manual, sem TikTok.\n\n⚠️ Instala POR CIMA (não desinstala, senão apaga o mundo). Confere a marca em Configurações.",
+  "versionCode": 2026121290,
+  "versionName": "hud-maior"
 }

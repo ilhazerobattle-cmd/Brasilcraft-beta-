@@ -5250,9 +5250,9 @@ export default function App() {
                 { rotulo: 'Config.', Icone: Settings, cor: 'text-slate-200', acao: () => openMenuTab('configuracoes') },
               ] as const).map(({ rotulo, Icone, cor, acao }) => (
                 <button key={rotulo} onClick={acao} aria-label={rotulo} data-hud-novo={rotulo}
-                  className="relative flex w-11 flex-col items-center gap-0.5 rounded-xl border-2 border-sky-400/80 bg-slate-950/85 px-0.5 py-1 shadow-[0_0_10px_rgba(56,189,248,0.45)] active:scale-95 sm:w-14">
-                  <Icone className={`h-5 w-5 ${cor}`} />
-                  <span className="text-[9px] font-extrabold leading-none text-white sm:text-[10px]">{rotulo}</span>
+                  className="relative flex w-[54px] flex-col items-center gap-0.5 rounded-xl border-2 border-sky-400/80 bg-slate-950/85 px-0.5 py-1.5 shadow-[0_0_10px_rgba(56,189,248,0.45)] active:scale-95 sm:w-[68px]">
+                  <Icone className={`h-6 w-6 sm:h-7 sm:w-7 ${cor}`} />
+                  <span className="text-[11px] font-extrabold leading-none text-white sm:text-[12px]">{rotulo}</span>
                   {rotulo === 'Config.' && estadoAtualizacao.tipo === 'nova' && (
                     <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-black bg-emerald-400" aria-label="Atualização disponível" />
                   )}
@@ -5261,7 +5261,7 @@ export default function App() {
               <div data-minimapa="1" className="pointer-events-auto">
                 <Minimap playerX={hud.x} playerZ={hud.z} playerYaw={hud.yaw} players={hud.players}
                   vehicles={hud.vehicles} localPlayerId={localPlayerId} collectedTrophies={hud.collectedTrophies}
-                  tamanho={showTouchHud ? 72 : 110} onClick={() => setMapaAberto(true)} />
+                  tamanho={showTouchHud ? 90 : 132} onClick={() => setMapaAberto(true)} />
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
@@ -5986,7 +5986,7 @@ export default function App() {
           ) : (
             <div className="flex flex-col items-center gap-1">
               {/* Survival Hearts, Armor Defense, Shield Guard, Hunger & Underwater Oxygen */}
-              <div className="pointer-events-none flex w-[min(94vw,284px)] flex-nowrap items-center gap-1 px-0.5 lg:w-[320px]">
+              <div className="pointer-events-none flex w-[min(96vw,348px)] flex-nowrap items-center gap-1 px-0.5 lg:w-[388px]">
                 {/* Criativo sem coracoes, igual Minecraft (fome, oxigenio
                     e XP ja sumiam; escudo fica porque e botao do menu). */}
                 {!creativeMode && (
@@ -5996,12 +5996,12 @@ export default function App() {
                     const filled = idx < heartsCount;
                     return (
                       <Heart key={idx}
-                        className={`h-3 w-3 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)] lg:h-3.5 lg:w-3.5 ${
+                        className={`h-4 w-4 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)] lg:h-[18px] lg:w-[18px] ${
                           filled ? 'fill-rose-500 text-rose-300' : 'fill-slate-800 text-slate-600'}`} />
                     );
                   })}
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full border border-black/70 bg-slate-900/90">
+                  <div className="h-2 overflow-hidden rounded-full border border-black/70 bg-slate-900/90">
                     <div className="h-full rounded-full bg-gradient-to-r from-red-600 to-rose-400 transition-[width] duration-300"
                       style={{ width: `${Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100))}%` }} />
                   </div>
@@ -6019,7 +6019,7 @@ export default function App() {
                       return (
                         <span
                           key={idx}
-                          className={`relative inline-block h-[9px] w-[9px] lg:h-[11px] lg:w-[11px] ${treme ? 'fome-treme' : ''}`}
+                          className={`relative inline-block h-[13px] w-[13px] lg:h-[15px] lg:w-[15px] ${treme ? 'fome-treme' : ''}`}
                           style={treme ? { animationDelay: `${idx * 0.05}s` } : undefined}
                         >
                           <Zap className="absolute inset-0 h-full w-full fill-slate-800 text-slate-600" />
@@ -6028,14 +6028,14 @@ export default function App() {
                               className="absolute inset-y-0 left-0 overflow-hidden"
                               style={{ width: `${fracao * 100}%` }}
                             >
-                              <Zap className="h-3 w-3 fill-cyan-300 text-cyan-200" />
+                              <Zap className="h-[13px] w-[13px] fill-cyan-300 text-cyan-200 lg:h-[15px] lg:w-[15px]" />
                             </span>
                           )}
                         </span>
                       );
                     })}
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full border border-black/70 bg-slate-900/90">
+                  <div className="h-2 overflow-hidden rounded-full border border-black/70 bg-slate-900/90">
                     <div className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-[width] duration-300"
                       style={{ width: `${Math.max(0, Math.min(100, (hud.hunger / hud.maxHunger) * 100))}%` }} />
                   </div>
@@ -6107,11 +6107,11 @@ export default function App() {
 
               {/* Barra de XP verde + nivel, igual Minecraft */}
               {!creativeMode && (
-                <div className="pointer-events-none flex w-[min(94vw,284px)] items-center gap-1.5 lg:w-[320px]" title={`Nível ${xpJogador.nivel} · XP ${xpJogador.xp}/${xpProximoNivel(xpJogador.nivel)}`}>
-                  <span className="rounded bg-slate-950/80 px-1 text-[11px] font-extrabold text-lime-300" style={{ textShadow: '1px 1px 0 rgba(0,0,0,0.9)' }}>
+                <div className="pointer-events-none flex w-[min(96vw,348px)] items-center gap-1.5 lg:w-[388px]" title={`Nível ${xpJogador.nivel} · XP ${xpJogador.xp}/${xpProximoNivel(xpJogador.nivel)}`}>
+                  <span className="rounded bg-slate-950/80 px-1.5 text-[13px] font-extrabold text-lime-300" style={{ textShadow: '1px 1px 0 rgba(0,0,0,0.9)' }}>
                     {xpJogador.nivel}
                   </span>
-                  <div className="h-1 flex-1 overflow-hidden rounded-full border border-black/60 bg-slate-800/90">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full border border-black/60 bg-slate-800/90">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-lime-500 to-lime-300 transition-[width] duration-300"
                       style={{ width: `${Math.min(100, (xpJogador.xp / xpProximoNivel(xpJogador.nivel)) * 100)}%` }}
@@ -6134,14 +6134,14 @@ export default function App() {
               </div>
 
               {/* Left-Hand Offhand & 9 Hotbar Slots — tamanho médio único (32 px) */}
-              <div data-hotbar-nova="1" className="pointer-events-auto flex items-center gap-1 rounded-2xl border-2 border-sky-400/70 bg-slate-950/90 p-1.5 shadow-[0_0_14px_rgba(56,189,248,0.4)]">
+              <div data-hotbar-nova="1" className="pointer-events-auto flex max-w-[98vw] items-center gap-1.5 rounded-2xl border-2 border-sky-400/70 bg-slate-950/90 p-2 shadow-[0_0_14px_rgba(56,189,248,0.4)]">
                 <button
                   onClick={handleSwapOffhand}
                   title={`Mão Esquerda (F): ${offhandInfo?.name || 'Vazia'}`}
-                  className="relative flex h-6 w-6 items-center justify-center rounded-md border border-sky-400/50 lg:h-7 lg:w-7 bg-slate-900 hover:border-sky-300"
+                  className="relative flex h-8 w-8 items-center justify-center rounded-md border border-sky-400/50 lg:h-9 lg:w-9 bg-slate-900 hover:border-sky-300"
                 >
                   {offhandItem ? (
-                    <ItemIcon itemId={offhandItem} sizeClass="h-5 w-5" />
+                    <ItemIcon itemId={offhandItem} sizeClass="h-6 w-6" />
                   ) : (
                     <Shield className="h-4 w-4 text-sky-400/60" />
                   )}
@@ -6172,13 +6172,13 @@ export default function App() {
                       key={idx}
                       onClick={() => setActiveSlot(idx)}
                       title={info ? `${info.name} (${count})` : `Slot ${idx + 1} (Vazio)`}
-                      className={`relative flex h-9 w-9 items-center justify-center rounded-xl border-2 transition-transform sm:h-10 sm:w-10 ${
+                      className={`relative flex h-11 w-11 items-center justify-center rounded-xl border-2 transition-transform sm:h-12 sm:w-12 ${
                         active
                           ? '-translate-y-1 border-sky-300 bg-sky-500/25 shadow-[0_0_10px_rgba(56,189,248,0.8)]'
                           : 'border-white/10 bg-slate-900/95 hover:border-sky-400/50'
                       }`}
                     >
-                      {bid > 0 && <ItemIcon itemId={bid} sizeClass="h-5 w-5" />}
+                      {bid > 0 && <ItemIcon itemId={bid} sizeClass="h-7 w-7" />}
                       <span className="font-mono-hud absolute left-1 top-0.5 text-[9px] text-slate-500">
                         {idx + 1}
                       </span>
@@ -6202,7 +6202,7 @@ export default function App() {
                   );
                 })}
                 <button onClick={() => openMenuTab('blocos')} aria-label="Abrir inventário" title="Inventário (slot 9 e mochila)"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-white/10 bg-slate-900/95 text-lg font-extrabold tracking-widest text-white active:scale-95 sm:h-10 sm:w-10">
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border-2 border-white/10 bg-slate-900/95 text-xl font-extrabold tracking-widest text-white active:scale-95 sm:h-12 sm:w-12">
                   ...
                 </button>
               </div>
