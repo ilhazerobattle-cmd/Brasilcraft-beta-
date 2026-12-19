@@ -10793,6 +10793,10 @@ export class BrasilWorldEngine {
   }
 
   private spawnBlockDebris(x: number, y: number, z: number, blockId: number, count = 10) {
+    // Sem fisica de fragmentos (pedido do Gilberto 19/12): quebrar
+    // bloco/TNT/folhas e limpo, sem pedacinhos voando.
+    void x; void y; void z; void blockId; void count;
+    return;
     // Longe do jogador: sem fisica/fragmento (nao da pra ver mesmo).
     const dx = x - this.pos.x, dz = z - this.pos.z;
     if (dx * dx + dz * dz > 40 * 40) return;
