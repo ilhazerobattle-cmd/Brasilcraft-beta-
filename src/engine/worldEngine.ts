@@ -7657,53 +7657,35 @@ export class BrasilWorldEngine {
     this.vel.set(0, 0, 0);
     this.fallPeakY = this.pos.y;
     this.callbacks.onPlayerStatusMsg?.(
-      `🧱 ONE BLOCK! Quebra o bloco debaixo de você: ele renasce com bloco novo e tua ilha cresce. Fase: ${this.nomeFaseOneBlock(this.obFase)} · ${this.obQuebrados} blocos quebrados. Cair = volta pra ilha.`,
+      `🧱 ONE BLOCK! Só um bloco: quebra ele que renasce outro. Fases: Planície → biomas → vilas. Baú dá itens aleatórios (balde de água e de lava!). Fase: ${this.nomeFaseOneBlock(this.obFase)} · ${this.obQuebrados} quebrados. Cair = volta pra ilha.`,
     );
     this.atualizarAldeaoOneBlock();
   }
 
-  /** Aldeao do One Block: plataforma do lado do bloco unico e
-   *  profissao conforme a fase (Agricultor -> Ferreiro -> Bibliotecario). */
-  private atualizarAldeaoOneBlock(avisar = false) {
-    if (this.servidor !== 'oneblock' || this.obFase < 1) {
-      if (this.obAldeao) this.obAldeao.rig.group.visible = false;
-      return;
+  /** One Block limpo (pedido do Gilberto 19/12): SO UM BLOCO.
+   *  Sem aldeao, sem plataforma, sem animal/estrutura aparecendo.
+   *  Limpa a plataforminha antiga do aldeao se ela ainda estiver la. */
+  private atualizarAldeaoOneBlock(_avisar = false) {
+    if (this.obAldeao) {
+      this.scene.remove(this.obAldeao.rig.group);
+      descartarGrupo(this.obAldeao.rig.group);
+      this.obAldeao = null;
     }
-    const nome = this.obFase >= 5 ? 'Bibliotecário' : this.obFase >= 3 ? 'Ferreiro' : 'Agricultor';
-    const papel = this.obFase >= 5 ? 'Livros e Encantamentos' : this.obFase >= 3 ? 'Ferramentas e Armas' : 'Sementes e Alimentos';
-    const px = ONEBLOCK_BLOCO.x + 5;
-    const py = ONEBLOCK_BLOCO.y;
-    const pz = ONEBLOCK_BLOCO.z;
-    // Plataforminha 3x3 de tabuas (so onde esta vazio, nao apaga a ilha dele)
-    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-      if (this.getBlockAt(px + dx, py, pz + dz) === BLOCK_IDS.AIR) {
-        this.setBlockLocal(px + dx, py, pz + dz, BLOCK_IDS.WOOD_PLANKS);
+    if (this.servidor === 'oneblock') {
+      const px = ONEBLOCK_BLOCO.x + 5;
+      const py = ONEBLOCK_BLOCO.y;
+      const pz = ONEBLOCK_BLOCO.z;
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        if (this.getBlockAt(px + dx, py, pz + dz) === BLOCK_IDS.WOOD_PLANKS) {
+          this.setBlockLocal(px + dx, py, pz + dz, BLOCK_IDS.AIR);
+        }
       }
     }
-    if (!this.obAldeao || this.obAldeao.nome !== nome) {
-      if (this.obAldeao) this.scene.remove(this.obAldeao.rig.group);
-      const profile = BRAZILIAN_NPCS.find((p) => p.name === nome);
-      const rig = createCharacterModel(nome, profile?.skin ?? {
-        presetName: nome, skinTone: '#b07a4f', hairColor: '#3f2a1a',
-        hatStyle: 'palha', shirtStyle: 'branca', pantsColor: '#4a2f1d',
-      } as never, false);
-      rig.setHeldBlock(0);
-      rig.group.position.set(px + 0.5, py + 1, pz + 0.5);
-      rig.group.rotation.y = -Math.PI / 2;
-      this.scene.add(rig.group);
-      this.obAldeao = { rig, x: px + 0.5, y: py + 1, z: pz + 0.5, nome, papel };
-      if (avisar) {
-        this.callbacks.onPlayerStatusMsg?.(`🧑‍🌾 Um aldeão ${nome} chegou na tua ilha do One Block! Faz ponte até ele e aperta E pra trocar igual Minecraft.`);
-      }
-    }
-    this.obAldeao.rig.group.visible = true;
-    this.obAldeao.rig.group.position.set(px + 0.5, py + 1, pz + 0.5);
   }
 
-  // Fases = PROFUNDIDADE igual ao mundo (pedido do Gilberto): cada
-  // minerio na sua faixa, separado de profundidade pra profundidade.
-  // Carvao cedo, ferro depois, ouro/topazio mais fundo, diamante e
-  // Brasa Viva so bem fundo. Blocos dos portais nas fases altas.
+  // Fases do One Block (pedido do Gilberto 19/12): 1o nivel
+  // PLANICIE, depois os outros BIOMAS, depois VILAS. Minerio bom
+  // entra nas fases de serra/profundeza e nas vilas ricas.
   private faseOneBlock(quebrados: number): number {
     if (quebrados >= 650) return 7;
     if (quebrados >= 450) return 6;
@@ -7716,30 +7698,31 @@ export class BrasilWorldEngine {
   }
   private nomeFaseOneBlock(fase: number): string {
     return [
-      '🌱 Terra (superfície)', '🌳 Madeira', '🪨 Pedra rasa · Carvão',
-      '⛏️ Ferro e Água-marinha', '🟡 Ouro, Esmeralda e Turmalina',
-      '🟠 Topázio, Citrino e Ametista', '💎 Diamante, Opala e Portal do Tesouro',
-      '👑 Brasa Viva e Portal Sombrio',
-    ][fase] ?? '🌱 Terra (superfície)';
+      '🌱 Planície', '🌳 Floresta', '🌵 Sertão e Caatinga',
+      '🐊 Pantanal e Praia', '⛏️ Serra e Minérios',
+      '🏘️ Vila', '🏘️ Vila Rica', '👑 Vila Lendária',
+    ][fase] ?? '🌱 Planície';
   }
   private blocoOneBlock(quebrados: number): number {
     const fase = this.faseOneBlock(quebrados);
     const r = Math.random();
     const tabelas: number[][] = [
-      [BLOCK_IDS.DIRT, BLOCK_IDS.GRASS, BLOCK_IDS.DIRT, BLOCK_IDS.SAND, BLOCK_IDS.GRASS],
-      [BLOCK_IDS.LOG_PAU_BRASIL, BLOCK_IDS.WOOD_PLANKS, BLOCK_IDS.DIRT, BLOCK_IDS.LEAVES_GREEN, BLOCK_IDS.LOG_PALM, BLOCK_IDS.CHEST],
-      // Pedra rasa: so carvao de minerio (igual perto da superficie)
-      [BLOCK_IDS.STONE, BLOCK_IDS.COAL_ORE, BLOCK_IDS.PEDRA_QUEBRADA, BLOCK_IDS.COAL_ORE, BLOCK_IDS.STONE, BLOCK_IDS.CHEST],
-      // Ferro: ferro + agua-marinha, carvao raro de sobra
-      [BLOCK_IDS.IRON_ORE, BLOCK_IDS.STONE, BLOCK_IDS.AGUA_MARINHA_ORE, BLOCK_IDS.IRON_ORE, BLOCK_IDS.COAL_ORE, BLOCK_IDS.CHEST],
-      // Ouro: ouro + esmeralda + turmalina
-      [BLOCK_IDS.GOLD_ORE, BLOCK_IDS.PEDRA_PROFUNDA, BLOCK_IDS.EMERALD_ORE, BLOCK_IDS.TURMALINA_ORE, BLOCK_IDS.MINERIO_CAIPIRA_ORE, BLOCK_IDS.CHEST],
-      // Topazio: topazio + citrino + quartzo rosa + ametista
-      [BLOCK_IDS.TOPAZ_ORE, BLOCK_IDS.PEDRA_PROFUNDA, BLOCK_IDS.CITRINO_ORE, BLOCK_IDS.QUARTZO_ROSA_ORE, BLOCK_IDS.AMETISTA_ORE, BLOCK_IDS.CHEST],
-      // Tesouro: diamante + opala + bloco do Portal do Tesouro
-      [BLOCK_IDS.DIAMOND_ORE, BLOCK_IDS.PEDRA_PROFUNDA, BLOCK_IDS.OPALA_ORE, BLOCK_IDS.PORTAL_TO_TESOURO, BLOCK_IDS.TOPAZ_ORE, BLOCK_IDS.CHEST],
-      // Lendaria: Brasa Viva + diamante + bloco do Portal Sombrio
-      [BLOCK_IDS.BRASA_VIVA_ORE, BLOCK_IDS.DIAMOND_ORE, BLOCK_IDS.PORTAL_TO_SOMBRIA, BLOCK_IDS.OPALA_ORE, BLOCK_IDS.GOLD_EMERALD, BLOCK_IDS.CHEST],
+      // 1o nivel: PLANICIE
+      [BLOCK_IDS.GRASS, BLOCK_IDS.DIRT, BLOCK_IDS.GRASS, BLOCK_IDS.DIRT, BLOCK_IDS.LOG_PAU_BRASIL, BLOCK_IDS.LEAVES_GREEN, BLOCK_IDS.SAND, BLOCK_IDS.CHEST],
+      // Bioma: FLORESTA
+      [BLOCK_IDS.LOG_PAU_BRASIL, BLOCK_IDS.LOG_CARVALHO_ESCURO, BLOCK_IDS.LEAVES_GREEN, BLOCK_IDS.LEAVES_IPE_YELLOW, BLOCK_IDS.DIRT, BLOCK_IDS.GRASS, BLOCK_IDS.LOG_BETULA, BLOCK_IDS.CHEST],
+      // Bioma: SERTAO E CAATINGA
+      [BLOCK_IDS.SAND, BLOCK_IDS.TERRA_RACHADA, BLOCK_IDS.TERRA_VERMELHA, BLOCK_IDS.CACTO, BLOCK_IDS.MANDACARU, BLOCK_IDS.STONE, BLOCK_IDS.DIRT, BLOCK_IDS.CHEST],
+      // Bioma: PANTANAL E PRAIA
+      [BLOCK_IDS.LOG_PANTANAL, BLOCK_IDS.LOG_PALM, BLOCK_IDS.LEAVES_GREEN, BLOCK_IDS.SAND, BLOCK_IDS.DIRT, BLOCK_IDS.GRASS, BLOCK_IDS.PEDRA_QUEBRADA, BLOCK_IDS.CHEST],
+      // Bioma: SERRA E MINERIOS
+      [BLOCK_IDS.STONE, BLOCK_IDS.COAL_ORE, BLOCK_IDS.IRON_ORE, BLOCK_IDS.PEDRA_QUEBRADA, BLOCK_IDS.AGUA_MARINHA_ORE, BLOCK_IDS.STONE, BLOCK_IDS.GOLD_ORE, BLOCK_IDS.CHEST],
+      // VILA: material de casa
+      [BLOCK_IDS.WOOD_PLANKS, BLOCK_IDS.PEDRA_QUEBRADA, BLOCK_IDS.GLASS, BLOCK_IDS.LOG_PAU_BRASIL, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.WOOD_PLANKS, BLOCK_IDS.BED, BLOCK_IDS.CHEST],
+      // VILA RICA
+      [BLOCK_IDS.WOOD_PLANKS, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.GOLD_ORE, BLOCK_IDS.EMERALD_ORE, BLOCK_IDS.GLASS, BLOCK_IDS.PEDRA_CLARA, BLOCK_IDS.DIAMOND_ORE, BLOCK_IDS.CHEST],
+      // VILA LENDARIA
+      [BLOCK_IDS.BRASA_VIVA_ORE, BLOCK_IDS.DIAMOND_ORE, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.GOLD_EMERALD, BLOCK_IDS.OPALA_ORE, BLOCK_IDS.PORTAL_TO_SOMBRIA, BLOCK_IDS.WOOD_PLANKS, BLOCK_IDS.CHEST],
     ];
     const tabela = tabelas[fase];
     return tabela[Math.min(tabela.length - 1, Math.floor(r * tabela.length))];
@@ -7750,15 +7733,26 @@ export class BrasilWorldEngine {
     soundEngine.playBreak();
     this.spawnBlockDebris(x, y, z, prevId, 12);
     if (prevId === BLOCK_IDS.CHEST) {
-      // Bau da fase: premio direto (comida/ferro/ouro/diamante por fase)
-      const premios = [
-        [ITEM_IDS.MACA, 3], [ITEM_IDS.MUDA_PAU_BRASIL, 2], [ITEM_IDS.COAL, 6],
-        [ITEM_IDS.IRON_INGOT, 4], [ITEM_IDS.GOLD_INGOT, 4], [ITEM_IDS.TOPAZ, 2],
-        [ITEM_IDS.DIAMOND, 3], [ITEM_IDS.DIAMOND, 5],
-      ][this.obFase] ?? [ITEM_IDS.MACA, 3];
-      this.spawnDroppedItem(premios[0], premios[1], x + 0.5, y + 1.3, z + 0.5, 0, 2.2, 0, true);
-      this.spawnDroppedItem(ITEM_IDS.MACA_DOURADA, 1, x + 0.5, y + 1.5, z + 0.5, 0.2, 2.4, 0, true);
-      this.callbacks.onPlayerStatusMsg?.('🎁 Baú do One Block! Pega o prêmio!');
+      // Bau do One Block: itens ALEATORIOS (pedido do Gilberto
+      // 19/12), incluindo balde de agua e balde de lava pra fazer
+      // farm de pedra. Sorteia 3 premios da lista da fase.
+      const listas: [number, number][][] = [
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.MACA, 3], [ITEM_IDS.MUDA_PAU_BRASIL, 2], [ITEM_IDS.BUCKET, 1], [ITEM_IDS.COAL, 4]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.MACA, 4], [ITEM_IDS.MUDA_PAU_BRASIL, 3], [ITEM_IDS.COAL, 6], [ITEM_IDS.IRON_INGOT, 2]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.COAL, 8], [ITEM_IDS.IRON_INGOT, 3], [ITEM_IDS.MACA, 3], [ITEM_IDS.BUCKET, 1]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.IRON_INGOT, 4], [ITEM_IDS.MACA_DOURADA, 1], [ITEM_IDS.COAL, 6], [ITEM_IDS.GOLD_INGOT, 2]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.IRON_INGOT, 5], [ITEM_IDS.GOLD_INGOT, 3], [ITEM_IDS.COAL, 8], [ITEM_IDS.MACA_DOURADA, 1]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.GOLD_INGOT, 4], [ITEM_IDS.IRON_INGOT, 4], [ITEM_IDS.MACA_DOURADA, 1], [ITEM_IDS.DIAMOND, 1]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.DIAMOND, 2], [ITEM_IDS.GOLD_INGOT, 5], [ITEM_IDS.MACA_DOURADA, 1], [ITEM_IDS.TOPAZ, 2]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.DIAMOND, 4], [ITEM_IDS.MACA_DOURADA, 2], [ITEM_IDS.TOPAZ, 3], [ITEM_IDS.GOLD_INGOT, 6]],
+      ];
+      const lista = [...(listas[this.obFase] ?? listas[0])];
+      for (let i = 0; i < 3 && lista.length; i++) {
+        const [itemId, qtd] = lista.splice(Math.floor(Math.random() * lista.length), 1)[0];
+        this.spawnDroppedItem(itemId, qtd, x + 0.5, y + 1.3 + i * 0.2, z + 0.5,
+          (Math.random() - 0.5) * 0.4, 2.2, (Math.random() - 0.5) * 0.4, true);
+      }
+      this.callbacks.onPlayerStatusMsg?.('🎁 Baú do One Block! Itens aleatórios — pode vir balde de água e de lava pra farm de pedra!');
     } else {
       const spec = BLOCK_MINING[prevId];
       const drop = spec?.dropItemId ?? prevId;
@@ -7884,15 +7878,27 @@ export class BrasilWorldEngine {
 
   private propsOcultosServidor = false;
   private ocultarPropsMundoNormal(ocultar: boolean) {
-    if (this.propsOcultosServidor === ocultar) return;
+    // One Block/Bed Wars limpos (19/12): nenhum animal, NPC,
+    // estrutura ou veiculo do mundo normal aparece. Aplica toda
+    // vez que oculta (prop que nasce atrasado na fila tambem some).
+    if (!ocultar && !this.propsOcultosServidor) return;
     this.propsOcultosServidor = ocultar;
     const vis = !ocultar;
     for (const a of this.animals) a.rig.group.visible = vis;
     for (const n of this.npcs) n.rig.group.visible = vis;
     for (const t of this.toucans) t.rig.group.visible = vis;
+    for (const c of this.capybaras) c.rig.group.visible = vis;
+    for (const j of this.jacares) j.rig.group.visible = vis;
+    for (const aq of this.aquatics) aq.rig.group.visible = vis;
+    for (const g of this.guardioes) g.rig.group.visible = vis;
+    for (const bg of this.bauGuardioes) bg.rig.group.visible = vis;
     for (const [, rig] of this.trophyMeshes) rig.group.visible = vis;
     for (const [, g] of this.bedMeshes) g.visible = vis;
     for (const sw of this.shipwrecks) sw.rig.group.visible = vis;
+    for (const [, rig] of this.vehicleRigs) rig.group.visible = vis;
+    for (const imp of this.impostoresLonge.values()) imp.group.visible = vis;
+    if (this.soccerBall) this.soccerBall.visible = vis;
+    if (this.flagModel) this.flagModel.group.visible = vis;
     if (this.obAldeao && ocultar === false) this.obAldeao.rig.group.visible = false;
     if (ocultar === false) for (const a of this.bwAldeoes) a.rig.group.visible = false;
     if (ocultar === true && this.servidor === 'bedwars') {

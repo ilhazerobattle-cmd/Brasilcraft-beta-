@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "hud-organizado · 19/12",
+  "marca": "hud-menor-oneblock · 19/12",
   "novidades": "HUD ORGANIZADO CLEAN (19/12)\n\n• Arrumado o HUD baguncado: nada sobreposto, tela limpa e espacosa no celular.\n• Tudo na direita quadradinho, coordenadas visiveis embaixo do minimapa, faixa de debug fora da tela, Chat sem tampar o analogico.\n• Mantido: sem fisica de fragmentos, conjuntos, mao/picareta, Offline + Online, servidor novo, Atualizar APK manual.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
-  "versionCode": 2026121294,
-  "versionName": "hud-organizado"
+  "versionCode": 2026121295,
+  "versionName": "hud-menor-oneblock"
 }

@@ -5252,8 +5252,8 @@ export default function App() {
                 { rotulo: 'Sair', Icone: LogOut, cor: 'text-amber-300', acao: () => sairDoMundo() },
               ] as const).map(({ rotulo, Icone, cor, acao }) => (
                 <button key={rotulo} onClick={acao} aria-label={rotulo} data-hud-novo={rotulo}
-                  className="relative flex h-[60px] w-[60px] flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-sky-400/80 bg-slate-950/85 px-0.5 py-1 shadow-[0_0_10px_rgba(56,189,248,0.45)] active:scale-95 sm:h-[68px] sm:w-[68px]">
-                  <Icone className={`h-7 w-7 sm:h-8 sm:w-8 ${cor}`} />
+                  className="relative flex h-[54px] w-[54px] flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-sky-400/80 bg-slate-950/85 px-0.5 py-1 shadow-[0_0_10px_rgba(56,189,248,0.45)] active:scale-95 sm:h-[60px] sm:w-[60px]">
+                  <Icone className={`h-6 w-6 sm:h-7 sm:w-7 ${cor}`} />
                   <span className="text-[11px] font-extrabold leading-none text-white sm:text-[12px]">{rotulo}</span>
                   {rotulo === 'Config.' && estadoAtualizacao.tipo === 'nova' && (
                     <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-black bg-emerald-400" aria-label="Atualização disponível" />
@@ -5263,7 +5263,7 @@ export default function App() {
               <div data-minimapa-wrap="1" className="bc-minimapa-wrap pointer-events-auto"><div data-minimapa="1" className="bc-minimapa">
                 <Minimap playerX={hud.x} playerZ={hud.z} playerYaw={hud.yaw} players={hud.players}
                   vehicles={hud.vehicles} localPlayerId={localPlayerId} collectedTrophies={hud.collectedTrophies}
-                  tamanho={showTouchHud ? 98 : 128} onClick={() => setMapaAberto(true)} />
+                  tamanho={showTouchHud ? 88 : 116} onClick={() => setMapaAberto(true)} />
                 <div className="bc-coords mt-0.5 rounded-md bg-slate-950/85 px-1 py-0.5 text-center font-mono-hud text-[11px] font-bold text-white">X: {hud.x} Y: {hud.y} Z: {hud.z}</div>
               </div></div>
             </div>

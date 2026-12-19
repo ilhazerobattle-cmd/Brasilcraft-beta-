@@ -114,27 +114,28 @@ button {
    folga entre topo, acoes, hotbar e analogico - nada sobreposto,
    tela espacosa. Tela alta (PC/emulador) mantem o tamanho vc292. */
 @media (max-height: 460px) {
-  [data-hud-novo] { width: 48px !important; height: 48px !important; }
-  [data-hud-novo] svg { width: 21px !important; height: 21px !important; }
-  [data-hud-novo] span { font-size: 9px !important; }
-  .bc-minimapa-wrap { width: 70px; height: 86px; }
-  .bc-minimapa { transform: scale(0.68); transform-origin: top right; }
+  [data-hud-novo] { width: 42px !important; height: 42px !important; }
+  [data-hud-novo] svg { width: 18px !important; height: 18px !important; }
+  [data-hud-novo] span { font-size: 8.5px !important; }
+  .bc-minimapa-wrap { width: 60px; height: 74px; }
+  .bc-minimapa { transform: scale(0.58); transform-origin: top right; }
   /* fileira utilitaria so embaixo dos 5 botoes, longe do minimapa */
-  .bc-hud-util { padding-right: 76px; }
+  .bc-hud-util { padding-right: 66px; }
+  .bc-hud-util button { height: 26px !important; min-width: 26px; }
   .bc-touch-hud { bottom: 10px !important; }
   .bc-acoes { gap: 5px !important; }
-  .bc-acao { width: 58px !important; height: 46px !important; font-size: 10px !important; }
-  .bc-acao-grande { width: 58px !important; height: 52px !important; }
+  .bc-acao { width: 52px !important; height: 42px !important; font-size: 9.5px !important; }
+  .bc-acao-grande { width: 52px !important; height: 48px !important; }
   .bc-acao-grande svg { width: 22px !important; height: 22px !important; }
   .bc-acao-grande span { font-size: 10px !important; }
-  .bc-analogico { width: 96px !important; height: 96px !important; }
-  .bc-chat { bottom: 118px !important; }
+  .bc-analogico { width: 88px !important; height: 88px !important; }
+  .bc-chat { bottom: 108px !important; }
   [data-hotbar-nova] { padding: 5px !important; gap: 4px !important; }
-  [data-hotbar-nova] > button { width: 44px !important; height: 44px !important; }
+  [data-hotbar-nova] > button { width: 40px !important; height: 40px !important; }
   .bc-bioma { max-width: 26vw !important; }
 }
 @media (max-height: 460px) {
-  .bc-coords { white-space: nowrap; font-size: 9.5px !important; width: 132px; margin-left: -62px; }
+  .bc-coords { white-space: nowrap; font-size: 9px !important; width: 122px; margin-left: -62px; }
   /* livro na mao: botao sai do meio da tela, vai pra esquerda */
   .bc-livro { position: fixed; left: 8px; bottom: 152px; z-index: 30; }
   /* FPS sai de cima do analogico, vai embaixo da caixa do bioma */
