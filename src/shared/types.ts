@@ -358,6 +358,8 @@ export const BLOCK_IDS = {
   MACHADO_DEMONIO: 761,
   PA_DEMONIO: 762,
   ARCO_DEMONIO: 763,
+  // Guerra de Bolas de Gelo (evento do dono, 19/12)
+  BOLA_GELO: 764,
 } as const;
 
 /** TNT colocada (media ou forte, acesa ou nao)? */
@@ -889,6 +891,81 @@ export const ITEM_IDS = {
   // Cristal de Gelo da Gruta Gelada (18/12): coletado quebrando os
   // cristais da gruta; material raro de exploracao.
   CRISTAL_GELO: 687,
+
+  // Conjuntos 692-763 + Bola de Gelo 764: itens no mesmo espaco numerico.
+  CAPACETE_COURO: 692,
+  PEITORAL_COURO: 693,
+  CALCA_COURO: 694,
+  BOTAS_COURO: 695,
+  ESPADA_COURO: 696,
+  PICARETA_COURO: 697,
+  MACHADO_COURO: 698,
+  PA_COURO: 699,
+  ARCO_COURO: 700,
+  CAPACETE_ESMERALDA: 701,
+  PEITORAL_ESMERALDA: 702,
+  CALCA_ESMERALDA: 703,
+  BOTAS_ESMERALDA: 704,
+  ESPADA_ESMERALDA: 705,
+  PICARETA_ESMERALDA: 706,
+  MACHADO_ESMERALDA: 707,
+  PA_ESMERALDA: 708,
+  ARCO_ESMERALDA: 709,
+  CAPACETE_AMETISTA: 710,
+  PEITORAL_AMETISTA: 711,
+  CALCA_AMETISTA: 712,
+  BOTAS_AMETISTA: 713,
+  ESPADA_AMETISTA: 714,
+  PICARETA_AMETISTA: 715,
+  MACHADO_AMETISTA: 716,
+  PA_AMETISTA: 717,
+  ARCO_AMETISTA: 718,
+  CAPACETE_RUBI_NEGRO: 719,
+  PEITORAL_RUBI_NEGRO: 720,
+  CALCA_RUBI_NEGRO: 721,
+  BOTAS_RUBI_NEGRO: 722,
+  ESPADA_RUBI_NEGRO: 723,
+  PICARETA_RUBI_NEGRO: 724,
+  MACHADO_RUBI_NEGRO: 725,
+  PA_RUBI_NEGRO: 726,
+  ARCO_RUBI_NEGRO: 727,
+  CAPACETE_SOMBRIO: 728,
+  PEITORAL_SOMBRIO: 729,
+  CALCA_SOMBRIO: 730,
+  BOTAS_SOMBRIO: 731,
+  ESPADA_SOMBRIO: 732,
+  PICARETA_SOMBRIO: 733,
+  MACHADO_SOMBRIO: 734,
+  PA_SOMBRIO: 735,
+  ARCO_SOMBRIO: 736,
+  CAPACETE_GELO: 737,
+  PEITORAL_GELO: 738,
+  CALCA_GELO: 739,
+  BOTAS_GELO: 740,
+  ESPADA_GELO: 741,
+  PICARETA_GELO: 742,
+  MACHADO_GELO: 743,
+  PA_GELO: 744,
+  ARCO_GELO: 745,
+  CAPACETE_REAL_AZUL_OURO: 746,
+  PEITORAL_REAL_AZUL_OURO: 747,
+  CALCA_REAL_AZUL_OURO: 748,
+  BOTAS_REAL_AZUL_OURO: 749,
+  ESPADA_REAL_AZUL_OURO: 750,
+  PICARETA_REAL_AZUL_OURO: 751,
+  MACHADO_REAL_AZUL_OURO: 752,
+  PA_REAL_AZUL_OURO: 753,
+  ARCO_REAL_AZUL_OURO: 754,
+  CAPACETE_DEMONIO: 755,
+  PEITORAL_DEMONIO: 756,
+  CALCA_DEMONIO: 757,
+  BOTAS_DEMONIO: 758,
+  ESPADA_DEMONIO: 759,
+  PICARETA_DEMONIO: 760,
+  MACHADO_DEMONIO: 761,
+  PA_DEMONIO: 762,
+  ARCO_DEMONIO: 763,
+  BOLA_GELO: 764,
 } as const;
 
 export const ITENS_TELHADO = [
@@ -2324,6 +2401,10 @@ ITEM_DEFS[ITEM_IDS.LAMA_CONDUTORA] = {
 ITEM_DEFS[ITEM_IDS.CRISTAL_GELO] = {
   id: ITEM_IDS.CRISTAL_GELO, name: 'Cristal de Gelo', kind: 'material', tier: 5,
   miningSpeed: 1, placeable: false, previewColor: '#a5f3fc', accentColor: '#0284c7',
+};
+ITEM_DEFS[ITEM_IDS.BOLA_GELO] = {
+  id: ITEM_IDS.BOLA_GELO, name: 'Bola de Gelo', kind: 'material', tier: 0,
+  miningSpeed: 1, placeable: false, previewColor: '#e0f2fe', accentColor: '#38bdf8',
 };
 ITEM_DEFS[ITEM_IDS.VARA_PESCA] = {
   id: ITEM_IDS.VARA_PESCA, name: 'Vara de Pesca', kind: 'material', tier: 0,
@@ -4172,7 +4253,8 @@ export type ClientMessage =
   | { type: 'chat:send'; text: string }
   | { type: 'servidor:cama'; time: number }
   | { type: 'servidor:oneblock' }
-  | { type: 'servidor:dano'; alvoId: string; dano: number; kx: number; kz: number; ky?: number; deX?: number; deZ?: number }
+  | { type: 'servidor:dano'; alvoId: string; dano: number; tipo?: 'gelo'; kx: number; kz: number; ky?: number; deX?: number; deZ?: number }
+  | { type: 'servidor:bola-gelo'; x: number; y: number; z: number; vx: number; vy: number; vz: number }
   | { type: 'servidor:eliminado' }
   | { type: 'servidor:nova-partida' };
 
@@ -4205,7 +4287,8 @@ export type ServerMessage =
   | { type: 'weather:updated'; weather: WeatherKind }
   | { type: 'chat:message'; message: ChatMessage }
   | { type: 'servidor:estado'; estado: EstadoServidorOnline }
-  | { type: 'servidor:dano'; deId: string; deNome: string; dano: number; kx: number; kz: number; ky?: number; deX?: number; deZ?: number };
+  | { type: 'servidor:dano'; deId: string; deNome: string; dano: number; kx: number; kz: number; ky?: number; deX?: number; deZ?: number }
+  | { type: 'servidor:bola-gelo'; x: number; y: number; z: number; vx: number; vy: number; vz: number };
 
 // ---------------------------------------------------------------------------
 // Encantamentos do Minecraft em forma de livro (pedido do Gilberto).

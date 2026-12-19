@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "hud-lado-tocha-viva · 19/12",
-  "novidades": "HUD DO LADO + TOCHA VIVA (19/12)\n\n• Opcoes de cima perto do mapa um pouco menores.\n• Chat de voz, camera e picareta um abaixo do outro, do lado (1,2,3), com Menu/Dono na outra coluna.\n• Inventario so pra inventario: craftar itens SO na Mesa de Construcao (grade 3x3). Cada mundo da 1 mesa de presente.\n• Tocha mais viva na mao: chama maior e luz mais forte andando a noite/na caverna.\n• Mantido: One Block fases/baus, sem fisica, conjuntos, mao/picareta, Offline + Online, servidor novo, Atualizar APK manual.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
-  "versionCode": 2026121296,
-  "versionName": "hud-lado-tocha-viva"
+  "marca": "guerra-bolas-gelo · 19/12",
+  "novidades": "GUERRA DE BOLAS DE GELO (19/12)\n\n• Evento novo SO do dono: Painel do Dono > Ativar Guerra de Bolas de Gelo, ou /evento gelo 100. Valendo moedas de ouro!\n• Jogador entra com /evento entrar e ganha 64 bolas de gelo. Bola na mao + Colocar/botao direito arremessa nos outros jogadores (dano leve + empurrao), placar de acertos no evento.\n• Gelo atingido racha visivelmente em etapas antes de quebrar. Dono encerra premiando o vencedor em ouros.\n• Receita na Mesa: 1 Gelo Quebradico = 4 bolas.\n• Mantido: HUD do lado, tocha viva, inventario so inventario, One Block, sem fisica, Offline + Online, servidor novo.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
+  "versionCode": 2026121297,
+  "versionName": "guerra-bolas-gelo"
 }

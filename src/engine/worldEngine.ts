@@ -373,6 +373,8 @@ export interface WorldCallbacks {
   onFimBedWars?: (info: { vitoria: boolean; titulo: string; subtitulo: string }) => void;
   onCycleHotbar?: (dir: 1 | -1) => void;
   onPlayerStatusMsg?: (msg: string) => void;
+  /** Bola de gelo acertou outro jogador (guerra-gelo): App soma placar. */
+  onAcertoGelo?: (nomeAlvo: string) => void;
   /** O jogador morreu: o App mostra a tela de morte (Jogar de novo / Sair). */
   onPlayerDeath?: (causa: string) => void;
   onOpenChest?: (chest: ShipwreckInfo) => void;
@@ -1282,6 +1284,10 @@ export class BrasilWorldEngine {
   // nos tipos nem no save.
   private aguaVyPorEntidade = new WeakMap<object, number>();
   private flechas: FlechaEntity[] = [];
+  // Guerra de Bolas de Gelo (19/12): bolas arremessadas (minhas e
+  // visuais dos outros), teto pequeno pra nao pesar no Moto G9.
+  private bolasGelo: { mesh: THREE.Group; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; minha: boolean }[] = [];
+  private bolaGeloCdAte = 0;
   private mobSpawnTimer = 2.5;
   // Pirata e Cristal: capitão fantasma, cidade fantasma e meteoros.
   private capitaoRespawnAte = 0;
@@ -3502,6 +3508,7 @@ export class BrasilWorldEngine {
     } else if (e.button === 2) {
       // Livro na mão: botão direito abre a leitura do Guia dos Portais.
       if (this.tentarAbrirLivro()) return;
+      if (this.arremessarBolaGelo()) return;
       // Arco na mão: segurar o direito puxa, soltar atira (distância).
       if (this.arcoNaMao()) {
         this.rightMouseDown = true;
@@ -7189,6 +7196,7 @@ export class BrasilWorldEngine {
     } else if (action === 'place') {
       // Livro na mão: o botão de usar abre a leitura do Guia dos Portais.
       if (this.tentarAbrirLivro()) return;
+      if (this.arremessarBolaGelo()) return;
       // Arco na mão (celular): tocar Colocar puxa, tocar de novo solta.
       if (this.arcoNaMao()) {
         if (this.arcoPuxandoDesde > 0) this.soltarArco();
@@ -15227,6 +15235,19 @@ export class BrasilWorldEngine {
       return;
     }
 
+    if (msg.type === 'servidor:bola-gelo') {
+      // Bola de outro jogador: so visual (dano vem pelo servidor:dano).
+      if (this.bolasGelo.length < 24) {
+        const x = Number(msg.x) || 0, y = Number(msg.y) || 0, z = Number(msg.z) || 0;
+        this.bolasGelo.push({
+          mesh: this.meshBolaGelo(x, y, z), x, y, z,
+          vx: Number(msg.vx) || 0, vy: Number(msg.vy) || 0, vz: Number(msg.vz) || 0,
+          life: 0, minha: false,
+        });
+      }
+      return;
+    }
+
     if (msg.type === 'servidor:dano') {
       // PvP em qualquer sala (Bed Wars, One Block, mundo online):
       // armadura/escudo reduzem e ha invencibilidade curta.
@@ -15758,6 +15779,7 @@ export class BrasilWorldEngine {
         }
       }
       this.updateFlechas(dt);
+      this.updateBolasGelo(dt);
       this.updateDroppedItems(dt, elapsed);
       this.atualizarFunis(dt);
       this.updateRemoteEntities(dt, elapsed);
@@ -17550,6 +17572,152 @@ export class BrasilWorldEngine {
     this.scene.add(mesh);
     this.flechas.push({ donoId: m.id, mesh, x: ox, y: oy, z: oz, vx, vy, vz, life: 0, stuck: false });
     soundEngine.playBowShoot();
+  }
+
+  /** Bola de gelo na mao principal? */
+  public bolaGeloNaMao(): boolean {
+    return this.heldBlock === ITEM_IDS.BOLA_GELO;
+  }
+
+  private meshBolaGelo(x: number, y: number, z: number): THREE.Group {
+    const mesh = new THREE.Group();
+    const bola = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 10, 8),
+      new THREE.MeshStandardMaterial({ color: '#e0f2fe', roughness: 0.25, emissive: '#38bdf8', emissiveIntensity: 0.35 }),
+    );
+    const brilho = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 8, 8),
+      new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+    );
+    brilho.position.set(-0.06, 0.07, 0.1);
+    mesh.add(bola, brilho);
+    mesh.position.set(x, y, z);
+    this.scene.add(mesh);
+    return mesh;
+  }
+
+  /** Arremessa a bola de gelo (Colocar / botao direito / controle).
+   *  Dano leve (2) + empurrao em outro jogador; gelo atingido
+   *  racha em etapas visiveis antes de quebrar. */
+  public arremessarBolaGelo(): boolean {
+    if (!this.bolaGeloNaMao() || this.menuOpen || this.activeVehicleId || this.morto) return false;
+    const agora = performance.now();
+    if (agora < this.bolaGeloCdAte) return true;
+    if (!this.creativeMode && this.callbacks.onConsumeItem
+      && !this.callbacks.onConsumeItem(ITEM_IDS.BOLA_GELO)) {
+      this.callbacks.onPlayerStatusMsg?.('🧊 Sem bolas de gelo! Entra no evento do dono (/evento entrar) pra ganhar mais.');
+      return true;
+    }
+    this.bolaGeloCdAte = agora + 280;
+    const cp = Math.cos(this.pitch);
+    const fx = -Math.sin(this.yaw) * cp;
+    const fy = Math.sin(this.pitch);
+    const fz = -Math.cos(this.yaw) * cp;
+    const vel = 21;
+    const ox = this.pos.x + fx * 0.55;
+    const oy = this.pos.y + 1.55 + fy * 0.3;
+    const oz = this.pos.z + fz * 0.55;
+    if (this.bolasGelo.length >= 24) {
+      const velha = this.bolasGelo.shift()!;
+      this.scene.remove(velha.mesh); descartarGrupo(velha.mesh);
+    }
+    this.bolasGelo.push({
+      mesh: this.meshBolaGelo(ox, oy, oz), x: ox, y: oy, z: oz,
+      vx: fx * vel, vy: fy * vel + 1.6, vz: fz * vel, life: 0, minha: true,
+    });
+    // Outros jogadores veem a bola voando (visual; dano e do arremessador).
+    this.sendWs({ type: 'servidor:bola-gelo', x: ox, y: oy, z: oz, vx: fx * vel, vy: fy * vel + 1.6, vz: fz * vel });
+    this.handSwing = 1.0;
+    soundEngine.playBowShoot();
+    return true;
+  }
+
+  private estourarBolaGelo(x: number, y: number, z: number) {
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * Math.PI * 2;
+      this.particulaQuadrada(x, y, z, i % 2 ? '#e0f2fe' : '#7dd3fc', 0.32,
+        Math.cos(a) * 1.6, 1 + Math.random() * 1.6, Math.sin(a) * 1.6, 0.45, 5);
+    }
+    soundEngine.playArrowHit();
+  }
+
+  /** Gelo atingido pela bola: racha 1 -> racha 2 -> quebra (visivel). */
+  private racharGeloComBola(bx: number, by: number, bz: number): boolean {
+    const id = this.getBlockAt(bx, by, bz);
+    let novo = -1;
+    if (id === BLOCK_IDS.GELO_QUEBRADICO) novo = BLOCK_IDS.GELO_RACHADO_1;
+    else if (id === BLOCK_IDS.GELO_RACHADO_1) novo = BLOCK_IDS.GELO_RACHADO_2;
+    else if (id === BLOCK_IDS.GELO_RACHADO_2) novo = BLOCK_IDS.AIR;
+    if (novo < 0) return false;
+    this.setBlockLocal(bx, by, bz, novo);
+    this.sendWs({ type: 'block:set', x: bx, y: by, z: bz, blockId: novo });
+    this.callbacks.onPlayerStatusMsg?.(
+      novo === BLOCK_IDS.AIR ? '🧊 O gelo rachado quebrou!'
+        : novo === BLOCK_IDS.GELO_RACHADO_2 ? '🧊 O gelo rachou mais — quase quebrando!'
+        : '🧊 O gelo rachou!',
+    );
+    return true;
+  }
+
+  private updateBolasGelo(dt: number) {
+    if (!this.bolasGelo.length) return;
+    const stepDt = Math.min(dt, 0.05);
+    for (let i = this.bolasGelo.length - 1; i >= 0; i--) {
+      const b = this.bolasGelo[i];
+      b.life += stepDt;
+      let removeu = b.life > 3.5;
+      for (let k = 0; k < 3 && !removeu; k++) {
+        const sdt = stepDt / 3;
+        b.vy -= 13 * sdt;
+        b.x += b.vx * sdt; b.y += b.vy * sdt; b.z += b.vz * sdt;
+        const bx = Math.floor(b.x), by = Math.floor(b.y), bz = Math.floor(b.z);
+        if (this.isSolidAt(bx, by, bz)) {
+          if (b.minha) this.racharGeloComBola(bx, by, bz);
+          this.estourarBolaGelo(b.x, b.y, b.z);
+          removeu = true;
+          break;
+        }
+        if (!b.minha || b.life <= 0.06) continue;
+        // Outro jogador: dano leve + empurrao + placar do evento.
+        for (const rp of this.remotePlayers.values()) {
+          if (rp.espectador) continue;
+          if (this.servidor === 'bedwars' && rp.timeBedWars !== undefined
+            && rp.timeBedWars === this.bwMeuTime) continue;
+          const dh = Math.hypot(rp.x - b.x, rp.z - b.z);
+          if (dh < 0.62 && b.y > rp.y - 0.1 && b.y < rp.y + 1.95) {
+            const hl = Math.max(0.001, Math.hypot(b.vx, b.vz));
+            this.remoteFlashAte.set(rp.id, performance.now() + 250);
+            this.sendWs({
+              type: 'servidor:dano', alvoId: rp.id, dano: 2, tipo: 'gelo',
+              kx: (b.vx / hl) * 4.6, kz: (b.vz / hl) * 4.6, ky: 2.6,
+              deX: this.pos.x, deZ: this.pos.z,
+            });
+            this.alvoBar = { name: `${rp.name} 🧊`, hp: 20, maxHp: 20, ate: performance.now() + 3000 };
+            this.callbacks.onAcertoGelo?.(rp.name);
+            this.estourarBolaGelo(b.x, b.y, b.z);
+            removeu = true;
+            break;
+          }
+        }
+        if (removeu) break;
+        for (const mob of this.mobs) {
+          const dh = Math.hypot(mob.x - b.x, mob.z - b.z);
+          if (dh < 0.65 && b.y > mob.y - 0.1 && b.y < mob.y + 2.1) {
+            this.aplicarDanoMob(mob, 2, false, 1.2);
+            this.estourarBolaGelo(b.x, b.y, b.z);
+            removeu = true;
+            break;
+          }
+        }
+      }
+      if (removeu) {
+        this.scene.remove(b.mesh); descartarGrupo(b.mesh);
+        this.bolasGelo.splice(i, 1);
+        continue;
+      }
+      b.mesh.position.set(b.x, b.y, b.z);
+      b.mesh.rotation.x += stepDt * 9;
+    }
   }
 
   /** Flechas voando: gravidade, crava em bloco, acerta o jogador
@@ -19717,7 +19885,8 @@ export class BrasilWorldEngine {
         if (this.padJust('place')) {
           const mainInfoPad = getItemInfo(this.heldBlock);
           const comidaNaPrincipalPad = mainInfoPad?.kind === 'food' || mainInfoPad?.kind === 'potion';
-          if (this.arcoNaMao()) this.comecarPuxarArco();
+          if (this.arremessarBolaGelo()) { /* bola de gelo no controle */ }
+          else if (this.arcoNaMao()) this.comecarPuxarArco();
           else if (this.tentarAbrirLivro()) { /* livro aberto */ }
           else if (this.temItemDeColocarNaMao() && !comidaNaPrincipalPad) this.placeBlockAtTarget();
           else if (this.hasFoodInHands()) this.eatHeldFood();

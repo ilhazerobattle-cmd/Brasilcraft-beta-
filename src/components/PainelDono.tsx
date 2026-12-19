@@ -114,7 +114,7 @@ interface PainelDonoProps {
   onAlternarEspectador: () => void;
   /** Evento ativo valendo moedas de ouro (null = nenhum). */
   evento: EventoAtivo | null;
-  onCriarEvento: (nome: string, premio: number) => string;
+  onCriarEvento: (nome: string, premio: number, tipo?: 'normal' | 'guerra-gelo') => string;
   onEncerrarEvento: (vencedor: string) => string;
   onCancelarEvento: () => string;
   /** Reseta a senha de um jogador (exige a chave do dono). */
@@ -339,6 +339,13 @@ export function PainelDono({
                 <div className="text-sm font-bold text-amber-200">
                   🎉 {evento.nome} — prêmio {evento.premio} moedas de ouro
                 </div>
+                {evento.tipo === 'guerra-gelo' && (
+                  <div className="text-xs font-bold text-sky-200">
+                    🧊 Placar de acertos:{' '}
+                    {Object.entries(evento.placar || {}).sort((a, b) => b[1] - a[1])
+                      .map(([n, q]) => `${n} ${q}`).join(' · ') || 'sem acertos ainda'}
+                  </div>
+                )}
                 <div className="text-xs text-slate-300">
                   Participantes ({evento.participantes.length}):{' '}
                   {evento.participantes.length ? evento.participantes.join(', ') : 'ninguém ainda — eles entram com /evento entrar'}
@@ -388,9 +395,16 @@ export function PainelDono({
                 >
                   🎉 Criar evento e anunciar pra todos
                 </button>
+                <button
+                  onClick={() => setMensagem(onCriarEvento('Guerra de Bolas de Gelo', Number(eventoPremio) || 100, 'guerra-gelo'))}
+                  className="rounded-lg border border-sky-300 bg-sky-500 px-3 py-2 text-sm font-extrabold text-white"
+                >
+                  🧊 Ativar Guerra de Bolas de Gelo (prêmio acima, em ouros)
+                </button>
                 <p className="text-[11px] text-slate-400">
-                  Também pelo chat: /evento Corrida 100 · jogador entra com /evento entrar ·
-                  tu encerra com /evento encerrar &lt;nick&gt;.
+                  Também pelo chat: /evento Corrida 100 · /evento gelo 100 ativa a guerra ·
+                  jogador entra com /evento entrar e ganha 64 bolas · tu encerra premiando
+                  o vencedor aqui ou com /evento encerrar &lt;nick&gt;. Só o dono ativa/encerra.
                 </p>
               </div>
             )}

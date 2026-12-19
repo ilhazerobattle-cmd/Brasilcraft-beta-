@@ -32,6 +32,10 @@ export interface EventoAtivo {
   criadoPor: string;
   criadoEm: number;
   participantes: string[];
+  /** 'guerra-gelo': guerra de bolas de gelo do dono (19/12). */
+  tipo?: 'normal' | 'guerra-gelo';
+  /** Acertos de bola de gelo por nick (guerra-gelo). */
+  placar?: Record<string, number>;
 }
 
 const EVENTO_KEY = 'brasilcraft_evento_ativo';
@@ -52,6 +56,8 @@ export function lerEventoAtivo(): EventoAtivo | null {
       participantes: Array.isArray(ev.participantes)
         ? ev.participantes.filter((p): p is string => typeof p === 'string')
         : [],
+      tipo: ev.tipo === 'guerra-gelo' ? 'guerra-gelo' : 'normal',
+      placar: ev.placar && typeof ev.placar === 'object' ? ev.placar : {},
     };
   } catch {
     return null;
@@ -68,7 +74,7 @@ export function salvarEventoAtivo(ev: EventoAtivo | null): void {
 }
 
 export type ComandoEvento =
-  | { tipo: 'criar'; nome: string; premio: number }
+  | { tipo: 'criar'; nome: string; premio: number; eventoTipo?: 'normal' | 'guerra-gelo' }
   | { tipo: 'entrar' }
   | { tipo: 'encerrar'; vencedor: string }
   | { tipo: 'cancelar' }
@@ -84,6 +90,14 @@ export function interpretarEvento(texto: string): ComandoEvento | null {
   const partes = resto.split(/\s+/).filter(Boolean);
   const primeira = partes[0].toLowerCase();
   if (['entrar', 'participar', 'participo'].includes(primeira)) return { tipo: 'entrar' };
+  // Guerra de Bolas de Gelo (so o dono ativa): /evento gelo [premio]
+  if (['gelo', 'guerra-gelo', 'bolas-de-gelo'].includes(primeira)) {
+    const premioGelo = partes[1] && /^\d+$/.test(partes[1]) ? Number(partes[1]) : 100;
+    if (!Number.isInteger(premioGelo) || premioGelo < 1 || premioGelo > 100000) {
+      return { tipo: 'erro', erro: 'O prêmio tem que ser de 1 a 100000 moedas de ouro.' };
+    }
+    return { tipo: 'criar', nome: 'Guerra de Bolas de Gelo', premio: premioGelo, eventoTipo: 'guerra-gelo' };
+  }
   if (['cancelar', 'fechar'].includes(primeira)) return { tipo: 'cancelar' };
   if (['encerrar', 'terminar', 'premiar'].includes(primeira)) {
     const vencedor = partes.slice(1).join(' ').replace(/^@\s*/, '').trim();
@@ -110,7 +124,7 @@ export function interpretarEvento(texto: string): ComandoEvento | null {
   return { tipo: 'criar', nome, premio };
 }
 
-export function novoEvento(nome: string, premio: number, criadoPor: string): EventoAtivo {
+export function novoEvento(nome: string, premio: number, criadoPor: string, tipo: 'normal' | 'guerra-gelo' = 'normal'): EventoAtivo {
   return {
     id: `ev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
     nome: nome.trim().slice(0, 40),
@@ -118,6 +132,8 @@ export function novoEvento(nome: string, premio: number, criadoPor: string): Eve
     criadoPor,
     criadoEm: Date.now(),
     participantes: [],
+    tipo,
+    placar: {},
   };
 }
 
@@ -136,7 +152,8 @@ export type SinalEvento =
   | { tipo: 'criar'; evento: EventoAtivo }
   | { tipo: 'entrar'; eventoId: string; nick: string }
   | { tipo: 'encerrar'; eventoId: string; vencedor: string; premio: number; nome: string }
-  | { tipo: 'cancelar'; eventoId: string; nome: string };
+  | { tipo: 'cancelar'; eventoId: string; nome: string }
+  | { tipo: 'acerto'; eventoId: string; de: string; em: string };
 
 function limpo(s: string): string {
   return String(s || '').replace(/§/g, '').trim().slice(0, 60);
@@ -145,12 +162,13 @@ function limpo(s: string): string {
 export function codificarSinalEvento(sinal: SinalEvento): string {
   if (sinal.tipo === 'criar') {
     const e = sinal.evento;
-    return `${PREFIXO}criar§${limpo(e.id)}§${limpo(e.nome)}§${e.premio}§${limpo(e.criadoPor)}`;
+    return `${PREFIXO}criar§${limpo(e.id)}§${limpo(e.nome)}§${e.premio}§${limpo(e.criadoPor)}§${e.tipo === 'guerra-gelo' ? 'guerra-gelo' : 'normal'}`;
   }
   if (sinal.tipo === 'entrar') return `${PREFIXO}entrar§${limpo(sinal.eventoId)}§${limpo(sinal.nick)}`;
   if (sinal.tipo === 'encerrar') {
     return `${PREFIXO}encerrar§${limpo(sinal.eventoId)}§${limpo(sinal.vencedor)}§${sinal.premio}§${limpo(sinal.nome)}`;
   }
+  if (sinal.tipo === 'acerto') return `${PREFIXO}acerto§${limpo(sinal.eventoId)}§${limpo(sinal.de)}§${limpo(sinal.em)}`;
   return `${PREFIXO}cancelar§${limpo(sinal.eventoId)}§${limpo(sinal.nome)}`;
 }
 
@@ -164,6 +182,7 @@ export function decodificarSinalEvento(texto: string): SinalEvento | null {
       evento: {
         id: p[1], nome: p[2], premio,
         criadoPor: p[4] || 'IIBERTOX', criadoEm: Date.now(), participantes: [],
+        tipo: p[5] === 'guerra-gelo' ? 'guerra-gelo' : 'normal', placar: {},
       },
     };
   }
@@ -176,5 +195,6 @@ export function decodificarSinalEvento(texto: string): SinalEvento | null {
     };
   }
   if (p[0] === 'cancelar' && p[1]) return { tipo: 'cancelar', eventoId: p[1], nome: p[2] || 'Evento' };
+  if (p[0] === 'acerto' && p[1] && p[2] && p[3]) return { tipo: 'acerto', eventoId: p[1], de: p[2], em: p[3] };
   return null;
 }

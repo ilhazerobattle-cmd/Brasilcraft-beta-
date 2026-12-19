@@ -1264,6 +1264,18 @@ function desenharItemProprio(
     contorno(ctx, '#1c0a00');
     return true;
   }
+  if (itemId === ITEM_IDS.BOLA_GELO) {
+    // Bola de gelo arremessavel: esfera clara com brilho e rachaduras azuis.
+    px(ctx, 5, 2, '#bae6fd', 6, 2);
+    px(ctx, 3, 4, '#e0f2fe', 10, 8);
+    px(ctx, 5, 12, '#bae6fd', 6, 2);
+    px(ctx, 5, 4, '#ffffff', 3, 3); // brilho
+    px(ctx, 8, 7, '#38bdf8', 1, 4); // rachadura
+    px(ctx, 9, 9, '#38bdf8', 3, 1);
+    px(ctx, 6, 10, '#7dd3fc', 1, 3);
+    contorno(ctx, '#0369a1');
+    return true;
+  }
   if (itemId === ITEM_IDS.ESSENCIA_VULTROX) {
     // Fragmento Sombrio: cristal roxo brilhante do VULTROX.
     px(ctx, 7, 1, '#e9d5ff', 2, 3);

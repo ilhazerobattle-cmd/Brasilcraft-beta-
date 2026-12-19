@@ -586,17 +586,34 @@ wss.on('connection', (ws) => {
       broadcastEstado('oneblock');
       return;
     }
+    if (msg.type === 'servidor:bola-gelo') {
+      // Bola de gelo voando: repassa o visual pra mesma sala.
+      const tetoB = (v: number | undefined, max: number) => Math.max(-max, Math.min(max, Number(v) || 0));
+      for (const [pid, pl] of players) {
+        if (pid === playerId || (pl.modo || 'mundo') !== (player.modo || 'mundo')) continue;
+        const sock = sockets.get(pid);
+        if (sock) sendTo(sock, {
+          type: 'servidor:bola-gelo',
+          x: tetoB(msg.x, 100000), y: tetoB(msg.y, 1000), z: tetoB(msg.z, 100000),
+          vx: tetoB(msg.vx, 30), vy: tetoB(msg.vy, 30), vz: tetoB(msg.vz, 30),
+        });
+      }
+      return;
+    }
     if (msg.type === 'servidor:dano') {
       // PvP igual Minecraft em qualquer sala (mundo, Bed Wars, One
       // Block), so entre jogadores da MESMA sala, com tetos.
+      // Bola de gelo (tipo 'gelo') acerta de longe: alcance maior,
+      // dano pequeno (teto 3).
       const alvo = players.get(msg.alvoId);
       const sockAlvo = sockets.get(msg.alvoId);
+      const ehGelo = msg.tipo === 'gelo';
       if (alvo && (alvo.modo || 'mundo') === (player.modo || 'mundo') && sockAlvo
-        && Math.hypot(alvo.x - player.x, alvo.y - player.y, alvo.z - player.z) <= 8) {
+        && Math.hypot(alvo.x - player.x, alvo.y - player.y, alvo.z - player.z) <= (ehGelo ? 42 : 8)) {
         const teto = (v: number | undefined, max: number) => Math.max(-max, Math.min(max, Number(v) || 0));
         sendTo(sockAlvo, {
           type: 'servidor:dano', deId: playerId, deNome: player.name,
-          dano: Math.max(0, Math.min(12, msg.dano || 0)),
+          dano: Math.max(0, Math.min(ehGelo ? 3 : 12, msg.dano || 0)),
           kx: teto(msg.kx, 8), kz: teto(msg.kz, 8), ky: teto(msg.ky, 6),
           deX: teto(msg.deX, 100000), deZ: teto(msg.deZ, 100000),
         });

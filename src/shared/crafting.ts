@@ -124,6 +124,15 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   },
 
   {
+    id: 'rec-bola-gelo',
+    name: 'Bola de Gelo (x4)',
+    description: '1 Gelo Quebradiço (da Gruta Gelada) = 4 Bolas de Gelo na Mesa de Construção. Bola na mão + Colocar/botão direito arremessa: acerta jogador/mob com dano leve e empurrão, e gelo atingido racha em etapas antes de quebrar.',
+    category: 'equipamentos',
+    ingredients: [{ blockId: BLOCK_IDS.GELO_QUEBRADICO, count: 1 }],
+    outputBlockId: ITEM_IDS.BOLA_GELO,
+    outputCount: 4,
+  },
+  {
     id: 'rec-mesa-construcao',
     name: 'Mesa de Construção',
     description: '4 madeiras (Madeira de Lei) fazem a mesa: coloque no mundo e abra para montar receitas na grade 3x3, com os mesmos itens do jogo.',

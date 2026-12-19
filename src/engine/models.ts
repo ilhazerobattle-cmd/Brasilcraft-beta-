@@ -740,6 +740,18 @@ export function createHeldVisualMesh(itemId: number): THREE.Group {
     ponta.position.y = 0.57;
     g.add(cabo, carvao, halo, chamaFora, chamaDentro, ponta);
     g.scale.setScalar(0.78); // nao tampar a tela em 1a pessoa
+  } else if (itemId === ITEM_IDS.BOLA_GELO) {
+    const bola = new THREE.Mesh(
+      new THREE.SphereGeometry(0.13, 12, 10),
+      new THREE.MeshStandardMaterial({ color: '#e0f2fe', roughness: 0.25, emissive: '#38bdf8', emissiveIntensity: 0.25 }),
+    );
+    bola.position.y = 0.16;
+    const brilho = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 8, 8),
+      new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+    );
+    brilho.position.set(-0.05, 0.24, 0.09);
+    g.add(bola, brilho);
   } else if (itemId === ITEM_IDS.STICK) {
     const stick = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.34, 0.055), handleMat);
     stick.position.y = 0.15;

@@ -1367,6 +1367,15 @@ export default function App() {
     });
   }, []);
 
+  // Guerra de Bolas de Gelo: participante ganha 64 bolas na barra.
+  const darBolasGelo = useCallback(() => {
+    setInventory((prev) => ({
+      ...prev,
+      [ITEM_IDS.BOLA_GELO]: Math.max(prev[ITEM_IDS.BOLA_GELO] || 0, 64),
+    }));
+    ensureInHotbar(ITEM_IDS.BOLA_GELO);
+  }, [ensureInHotbar]);
+
   const handleSwapOffhand = useCallback(() => {
     const slotIdx = activeSlotRef.current;
     const mainId = hotbarRef.current[slotIdx];
@@ -1651,10 +1660,13 @@ export default function App() {
             if (!eventoRef.current || eventoRef.current.id !== sinalEv.evento.id) {
               setEventoAtivo(sinalEv.evento);
               salvarEventoAtivo(sinalEv.evento);
-              mensagemSistemaChat(
-                `🎉 EVENTO ${sinalEv.evento.nome} valendo ${sinalEv.evento.premio} moedas de ouro! Entra com /evento entrar`,
-              );
-              showToast(`🎉 Evento ${sinalEv.evento.nome} valendo ${sinalEv.evento.premio} ouros! /evento entrar`);
+              const guerra = sinalEv.evento.tipo === 'guerra-gelo';
+              mensagemSistemaChat(guerra
+                ? `🧊 GUERRA DE BOLAS DE GELO valendo ${sinalEv.evento.premio} moedas de ouro! Entra com /evento entrar, ganha 64 bolas e arremessa com Colocar/botão direito!`
+                : `🎉 EVENTO ${sinalEv.evento.nome} valendo ${sinalEv.evento.premio} moedas de ouro! Entra com /evento entrar`);
+              showToast(guerra
+                ? `🧊 Guerra de Bolas de Gelo valendo ${sinalEv.evento.premio} ouros! /evento entrar`
+                : `🎉 Evento ${sinalEv.evento.nome} valendo ${sinalEv.evento.premio} ouros! /evento entrar`);
             }
           } else if (sinalEv.tipo === 'entrar') {
             const ev = eventoRef.current;
@@ -1663,6 +1675,15 @@ export default function App() {
               setEventoAtivo(atualizado);
               salvarEventoAtivo(atualizado);
               mensagemSistemaChat(`🎉 ${sinalEv.nick} entrou no evento ${ev.nome}!`);
+            }
+          } else if (sinalEv.tipo === 'acerto') {
+            const ev = eventoRef.current;
+            if (ev && ev.id === sinalEv.eventoId && ev.tipo === 'guerra-gelo') {
+              const placar = { ...(ev.placar || {}), [sinalEv.de]: ((ev.placar || {})[sinalEv.de] || 0) + 1 };
+              const atualizado = { ...ev, placar };
+              setEventoAtivo(atualizado);
+              salvarEventoAtivo(atualizado);
+              mensagemSistemaChat(`🧊 ${sinalEv.de} acertou ${sinalEv.em} com bola de gelo! (${placar[sinalEv.de]} acerto(s))`);
             }
           } else if (sinalEv.tipo === 'encerrar') {
             setEventoAtivo(null);
@@ -1895,6 +1916,18 @@ export default function App() {
       },
       onCycleHotbar: (dir) => {
         setActiveSlot((prev) => (prev + (dir > 0 ? 1 : 8)) % 9);
+      },
+      onAcertoGelo: (nomeAlvo) => {
+        const ev = eventoRef.current;
+        if (!ev || ev.tipo !== 'guerra-gelo') return;
+        const eu = nomeLocalRef.current;
+        const placar = { ...(ev.placar || {}), [eu]: ((ev.placar || {})[eu] || 0) + 1 };
+        const atualizado = { ...ev, placar };
+        setEventoAtivo(atualizado);
+        salvarEventoAtivo(atualizado);
+        engineRef.current?.sendChat(codificarSinalEvento({ tipo: 'acerto', eventoId: ev.id, de: eu, em: nomeAlvo }));
+        showToast(`🧊 Acertou ${nomeAlvo}! Teus acertos: ${placar[eu]}`);
+        mensagemSistemaChat(`🧊 ${eu} acertou ${nomeAlvo} com bola de gelo! (${placar[eu]} acerto(s))`);
       },
       onPlayerStatusMsg: (msg) => {
         showToast(msg);
@@ -3119,7 +3152,7 @@ export default function App() {
     engineRef.current?.sendChat(texto);
   }, [mensagemSistemaChat, showToast]);
 
-  const criarEventoDono = useCallback((nome: string, premio: number): string => {
+  const criarEventoDono = useCallback((nome: string, premio: number, eventoTipo: 'normal' | 'guerra-gelo' = 'normal'): string => {
     if (!souIIBERTOX) return 'Só o dono (IIBERTOX) pode criar evento. Ex: /evento Corrida 100';
     if (eventoRef.current) return `Já tem evento ativo: ${eventoRef.current.nome}. Encerra ele primeiro (/evento encerrar <nick> ou /evento cancelar).`;
     const nomeLimpo = (nome || '').trim().slice(0, 40);
@@ -3128,16 +3161,19 @@ export default function App() {
     if (!Number.isInteger(premioOk) || premioOk < 1 || premioOk > 100000) {
       return 'O prêmio tem que ser de 1 a 100000 moedas de ouro.';
     }
-    const ev = novoEvento(nomeLimpo, premioOk, playerName);
+    const ev = novoEvento(nomeLimpo, premioOk, playerName, eventoTipo);
     setEventoAtivo(ev);
     salvarEventoAtivo(ev);
     engineRef.current?.sendChat(codificarSinalEvento({ tipo: 'criar', evento: ev }));
     const online = hudRef.current.connected && hudRef.current.worldMode === 'online';
-    anunciarEvento(
-      `🎉 EVENTO ${ev.nome} valendo ${ev.premio} moedas de ouro! Entra com /evento entrar${online ? '' : ' (offline: vale só neste aparelho)'}`,
-    );
-    return `🎉 Evento ${ev.nome} criado, valendo ${ev.premio} moedas de ouro!`;
-  }, [souIIBERTOX, playerName, anunciarEvento]);
+    if (eventoTipo === 'guerra-gelo') darBolasGelo();
+    anunciarEvento(eventoTipo === 'guerra-gelo'
+      ? `🧊 GUERRA DE BOLAS DE GELO valendo ${ev.premio} moedas de ouro! Entra com /evento entrar, ganha 64 bolas e arremessa com Colocar/botão direito!${online ? '' : ' (offline: vale só neste aparelho)'}`
+      : `🎉 EVENTO ${ev.nome} valendo ${ev.premio} moedas de ouro! Entra com /evento entrar${online ? '' : ' (offline: vale só neste aparelho)'}`);
+    return eventoTipo === 'guerra-gelo'
+      ? `🧊 Guerra de Bolas de Gelo ativada, valendo ${ev.premio} moedas de ouro! Tu já ganhou 64 bolas. Encerra premiando o vencedor no Painel do Dono ou /evento encerrar <nick>.`
+      : `🎉 Evento ${ev.nome} criado, valendo ${ev.premio} moedas de ouro!`;
+  }, [souIIBERTOX, playerName, anunciarEvento, darBolasGelo]);
 
   const participarEvento = useCallback((): string => {
     const ev = eventoRef.current;
@@ -3148,14 +3184,17 @@ export default function App() {
     const atualizado = entrarNoEvento(ev, playerName);
     setEventoAtivo(atualizado);
     salvarEventoAtivo(atualizado);
+    if (ev.tipo === 'guerra-gelo') darBolasGelo();
     engineRef.current?.sendChat(
       codificarSinalEvento({ tipo: 'entrar', eventoId: ev.id, nick: playerName }),
     );
-    const msg = `🎉 ${playerName} entrou no evento ${ev.nome} (prêmio ${ev.premio} moedas de ouro)!`;
+    const msg = ev.tipo === 'guerra-gelo'
+      ? `🧊 ${playerName} entrou na Guerra de Bolas de Gelo e ganhou 64 bolas! Bola na mão + Colocar/botão direito arremessa. Prêmio ${ev.premio} moedas de ouro!`
+      : `🎉 ${playerName} entrou no evento ${ev.nome} (prêmio ${ev.premio} moedas de ouro)!`;
     mensagemSistemaChat(msg);
     showToast(msg);
     return msg;
-  }, [playerName, mensagemSistemaChat, showToast]);
+  }, [playerName, mensagemSistemaChat, showToast, darBolasGelo]);
 
   const encerrarEventoDono = useCallback((vencedor: string): string => {
     if (!souIIBERTOX) return 'Só o dono (IIBERTOX) pode encerrar o evento.';
@@ -3819,18 +3858,18 @@ export default function App() {
         const cmdEv = interpretarEvento(txt)!;
         let resposta = '';
         if (cmdEv.tipo === 'erro') resposta = cmdEv.erro;
-        else if (cmdEv.tipo === 'criar') resposta = criarEventoDono(cmdEv.nome, cmdEv.premio);
+        else if (cmdEv.tipo === 'criar') resposta = criarEventoDono(cmdEv.nome, cmdEv.premio, cmdEv.eventoTipo || 'normal');
         else if (cmdEv.tipo === 'entrar') resposta = participarEvento();
         else if (cmdEv.tipo === 'encerrar') resposta = encerrarEventoDono(cmdEv.vencedor);
         else if (cmdEv.tipo === 'cancelar') resposta = cancelarEventoDono();
         else {
           const ev = eventoRef.current;
           resposta = ev
-            ? `🎉 Evento ativo: ${ev.nome} valendo ${ev.premio} moedas de ouro. Participantes: ${ev.participantes.join(', ') || 'ninguém ainda'}. Entra com /evento entrar`
-            : 'Nenhum evento ativo. Dono cria com /evento <nome> <prêmio> (ex: /evento Corrida 100).';
+            ? `🎉 Evento ativo: ${ev.nome} valendo ${ev.premio} moedas de ouro. Participantes: ${ev.participantes.join(', ') || 'ninguém ainda'}.${ev.tipo === 'guerra-gelo' ? ` Placar: ${Object.entries(ev.placar || {}).sort((a, b) => b[1] - a[1]).map(([n, q]) => `${n} ${q}`).join(' · ') || 'sem acertos ainda'}.` : ''} Entra com /evento entrar`
+            : 'Nenhum evento ativo. Dono cria com /evento <nome> <prêmio> (ex: /evento Corrida 100) ou /evento gelo 100 pra Guerra de Bolas de Gelo.';
           mensagemSistemaChat(resposta);
         }
-        if (cmdEv.tipo === 'erro') { showToast(resposta); mensagemSistemaChat(resposta); }
+        if (resposta && (cmdEv.tipo === 'erro' || /^(Só|Já|Nenhum|Uso|Dá|O prêmio)/.test(resposta))) { showToast(resposta); mensagemSistemaChat(resposta); }
       } else {
       // Comandos de teleporte (/tp, /tpa, /tpaccept, /tpdeny, /ajuda).
       const comandoTp = interpretarComandoTp(txt);
