@@ -687,6 +687,13 @@ export class BrasilWorldEngine {
   private ultimoSobeDesce = 999;
   private ultimoLavaSobe = 999;
   private distanciaCulling = 64;
+  /** Mundo NORMAL no aparelho fraco: entidade so ate 34 m (era 40).
+      One Block/Bed Wars (servidor) mantem a distancia de sempre —
+      la o FPS ja ta bom, nao mexe (Gilberto 19/12). */
+  private distCullingEfetiva(): number {
+    if (this.servidor || this.nivelAparelho !== 'fraco') return this.distanciaCulling;
+    return Math.min(this.distanciaCulling, 34);
+  }
   private configRender: ConfigRenderizacao = { ...CONFIG_RENDER_PADRAO };
   private ultimoFrameMs = 0;
   private chunkData = new Map<string, Uint16Array>();
@@ -755,6 +762,8 @@ export class BrasilWorldEngine {
   private obFase = 0;
   // MLG agua/cama: colocou caindo rapido = pouso sem dano na janela
   private mlgAguaAte = 0;
+  /** Ultima acao do balde (encher/despejar): trava o toque duplicado. */
+  private ultimoBaldeEm = 0;
   private particulaBiomaTimer = 0;
   private mlgCamaAte = 0;
   private blockEditsByDim = new Map<DimensionId, Map<string, number>>();
@@ -10514,7 +10523,7 @@ export class BrasilWorldEngine {
   private aplicarFisicaAguaNosMobs(dt: number, elapsed: number) {
     if (this.dimension !== 'overworld') return;
     const perto = (x: number, z: number) =>
-      Math.hypot(this.pos.x - x, this.pos.z - z) <= this.distanciaCulling;
+      Math.hypot(this.pos.x - x, this.pos.z - z) <= this.distCullingEfetiva();
     for (let i = 0; i < this.animals.length; i++) {
       const an = this.animals[i];
       if (an.morto || !perto(an.x, an.z)) continue;
@@ -12290,6 +12299,15 @@ export class BrasilWorldEngine {
       id === ITEM_IDS.BUCKET || id === ITEM_IDS.WATER_BUCKET || id === ITEM_IDS.LAVA_BUCKET;
     const source: 'main' | 'offhand' | null = isBucket(main) ? 'main' : isBucket(off) ? 'offhand' : null;
     if (!source) return false;
+    // BUG 19/12 (Gilberto): coletar agua botava a agua de volta no
+    // bloco no MESMO toque. O toque no botao Colocar dispara
+    // touchstart e o navegador ainda manda um mousedown sintetico
+    // atras: o primeiro enche o balde, o segundo (ja com balde
+    // cheio na mao) despeja de volta. Trava de 400 ms entre acoes
+    // do balde: coletar so coleta; despejar so no toque seguinte,
+    // de proposito. Vale toque, mouse, tecla e controle.
+    const agoraBalde = performance.now();
+    if (agoraBalde - this.ultimoBaldeEm < 400) return true;
     const held = source === 'main' ? main : off;
     this.handSwing = 1.0;
     // MLG DE AGUA (pedido do Gilberto): caindo rapido de lugar alto e
@@ -12313,6 +12331,7 @@ export class BrasilWorldEngine {
         this.sendWs({ type: 'block:set', x: bx, y: ty, z: bz, blockId: BLOCK_IDS.WATER });
         this.agendarFluido(bx, ty, bz, BLOCK_IDS.WATER);
         soundEngine.playSplash();
+        this.ultimoBaldeEm = agoraBalde;
         this.mlgAguaAte = performance.now() + 2500;
         this.callbacks.onPlayerStatusMsg?.('💧 MLG DE ÁGUA! Pousa na água sem dano!');
         return true;
@@ -12325,6 +12344,7 @@ export class BrasilWorldEngine {
       if (target && (target.blockId === BLOCK_IDS.WATER || target.blockId === BLOCK_IDS.LAVA)) {
         const fullId = target.blockId === BLOCK_IDS.WATER ? ITEM_IDS.WATER_BUCKET : ITEM_IDS.LAVA_BUCKET;
         if (this.callbacks.onBucketSwap && !this.callbacks.onBucketSwap(held, fullId, source)) return true;
+        this.ultimoBaldeEm = agoraBalde;
         this.setBlockLocal(target.x, target.y, target.z, BLOCK_IDS.AIR);
         this.sendWs({ type: 'block:set', x: target.x, y: target.y, z: target.z, blockId: BLOCK_IDS.AIR });
         soundEngine.playSplash();
@@ -12366,6 +12386,7 @@ export class BrasilWorldEngine {
     // Despejado do balde = FONTE (sem registro de nível), igual ao
     // Minecraft: a física nova faz ela escorrer para baixo e para os
     // lados com o nível baixando conforme se afasta.
+    this.ultimoBaldeEm = agoraBalde;
     this.fluidCells.delete(`${tx},${ty},${tz}`);
     this.setBlockLocal(tx, ty, tz, fluidId);
     this.sendWs({ type: 'block:set', x: tx, y: ty, z: tz, blockId: fluidId });
@@ -15729,7 +15750,7 @@ export class BrasilWorldEngine {
       // completa um pouco depois, dentro da névoa, sem pico que
       // congela); no forte pode montar mais rápido. Perto (anel
       // <=1) mantém prioridade pra nunca abrir buraco no pé.
-      const fatorAparelho = this.nivelAparelho === 'fraco' ? 0.85
+      const fatorAparelho = this.nivelAparelho === 'fraco' ? (this.servidor ? 0.85 : 0.68)
         : this.nivelAparelho === 'forte' ? 1.4 : 1;
       // Piso de orçamento: chunk perto/frente nunca fica faminto
       // quando o frame está pesado (senão abre buraco andando);
@@ -15741,7 +15762,7 @@ export class BrasilWorldEngine {
           : this.modoOtimizacao || this.autoNivel >= 1 ? 2.0 : 2.4) * fatorFrame * fatorAparelho,
       );
       this.processChunkQueue(orcamentoChunk);
-      this.processarPropsFila(this.nivelAparelho === 'fraco' ? 3 : 5);
+      this.processarPropsFila(this.nivelAparelho === 'fraco' ? (this.servidor ? 3 : 2) : 5);
       this.processarLodLonge(this.nivelAparelho === 'fraco' ? 1 : 2); // imagem 2D fatiada: sem pico no fraco
       if (this.frameContador % 2 === 0) this.atualizarOndasAgua(elapsed);
       this.atualizarFluidos(dt);
@@ -15865,7 +15886,8 @@ export class BrasilWorldEngine {
       // Sombra redesenhada a cada 3 frames (o sol anda devagar); se a
       // qualidade automática aliviou, a cada 6; fundo na caverna, onde
       // a sombra do sol nem aparece, não redesenha à toa.
-      const intervaloSombra = velAtual > 24 || this.nivelAparelho === 'fraco' ? 18
+      const intervaloSombra = velAtual > 24 || this.nivelAparelho === 'fraco'
+        ? (this.servidor ? 18 : 30)
         : this.autoNivel >= 2 ? 18 : this.autoNivel === 1 ? 14 : 10;
       if (!inCave && this.frameContador % intervaloSombra === 0) {
         this.renderer.shadowMap.needsUpdate = true;
@@ -16498,8 +16520,8 @@ export class BrasilWorldEngine {
     // acumulado — o voo continua no mesmo ritmo)
     for (const b of this.toucans) {
       const distTucano = Math.hypot(this.pos.x - b.cx, this.pos.z - b.cz);
-      if (distTucano > this.distanciaCulling && this.frameContador % 4 !== 0) continue;
-      const dtTucano = distTucano > this.distanciaCulling ? dt * 4 : dt;
+      if (distTucano > this.distCullingEfetiva() && this.frameContador % 4 !== 0) continue;
+      const dtTucano = distTucano > this.distCullingEfetiva() ? dt * 4 : dt;
       b.angle += b.speed * dtTucano;
       const nx = b.cx + Math.cos(b.angle) * b.radius;
       const nz = b.cz + Math.sin(b.angle) * b.radius;
@@ -16515,7 +16537,7 @@ export class BrasilWorldEngine {
     // Bola longe do jogador e parada: sem física (ela varria a coluna
     // do chão todo frame mesmo com o jogador do outro lado do mapa).
     const bolaLongeParada =
-      Math.hypot(this.pos.x - this.ballPos.x, this.pos.z - this.ballPos.z) > this.distanciaCulling &&
+      Math.hypot(this.pos.x - this.ballPos.x, this.pos.z - this.ballPos.z) > this.distCullingEfetiva() &&
       Math.hypot(this.ballVel.x, this.ballVel.z) < 0.05;
     if (!bolaLongeParada && this.soccerBall) {
     this.ballKickCooldown = Math.max(0, this.ballKickCooldown - stepDt);
@@ -16569,7 +16591,7 @@ export class BrasilWorldEngine {
     // 3D Brazilian NPCs AI (grounded with obstacle collision & 80m distance culling)
     for (const npc of this.npcs) {
       const distPlayer = Math.hypot(this.pos.x - npc.x, this.pos.z - npc.z);
-      if (distPlayer > this.distanciaCulling || this.dimension !== 'overworld') {
+      if (distPlayer > this.distCullingEfetiva() || this.dimension !== 'overworld') {
         npc.rig.group.visible = false;
         this.congelarRig(npc.rig.group, true);
         continue;
@@ -16666,10 +16688,12 @@ export class BrasilWorldEngine {
     // 3D Capybaras gentle grounded wander (with 80m culling)
     for (let i = 0; i < this.capybaras.length; i++) {
       const cap = this.capybaras[i];
-      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > this.distanciaCulling || this.dimension !== 'overworld') {
+      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > this.distCullingEfetiva() || this.dimension !== 'overworld') {
         cap.rig.group.visible = false;
+        this.congelarRig(cap.rig.group, true);
         continue;
       }
+      this.congelarRig(cap.rig.group, false);
       if (cap.mortoTimer > 0) {
         cap.mortoTimer -= stepDt;
         cap.rig.group.visible = false;
@@ -16724,10 +16748,12 @@ export class BrasilWorldEngine {
     // Jacarés do Pântano — wander mais lento que as capivaras (com 82m culling)
     for (let i = 0; i < this.jacares.length; i++) {
       const jac = this.jacares[i];
-      if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > this.distanciaCulling || this.dimension !== 'overworld') {
+      if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > this.distCullingEfetiva() || this.dimension !== 'overworld') {
         jac.rig.group.visible = false;
+        this.congelarRig(jac.rig.group, true);
         continue;
       }
+      this.congelarRig(jac.rig.group, false);
       jac.rig.group.visible = true;
       this.sombraRigPorDistancia(jac.rig.group, Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z));
       if (Math.hypot(this.pos.x - jac.x, this.pos.z - jac.z) > 24 && (this.frameContador + i) % 4 !== 0) continue;
@@ -16785,7 +16811,7 @@ export class BrasilWorldEngine {
         continue;
       }
       const distJogador = Math.hypot(this.pos.x - an.x, this.pos.z - an.z);
-      if (distJogador > this.distanciaCulling || this.dimension !== 'overworld' || this.pos.y < an.y - 24) {
+      if (distJogador > this.distCullingEfetiva() || this.dimension !== 'overworld' || this.pos.y < an.y - 24) {
         an.rig.group.visible = false;
         this.congelarRig(an.rig.group, true);
         continue;
@@ -17292,10 +17318,12 @@ export class BrasilWorldEngine {
     // volta em vez de encalhar na terra.
     for (let i = 0; i < this.aquatics.length; i++) {
       const aq = this.aquatics[i];
-      if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > this.distanciaCulling || this.dimension !== 'overworld') {
+      if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > this.distCullingEfetiva() || this.dimension !== 'overworld') {
         aq.rig.group.visible = false;
+        this.congelarRig(aq.rig.group, true);
         continue;
       }
+      this.congelarRig(aq.rig.group, false);
       aq.rig.group.visible = true;
       this.sombraRigPorDistancia(aq.rig.group, Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z));
       if (Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) > 24 && (this.frameContador + i) % 4 !== 0) continue;

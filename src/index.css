@@ -122,7 +122,6 @@ button {
   /* fileira utilitaria so embaixo dos 5 botoes, longe do minimapa */
   .bc-hud-util { padding-right: 66px; }
   .bc-hud-util button { height: 28px !important; width: 28px !important; }
-  .bc-hud-util [data-hud-util-botao="camera"] { width: 38px !important; }
   .bc-touch-hud { bottom: 10px !important; }
   .bc-acoes { gap: 5px !important; }
   .bc-acao { width: 52px !important; height: 42px !important; font-size: 9.5px !important; }

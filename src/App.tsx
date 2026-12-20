@@ -56,7 +56,6 @@ import {
   ClipboardCheck,
   Users,
   Zap,
-  LogOut,
 } from 'lucide-react';
 import { GameModal, type MenuTab } from './components/GameModal.tsx';
 import type { EstruturaPlanta } from './shared/construcoes.ts';
@@ -5315,7 +5314,6 @@ export default function App() {
                 { rotulo: 'Missões', Icone: ClipboardCheck, cor: 'text-amber-300', acao: () => showToast(`🏆 Missão: ${hud.questLabel}`) },
                 { rotulo: 'Amigos', Icone: Users, cor: 'text-cyan-300', acao: () => setAmizadeAberta(true) },
                 { rotulo: 'Config.', Icone: Settings, cor: 'text-slate-200', acao: () => openMenuTab('configuracoes') },
-                { rotulo: 'Sair', Icone: LogOut, cor: 'text-amber-300', acao: () => sairDoMundo() },
               ] as const).map(({ rotulo, Icone, cor, acao }) => (
                 <button key={rotulo} onClick={acao} aria-label={rotulo} data-hud-novo={rotulo}
                   className="relative flex h-[48px] w-[48px] flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-sky-400/80 bg-slate-950/85 px-0.5 py-1 shadow-[0_0_10px_rgba(56,189,248,0.45)] active:scale-95 sm:h-[54px] sm:w-[54px]">
@@ -5333,12 +5331,11 @@ export default function App() {
                 <div className="bc-coords mt-0.5 rounded-md bg-slate-950/85 px-1 py-0.5 text-center font-mono-hud text-[11px] font-bold text-white">X: {hud.x} Y: {hud.y} Z: {hud.z}</div>
               </div></div>
             </div>
-            {/* Colunas do lado (pedido 19/12): voz/camera/picareta um
-                abaixo do outro (1,2,3), e do lado outra coluna
-                Menu/Dono (1,2,3 tambem) - embaixo das opcoes de cima,
-                perto do mapa, sem tampar as acoes. */}
-            <div data-hud-util="1" className="bc-hud-util flex items-start justify-end gap-1.5">
-              <div className="flex flex-col gap-1.5" data-hud-coluna="voz-camera-picareta">
+            {/* Botoes do lado em grade alinhada 123 / 456 (pedido
+                19/12, print dele torto): 1 voz, 2 camera, 3 picareta
+                em cima; 4 menu, 5 dono (sem dono: som), 6 tela cheia
+                embaixo. Todos do mesmo tamanho, sem sobrar torto. */}
+            <div data-hud-util="1" className="bc-hud-util grid grid-cols-3 gap-1.5">
                 <button
                   onClick={handleToggleVoice}
                   title="Chat de Voz por Aproximação"
@@ -5363,10 +5360,10 @@ export default function App() {
                   title={`Câmera: ${CAMERA_NAMES[hud.cameraMode]} (trocar)`}
                   aria-label={`Câmera: ${CAMERA_NAMES[hud.cameraMode]} (trocar)`}
                   data-hud-util-botao="camera"
-                  className="flex h-8 w-10 items-center justify-center gap-0.5 rounded-lg border border-white/15 bg-slate-950/88 px-1 text-slate-200 hover:bg-slate-900 shrink-0"
+                  className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-slate-200 hover:bg-slate-900 shrink-0"
                 >
                   <Camera className="h-4 w-4 text-sky-400" />
-                  <span className="font-mono-hud text-[10px] font-bold text-sky-200">{CAMERA_SHORT[hud.cameraMode]}</span>
+                  <span className="absolute bottom-0 right-0.5 font-mono-hud text-[8px] font-bold leading-none text-sky-200">{CAMERA_SHORT[hud.cameraMode]}</span>
                 </button>
                 <button
                   onClick={() => openMenuTab('crafting')}
@@ -5377,8 +5374,6 @@ export default function App() {
                 >
                   <Hammer className="h-4 w-4 text-amber-400" />
                 </button>
-              </div>
-              <div className="flex flex-col gap-1.5" data-hud-coluna="menu-dono">
                 <button
                   onClick={handleToggleMenu}
                   title="Menu"
@@ -5388,7 +5383,7 @@ export default function App() {
                 >
                   <Menu className="h-4 w-4 text-emerald-400" />
                 </button>
-                {euSouDono && (
+                {euSouDono ? (
                   <button
                     onClick={() => setPainelDonoAberto(true)}
                     title="Painel do Dono: banir, arrumar o mundo, mover casas e liberar pedidos"
@@ -5398,8 +5393,26 @@ export default function App() {
                   >
                     <Crown className="h-4 w-4" />
                   </button>
+                ) : (
+                  <button
+                    onClick={toggleMute}
+                    title={muted ? 'Som desligado (tocar pra ligar)' : 'Som ligado (tocar pra desligar)'}
+                    aria-label="Som"
+                    data-hud-util-botao="som"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-[10px] font-semibold text-white hover:bg-slate-900 shrink-0"
+                  >
+                    {muted ? <VolumeX className="h-4 w-4 text-rose-300" /> : <Volume2 className="h-4 w-4 text-sky-300" />}
+                  </button>
                 )}
-              </div>
+                <button
+                  onClick={requestLandscapeFullscreen}
+                  title="Tela cheia"
+                  aria-label="Tela cheia"
+                  data-hud-util-botao="tela-cheia"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-[10px] font-semibold text-white hover:bg-slate-900 shrink-0"
+                >
+                  <Maximize2 className="h-4 w-4 text-cyan-300" />
+                </button>
             </div>
           </div>
         </div>

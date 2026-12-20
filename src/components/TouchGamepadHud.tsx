@@ -86,6 +86,7 @@ export function TouchGamepadHud({
 }: TouchGamepadHudProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
   const stickPointerId = useRef<number | null>(null);
+  const ultimoToqueEm = useRef(0);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [drag, setDrag] = useState<DragState | null>(null);
 
@@ -136,9 +137,14 @@ export function TouchGamepadHud({
     onMouseLeave: () => fn(false),
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   });
+  // BUG 19/12 (Gilberto): coletar agua recolocava a agua no bloco.
+  // O toque disparava touchstart E o mousedown sintetico atras dele
+  // chamava a acao de novo (encher -> despejar no mesmo toque).
+  // Agora o mouse sintetico ate 700 ms depois do toque e ignorado;
+  // mouse de verdade (sem toque antes) continua funcionando.
   const tocar = (fn: () => void) => ({
-    onTouchStart: (e: React.TouchEvent) => { e.preventDefault(); e.stopPropagation(); fn(); },
-    onMouseDown: (e: React.MouseEvent) => { e.preventDefault(); fn(); },
+    onTouchStart: (e: React.TouchEvent) => { e.preventDefault(); e.stopPropagation(); ultimoToqueEm.current = performance.now(); fn(); },
+    onMouseDown: (e: React.MouseEvent) => { e.preventDefault(); if (performance.now() - ultimoToqueEm.current < 700) return; fn(); },
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   });
 
