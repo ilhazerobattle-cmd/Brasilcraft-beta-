@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "lod-mundo · 19/12",
-  "novidades": "LOD NO MUNDO NORMAL (19/12)\n\n• Perto continua detalhado igualzinho; o anel de fora agora simplifica mais (celulas 4x4) e a imagem 2D de longe so desenha quando esta na tela — menos peso andando pelo mundo normal, sem deixar feio e sem piscar.\n• Mantido: botoes 123/456 la em cima em fileiras, balde coleta sem recolocar agua, Sair so nas Configuracoes, bau com slots igual Minecraft, guerra de bolas de gelo, One Block (nao mexido), sem fisica, Offline + Online, servidor novo.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
-  "versionCode": 2026121301,
-  "versionName": "lod-mundo"
+  "marca": "oneblock-fases · 20/12",
+  "novidades": "ONE BLOCK: FASES NOVAS + SEM REPETIR (20/12)\n\n• Fases por blocos quebrados: Planicie primeiro, Biomas em 200, Deserto em 400, Cavernas e Minerios em 500, depois Vilas (700/900/1150). O placar mostra a fase, os quebrados e quantos faltam pra proxima.\n• Item nao repete: bloco renascido nunca e igual ao anterior e o bau nao repete item do bau anterior nem dentro do mesmo bau.\n• Lava igual Minecraft: mira atravessa a lava e o bloco colocado vai na celula dela, encostado na face mirada; agua e lava encostando viram pedra/pedra vulcanica e lava nao atravessa bloco.\n• Colocar na face mirada: mirando no meio/lado do bloco ele vai no lado, nao pra cima (mira pela camera em 2a/3a pessoa).\n• Mantido: LOD do mundo normal, botoes 123/456 la em cima, bau com slots, agua sem recolocar, Sair so nas Configuracoes, guerra de bolas de gelo, sem fisica, Offline + Online.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
+  "versionCode": 2026121302,
+  "versionName": "oneblock-fases"
 }

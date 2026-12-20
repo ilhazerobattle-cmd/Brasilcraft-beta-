@@ -760,6 +760,10 @@ export class BrasilWorldEngine {
   }[] = [];
   private obQuebrados = 0;
   private obFase = 0;
+  // One Block sem repetir (20/12): ultimo bloco renascido e itens do
+  // ultimo bau — o proximo sorteio nao repete nenhum deles.
+  private obUltimoBloco = 0;
+  private obUltimosItensBau: number[] = [];
   // MLG agua/cama: colocou caindo rapido = pouso sem dano na janela
   private mlgAguaAte = 0;
   /** Ultima acao do balde (encher/despejar): trava o toque duplicado. */
@@ -7460,6 +7464,8 @@ export class BrasilWorldEngine {
       if (estado.quebradosOneBlock > this.obQuebrados) {
         this.obQuebrados = estado.quebradosOneBlock;
         this.obFase = this.faseOneBlock(this.obQuebrados);
+        const blocoAtualOb = this.getBlockAt(ONEBLOCK_BLOCO.x, ONEBLOCK_BLOCO.y, ONEBLOCK_BLOCO.z);
+        if (blocoAtualOb !== BLOCK_IDS.AIR) this.obUltimoBloco = blocoAtualOb;
         this.atualizarAldeaoOneBlock();
       }
       this.pushHudSnapshot(true);
@@ -7661,12 +7667,18 @@ export class BrasilWorldEngine {
       const raw = localStorage.getItem(`brasilcraft_oneblock_${this.worldId}`);
       const dados = raw ? JSON.parse(raw) : null;
       this.obQuebrados = Math.max(0, Math.floor(dados?.quebrados || 0));
-    } catch { this.obQuebrados = 0; }
+      this.obUltimoBloco = Math.max(0, Math.floor(dados?.ultimoBloco || 0));
+      this.obUltimosItensBau = Array.isArray(dados?.ultimosItensBau)
+        ? dados.ultimosItensBau.filter((n: unknown) => typeof n === 'number') : [];
+    } catch { this.obQuebrados = 0; this.obUltimoBloco = 0; this.obUltimosItensBau = []; }
     this.obFase = this.faseOneBlock(this.obQuebrados);
     // Garante o bloco unico no lugar (save pode ter ele quebrado).
-    if (this.getBlockAt(ONEBLOCK_BLOCO.x, ONEBLOCK_BLOCO.y, ONEBLOCK_BLOCO.z) === BLOCK_IDS.AIR) {
+    const blocoSalvoOb = this.getBlockAt(ONEBLOCK_BLOCO.x, ONEBLOCK_BLOCO.y, ONEBLOCK_BLOCO.z);
+    if (blocoSalvoOb === BLOCK_IDS.AIR) {
       this.setBlockLocal(ONEBLOCK_BLOCO.x, ONEBLOCK_BLOCO.y, ONEBLOCK_BLOCO.z,
         this.blocoOneBlock(this.obQuebrados));
+    } else {
+      this.obUltimoBloco = blocoSalvoOb;
     }
     this.pos.set(ONEBLOCK_BLOCO.x + 0.5, ONEBLOCK_BLOCO.y + 1.05, ONEBLOCK_BLOCO.z + 0.5);
     this.yaw = 0;
@@ -7674,7 +7686,7 @@ export class BrasilWorldEngine {
     this.vel.set(0, 0, 0);
     this.fallPeakY = this.pos.y;
     this.callbacks.onPlayerStatusMsg?.(
-      `🧱 ONE BLOCK! Só um bloco: quebra ele que renasce outro. Fases: Planície → biomas → vilas. Baú dá itens aleatórios (balde de água e de lava!). Fase: ${this.nomeFaseOneBlock(this.obFase)} · ${this.obQuebrados} quebrados. Cair = volta pra ilha.`,
+      `🧱 ONE BLOCK! Só um bloco: quebra ele que renasce outro, sem repetir. Fases: 🌱 Planície → 🌎 Biomas (200) → 🏜️ Deserto (400) → ⛏️ Cavernas e Minérios (500) → 🏘️ Vilas. Baú dá itens sem repetir (balde de água e de lava!). Fase: ${this.nomeFaseOneBlock(this.obFase)} · ${this.obQuebrados} quebrados. Cair = volta pra ilha.`,
     );
     this.atualizarAldeaoOneBlock();
   }
@@ -7700,49 +7712,65 @@ export class BrasilWorldEngine {
     }
   }
 
-  // Fases do One Block (pedido do Gilberto 19/12): 1o nivel
-  // PLANICIE, depois os outros BIOMAS, depois VILAS. Minerio bom
-  // entra nas fases de serra/profundeza e nas vilas ricas.
+  // Fases do One Block por blocos quebrados (pedido do Gilberto
+  // 20/12): Planicie primeiro, BIOMAS em 200, DESERTO em 400,
+  // CAVERNAS/MINERIOS em 500, depois as VILAS como ja tinha.
   private faseOneBlock(quebrados: number): number {
-    if (quebrados >= 650) return 7;
-    if (quebrados >= 450) return 6;
-    if (quebrados >= 300) return 5;
-    if (quebrados >= 180) return 4;
-    if (quebrados >= 100) return 3;
-    if (quebrados >= 45) return 2;
-    if (quebrados >= 15) return 1;
+    if (quebrados >= 1150) return 6;
+    if (quebrados >= 900) return 5;
+    if (quebrados >= 700) return 4;
+    if (quebrados >= 500) return 3;
+    if (quebrados >= 400) return 2;
+    if (quebrados >= 200) return 1;
     return 0;
   }
   private nomeFaseOneBlock(fase: number): string {
     return [
-      '🌱 Planície', '🌳 Floresta', '🌵 Sertão e Caatinga',
-      '🐊 Pantanal e Praia', '⛏️ Serra e Minérios',
-      '🏘️ Vila', '🏘️ Vila Rica', '👑 Vila Lendária',
+      '🌱 Planície', '🌎 Biomas', '🏜️ Deserto',
+      '⛏️ Cavernas e Minérios', '🏘️ Vila',
+      '🏘️ Vila Rica', '👑 Vila Lendária',
     ][fase] ?? '🌱 Planície';
+  }
+  /** Proxima fase e quantos blocos faltam (placar na tela). */
+  private proximaFaseOneBlock(quebrados: number): { nome: string; em: number; faltam: number } | null {
+    const marcos: [number, number][] = [
+      [200, 1], [400, 2], [500, 3], [700, 4], [900, 5], [1150, 6],
+    ];
+    for (const [em, fase] of marcos) {
+      if (quebrados < em) return { nome: this.nomeFaseOneBlock(fase), em, faltam: em - quebrados };
+    }
+    return null;
   }
   private blocoOneBlock(quebrados: number): number {
     const fase = this.faseOneBlock(quebrados);
-    const r = Math.random();
     const tabelas: number[][] = [
-      // 1o nivel: PLANICIE
+      // 1o nivel: PLANICIE (0-199)
       [BLOCK_IDS.GRASS, BLOCK_IDS.DIRT, BLOCK_IDS.GRASS, BLOCK_IDS.DIRT, BLOCK_IDS.LOG_PAU_BRASIL, BLOCK_IDS.LEAVES_GREEN, BLOCK_IDS.SAND, BLOCK_IDS.CHEST],
-      // Bioma: FLORESTA
-      [BLOCK_IDS.LOG_PAU_BRASIL, BLOCK_IDS.LOG_CARVALHO_ESCURO, BLOCK_IDS.LEAVES_GREEN, BLOCK_IDS.LEAVES_IPE_YELLOW, BLOCK_IDS.DIRT, BLOCK_IDS.GRASS, BLOCK_IDS.LOG_BETULA, BLOCK_IDS.CHEST],
-      // Bioma: SERTAO E CAATINGA
-      [BLOCK_IDS.SAND, BLOCK_IDS.TERRA_RACHADA, BLOCK_IDS.TERRA_VERMELHA, BLOCK_IDS.CACTO, BLOCK_IDS.MANDACARU, BLOCK_IDS.STONE, BLOCK_IDS.DIRT, BLOCK_IDS.CHEST],
-      // Bioma: PANTANAL E PRAIA
-      [BLOCK_IDS.LOG_PANTANAL, BLOCK_IDS.LOG_PALM, BLOCK_IDS.LEAVES_GREEN, BLOCK_IDS.SAND, BLOCK_IDS.DIRT, BLOCK_IDS.GRASS, BLOCK_IDS.PEDRA_QUEBRADA, BLOCK_IDS.CHEST],
-      // Bioma: SERRA E MINERIOS
-      [BLOCK_IDS.STONE, BLOCK_IDS.COAL_ORE, BLOCK_IDS.IRON_ORE, BLOCK_IDS.PEDRA_QUEBRADA, BLOCK_IDS.AGUA_MARINHA_ORE, BLOCK_IDS.STONE, BLOCK_IDS.GOLD_ORE, BLOCK_IDS.CHEST],
-      // VILA: material de casa
+      // BIOMAS (200-399): floresta, pantanal, praia, betula, ipe
+      [BLOCK_IDS.LOG_PAU_BRASIL, BLOCK_IDS.LOG_CARVALHO_ESCURO, BLOCK_IDS.LEAVES_GREEN, BLOCK_IDS.LEAVES_IPE_YELLOW, BLOCK_IDS.LOG_BETULA, BLOCK_IDS.LOG_PANTANAL, BLOCK_IDS.LOG_PALM, BLOCK_IDS.SAND, BLOCK_IDS.DIRT, BLOCK_IDS.GRASS, BLOCK_IDS.CHEST],
+      // DESERTO (400-499): sertao e caatinga
+      [BLOCK_IDS.SAND, BLOCK_IDS.SAND, BLOCK_IDS.TERRA_RACHADA, BLOCK_IDS.TERRA_VERMELHA, BLOCK_IDS.CACTO, BLOCK_IDS.MANDACARU, BLOCK_IDS.STONE, BLOCK_IDS.DIRT, BLOCK_IDS.CHEST],
+      // CAVERNAS E MINERIOS (500-699)
+      [BLOCK_IDS.STONE, BLOCK_IDS.STONE, BLOCK_IDS.COAL_ORE, BLOCK_IDS.IRON_ORE, BLOCK_IDS.PEDRA_QUEBRADA, BLOCK_IDS.AGUA_MARINHA_ORE, BLOCK_IDS.GOLD_ORE, BLOCK_IDS.BASALT, BLOCK_IDS.TOPAZ_ORE, BLOCK_IDS.CHEST],
+      // VILA (700+): material de casa
       [BLOCK_IDS.WOOD_PLANKS, BLOCK_IDS.PEDRA_QUEBRADA, BLOCK_IDS.GLASS, BLOCK_IDS.LOG_PAU_BRASIL, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.WOOD_PLANKS, BLOCK_IDS.BED, BLOCK_IDS.CHEST],
-      // VILA RICA
+      // VILA RICA (900+)
       [BLOCK_IDS.WOOD_PLANKS, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.GOLD_ORE, BLOCK_IDS.EMERALD_ORE, BLOCK_IDS.GLASS, BLOCK_IDS.PEDRA_CLARA, BLOCK_IDS.DIAMOND_ORE, BLOCK_IDS.CHEST],
-      // VILA LENDARIA
+      // VILA LENDARIA (1150+)
       [BLOCK_IDS.BRASA_VIVA_ORE, BLOCK_IDS.DIAMOND_ORE, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.GOLD_EMERALD, BLOCK_IDS.OPALA_ORE, BLOCK_IDS.PORTAL_TO_SOMBRIA, BLOCK_IDS.WOOD_PLANKS, BLOCK_IDS.CHEST],
     ];
     const tabela = tabelas[fase];
-    return tabela[Math.min(tabela.length - 1, Math.floor(r * tabela.length))];
+    // Sem repetir (20/12): nunca renasce o mesmo bloco do anterior.
+    let escolhido = tabela[0];
+    for (let i = 0; i < 16; i++) {
+      escolhido = tabela[Math.min(tabela.length - 1, Math.floor(Math.random() * tabela.length))];
+      if (escolhido !== this.obUltimoBloco) break;
+    }
+    if (escolhido === this.obUltimoBloco) {
+      escolhido = tabela.find((b) => b !== this.obUltimoBloco) ?? escolhido;
+    }
+    this.obUltimoBloco = escolhido;
+    return escolhido;
   }
 
   /** Quebrou o bloco unico: dropa, conta, renasce bloco novo na hora. */
@@ -7754,22 +7782,28 @@ export class BrasilWorldEngine {
       // 19/12), incluindo balde de agua e balde de lava pra fazer
       // farm de pedra. Sorteia 3 premios da lista da fase.
       const listas: [number, number][][] = [
-        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.MACA, 3], [ITEM_IDS.MUDA_PAU_BRASIL, 2], [ITEM_IDS.BUCKET, 1], [ITEM_IDS.COAL, 4]],
-        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.MACA, 4], [ITEM_IDS.MUDA_PAU_BRASIL, 3], [ITEM_IDS.COAL, 6], [ITEM_IDS.IRON_INGOT, 2]],
-        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.COAL, 8], [ITEM_IDS.IRON_INGOT, 3], [ITEM_IDS.MACA, 3], [ITEM_IDS.BUCKET, 1]],
-        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.IRON_INGOT, 4], [ITEM_IDS.MACA_DOURADA, 1], [ITEM_IDS.COAL, 6], [ITEM_IDS.GOLD_INGOT, 2]],
-        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.IRON_INGOT, 5], [ITEM_IDS.GOLD_INGOT, 3], [ITEM_IDS.COAL, 8], [ITEM_IDS.MACA_DOURADA, 1]],
-        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.GOLD_INGOT, 4], [ITEM_IDS.IRON_INGOT, 4], [ITEM_IDS.MACA_DOURADA, 1], [ITEM_IDS.DIAMOND, 1]],
-        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.DIAMOND, 2], [ITEM_IDS.GOLD_INGOT, 5], [ITEM_IDS.MACA_DOURADA, 1], [ITEM_IDS.TOPAZ, 2]],
-        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.DIAMOND, 4], [ITEM_IDS.MACA_DOURADA, 2], [ITEM_IDS.TOPAZ, 3], [ITEM_IDS.GOLD_INGOT, 6]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.MACA, 3], [ITEM_IDS.MUDA_PAU_BRASIL, 2], [ITEM_IDS.BUCKET, 1], [ITEM_IDS.COAL, 4], [ITEM_IDS.PAO, 2], [ITEM_IDS.SEMENTE_TRIGO, 4], [BLOCK_IDS.TOCHA, 4]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.MACA, 4], [ITEM_IDS.MUDA_PAU_BRASIL, 3], [ITEM_IDS.COAL, 6], [ITEM_IDS.IRON_INGOT, 2], [ITEM_IDS.PAO, 3], [ITEM_IDS.MUDA_IPE_AMARELO, 2], [BLOCK_IDS.TOCHA, 6]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.COAL, 8], [ITEM_IDS.IRON_INGOT, 3], [ITEM_IDS.MACA, 3], [ITEM_IDS.BUCKET, 1], [ITEM_IDS.PAO_DE_QUEIJO, 2], [ITEM_IDS.SEMENTE_MELANCIA, 3], [BLOCK_IDS.TOCHA, 6]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.IRON_INGOT, 5], [ITEM_IDS.GOLD_INGOT, 3], [ITEM_IDS.COAL, 8], [ITEM_IDS.MACA_DOURADA, 1], [ITEM_IDS.PICARETA_CITRINO, 1], [BLOCK_IDS.TOCHA, 8], [ITEM_IDS.PAO, 4]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.GOLD_INGOT, 4], [ITEM_IDS.IRON_INGOT, 4], [ITEM_IDS.MACA_DOURADA, 1], [ITEM_IDS.DIAMOND, 1], [ITEM_IDS.PAO_DE_QUEIJO, 3], [BLOCK_IDS.TOCHA, 8], [ITEM_IDS.MUDA_MANGUEIRA, 2]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.DIAMOND, 2], [ITEM_IDS.GOLD_INGOT, 5], [ITEM_IDS.MACA_DOURADA, 1], [ITEM_IDS.TOPAZ, 2], [ITEM_IDS.IRON_INGOT, 6], [ITEM_IDS.PAO_DE_QUEIJO, 4], [BLOCK_IDS.TOCHA, 8]],
+        [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.DIAMOND, 4], [ITEM_IDS.MACA_DOURADA, 2], [ITEM_IDS.TOPAZ, 3], [ITEM_IDS.GOLD_INGOT, 6], [ITEM_IDS.ESPADA_LENDARIA_BRASIL, 1], [ITEM_IDS.PAO_DE_QUEIJO, 4], [BLOCK_IDS.TOCHA, 12]],
       ];
-      const lista = [...(listas[this.obFase] ?? listas[0])];
+      // Sem repetir (20/12): nada do bau anterior volta neste, e
+      // dentro do mesmo bau cada item sai uma vez so.
+      let lista = (listas[this.obFase] ?? listas[0])
+        .filter(([itemId]) => !this.obUltimosItensBau.includes(itemId));
+      if (lista.length < 3) lista = [...(listas[this.obFase] ?? listas[0])];
+      const sorteados: number[] = [];
       for (let i = 0; i < 3 && lista.length; i++) {
         const [itemId, qtd] = lista.splice(Math.floor(Math.random() * lista.length), 1)[0];
+        sorteados.push(itemId);
         this.spawnDroppedItem(itemId, qtd, x + 0.5, y + 1.3 + i * 0.2, z + 0.5,
           (Math.random() - 0.5) * 0.4, 2.2, (Math.random() - 0.5) * 0.4, true);
       }
-      this.callbacks.onPlayerStatusMsg?.('🎁 Baú do One Block! Itens aleatórios — pode vir balde de água e de lava pra farm de pedra!');
+      this.obUltimosItensBau = sorteados;
+      this.callbacks.onPlayerStatusMsg?.('🎁 Baú do One Block! Itens sem repetir — pode vir balde de água e de lava pra farm de pedra!');
     } else {
       const spec = BLOCK_MINING[prevId];
       const drop = spec?.dropItemId ?? prevId;
@@ -7781,11 +7815,15 @@ export class BrasilWorldEngine {
     const faseNova = this.faseOneBlock(this.obQuebrados);
     try {
       localStorage.setItem(`brasilcraft_oneblock_${this.worldId}`,
-        JSON.stringify({ quebrados: this.obQuebrados }));
+        JSON.stringify({ quebrados: this.obQuebrados, ultimoBloco: this.obUltimoBloco, ultimosItensBau: this.obUltimosItensBau }));
     } catch { /* segue */ }
     // Renasce NA HORA (antes de cair): bloco novo da fase, e a sala
     // online inteira ve o mesmo bloco renascido.
     const blocoNovo = this.blocoOneBlock(this.obQuebrados);
+    try {
+      localStorage.setItem(`brasilcraft_oneblock_${this.worldId}`,
+        JSON.stringify({ quebrados: this.obQuebrados, ultimoBloco: this.obUltimoBloco, ultimosItensBau: this.obUltimosItensBau }));
+    } catch { /* segue */ }
     this.setBlockLocal(x, y, z, blocoNovo);
     this.sendWs({ type: 'block:set', x, y, z, blockId: blocoNovo });
     this.fallPeakY = this.pos.y;
@@ -8076,7 +8114,14 @@ export class BrasilWorldEngine {
         titulo: this.playMode === 'online'
           ? `🧱 ONE BLOCK ONLINE${this.connected ? ` · ${this.remotePlayers.size + 1} na ilha` : ' (conectando…)'}`
           : '🧱 ONE BLOCK',
-        linhas: [`Fase: ${this.nomeFaseOneBlock(this.obFase)}`, `Quebrados: ${this.obQuebrados}`],
+        linhas: (() => {
+          const prox = this.proximaFaseOneBlock(this.obQuebrados);
+          return [
+            `Fase: ${this.nomeFaseOneBlock(this.obFase)}`,
+            `Quebrados: ${this.obQuebrados}`,
+            prox ? `Próxima: ${prox.nome} em ${prox.em} (faltam ${prox.faltam})` : '👑 Última fase!',
+          ];
+        })(),
       };
     }
     return null;
@@ -10775,17 +10820,36 @@ export class BrasilWorldEngine {
       an.homeX = an.x; an.homeZ = an.z; an.homeY = an.y;
     }
 
-    const eyeX = this.pos.x;
     const alturaMontaria = this.montadoEm && this.montariaControlada
       ? (this.montadoEm.kind === 'cavalo' ? 1.42 : 1.12)
       : 0;
-    const eyeY = this.pos.y + alturaMontaria + 1.62 - 0.36 * (this.agacharBlend * this.agacharBlend * (3 - 2 * this.agacharBlend));
-    const eyeZ = this.pos.z;
-
+    const olhoY = this.pos.y + alturaMontaria + 1.62 - 0.36 * (this.agacharBlend * this.agacharBlend * (3 - 2 * this.agacharBlend));
+    // Mira na FACE que a cruzinha aponta (bug 20/12: mirando no meio
+    // do bloco ele ia pra cima). Em 2a/3a pessoa a camera fica atras
+    // e acima do olho: raio saindo do olho e paralelo ao da tela,
+    // entao acertava o topo. Agora o raio sai da CAMERA (centro da
+    // tela) e o alcance continua contado do jogador.
+    let eyeX = this.pos.x;
+    let eyeY = olhoY;
+    let eyeZ = this.pos.z;
     const cp = Math.cos(this.pitch);
-    const dx = -Math.sin(this.yaw) * cp;
-    const dy = Math.sin(this.pitch);
-    const dz = -Math.cos(this.yaw) * cp;
+    let dx = -Math.sin(this.yaw) * cp;
+    let dy = Math.sin(this.pitch);
+    let dz = -Math.cos(this.yaw) * cp;
+    let extraCamera = 0;
+    if (this.cameraMode !== 'first' && this.camera) {
+      const cam = this.camera.position;
+      const distCam = Math.hypot(cam.x - eyeX, cam.y - eyeY, cam.z - eyeZ);
+      if (distCam > 0.1 && distCam < 8) {
+        const frente = new THREE.Vector3();
+        this.camera.getWorldDirection(frente);
+        if (frente.lengthSq() > 0.5) {
+          eyeX = cam.x; eyeY = cam.y; eyeZ = cam.z;
+          dx = frente.x; dy = frente.y; dz = frente.z;
+          extraCamera = distCam;
+        }
+      }
+    }
 
     let prevBx = Math.floor(eyeX);
     let prevBy = Math.floor(eyeY);
@@ -10794,7 +10858,7 @@ export class BrasilWorldEngine {
     // DDA de voxel (Amanatides & Woo): visita so as celulas que o raio
     // cruza (~10) em vez de 126 passinhos de 0,05 todo frame — era
     // trabalho repetido bem no caminho da camera em 1a pessoa.
-    const maxDist = 6.5;
+    const maxDist = 6.5 + extraCamera;
     let bx = prevBx, by = prevBy, bz = prevBz;
     const passoX = dx > 0 ? 1 : -1, passoY = dy > 0 ? 1 : -1, passoZ = dz > 0 ? 1 : -1;
     const tDeltaX = dx !== 0 ? Math.abs(1 / dx) : Infinity;
@@ -10820,8 +10884,11 @@ export class BrasilWorldEngine {
         bz += passoZ; tMaxZ += tDeltaZ; nx = 0; ny = 0; nz = -passoZ;
       }
       const b = this.getBlockAt(bx, by, bz);
-      if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER) {
-        return { x: bx, y: by, z: bz, nx, ny, nz, dist: tEntrada };
+      // Agua e LAVA nao sao alvo (igual Minecraft): mira atravessa
+      // o fluido e acerta o bloco atras; colocar poe o bloco na
+      // celula do fluido, encostado na face mirada.
+      if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER && b !== BLOCK_IDS.LAVA) {
+        return { x: bx, y: by, z: bz, nx, ny, nz, dist: Math.max(0, tEntrada - extraCamera) };
       }
     }
     return null;
@@ -12447,6 +12514,9 @@ export class BrasilWorldEngine {
 
   private placeBlockAtTarget() {
     if (this.morto) return;
+    // Face fresca no clique/toque: sem isso valia a mira do quadro
+    // anterior e o bloco ia pra cima em vez da face mirada (20/12).
+    if (!this.activeVehicleId) this.targetBlock = this.raycastVoxel();
     // Balde na mão: o clique de usar enche (água/lava) ou despeja, não coloca bloco.
     if (this.useBucket()) return;
     // Escudo Caipira na mao: perto de um guardiao, MELHORA ele
