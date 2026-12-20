@@ -5305,7 +5305,7 @@ export default function App() {
           {/* pointer-events-none: o vazio ao lado dos botoes/minimapa
               NAO rouba o toque de arrastar a visao no celular; so os
               botoes e o minimapa em si recebem toque. */}
-          <div className="pointer-events-none flex flex-col items-end gap-1.5 [&_button]:pointer-events-auto">
+          <div className="pointer-events-none flex flex-row items-start justify-end gap-1.5 [&_button]:pointer-events-auto">
             {/* HUD novo 19/12 (print do Gilberto): Loja/Missões/Amigos/
                 Config. + minimapa quadrado no topo direito. */}
             <div className="flex items-start justify-end gap-1.5">
@@ -5331,11 +5331,13 @@ export default function App() {
                 <div className="bc-coords mt-0.5 rounded-md bg-slate-950/85 px-1 py-0.5 text-center font-mono-hud text-[11px] font-bold text-white">X: {hud.x} Y: {hud.y} Z: {hud.z}</div>
               </div></div>
             </div>
-            {/* Botoes do lado em grade alinhada 123 / 456 (pedido
-                19/12, print dele torto): 1 voz, 2 camera, 3 picareta
-                em cima; 4 menu, 5 dono (sem dono: som), 6 tela cheia
-                embaixo. Todos do mesmo tamanho, sem sobrar torto. */}
-            <div data-hud-util="1" className="bc-hud-util grid grid-cols-3 gap-1.5">
+            {/* Botoes LA EM CIMA em fileiras (correcao dele 19/12
+                21:23: "eu quero la em cima, em fileira em cima e em
+                baixo"): grade order-first na mesma linha do topo, a
+                esquerda do Loja/Missoes/Amigos/Config. - fileira de
+                cima 1 voz, 2 camera, 3 picareta; fileira de baixo
+                4 menu, 5 dono (sem dono: som), 6 tela cheia. */}
+            <div data-hud-util="1" className="bc-hud-util order-first grid shrink-0 grid-cols-3 gap-1.5">
                 <button
                   onClick={handleToggleVoice}
                   title="Chat de Voz por Aproximação"

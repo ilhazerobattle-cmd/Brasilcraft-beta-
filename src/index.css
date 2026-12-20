@@ -119,8 +119,7 @@ button {
   [data-hud-novo] span { font-size: 8px !important; }
   .bc-minimapa-wrap { width: 60px; height: 74px; }
   .bc-minimapa { transform: scale(0.58); transform-origin: top right; }
-  /* fileira utilitaria so embaixo dos 5 botoes, longe do minimapa */
-  .bc-hud-util { padding-right: 66px; }
+  /* grade 123/456 la em cima, na linha do topo (sem empurrar) */
   .bc-hud-util button { height: 28px !important; width: 28px !important; }
   .bc-touch-hud { bottom: 10px !important; }
   .bc-acoes { gap: 5px !important; }

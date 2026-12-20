@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "agua-hud-123 · 19/12",
-  "novidades": "BAU COM SLOTS IGUAL MINECRAFT (19/12)\n\n• Baú arrumado igual ao Minecraft: grade de slots do baú em cima (9x3; baú duplo 9x6) e inventário embaixo com mochila + barra.\n• Toca num item pra mover a pilha entre baú e inventário. Botão Mover alterna pra 1 por vez; botão direito também move 1. Quantidade aparece no cantinho do slot.\n• Mantido: guerra de bolas de gelo do dono valendo ouro, HUD do lado, tocha viva, inventário só inventário, One Block, sem física, Offline + Online, servidor novo.\n\n⚠️ Instala POR CIMA (não desinstala, senão apaga o mundo). Confere a marca em Configurações.",
-  "versionCode": 2026121299,
-  "versionName": "agua-hud-123"
+  "marca": "hud-cima-fileiras · 19/12",
+  "novidades": "HUD LA EM CIMA (19/12)\n\n• Botões de voz, câmera, picareta, menu, dono e tela cheia agora ficam lá em cima, em duas fileiras: 123 em cima e 456 embaixo, do lado do Loja/Missões/Amigos/Config.\n• Mantido: balde coleta sem recolocar água no mesmo toque, Sair só nas Configurações, baú com slots igual Minecraft, guerra de bolas de gelo, One Block, sem física, Offline + Online, servidor novo.\n\n⚠️ Instala POR CIMA (não desinstala, senão apaga o mundo). Confere a marca em Configurações.",
+  "versionCode": 2026121300,
+  "versionName": "hud-cima-fileiras"
 }
