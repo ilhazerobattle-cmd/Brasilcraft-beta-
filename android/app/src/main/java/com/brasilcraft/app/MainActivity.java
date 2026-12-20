@@ -19,6 +19,10 @@ import android.app.PendingIntent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageInfo;
+import android.content.pm.Signature;
+import java.security.MessageDigest;
+import android.widget.TextView;
+import android.graphics.Color;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import android.os.Build;
@@ -791,10 +795,55 @@ public class MainActivity extends Activity {
         return -1;
     }
 
+    private boolean assinaturaOficial() {
+        final String oficial =
+            "1afa64db96240002e41aa9e76837fdbe41eaa0c641f8cc8b80cb551cbc4d4c3e";
+        try {
+            Signature[] assinaturas;
+            if (Build.VERSION.SDK_INT >= 28) {
+                PackageInfo info = getPackageManager().getPackageInfo(
+                    getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+                assinaturas = info.signingInfo.getApkContentsSigners();
+            } else {
+                @SuppressWarnings("deprecation")
+                PackageInfo info = getPackageManager().getPackageInfo(
+                    getPackageName(), PackageManager.GET_SIGNATURES);
+                @SuppressWarnings("deprecation")
+                Signature[] antigas = info.signatures;
+                assinaturas = antigas;
+            }
+            if (assinaturas == null || assinaturas.length == 0) return false;
+            for (Signature s : assinaturas) {
+                byte[] hash = MessageDigest.getInstance("SHA-256").digest(s.toByteArray());
+                StringBuilder hex = new StringBuilder();
+                for (byte b : hash) hex.append(String.format("%02x", b));
+                if (oficial.equals(hex.toString())) return true;
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Protecao de codigo (20/12): APK adulterado e reassinado com
+        // outra chave nao abre. A assinatura oficial e a fixa do
+        // projeto (mesma no APK Mobile/PC e no do repositorio).
+        if (!assinaturaOficial()) {
+            TextView aviso = new TextView(this);
+            aviso.setText("BrasilCraft\n\nEsta copia nao e oficial e foi bloqueada.\nJogue a versao oficial do IIBERTOX.");
+            aviso.setTextColor(Color.WHITE);
+            aviso.setBackgroundColor(Color.rgb(16, 24, 32));
+            aviso.setTextSize(20);
+            aviso.setGravity(android.view.Gravity.CENTER);
+            aviso.setPadding(48, 48, 48, 48);
+            setContentView(aviso);
+            return;
+        }
 
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

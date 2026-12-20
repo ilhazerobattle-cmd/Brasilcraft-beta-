@@ -334,7 +334,7 @@ function handleMessage(ws: WebSocket, session: Session, msg: Record<string, unkn
 
 /** Cria o servidor de salas. O servidor HTTP do jogo roteia o caminho /lobby para cá. */
 export function createLobbyServer(): WebSocketServer {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
   wss.on('connection', (ws) => {
     const session: Session = {};

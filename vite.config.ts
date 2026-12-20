@@ -29,6 +29,17 @@ export default defineConfig(() => {
         },
       },
     ],
+    // Protecao de codigo (20/12): build de producao minificado e
+    // ofuscado pelo esbuild (nomes internos trocados), sem source
+    // map (nada de reconstruir o fonte), sem comentarios/licencas
+    // no bundle e sem console/debugger vazando caminho interno.
+    esbuild: {drop: ['console', 'debugger'], legalComments: 'none'},
+    build: {
+      minify: 'esbuild',
+      sourcemap: false,
+      reportCompressedSize: false,
+      chunkSizeWarningLimit: 4000,
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

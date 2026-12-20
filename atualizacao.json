@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "pulo-fps · 20/12",
-  "novidades": "PULO + FPS + MESA CRAFTADA + ARCO (20/12)\n\n• Pulo alto igual Minecraft (~1,25 bloco).\n• Botar bloco no lado sem agachar: olhando pra baixo na borda, Colocar poe do lado igual Minecraft (ponte sem agachar).\n• FPS no celular: chunk do anel 2 fora da tela nao desenha, bicho longe simplifica mais cedo e some mais perto no aparelho fraco.\n• Mesa de Construcao NAO vem pronta no inventario: quebra arvore, faz tabuas e crafta a mesa com 4 tabuas no basico (aba Criacao). Inventario so inventario.\n• Arco pra construir na mesa: 3 gravetos + 3 linhas; arco na mao + flecha, Colocar puxa e de novo atira.\n• Mantido: One Block fases, mesa 2x2, atualizacao manual, LOD, HUD, bau slots.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
-  "versionCode": 2026121304,
-  "versionName": "pulo-fps"
+  "marca": "protecao-codigo · 20/12",
+  "novidades": "PROTECAO DE CODIGO (20/12)\n\n• Codigo do jogo ofuscado/minificado no APK e no .exe, sem mapa de codigo-fonte nem comentarios.\n• APK confere a assinatura oficial: copia adulterada/reassinada nao abre.\n• Copia hospedada em site estranho nao abre; so no aparelho, no PC e nos enderecos oficiais.\n• Servidor com limite anti-flood e anti-pacote-gigante, dono so autenticado.\n• Mantido: pulo, bloco no lado, FPS, mesa craftada, arco, One Block, baú slots.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
+  "versionCode": 2026121305,
+  "versionName": "protecao-codigo"
 }

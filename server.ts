@@ -23,7 +23,15 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '64kb' }));
+// Protecao (20/12): cabecalhos de seguranca e nada de vazar stack.
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, players: players.size, vehicles: vehicles.size, edits: blockEdits.size });
@@ -31,7 +39,7 @@ app.get('/api/health', (_req, res) => {
 
 const server = http.createServer(app);
 // Um único tratador de upgrade: o ws não aceita dois servidores no mesmo HTTP sem caminho próprio.
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 const lobbyWss = createLobbyServer();
 server.on('upgrade', (req, socket, head) => {
   const pathname = new URL(req.url || '/', 'http://localhost').pathname;
@@ -250,7 +258,17 @@ wss.on('connection', (ws) => {
   (ws as any).__vivo = true;
   ws.on('pong', () => { (ws as any).__vivo = true; });
 
+  // Anti-flood (20/12): pacote gigante ou enxurrada derruba so a
+  // conexao abusiva; jogo normal manda movimento bem abaixo disto.
+  let janelaInicio = Date.now();
+  let mensagensNaJanela = 0;
   ws.on('message', (raw) => {
+    const agora = Date.now();
+    if (agora - janelaInicio > 10000) { janelaInicio = agora; mensagensNaJanela = 0; }
+    if (++mensagensNaJanela > 900 || String(raw).length > 65536) {
+      try { ws.terminate(); } catch { /* ja caiu */ }
+      return;
+    }
     let msg: ClientMessage;
     try {
       msg = JSON.parse(String(raw)) as ClientMessage;
