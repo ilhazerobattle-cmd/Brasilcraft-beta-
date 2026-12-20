@@ -2463,22 +2463,11 @@ export default function App() {
           showToast('📖 Você ganhou o Guia dos Portais e das Dimensões! Pega ele na mão e lê.');
         }
       } catch { /* storage cheio: segue sem o livro */ }
-      // Craft SO na Mesa de Construcao (pedido 19/12): inventario e
-      // so inventario. Pra ninguem travar sem mesa (antes ela saia
-      // da grade 2x2 do inventario), cada mundo da 1 mesa de presente
-      // uma vez - coloca no chao, abre ela e crafta na grade 3x3.
-      try {
-        const chaveMesa = `brasilcraft_mesa_mundo_${world.id}`;
-        if (!localStorage.getItem(chaveMesa)) {
-          localStorage.setItem(chaveMesa, '1');
-          setInventory((prev) => ({
-            ...prev,
-            [BLOCK_IDS.MESA_CONSTRUCAO]: (prev[BLOCK_IDS.MESA_CONSTRUCAO] || 0) + 1,
-          }));
-          ensureInHotbar(BLOCK_IDS.MESA_CONSTRUCAO);
-          showToast('🪵 Você ganhou uma Mesa de Construção! Craftar agora é só nela: coloca no chão e abre ela.');
-        }
-      } catch { /* storage cheio: mesa tambem tem nas vilas */ }
+      // Mesa de Construcao NAO vem pronta (20/12): nada de mesa de
+      // presente no inventario. Igual Minecraft: quebra arvore,
+      // faz tabuas e crafta a mesa com 4 tabuas no craft basico
+      // (aba Criacao), coloca no chao e abre ela. Inventario e so
+      // inventario. Mesa que ja esta no save/mundo continua valendo.
       // Livro de Construção + Livro de Farms: todo mundo ganha os
       // dois uma vez em cada mundo (inclusive mundo antigo salvo).
       try {

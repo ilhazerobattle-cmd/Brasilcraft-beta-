@@ -4031,7 +4031,7 @@ export class BrasilWorldEngine {
     // continua cheio), médio 56 m, forte o que escolheu. O alívio
     // automático aperta mais um pouco. Antes o piso de 56 m forçava
     // dezenas de rigs desenhando no celular fraco.
-    const tetoEntidades = this.nivelAparelho === 'fraco' ? 40
+    const tetoEntidades = this.nivelAparelho === 'fraco' ? 34
       : this.nivelAparelho === 'medio' ? 56 : 96;
     this.distanciaCulling = Math.max(
       32,
@@ -7198,7 +7198,7 @@ export class BrasilWorldEngine {
         this.vel.y = 8.5;
       } else if (this.onGround) {
         // Um pulo so: sem pulo duplo no ar, igual ao Minecraft.
-        this.vel.y = performance.now() < this.boostUntil ? 10.6 : 8.5;
+        this.vel.y = performance.now() < this.boostUntil ? 9.8 : 8.0; // pulo igual Minecraft: ~1,25 bloco (20/12)
         this.onGround = false;
       } else if (this.isPlayerInWater() || this.isPlayerInLava()) {
         // Nadando, o botao de pular sobe na agua (nao e pulo duplo).
@@ -11557,11 +11557,12 @@ export class BrasilWorldEngine {
       }
       this.aplicarRemendo();
       if (hitMob.kind === 'skeleton') {
-        // Esqueleto arqueiro dropa flechas e, de vez em quando, o arco.
-        if (Math.random() < 0.7) {
+        // Esqueleto dropa osso (acima), flechas e o ARCO dele
+        // (25%, igual Minecraft — pedido 20/12).
+        if (Math.random() < 0.8) {
           this.spawnDroppedItem(ITEM_IDS.FLECHA, 1 + Math.floor(Math.random() * 3), hitMob.x + 0.2, hitMob.y + 0.8, hitMob.z, 0.8, 3.4, 0.4, true);
         }
-        if (Math.random() < 0.12) {
+        if (Math.random() < 0.25) {
           this.spawnDroppedItem(ITEM_IDS.ARCO, 1, hitMob.x - 0.2, hitMob.y + 0.9, hitMob.z, -0.6, 3.8, 0.2, true);
           this.callbacks.onPlayerStatusMsg?.('O esqueleto dropou o ARCO dele! 🏹');
         }
@@ -13135,13 +13136,14 @@ export class BrasilWorldEngine {
     let tx = this.targetBlock.x + this.targetBlock.nx;
     let ty = this.targetBlock.y + this.targetBlock.ny;
     let tz = this.targetBlock.z + this.targetBlock.nz;
-    // Pontezinha agachado: mirando no TOPO do bloco do chão na borda,
-    // olhando para trás (jeito clássico de fazer ponte andando de costas
-    // agachado), o Colocar põe o bloco DO LADO, no mesmo nível do chão,
-    // em vez de empilhar em cima — no celular acertar a lateralzinha do
-    // bloco com a mira é quase impossível.
+    // Pontezinha sem agachar (20/12): mirando no TOPO do bloco do
+    // chão na borda, olhando pra baixo e para trás (jeito clássico
+    // de fazer ponte andando de costas, igual Minecraft), o Colocar
+    // põe o bloco DO LADO, no mesmo nível do chão, em vez de
+    // empilhar em cima — agachado ou não. No celular acertar a
+    // lateralzinha do bloco com a mira é quase impossível.
     if (
-      this.agachado &&
+      this.pitch < -0.3 &&
       this.targetBlock.ny === 1 &&
       this.targetBlock.y === Math.floor(this.pos.y) - 1
     ) {
@@ -16416,11 +16418,12 @@ export class BrasilWorldEngine {
         }
         continue;
       }
-      const x0 = cx * CHUNK_SIZE - margem;
-      const x1 = x0 + CHUNK_SIZE + margem * 2;
-      const z0 = cz * CHUNK_SIZE - margem;
-      const z1 = z0 + CHUNK_SIZE + margem * 2;
-      if (Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) <= 2) {
+      const margemChunk = Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) <= 2 ? 8 : margem;
+      const x0 = cx * CHUNK_SIZE - margemChunk;
+      const x1 = x0 + CHUNK_SIZE + margemChunk * 2;
+      const z0 = cz * CHUNK_SIZE - margemChunk;
+      const z1 = z0 + CHUNK_SIZE + margemChunk * 2;
+      if (Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) <= 1) { // pulo-fps 20/12: anel 2 entra no frustum (margem larga abaixo)
         // Perto: tudo visivel (sombra e buraco nunca somem), menos
         // secao funda longe da altura do jogador: na superficie, a
         // caverna a 60 blocos abaixo nao aparece nem de perto; na
@@ -16527,7 +16530,7 @@ export class BrasilWorldEngine {
     // nas 3 cameras. Alem de ~30 m sobram so as 8 pecas maiores
     // (corpo/cabeca/pernas): de longe o bicho continua igual, com
     // menos da metade dos desenhos. Perto, volta tudo.
-    const longe = detalhe && dist > (sofrendo ? 26 : 32);
+    const longe = detalhe && dist > (sofrendo ? 20 : 24); // pulo-fps: rig longe simplifica mais cedo
     const estado = `${perto ? 1 : 0}${detalheCheio ? 1 : 0}${medioCheio ? 1 : 0}${nomeVisivel ? 1 : 0}${longe ? 1 : 0}`;
     if (group.userData.__lodEstado === estado) return;
     group.userData.__lodEstado = estado;
@@ -16573,7 +16576,7 @@ export class BrasilWorldEngine {
     for (const m of pecas) m.castShadow = perto;
     if (longe) {
       for (let i = 0; i < todas.length; i++) {
-        todas[i].m.visible = i < 8 ? todas[i].visivel : false;
+        todas[i].m.visible = i < 6 ? todas[i].visivel : false;
       }
     } else {
       for (const p of todas) p.m.visible = p.visivel;
@@ -19294,6 +19297,9 @@ export class BrasilWorldEngine {
             : m.kind === 'spider' ? ITEM_IDS.STRING
             : Math.random() < 0.45 ? ITEM_IDS.IRON_INGOT : ITEM_IDS.COAL;
           this.spawnDroppedItem(dropId, 1, m.x, m.y + 0.8, m.z, 0, 3.2, 0, true);
+          if (m.kind === 'skeleton' && Math.random() < 0.25) {
+            this.spawnDroppedItem(ITEM_IDS.ARCO, 1, m.x - 0.2, m.y + 0.9, m.z, -0.6, 3.8, 0.2, true);
+          }
           if ((m.kind === 'zombie' || m.kind === 'spider') && Math.random() < 0.65) {
             this.spawnDroppedItem(
               naLavaMob ? ITEM_IDS.COOKED_MEAT : ITEM_IDS.RAW_MEAT,
@@ -20875,7 +20881,7 @@ export class BrasilWorldEngine {
       }
     } else {
       if (wantUp && this.onGround) {
-        this.vel.y = montadoControlado ? 10.4 : boosted ? 11.2 : 8.6;
+        this.vel.y = montadoControlado ? 8.8 : boosted ? 9.8 : 8.0; // ~1,25 bloco igual Minecraft
         this.onGround = false;
         // Pular gasta fome; pular correndo gasta bem mais (Minecraft).
         if (!montadoControlado) this.addExhaustion(sprinting ? 0.2 : 0.05);
@@ -20915,7 +20921,7 @@ export class BrasilWorldEngine {
       // verdade; degrau baixinho sobe suave. Desligado, bloco de 1
       // para o jogador na parede (só sobe pulando na mão).
       const alturaDegrauX = (this.findCollisionTopY(nextX, this.pos.y, this.pos.z) ?? this.pos.y) - this.pos.y;
-      this.vel.y = Math.max(this.vel.y, alturaDegrauX > 0.55 && this.puloAutomatico && !inWater && !inLava ? 8.2 : 5.5);
+      this.vel.y = Math.max(this.vel.y, alturaDegrauX > 0.55 && this.puloAutomatico && !inWater && !inLava ? 8.0 : 5.5);
       if (alturaDegrauX > 0.55) { this.onGround = false; if (this.puloAutomatico && !inWater && !inLava) this.addExhaustion(sprinting ? 0.2 : 0.05); }
     } else {
       this.vel.x = 0;
@@ -20931,7 +20937,7 @@ export class BrasilWorldEngine {
         && ((this.findCollisionTopY(this.pos.x, this.pos.y, nextZ) ?? 0) - this.pos.y <= 0.55 || this.puloAutomatico || inWater || inLava)) {
       this.pos.z = nextZ;
       const alturaDegrauZ = (this.findCollisionTopY(this.pos.x, this.pos.y, nextZ) ?? this.pos.y) - this.pos.y;
-      this.vel.y = Math.max(this.vel.y, alturaDegrauZ > 0.55 && this.puloAutomatico && !inWater && !inLava ? 8.2 : 5.5);
+      this.vel.y = Math.max(this.vel.y, alturaDegrauZ > 0.55 && this.puloAutomatico && !inWater && !inLava ? 8.0 : 5.5);
       if (alturaDegrauZ > 0.55) { this.onGround = false; if (this.puloAutomatico && !inWater && !inLava) this.addExhaustion(sprinting ? 0.2 : 0.05); }
     } else {
       this.vel.z = 0;

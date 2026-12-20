@@ -135,7 +135,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-mesa-construcao',
     name: 'Mesa de Construção',
-    description: '4 madeiras (Madeira de Lei) fazem a mesa: coloque no mundo e abra para montar receitas na grade 3x3, com os mesmos itens do jogo.',
+    description: '4 tábuas (Madeira de Lei) fazem a mesa no craft básico (aba Criação, grade 1 2 / 3 4) — ela não vem pronta no inventário. Coloque no mundo e abra para montar as outras receitas.',
     category: 'materiais',
     ingredients: [{ blockId: BLOCK_IDS.WOOD_PLANKS, count: 4 }],
     outputBlockId: BLOCK_IDS.MESA_CONSTRUCAO,
@@ -326,7 +326,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-arco',
     name: 'Arco 🏹',
-    description: 'O arco do esqueleto arqueiro: 3 gravetos e 3 fios de teia. O esqueleto também dropa arco de vez em quando.',
+    description: 'Arco pra construir na Mesa de Construção: 3 gravetos + 3 linhas (fio de teia da aranha). Com arco na mão e flecha na mochila: toca Colocar pra puxar, toca de novo pra atirar. Flecha: pedra + graveto + pena. O esqueleto também dropa arco de vez em quando.',
     category: 'equipamentos',
     ingredients: [
       { blockId: ITEM_IDS.STICK, count: 3 },

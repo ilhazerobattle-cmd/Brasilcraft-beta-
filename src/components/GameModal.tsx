@@ -313,10 +313,10 @@ export function GameModal({
 
   // Sem mesa aberta nao tem grade: limpa tudo pra item nao ficar
   // reservado escondido parecendo sumido da mochila.
-  useEffect(() => {
-    if (mesaConstrucao) return;
-    setGrade(Array(4).fill(null));
-  }, [mesaConstrucao]);
+  // Craft basico sem mesa (20/12, igual Minecraft): a grade 2x2 da
+  // aba Criacao so faz tabua e a Mesa de Construcao (4 tabuas).
+  // Mesa nao vem pronta no inventario; o resto e so na mesa aberta.
+  const RECEITAS_BASICAS = ['rec-madeira', 'rec-madeira-coqueiro', 'rec-mesa-construcao'];
 
   if (!open) return null;
 
@@ -511,7 +511,7 @@ export function GameModal({
   const disponivel = (id: number) =>
     creativeMode ? PILHA_MAXIMA : Math.max(0, (inventory[id] || 0) - naGrade(id));
   const receitaDaGrade = (() => {
-    if (!mesaConstrucao) return null; // craft so na mesa
+    // Sem mesa: so craft basico (tabuas + mesa). Com mesa: tudo.
     const postos = new Map<number, number>();
     for (const idx of celulasGrade) {
       const c = grade[idx];
@@ -572,6 +572,7 @@ export function GameModal({
     // (não Gravetos). Empilhado num quadradinho continua o de sempre.
     for (const comForma of [true, false]) {
       for (const rec of CRAFTING_RECIPES) {
+        if (!mesaConstrucao && !RECEITAS_BASICAS.includes(rec.id)) continue;
         if (Boolean(rec.formaGrade) !== comForma) continue;
         if (rec.ingredients.length !== postos.size) continue;
         if (!rec.ingredients.every((ing) => postos.get(ing.blockId) === ing.count)) continue;
@@ -583,6 +584,7 @@ export function GameModal({
     // (64 troncos = 64 receitas = 256 madeiras), igual ao Minecraft.
     // Receita com forma desenhada continua 1 por quadradinho.
     for (const rec of CRAFTING_RECIPES) {
+      if (!mesaConstrucao && !RECEITAS_BASICAS.includes(rec.id)) continue;
       if (rec.ingredients.length !== postos.size) continue;
       if (rec.formaGrade) continue;
       const vezes = postos.get(rec.ingredients[0].blockId)! / rec.ingredients[0].count;
@@ -597,7 +599,6 @@ export function GameModal({
     return null;
   })();
   const tocarCelula = (idx: number) => {
-    if (!mesaConstrucao) return;
     setGrade((prev) => {
       const next = [...prev];
       const cel = next[idx];
@@ -610,7 +611,10 @@ export function GameModal({
     });
   };
   const fabricarDaGrade = () => {
-    if (!mesaConstrucao) { setCraftMessage('Craftar é só na Mesa de Construção: coloca ela no chão e abre ela.'); return; }
+    if (!mesaConstrucao && receitaDaGrade && !RECEITAS_BASICAS.includes(receitaDaGrade.rec.id)) {
+      setCraftMessage('Sem mesa só o básico: tábuas e a Mesa de Construção (4 tábuas). O resto é na mesa aberta.');
+      return;
+    }
     if (!receitaDaGrade) return;
     const { rec, vezes } = receitaDaGrade;
     // Só comemora/limpa a grade se fabricou de verdade (ingrediente
@@ -669,8 +673,8 @@ export function GameModal({
   const temIngredientes = (rec: CraftingRecipe) =>
     creativeMode || rec.ingredients.every((ing) => (inventory[ing.blockId] || 0) >= ing.count);
   const montarNaGrade = (rec: CraftingRecipe) => {
-    if (!mesaConstrucao) {
-      setCraftMessage('Craftar é só na Mesa de Construção: coloca ela no chão e abre ela.');
+    if (!mesaConstrucao && !RECEITAS_BASICAS.includes(rec.id)) {
+      setCraftMessage('Sem mesa só o básico: tábuas e a Mesa de Construção (4 tábuas). Faz a mesa, coloca no chão e abre ela pro resto.');
       return;
     }
     const desenho = desenhoDaReceita(rec);
@@ -905,12 +909,12 @@ export function GameModal({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 p-3">
                 <div>
                   <div className="text-sm font-semibold text-white">
-                    {mesaConstrucao ? '🪵 Mesa de Construção — grade 2x2 (4 slots)' : '🪵 Criação — só na Mesa de Construção'}
+                    {mesaConstrucao ? '🪵 Mesa de Construção — grade 2x2 (4 slots)' : '🪵 Criação básica — faz a Mesa de Construção'}
                   </div>
                   <div className="text-xs text-slate-400">
                     {mesaConstrucao
                       ? 'Monta a receita nos quadradinhos com os mesmos itens do jogo e toca no resultado para fabricar.'
-                      : 'Inventário é só inventário: craftar itens é só na Mesa de Construção. Coloca a mesa no chão, abre ela e monta a receita na grade 2x2 (4 slots). O guia aqui embaixo só ensina as receitas.'}
+                      : 'Inventário é só inventário e a mesa NÃO vem pronta: aqui só o básico igual Minecraft — tronco vira tábuas e 4 tábuas fazem a Mesa de Construção. Coloca a mesa no chão e abre ela pra craftar o resto.'}
                   </div>
                 </div>
                 {craftMessage && (
@@ -920,19 +924,8 @@ export function GameModal({
                 )}
               </div>
 
-              {!mesaConstrucao && (
-                <div data-craft-so-mesa="1" className="rounded-2xl border-2 border-amber-400/50 bg-amber-950/40 p-4 text-center">
-                  <div className="text-3xl">🪵</div>
-                  <div className="mt-1 text-sm font-extrabold text-amber-200">Craftar é só na Mesa de Construção</div>
-                  <p className="mx-auto mt-1 max-w-md text-xs text-slate-300">
-                    O inventário é só pra guardar e trocar itens. Coloca a Mesa de Construção no chão,
-                    chega perto, abre ela e monta a receita na grade 2x2 (4 slots). Você ganhou uma mesa em cada
-                    mundo — e nas vilas também tem mesa.
-                  </p>
-                </div>
-              )}
               {/* Grade de montar receita + inventário em quadradinhos (so na mesa) */}
-              {mesaConstrucao && (
+              {(
               <div className="grid grid-cols-1 gap-3 rounded-2xl border border-amber-400/30 bg-gradient-to-br from-amber-950/60 via-slate-950/85 to-emerald-950/50 p-3 min-[980px]:grid-cols-[auto_1fr] min-[980px]:p-4">
                 <div className="flex items-center justify-center gap-3">
                   <div
