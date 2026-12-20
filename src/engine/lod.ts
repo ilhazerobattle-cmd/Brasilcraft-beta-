@@ -13,6 +13,10 @@ import type { ChunkMeshGroup } from './chunkMesher.ts';
  *    de 2x2 blocos com a textura do bloco do topo e saia lateral
  *    ate a altura do vizinho. Sem caverna/interior/detalhe miudo:
  *    uma fracao dos triangulos, mesma silhueta e cor natural.
+ *  - Nivel 2 (anel de fora, lod-mundo 19/12): a mesma casca em
+ *    celulas de 4x4 — um quarto dos triangulos do nivel 1. A essa
+ *    distancia (48+ blocos, dentro da nevoa) a silhueta e a cor
+ *    continuam as mesmas; so o detalhe miudo some, igual Minecraft.
  *  - Nivel 2 (longe): IMAGEM 2D (impostor) — dois planos cruzados
  *    com a silhueta do terreno desenhada num canvas a partir da
  *    altura/bioma (sem gerar o chunk). Custa 4 triangulos por
@@ -24,18 +28,20 @@ export type NivelLod = 0 | 1 | 2;
 
 /** Topo (y do bloco mais alto nao-ar) de cada coluna do chunk. */
 function toposDoChunk(data: Uint16Array): { y: Int16Array; bloco: Uint16Array } {
-  const y = new Int16Array(CHUNK_SIZE * CHUNK_SIZE);
-  const bloco = new Uint16Array(CHUNK_SIZE * CHUNK_SIZE);
-  for (let lz = 0; lz < CHUNK_SIZE; lz++) {
-    for (let lx = 0; lx < CHUNK_SIZE; lx++) {
-      let achou = WORLD_Y_MIN;
-      let id: number = BLOCK_IDS.STONE;
-      for (let wy = WORLD_HEIGHT - 1; wy >= WORLD_Y_MIN; wy--) {
-        const b = data[((wy - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
-        if (b !== BLOCK_IDS.AIR) { achou = wy; id = b; break; }
-      }
-      y[lz * CHUNK_SIZE + lx] = achou;
-      bloco[lz * CHUNK_SIZE + lx] = id;
+  const y = new Int16Array(CHUNK_SIZE * CHUNK_SIZE).fill(WORLD_Y_MIN);
+  const bloco = new Uint16Array(CHUNK_SIZE * CHUNK_SIZE).fill(BLOCK_IDS.STONE);
+  // Varre por camada de cima pra baixo e para quando toda coluna
+  // achou o topo: leitura sequencial na memoria (a varredura coluna
+  // a coluna pulava de camada em camada) e sem descer ate a
+  // rocha-mae em chunk de superficie. Montar o anel low poly andando
+  // pelo mundo fica bem mais barato no CPU fraco.
+  let faltam = CHUNK_SIZE * CHUNK_SIZE;
+  for (let wy = WORLD_HEIGHT - 1; wy >= WORLD_Y_MIN && faltam > 0; wy--) {
+    const base = (wy - WORLD_Y_MIN) * CHUNK_SIZE * CHUNK_SIZE;
+    for (let i = 0; i < CHUNK_SIZE * CHUNK_SIZE; i++) {
+      if (y[i] !== WORLD_Y_MIN) continue;
+      const b = data[base + i];
+      if (b !== BLOCK_IDS.AIR) { y[i] = wy; bloco[i] = b; faltam--; }
     }
   }
   return { y, bloco };
@@ -52,11 +58,12 @@ export function buildLowPolyChunkMesh(
   data: Uint16Array,
   materials: WorldMaterials,
   alturaVizinho?: (wx: number, wz: number) => number,
+  passo = 2,
 ): ChunkMeshGroup {
   const { y: topo, bloco } = toposDoChunk(data);
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
-  const PASSO = 2;
+  const PASSO = passo >= 4 ? 4 : 2;
   const CEL = CHUNK_SIZE / PASSO;
 
   // Altura/bloco representativos de cada celula 2x2: o mais alto
@@ -149,7 +156,10 @@ export function buildLowPolyChunkMesh(
   const mesh = new THREE.Mesh(geo, materials.opaqueMaterial);
   mesh.frustumCulled = false;
   mesh.castShadow = false;
-  mesh.receiveShadow = true;
+  // Nao recebe sombra: o low poly comeca alem do alcance da camera
+  // de sombra (~34 blocos), entao amostrar o mapa de sombra em cada
+  // pixel dele era custo sem nenhum efeito visivel.
+  mesh.receiveShadow = false;
   mesh.matrixAutoUpdate = false;
   mesh.updateMatrix();
   const group = new THREE.Group();
@@ -160,14 +170,18 @@ export function buildLowPolyChunkMesh(
     group,
     opaqueMesh: mesh,
     opaqueMeshes: [mesh],
-    malhasCulling: [{ mesh, y0: 0, y1: WORLD_HEIGHT }],
+    // Caixa vertical REAL da superficie (antes era o mundo inteiro,
+    // 0..64): o corte de frustum do motor consegue esconder o chunk
+    // low poly fora da tela tambem na vertical (olhando pra cima/
+    // pra baixo), sem risco de sumir chunk visivel (margem no motor).
+    malhasCulling: [{ mesh, y0: Math.min(...celY), y1: Math.max(...celY) + 1 }],
     waterMesh: null,
     flowWaterMesh: null,
     lavaMesh: null,
     glassMesh: null,
     cx,
     cz,
-    lod: 1,
+    lod: PASSO >= 4 ? 2 : 1,
   };
 }
 
@@ -188,6 +202,8 @@ export interface ImpostorLonge {
   texturas: THREE.CanvasTexture[];
   cx: number;
   cz: number;
+  /** Topo dos planos (caixa do corte de frustum no motor). */
+  topoY: number;
 }
 
 /**
@@ -232,6 +248,7 @@ export function buildImpostorLonge(cx: number, cz: number): ImpostorLonge {
   };
 
   const Y_BASE = 6; // pe da imagem, escondido atras do anel low poly
+  let topoY = WATER_LEVEL + 3;
   const group = new THREE.Group();
   const materiais: THREE.MeshBasicMaterial[] = [];
   const texturas: THREE.CanvasTexture[] = [];
@@ -239,6 +256,7 @@ export function buildImpostorLonge(cx: number, cz: number): ImpostorLonge {
   for (const eixoX of [true, false]) {
     const { alturas, cores, maxY } = perfil(eixoX);
     const topo = Math.max(maxY + 4, WATER_LEVEL + 3);
+    if (topo > topoY) topoY = topo;
     const alturaPlano = topo - Y_BASE;
     const canvas = document.createElement('canvas');
     canvas.width = 128;
@@ -278,7 +296,7 @@ export function buildImpostorLonge(cx: number, cz: number): ImpostorLonge {
   }
   group.matrixAutoUpdate = false;
   group.updateMatrix();
-  return { group, materiais, texturas, cx, cz };
+  return { group, materiais, texturas, cx, cz, topoY };
 }
 
 export function disposeImpostorLonge(imp: ImpostorLonge) {

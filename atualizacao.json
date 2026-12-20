@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "hud-cima-fileiras · 19/12",
-  "novidades": "HUD LA EM CIMA (19/12)\n\n• Botões de voz, câmera, picareta, menu, dono e tela cheia agora ficam lá em cima, em duas fileiras: 123 em cima e 456 embaixo, do lado do Loja/Missões/Amigos/Config.\n• Mantido: balde coleta sem recolocar água no mesmo toque, Sair só nas Configurações, baú com slots igual Minecraft, guerra de bolas de gelo, One Block, sem física, Offline + Online, servidor novo.\n\n⚠️ Instala POR CIMA (não desinstala, senão apaga o mundo). Confere a marca em Configurações.",
-  "versionCode": 2026121300,
-  "versionName": "hud-cima-fileiras"
+  "marca": "lod-mundo · 19/12",
+  "novidades": "LOD NO MUNDO NORMAL (19/12)\n\n• Perto continua detalhado igualzinho; o anel de fora agora simplifica mais (celulas 4x4) e a imagem 2D de longe so desenha quando esta na tela — menos peso andando pelo mundo normal, sem deixar feio e sem piscar.\n• Mantido: botoes 123/456 la em cima em fileiras, balde coleta sem recolocar agua, Sair so nas Configuracoes, bau com slots igual Minecraft, guerra de bolas de gelo, One Block (nao mexido), sem fisica, Offline + Online, servidor novo.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
+  "versionCode": 2026121301,
+  "versionName": "lod-mundo"
 }

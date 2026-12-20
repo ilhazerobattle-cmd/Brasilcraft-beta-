@@ -573,7 +573,7 @@ interface ChunkFilaItem {
   cz: number;
   /** 0..8 = dados do centro e vizinhos; 9 = montar malha. */
   etapa: number;
-  /** LOD 3 niveis: nivel alvo da malha (0 normal, 1 low poly). */
+  /** LOD: nivel alvo da malha (0 normal, 1 low poly 2x2, 2 low poly 4x4 do anel de fora). */
   lodAlvo?: number;
   builder: ChunkMeshBuilder | null;
   genBuilder: ChunkGenBuilder | null;
@@ -9584,11 +9584,18 @@ export class BrasilWorldEngine {
     if (this.dimension !== 'overworld' || this.servidor || this.pos.y < 14) return 0;
     const perto = this.anelPertoLod();
     if (anel <= perto) return 0;
-    // Chunk NOVO ja nasce low poly no anel do meio (montar normal
-    // pra rebaixar depois era o gargalo). Malha que ja existe tem
-    // histerese de 1 anel: so rebaixa um anel alem, so sobe de
-    // volta no anel perto — ir e voltar nao fica remontando.
-    if (atual === 1 || novo) return 1;
+    // lod-mundo 19/12: o anel de FORA (perto+2 em diante; no Moto
+    // G9, anel 3 = 48+ blocos, dentro da nevoa) usa low poly 4x4
+    // (nivel 2): um quarto dos triangulos do 2x2, mesma silhueta.
+    // Chunk NOVO ja nasce no nivel do anel dele (montar normal pra
+    // rebaixar depois era o gargalo). Malha que ja existe tem
+    // histerese de 1 anel em cada troca: so rebaixa um anel alem do
+    // ponto, so sobe de volta ao aproximar — ir e voltar na borda
+    // nao fica remontando nem piscando (a malha velha fica na tela
+    // ate a nova ficar pronta, e rebaixar nao fura a fila da frente).
+    if (novo) return anel >= perto + 2 ? 2 : 1;
+    if (atual === 2) return anel <= perto + 1 ? 1 : 2;
+    if (atual === 1) return anel >= perto + 3 ? 2 : 1;
     return anel >= perto + 2 ? 1 : 0;
   }
   /** Topo da coluna sem gerar chunk (saia do low poly na borda). */
@@ -9605,13 +9612,15 @@ export class BrasilWorldEngine {
     return WORLD_Y_MIN;
   };
   /** Contagem por nivel (prova/teste e diagnostico). */
-  public lodStats = (): { perto: number; meioLowPoly: number; longe2d: number; raio: number; anelPerto: number; aneisLonge: number; filaChunks: number; filaRemesh: number } => {
-    let perto = 0; let meio = 0;
+  public lodStats = (): { perto: number; meioLowPoly: number; foraLowPoly4: number; longe2d: number; raio: number; anelPerto: number; aneisLonge: number; filaChunks: number; filaRemesh: number } => {
+    let perto = 0; let meio = 0; let fora = 0;
     for (const cm of this.chunkMeshes.values()) {
-      if ((cm.lod ?? 0) === 1) meio++; else perto++;
+      if ((cm.lod ?? 0) === 2) fora++;
+      else if ((cm.lod ?? 0) === 1) meio++;
+      else perto++;
     }
     return {
-      perto, meioLowPoly: meio, longe2d: this.impostoresLonge.size,
+      perto, meioLowPoly: meio, foraLowPoly4: fora, longe2d: this.impostoresLonge.size,
       raio: this.chunkRadius, anelPerto: this.anelPertoLod(), aneisLonge: this.aneisLongeLod(), filaChunks: this.chunkQueue.length, filaRemesh: this.remeshQueue.size,
     };
   };
@@ -9835,7 +9844,7 @@ export class BrasilWorldEngine {
     const anelFila = Math.max(
       Math.abs(item.cx - this.lastCenterCx), Math.abs(item.cz - this.lastCenterCz));
     const lodFila = item.lodAlvo ?? this.lodDesejado(anelFila, 0, !ehRemesh);
-    const vizinhos: [number, number][] = lodFila === 1 ? [[item.cx, item.cz]] : [
+    const vizinhos: [number, number][] = lodFila >= 1 ? [[item.cx, item.cz]] : [
       [item.cx, item.cz], [item.cx - 1, item.cz], [item.cx + 1, item.cz],
       [item.cx, item.cz - 1], [item.cx, item.cz + 1],
       [item.cx - 1, item.cz - 1], [item.cx + 1, item.cz - 1],
@@ -9872,9 +9881,12 @@ export class BrasilWorldEngine {
     const anelItem = Math.max(
       Math.abs(item.cx - this.lastCenterCx), Math.abs(item.cz - this.lastCenterCz));
     const lodItem = lodFila; void anelItem;
-    if (lodItem === 1) {
+    if (lodItem >= 1) {
       const data = this.ensureChunkData(item.cx, item.cz);
-      const built = buildLowPolyChunkMesh(item.cx, item.cz, data, this.materials, this.alturaTopoSemGerar);
+      const built = buildLowPolyChunkMesh(
+        item.cx, item.cz, data, this.materials, this.alturaTopoSemGerar,
+        lodItem === 2 ? 4 : 2,
+      );
       const key = this.chunkKey(item.cx, item.cz);
       const existing = this.chunkMeshes.get(key);
       if (existing) {
@@ -16364,6 +16376,34 @@ export class BrasilWorldEngine {
           }
         }
         if (item.mesh.visible !== visivel) item.mesh.visible = visivel;
+      }
+    }
+    // lod-mundo 19/12: a imagem 2D de longe tambem entra no corte
+    // de frustum. Antes os ~16 impostores (32 planos transparentes)
+    // desenhavam todo frame, inclusive os das costas e dos lados
+    // fora da tela — draw call e overdraw pagos por silhueta que
+    // ninguem ve. Mesmo teste conservador dos chunks, com margem:
+    // so esconde a caixa 32x32 inteira fora da tela.
+    for (const imp of this.impostoresLonge.values()) {
+      const x0 = imp.cx * CHUNK_SIZE - margem;
+      const x1 = x0 + CHUNK_SIZE * 2 + margem * 2;
+      const z0 = imp.cz * CHUNK_SIZE - margem;
+      const z1 = z0 + CHUNK_SIZE * 2 + margem * 2;
+      const y0 = 4;
+      const y1 = imp.topoY + margem;
+      let visivel = true;
+      for (let i = 0; i < 6; i++) {
+        const pl = planos[i];
+        const px = pl.normal.x >= 0 ? x1 : x0;
+        const py = pl.normal.y >= 0 ? y1 : y0;
+        const pz = pl.normal.z >= 0 ? z1 : z0;
+        if (pl.normal.x * px + pl.normal.y * py + pl.normal.z * pz + pl.constant < 0) {
+          visivel = false;
+          break;
+        }
+      }
+      for (const filho of imp.group.children) {
+        if (filho.visible !== visivel) filho.visible = visivel;
       }
     }
   }
