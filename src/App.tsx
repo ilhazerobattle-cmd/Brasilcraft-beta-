@@ -497,13 +497,12 @@ export default function App() {
     };
   }, [conferirAtualizacao]);
   const atualizarAgora = () => {
+    // SO MANUAL (20/12): nada baixa/instala sozinho. Apertou o
+    // botao = abre o download no navegador; instala por cima
+    // pelos Downloads, sem desinstalar e sem fechar o jogo.
     if (estadoAtualizacao.tipo !== 'nova') return;
-    salvarRef.current(); // salva tudo antes de atualizar: nada se perde
-    setBaixandoAtualizacao(true);
-    setProgressoAtualizacao({ estado: 'baixando', pct: 0, baixado: 0, total: 0, motivo: '' });
-    if (!baixarEInstalarAtualizacao(estadoAtualizacao.info.apkUrl, estadoAtualizacao.info.versionCode)) {
-      setProgressoAtualizacao({ estado: 'erro', pct: 0, baixado: 0, total: 0, motivo: 'sem-internet' });
-    }
+    salvarRef.current(); // salva tudo antes: nada se perde
+    baixarEInstalarAtualizacao(estadoAtualizacao.info.apkUrl, estadoAtualizacao.info.versionCode);
   };
   // Progresso da tela de atualização: lê a ponte nativa a cada 400 ms.
   // Estado "preparando" = APK novo ainda não ficou pronto no GitHub
@@ -4083,8 +4082,9 @@ export default function App() {
       <p className="mt-0.5 text-[11px] text-slate-400">
         Versão atual: <b className="text-cyan-200">{VERSAO_ATUAL_MARCA}</b>. O jogo
         NÃO baixa nem instala sozinho. Se tiver versão nova, o pontinho verde
-        avisa aqui e tu aperta Atualizar quando quiser — aí baixa e instala
-        por cima, sem apagar teu mundo.
+        avisa aqui e tu aperta Atualizar quando quiser — aí abre o download
+        no navegador e tu instala por cima pelos Downloads, sem desinstalar
+        e sem apagar teu mundo.
       </p>
       {estadoAtualizacao.tipo === 'nova' ? (
         <>
@@ -4096,7 +4096,7 @@ export default function App() {
             onClick={() => atualizarAgora()}
             className="mt-2 w-full rounded-lg border border-emerald-300 bg-emerald-600 px-3 py-2 text-sm font-extrabold text-white"
           >
-            {baixandoAtualizacao ? '⬇️ Baixando… o Android vai pedir um toque para instalar por cima' : '⬇️ Atualizar APK (instala por cima, o mundo fica)'}
+            '⬇️ Atualizar APK (abre o download — instala por cima, o mundo fica)'
           </button>
         </>
       ) : (

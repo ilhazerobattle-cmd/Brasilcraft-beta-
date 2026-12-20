@@ -19,8 +19,8 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121302;
-export const VERSAO_ATUAL_MARCA = 'oneblock-fases · 20/12';
+export const VERSAO_ATUAL_CODIGO = 2026121303;
+export const VERSAO_ATUAL_MARCA = 'mesa-2x2-manual · 20/12';
 
 // Codigo REAL instalado, lido do Android pela ponte. Na quebrar-de-vez
 // a constante ficou 2026121231 com o APK/json em 2026121232: o jogo
@@ -116,32 +116,12 @@ export async function verificarAtualizacao(): Promise<EstadoAtualizacao> {
   return respondeu ? { tipo: 'atualizado' } : { tipo: 'sem-internet' };
 }
 
-/** Baixa o APK novo e abre a instalação por cima. No APK usa a ponte
- *  nativa (DownloadManager + instalador do Android); no navegador só
- *  abre o link de download. Retorna true se conseguiu começar. */
-export function baixarEInstalarAtualizacao(apkUrl: string, versionCodeEsperado = 0): boolean {
-  const ponte = ((window as unknown as { BrasilcraftAndroid?: unknown; BrasilCraftAndroid?: unknown })
-    .BrasilcraftAndroid ?? (window as unknown as { BrasilCraftAndroid?: unknown }).BrasilCraftAndroid) as Record<string, unknown> | undefined;
-  // Método de objeto Java injetado nem sempre tem typeof 'function'
-  // (lição do print do diagnóstico do mouse): basta existir.
-  if (ponte && ponte.baixarEInstalarApk2 != null) {
-    try {
-      const reserva = apkUrl === URL_APK_RESERVA ? URL_APK_PADRAO : URL_APK_RESERVA;
-      const ok = (ponte.baixarEInstalarApk2 as (u: string, r: string, v: number) => boolean)(
-        apkUrl, reserva, versionCodeEsperado);
-      if (ok) return true;
-    } catch {
-      // tenta o método antigo abaixo
-    }
-  }
-  if (ponte && ponte.baixarEInstalarApk != null) {
-    try {
-      const ok = (ponte.baixarEInstalarApk as (url: string) => boolean)(apkUrl);
-      if (ok) return true;
-    } catch {
-      // cai para o link direto abaixo
-    }
-  }
+/** Atualizacao SO MANUAL (reforcado 20/12, Play Protect marcou o
+ *  app): o jogo NUNCA baixa nem instala sozinho e nao pede a
+ *  permissao de instalar apps. Quando ELE aperta o botao, abre o
+ *  download no navegador; ele instala por cima pelos Downloads,
+ *  sem desinstalar (o mundo fica). */
+export function baixarEInstalarAtualizacao(apkUrl: string, _versionCodeEsperado = 0): boolean {
   try {
     window.open(apkUrl, '_blank');
     return true;

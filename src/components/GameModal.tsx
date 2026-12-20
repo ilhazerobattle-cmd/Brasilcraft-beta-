@@ -164,7 +164,7 @@ interface GameModalProps {
   onResetHudLayout: () => void;
   // Painel de configurações do lobby, reusado dentro do jogo (mesma fonte).
   painelConfiguracoes?: ReactNode;
-  /** Mesa de Construção aberta no mundo: grade 3x3. Sem mesa NAO crafta (pedido 19/12). */
+  /** Mesa de Construção aberta no mundo: grade 2x2 (4 slots). Sem mesa NAO crafta (pedido 19/12). */
   mesaConstrucao?: boolean;
   /** Mesa de Encantamento aberta no mundo. */
   mesaEncantamento?: boolean;
@@ -281,7 +281,7 @@ export function GameModal({
   // Grade de montar receita SO na Mesa de Construção 3x3 (inventario e so inventario):
   // cada quadradinho guarda um item com quantidade; tocar no item do
   // inventário seleciona, tocar no quadradinho põe 1 dele ali.
-  const [grade, setGrade] = useState<({ id: number; count: number } | null)[]>(Array(9).fill(null));
+  const [grade, setGrade] = useState<({ id: number; count: number } | null)[]>(Array(4).fill(null));
   const [itemSelecionado, setItemSelecionado] = useState<number>(0);
   // Trocar itens mochila <-> barra principal (igual Minecraft): tocar
   // num item pega ele, tocar noutro quadradinho troca os dois de
@@ -315,7 +315,7 @@ export function GameModal({
   // reservado escondido parecendo sumido da mochila.
   useEffect(() => {
     if (mesaConstrucao) return;
-    setGrade(Array(9).fill(null));
+    setGrade(Array(4).fill(null));
   }, [mesaConstrucao]);
 
   if (!open) return null;
@@ -498,8 +498,11 @@ export function GameModal({
   };
 
   // --- Grade de montar receita ---
-  const tamanhoGrade = 3;
-  const celulasGrade = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  // Mesa com 4 slots (pedido do Gilberto 20/12): grade 2x2
+  //   1 2
+  //   3 4
+  const tamanhoGrade = 2;
+  const celulasGrade = [0, 1, 2, 3];
   const naGrade = (id: number) =>
     celulasGrade.reduce((soma, idx) => {
       const c = grade[idx];
@@ -524,7 +527,7 @@ export function GameModal({
       const cel = grade[idx];
       if (!cel) continue;
       if (cel.count !== 1) formaValida = false;
-      celulas.push({ r: Math.floor(idx / 3), c: idx % 3, id: cel.id });
+      celulas.push({ r: Math.floor(idx / 2), c: idx % 2, id: cel.id });
     }
     const desenhos: string[] = [];
     if (formaValida && celulas.length) {
@@ -549,6 +552,11 @@ export function GameModal({
     }
     const formaBate = (rec: CraftingRecipe) => {
       if (!rec.formaGrade) return true;
+      // Grade 2x2 (4 slots): receita com desenho maior que 2x2
+      // monta com pilhas nos 4 slots — vale a quantidade exata de
+      // cada ingrediente (todas as receitas tem ate 4 ingredientes).
+      const linhasForma = rec.formaGrade;
+      if (linhasForma.length > 2 || Math.max(...linhasForma.map((l) => l.length)) > 2) return true;
       const esperado = rec.formaGrade
         .map((linha) => [...linha].map((ch) => (ch === '.' ? '.' : `#${rec.ingredients[Number(ch) - 1].blockId};`)).join(''))
         .join('/');
@@ -611,7 +619,7 @@ export function GameModal({
       setCraftMessage('Falta ingrediente na mochila para fabricar isso agora.');
       return;
     }
-    setGrade(Array(9).fill(null));
+    setGrade(Array(4).fill(null));
     setCraftMessage(
       vezes > 1
         ? `Fabricado na grade: ${rec.name} x${vezes} receitas de uma vez!`
@@ -630,39 +638,33 @@ export function GameModal({
 
   // --- Guia de craft: desenho da receita na grade ---
   const desenhoDaReceita = (rec: CraftingRecipe) => {
+    // Grade 2x2 (4 slots 1/2/3/4): desenho que cabe vai 1 por
+    // quadradinho; receita maior monta com pilha por ingrediente.
+    const celulas: ({ id: number; count: number } | null)[] = Array(4).fill(null);
     if (rec.formaGrade) {
       const linhas = rec.formaGrade;
       const cols = Math.max(...linhas.map((l) => l.length));
-      const tamanho = Math.max(linhas.length, cols) > 2 ? 3 : 2;
-      const celulas: ({ id: number; count: number } | null)[] = Array(tamanho * tamanho).fill(null);
-      linhas.forEach((linha, r) => {
-        [...linha].forEach((ch, c) => {
-          if (ch !== '.') celulas[r * tamanho + c] = { id: rec.ingredients[Number(ch) - 1].blockId, count: 1 };
+      if (linhas.length <= 2 && cols <= 2) {
+        linhas.forEach((linha, r) => {
+          [...linha].forEach((ch, c) => {
+            if (ch !== '.') celulas[r * 2 + c] = { id: rec.ingredients[Number(ch) - 1].blockId, count: 1 };
+          });
         });
-      });
-      return { tamanho, celulas };
+        return { tamanho: 2, celulas };
+      }
     }
     const total = rec.ingredients.reduce((soma, ing) => soma + ing.count, 0);
-    if (total <= 9) {
-      // Desenho expandido, 1 item por quadradinho (4 madeiras = 2x2).
-      const tamanho = total <= 4 ? 2 : 3;
-      const celulas: ({ id: number; count: number } | null)[] = Array(tamanho * tamanho).fill(null);
+    if (total <= 4 && !rec.formaGrade) {
       let i = 0;
       for (const ing of rec.ingredients) {
         for (let k = 0; k < ing.count; k++) celulas[i++] = { id: ing.blockId, count: 1 };
       }
-      return { tamanho, celulas };
+      return { tamanho: 2, celulas };
     }
-    if (rec.ingredients.length <= 9) {
-      // Receita grande: um quadradinho por ingrediente, com a quantidade.
-      const tamanho = rec.ingredients.length <= 4 ? 2 : 3;
-      const celulas: ({ id: number; count: number } | null)[] = Array(tamanho * tamanho).fill(null);
-      rec.ingredients.forEach((ing, i) => {
-        celulas[i] = { id: ing.blockId, count: ing.count };
-      });
-      return { tamanho, celulas };
-    }
-    return null; // receita gigante (barco/lancha): so a lista de ingredientes
+    rec.ingredients.slice(0, 4).forEach((ing, i) => {
+      celulas[i] = { id: ing.blockId, count: ing.count };
+    });
+    return { tamanho: 2, celulas };
   };
   const temIngredientes = (rec: CraftingRecipe) =>
     creativeMode || rec.ingredients.every((ing) => (inventory[ing.blockId] || 0) >= ing.count);
@@ -674,19 +676,19 @@ export function GameModal({
     const desenho = desenhoDaReceita(rec);
     if (!desenho) return;
     if (desenho.tamanho > tamanhoGrade) {
-      setCraftMessage(`"${rec.name}" precisa da grade 3x3: coloca a Mesa de Construção no mundo e abre ela.`);
+      setCraftMessage(`"${rec.name}" monta nos 4 slots da Mesa de Construção (grade 2x2).`);
       return;
     }
     if (!temIngredientes(rec)) {
       setCraftMessage(`Falta ingrediente para "${rec.name}" — olha a lista do guia.`);
       return;
     }
-    const nova: ({ id: number; count: number } | null)[] = Array(9).fill(null);
+    const nova: ({ id: number; count: number } | null)[] = Array(4).fill(null);
     desenho.celulas.forEach((cel, i) => {
       if (!cel) return;
       const r = Math.floor(i / desenho.tamanho);
       const c = i % desenho.tamanho;
-      nova[r * 3 + c] = { ...cel };
+      nova[r * 2 + c] = { ...cel };
     });
     // Receita de um ingrediente so (tronco -> madeira): monta a
     // pilha inteira que ele tem, ate 64, para craftar tudo de uma vez.
@@ -903,12 +905,12 @@ export function GameModal({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 p-3">
                 <div>
                   <div className="text-sm font-semibold text-white">
-                    {mesaConstrucao ? '🪵 Mesa de Construção — grade 3x3' : '🪵 Criação — só na Mesa de Construção'}
+                    {mesaConstrucao ? '🪵 Mesa de Construção — grade 2x2 (4 slots)' : '🪵 Criação — só na Mesa de Construção'}
                   </div>
                   <div className="text-xs text-slate-400">
                     {mesaConstrucao
                       ? 'Monta a receita nos quadradinhos com os mesmos itens do jogo e toca no resultado para fabricar.'
-                      : 'Inventário é só inventário: craftar itens é só na Mesa de Construção. Coloca a mesa no chão, abre ela e monta a receita na grade 3x3. O guia aqui embaixo só ensina as receitas.'}
+                      : 'Inventário é só inventário: craftar itens é só na Mesa de Construção. Coloca a mesa no chão, abre ela e monta a receita na grade 2x2 (4 slots). O guia aqui embaixo só ensina as receitas.'}
                   </div>
                 </div>
                 {craftMessage && (
@@ -924,7 +926,7 @@ export function GameModal({
                   <div className="mt-1 text-sm font-extrabold text-amber-200">Craftar é só na Mesa de Construção</div>
                   <p className="mx-auto mt-1 max-w-md text-xs text-slate-300">
                     O inventário é só pra guardar e trocar itens. Coloca a Mesa de Construção no chão,
-                    chega perto, abre ela e monta a receita na grade 3x3. Você ganhou uma mesa em cada
+                    chega perto, abre ela e monta a receita na grade 2x2 (4 slots). Você ganhou uma mesa em cada
                     mundo — e nas vilas também tem mesa.
                   </p>
                 </div>
@@ -951,6 +953,7 @@ export function GameModal({
                               : 'border-white/15 bg-slate-900/80 hover:border-amber-300/50'
                           }`}
                         >
+                          <span className="absolute left-1 top-0.5 text-[10px] font-black text-amber-200/70">{idx + 1}</span>
                           {cel && <ItemIcon itemId={cel.id} sizeClass="h-8 w-8" />}
                           {cel && cel.count > 1 && (
                             <span className="font-mono-hud absolute bottom-0.5 right-1 text-[11px] font-black text-amber-200">
@@ -988,7 +991,7 @@ export function GameModal({
                       {receitaDaGrade ? `${receitaDaGrade.rec.name}${receitaDaGrade.vezes > 1 ? ` (${receitaDaGrade.vezes}x)` : ''}` : 'resultado'}
                     </span>
                     <button
-                      onClick={() => setGrade(Array(9).fill(null))}
+                      onClick={() => setGrade(Array(4).fill(null))}
                       className="rounded-md border border-white/15 px-2 py-0.5 text-[10px] font-semibold text-slate-300 hover:bg-white/10"
                     >
                       Limpar grade
@@ -1292,7 +1295,7 @@ export function GameModal({
                   ✨ Encantar (1 Topázio)
                 </button>
                 <p className="mt-2 text-[11px] text-slate-400">
-                  Sem mesa ainda? Faz na grade 3x3 da Mesa de Construção: 4 basaltos + 2 diamantes + 1 topázio.
+                  Sem mesa ainda? Faz na grade 2x2 (4 slots) da Mesa de Construção: 4 basaltos + 2 diamantes + 1 topázio.
                 </p>
               </div>
 
@@ -1597,7 +1600,7 @@ export function GameModal({
                       <p className="mt-1 text-[11px] leading-tight text-slate-300">
                         Aqui é só guardar, trocar de lugar e botar na barra/mão esquerda.
                         Pra fabricar item, coloca a Mesa de Construção no chão e abre ela —
-                        a grade 3x3 fica lá. Ex.: na mesa, carvão em cima do graveto = 4 tochas!
+                        a grade 2x2 (4 slots) fica lá. Ex.: na mesa, carvão em cima do graveto = 4 tochas!
                       </p>
                     </div>
                     <div className="mt-1 text-[11px] font-semibold text-sky-200">

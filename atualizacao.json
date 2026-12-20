@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "oneblock-fases · 20/12",
-  "novidades": "ONE BLOCK: FASES NOVAS + SEM REPETIR (20/12)\n\n• Fases por blocos quebrados: Planicie primeiro, Biomas em 200, Deserto em 400, Cavernas e Minerios em 500, depois Vilas (700/900/1150). O placar mostra a fase, os quebrados e quantos faltam pra proxima.\n• Item nao repete: bloco renascido nunca e igual ao anterior e o bau nao repete item do bau anterior nem dentro do mesmo bau.\n• Lava igual Minecraft: mira atravessa a lava e o bloco colocado vai na celula dela, encostado na face mirada; agua e lava encostando viram pedra/pedra vulcanica e lava nao atravessa bloco.\n• Colocar na face mirada: mirando no meio/lado do bloco ele vai no lado, nao pra cima (mira pela camera em 2a/3a pessoa).\n• Mantido: LOD do mundo normal, botoes 123/456 la em cima, bau com slots, agua sem recolocar, Sair so nas Configuracoes, guerra de bolas de gelo, sem fisica, Offline + Online.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
-  "versionCode": 2026121302,
-  "versionName": "oneblock-fases"
+  "marca": "mesa-2x2-manual · 20/12",
+  "novidades": "ONE BLOCK FASES + MESA 2x2 + ATUALIZACAO SO MANUAL (20/12)\n\n• One Block: Planicie primeiro, Biomas em 200, Deserto em 400, Cavernas e Minerios em 500, Vilas 700/900/1150; placar mostra fase/quebrados/faltam. Bloco e bau sem repetir item seguido.\n• Lava igual Minecraft e colocar na face mirada (meio/lado nao vai pra cima).\n• Mesa de Construcao com 4 slots em grade 2x2 (1 2 / 3 4) pra craftar; receita grande monta com pilha nos slots.\n• Atualizacao SO MANUAL: nada baixa/instala sozinho, sem fechar o jogo; pontinho verde avisa e o botao abre o download no navegador. Tirada a permissao de instalar apps (Play Protect).\n• Mantido: LOD, HUD la em cima, bau slots, agua, Sair so nas Configuracoes.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
+  "versionCode": 2026121303,
+  "versionName": "mesa-2x2-manual"
 }
