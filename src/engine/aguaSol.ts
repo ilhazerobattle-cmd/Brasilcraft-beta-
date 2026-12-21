@@ -167,7 +167,12 @@ export function aplicarCausticasNoFundo(
   material: THREE.MeshLambertMaterial,
   uniformes: UniformesAguaSol,
 ) {
-  material.onBeforeCompile = (shader) => {
+  // Compoe com o patch que ja estiver no material (repeticao de
+  // tile do greedy meshing, textures.ts) em vez de apagar ele.
+  const patchAnterior = material.onBeforeCompile;
+  const chaveAnterior = material.customProgramCacheKey?.() ?? '';
+  material.onBeforeCompile = (shader, renderer) => {
+    patchAnterior?.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniformes);
     injetarVaryings(shader);
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -191,7 +196,7 @@ export function aplicarCausticasNoFundo(
       }`,
     );
   };
-  material.customProgramCacheKey = () => 'fundo-causticas-sol';
+  material.customProgramCacheKey = () => `fundo-causticas-sol+${chaveAnterior}`;
 }
 
 /**

@@ -52,6 +52,8 @@ const FACES: FaceDef[] = [
 // Precomputed flat lookup tables for ultra-fast chunk meshing
 const IS_TRANSPARENT = new Uint16Array(1024);
 const UV_TABLE = new Float32Array(1024 * 3 * 4); // [blockId * 12 + faceKindIdx * 4]
+// Indice do tile por bloco/face (atributo aTile do greedy meshing).
+const TILE_TABLE = new Uint16Array(1024 * 3);
 const FACE_KIND_IDX: Record<'top' | 'bottom' | 'side', number> = { top: 0, bottom: 1, side: 2 };
 
 IS_TRANSPARENT[0] = 1;
@@ -61,6 +63,7 @@ for (let id = 1; id < 1024; id++) {
   if (def && id !== BLOCK_IDS.AIR && id !== BLOCK_IDS.WATER && id !== BLOCK_IDS.GLASS) {
     (['top', 'bottom', 'side'] as const).forEach((fk, fIdx) => {
       const tile = getBlockFaceTile(id, fk);
+      TILE_TABLE[id * 3 + fIdx] = tile;
       const [u0, v0, u1, v1] = getTileUVRect(tile);
       const off = (id * 3 + fIdx) * 4;
       UV_TABLE[off] = u0;
@@ -90,6 +93,8 @@ export interface ChunkMeshGroup {
   cz: number;
   /** LOD: 0 = perto normal, 1 = meio low poly 2x2, 2 = anel de fora low poly 4x4 (lod-mundo 19/12). */
   lod?: number;
+  /** Greedy meshing: faces iguais coletadas x retangulos emitidos. */
+  statsGreedy?: { faces: number; quads: number };
 }
 
 export function buildChunkMesh(
@@ -164,12 +169,44 @@ function* buildChunkMeshSteps(
   const opUvS: number[][] = Array.from({ length: SECOES }, () => []);
   const opColS: number[][] = Array.from({ length: SECOES }, () => []);
   const opIdxS: number[][] = Array.from({ length: SECOES }, () => []);
+  const opTileS: number[][] = Array.from({ length: SECOES }, () => []);
   let secaoAtual = -1;
   let opPos = opPosS[0];
   let opNorm = opNormS[0];
   let opUv = opUvS[0];
   let opCol = opColS[0];
   let opIdx = opIdxS[0];
+  let opTile = opTileS[0];
+
+  // Greedy meshing (otimizado-minecraft 21/12, pedido do Gilberto:
+  // igual a Mojang, nao desenhar o escondido): face de cubo cheio
+  // com luz suave (AO) uniforme nao vira quad na hora; ela entra
+  // numa mascara por plano/direcao/bloco/AO e, no fim da montagem,
+  // faces iguais vizinhas viram UM retangulo grande (textura
+  // repetindo por bloco no shader, ver textures.ts). Chao de
+  // planicie, parede de pedra, teto de caverna: dezenas de faces
+  // viram poucos triangulos, mesmo visual. Face com AO variado
+  // (canto encostado) continua quad proprio, sombra igual.
+  interface GrupoGreedy {
+    secao: number; f: number; plane: number; blockId: number;
+    aoNivel: number; boost: number; celulas: Set<number>;
+  }
+  const gruposGreedy = new Map<string, GrupoGreedy>();
+  const statsGreedy = { faces: 0, quads: 0 };
+  // Mesmo greedy p/ vidro (cor chapada) e superficie de agua/lava
+  // (UV pelo mundo ja repete sozinho): lago/mar/vidro grande vira
+  // poucos retangulos em vez de um quad por bloco.
+  const gruposVidro = new Map<string, { f: number; plane: number; celulas: Set<number> }>();
+  const gruposAgua = new Map<string, { y: number; nivel: number; escorrendo: boolean; celulas: Set<number> }>();
+  const gruposLava = new Map<string, { y: number; nivel: number; celulas: Set<number> }>();
+  const celulaAB = (f: number, lx: number, y: number, lz: number): [number, number, number] => {
+    if (f === 0) return [lx, -lz, y + 1];
+    if (f === 1) return [lx, lz, y];
+    if (f === 2) return [-lz, y, lx + 1];
+    if (f === 3) return [lz, y, lx];
+    if (f === 4) return [lx, y, lz + 1];
+    return [-lx, y, lz];
+  };
 
   const watPos: number[] = [];
   const watNorm: number[] = [];
@@ -227,6 +264,7 @@ function* buildChunkMeshSteps(
       opNorm.push(normal[0], normal[1], normal[2]);
       opCol.push(shade, shade, shade);
       opUv.push(uv[i][0], uv[i][1]);
+      opTile.push(tile);
     }
     opIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     if (doisLados) opIdx.push(base, base + 2, base + 1, base, base + 3, base + 2);
@@ -309,7 +347,7 @@ function* buildChunkMeshSteps(
     if (secao !== secaoAtual) {
       secaoAtual = secao;
       opPos = opPosS[secao]; opNorm = opNormS[secao]; opUv = opUvS[secao];
-      opCol = opColS[secao]; opIdx = opIdxS[secao];
+      opCol = opColS[secao]; opIdx = opIdxS[secao]; opTile = opTileS[secao];
     }
     // Fatia anti-congelamento: pausa entre camadas para o motor
     // montar o chunk em vários frames dentro do orçamento.
@@ -1382,6 +1420,25 @@ function* buildChunkMeshSteps(
               continue;
             }
             const baseY = face.dir[1] === 0 && vizMesmoFluido ? alturaViz : 0;
+            // Greedy da superficie: topo do fluido junta com vizinhos
+            // do mesmo nivel (UV pelo mundo repete igual).
+            if (f === 0) {
+              const cel = (lx + 64) * 512 + (-lz + 256);
+              if (isWater) {
+                const escorrendo = nivelFluido > 0;
+                const chave = `${y}|${nivelFluido}|${escorrendo ? 1 : 0}`;
+                let g = gruposAgua.get(chave);
+                if (!g) { g = { y, nivel: nivelFluido, escorrendo, celulas: new Set() }; gruposAgua.set(chave, g); }
+                g.celulas.add(cel);
+              } else {
+                const chave = `${y}|${nivelFluido}`;
+                let g = gruposLava.get(chave);
+                if (!g) { g = { y, nivel: nivelFluido, celulas: new Set() }; gruposLava.set(chave, g); }
+                g.celulas.add(cel);
+              }
+              statsGreedy.faces++;
+              continue;
+            }
             if (isWater) {
               // Fonte (nível 0) = superfície calma, com ondas. Escorrendo
               // ou caindo no buraco (nível > 0) = sem ondas, azul liso.
@@ -1429,13 +1486,12 @@ function* buildChunkMeshSteps(
 
           if (isGlass) {
             if (neighbor === BLOCK_IDS.GLASS || !IS_TRANSPARENT[neighbor]) continue;
-            const base = glsPos.length / 3;
-            for (let cIdx = 0; cIdx < 4; cIdx++) {
-              const c = face.corners[cIdx];
-              glsPos.push(lx + c[0], y + c[1], lz + c[2]);
-              glsNorm.push(face.dir[0], face.dir[1], face.dir[2]);
-            }
-            glsIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+            const [a, b, plane] = celulaAB(f, lx, y, lz);
+            const chave = `${f}|${plane}`;
+            let g = gruposVidro.get(chave);
+            if (!g) { g = { f, plane, celulas: new Set() }; gruposVidro.set(chave, g); }
+            g.celulas.add((a + 64) * 512 + (b + 256));
+            statsGreedy.faces++;
             continue;
           }
 
@@ -1460,6 +1516,7 @@ function* buildChunkMeshSteps(
             IS_TRANSPARENT[blocoVizinho(nx + dx, ny + dy, nz + dz)] === 0 ? 1 : 0;
           const niveisAO = [0.6, 0.75, 0.88, 1];
           const aos: number[] = [];
+          const niveis: number[] = [];
           for (let cIdx = 0; cIdx < 4; cIdx++) {
             const c = face.corners[cIdx];
             const s1 = c[tang[0]] === 1 ? 1 : -1;
@@ -1470,13 +1527,40 @@ function* buildChunkMeshSteps(
             const lado2 = opacoEm(d2[0], d2[1], d2[2]);
             const canto = opacoEm(d1[0] + d2[0], d1[1] + d2[1], d1[2] + d2[2]);
             const nivel = lado1 && lado2 ? 0 : 3 - (lado1 + lado2 + canto);
+            niveis.push(nivel);
             aos.push(niveisAO[nivel]);
+          }
+          // Greedy: AO uniforme nos 4 cantos = face pode juntar com
+          // as vizinhas iguais do mesmo plano. (a,b) sao os eixos da
+          // mascara na orientacao da textura da face; plane e a
+          // coordenada fixa da face. Ver emissao apos o laco.
+          if (niveis[0] === niveis[1] && niveis[0] === niveis[2] && niveis[0] === niveis[3]) {
+            let a = 0; let b = 0; let plane = 0;
+            if (f === 0) { a = lx; b = -lz; plane = y + 1; }
+            else if (f === 1) { a = lx; b = lz; plane = y; }
+            else if (f === 2) { a = -lz; b = y; plane = lx + 1; }
+            else if (f === 3) { a = lz; b = y; plane = lx; }
+            else if (f === 4) { a = lx; b = y; plane = lz + 1; }
+            else { a = -lx; b = y; plane = lz; }
+            const chave = `${secaoAtual}|${f}|${plane}|${blockId}|${niveis[0]}`;
+            let grupo = gruposGreedy.get(chave);
+            if (!grupo) {
+              grupo = { secao: secaoAtual, f, plane, blockId, aoNivel: niveis[0], boost, celulas: new Set() };
+              gruposGreedy.set(chave, grupo);
+            }
+            grupo.celulas.add((a + 64) * 512 + (b + 256));
+            statsGreedy.faces++;
+            continue;
+          }
+          const tileFace = TILE_TABLE[blockId * 3 + FACE_KIND_IDX[face.faceKind]];
+          for (let cIdx = 0; cIdx < 4; cIdx++) {
+            const c = face.corners[cIdx];
             opPos.push(lx + c[0], y + c[1], lz + c[2]);
             opNorm.push(face.dir[0], face.dir[1], face.dir[2]);
-            const brilho = boost * niveisAO[nivel];
+            const brilho = boost * aos[cIdx];
             opCol.push(brilho, brilho, brilho);
+            opTile.push(tileFace);
           }
-
           opUv.push(u0, v0, u1, v0, u1, v1, u0, v1);
           // Diagonal virada para a luz suave nao borrar o canto.
           if (aos[0] + aos[2] >= aos[1] + aos[3]) {
@@ -1487,6 +1571,151 @@ function* buildChunkMeshSteps(
         }
       }
     }
+  }
+
+  // Emissao greedy: cada grupo vira retangulos maximos de faces
+  // iguais. Fatiado por grupo pra nao estourar o orcamento do frame.
+  {
+    let gruposFeitos = 0;
+    for (const grupo of gruposGreedy.values()) {
+      if (++gruposFeitos % 32 === 0) yield;
+      const face = FACES[grupo.f];
+      const tile = TILE_TABLE[grupo.blockId * 3 + FACE_KIND_IDX[face.faceKind]];
+      const uvOff = (grupo.blockId * 3 + FACE_KIND_IDX[face.faceKind]) * 4;
+      const gu0 = UV_TABLE[uvOff];
+      const gv0 = UV_TABLE[uvOff + 1];
+      const gu1 = UV_TABLE[uvOff + 2];
+      const gv1 = UV_TABLE[uvOff + 3];
+      const brilho = grupo.boost * [0.6, 0.75, 0.88, 1][grupo.aoNivel];
+      const pos = opPosS[grupo.secao];
+      const norm = opNormS[grupo.secao];
+      const uv = opUvS[grupo.secao];
+      const col = opColS[grupo.secao];
+      const idx = opIdxS[grupo.secao];
+      const tileArr = opTileS[grupo.secao];
+      const celulas = grupo.celulas;
+      const chaveCel = (a: number, b: number) => (a + 64) * 512 + (b + 256);
+      // Ordena por b depois a: retangulos largos primeiro.
+      const ordenadas = [...celulas].sort((p, q) => {
+        const pa = Math.floor(p / 512) - 64; const pb = (p % 512) - 256;
+        const qa = Math.floor(q / 512) - 64; const qb = (q % 512) - 256;
+        return pb - qb || pa - qa;
+      });
+      for (const cel of ordenadas) {
+        if (!celulas.has(cel)) continue;
+        const a0 = Math.floor(cel / 512) - 64;
+        const b0 = (cel % 512) - 256;
+        let w = 1;
+        while (celulas.has(chaveCel(a0 + w, b0))) w++;
+        let h = 1;
+        for (;;) {
+          let linhaCheia = true;
+          for (let da = 0; da < w; da++) {
+            if (!celulas.has(chaveCel(a0 + da, b0 + h))) { linhaCheia = false; break; }
+          }
+          if (!linhaCheia) break;
+          h++;
+        }
+        for (let db = 0; db < h; db++) {
+          for (let da = 0; da < w; da++) celulas.delete(chaveCel(a0 + da, b0 + db));
+        }
+        const p = grupo.plane;
+        let cantos: [number, number, number][];
+        if (grupo.f === 0) cantos = [[a0, p, 1 - b0], [a0 + w, p, 1 - b0], [a0 + w, p, 1 - b0 - h], [a0, p, 1 - b0 - h]];
+        else if (grupo.f === 1) cantos = [[a0, p, b0], [a0 + w, p, b0], [a0 + w, p, b0 + h], [a0, p, b0 + h]];
+        else if (grupo.f === 2) cantos = [[p, b0, 1 - a0], [p, b0, 1 - a0 - w], [p, b0 + h, 1 - a0 - w], [p, b0 + h, 1 - a0]];
+        else if (grupo.f === 3) cantos = [[p, b0, a0], [p, b0, a0 + w], [p, b0 + h, a0 + w], [p, b0 + h, a0]];
+        else if (grupo.f === 4) cantos = [[a0, b0, p], [a0 + w, b0, p], [a0 + w, b0 + h, p], [a0, b0 + h, p]];
+        else cantos = [[1 - a0, b0, p], [1 - a0 - w, b0, p], [1 - a0 - w, b0 + h, p], [1 - a0, b0 + h, p]];
+        const base = pos.length / 3;
+        const uvLocais: [number, number][] = [[0, 0], [w, 0], [w, h], [0, h]];
+        for (let i = 0; i < 4; i++) {
+          pos.push(cantos[i][0], cantos[i][1], cantos[i][2]);
+          norm.push(face.dir[0], face.dir[1], face.dir[2]);
+          col.push(brilho, brilho, brilho);
+          uv.push(gu0 + uvLocais[i][0] * (gu1 - gu0), gv0 + uvLocais[i][1] * (gv1 - gv0));
+          tileArr.push(tile);
+        }
+        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        statsGreedy.quads++;
+      }
+    }
+    gruposGreedy.clear();
+    // Retangulos de uma mascara (a,b), chamando emitir por retangulo.
+    const retangulos = (celulas: Set<number>, emitir: (a0: number, b0: number, w: number, h: number) => void) => {
+      const chaveCel = (a: number, b: number) => (a + 64) * 512 + (b + 256);
+      const ordenadas = [...celulas].sort((p, q) => {
+        const pa = Math.floor(p / 512) - 64; const pb = (p % 512) - 256;
+        const qa = Math.floor(q / 512) - 64; const qb = (q % 512) - 256;
+        return pb - qb || pa - qa;
+      });
+      for (const cel of ordenadas) {
+        if (!celulas.has(cel)) continue;
+        const a0 = Math.floor(cel / 512) - 64;
+        const b0 = (cel % 512) - 256;
+        let w = 1;
+        while (celulas.has(chaveCel(a0 + w, b0))) w++;
+        let h = 1;
+        for (;;) {
+          let cheia = true;
+          for (let da = 0; da < w; da++) if (!celulas.has(chaveCel(a0 + da, b0 + h))) { cheia = false; break; }
+          if (!cheia) break;
+          h++;
+        }
+        for (let db = 0; db < h; db++) for (let da = 0; da < w; da++) celulas.delete(chaveCel(a0 + da, b0 + db));
+        emitir(a0, b0, w, h);
+        statsGreedy.quads++;
+      }
+    };
+    const cantosRet = (f: number, plane: number, a0: number, b0: number, w: number, h: number): [number, number, number][] => {
+      if (f === 0) return [[a0, plane, 1 - b0], [a0 + w, plane, 1 - b0], [a0 + w, plane, 1 - b0 - h], [a0, plane, 1 - b0 - h]];
+      if (f === 1) return [[a0, plane, b0], [a0 + w, plane, b0], [a0 + w, plane, b0 + h], [a0, plane, b0 + h]];
+      if (f === 2) return [[plane, b0, 1 - a0], [plane, b0, 1 - a0 - w], [plane, b0 + h, 1 - a0 - w], [plane, b0 + h, 1 - a0]];
+      if (f === 3) return [[plane, b0, a0], [plane, b0, a0 + w], [plane, b0 + h, a0 + w], [plane, b0 + h, a0]];
+      if (f === 4) return [[a0, b0, plane], [a0 + w, b0, plane], [a0 + w, b0 + h, plane], [a0, b0 + h, plane]];
+      return [[1 - a0, b0, plane], [1 - a0 - w, b0, plane], [1 - a0 - w, b0 + h, plane], [1 - a0, b0 + h, plane]];
+    };
+    for (const g of gruposVidro.values()) {
+      const face = FACES[g.f];
+      retangulos(g.celulas, (a0, b0, w, h) => {
+        const base = glsPos.length / 3;
+        for (const c of cantosRet(g.f, g.plane, a0, b0, w, h)) {
+          glsPos.push(c[0], c[1], c[2]);
+          glsNorm.push(face.dir[0], face.dir[1], face.dir[2]);
+        }
+        glsIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      });
+    }
+    gruposVidro.clear();
+    const alturaDe = (nivel: number) => nivel >= 8 ? 1 : 0.86 - Math.min(7, Math.max(0, nivel)) * 0.107;
+    for (const g of gruposAgua.values()) {
+      const posArr = g.escorrendo ? flowPos : watPos;
+      const normArr = g.escorrendo ? flowNorm : watNorm;
+      const uvArr = g.escorrendo ? flowUv : watUv;
+      const idxArr = g.escorrendo ? flowIdx : watIdx;
+      retangulos(g.celulas, (a0, b0, w, h) => {
+        const base = posArr.length / 3;
+        for (const c of cantosRet(0, g.y + alturaDe(g.nivel), a0, b0, w, h)) {
+          posArr.push(c[0], c[1], c[2]);
+          normArr.push(0, 1, 0);
+          uvArr.push((startX + c[0]) * 0.5, (startZ + c[2]) * 0.5);
+        }
+        idxArr.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      });
+    }
+    gruposAgua.clear();
+    for (const g of gruposLava.values()) {
+      retangulos(g.celulas, (a0, b0, w, h) => {
+        const base = lavPos.length / 3;
+        for (const c of cantosRet(0, g.y + alturaDe(g.nivel), a0, b0, w, h)) {
+          lavPos.push(c[0], c[1], c[2]);
+          lavNorm.push(0, 1, 0);
+          lavUv.push(startX + c[0], startZ + c[2]);
+        }
+        lavIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      });
+    }
+    gruposLava.clear();
   }
 
   // Otimizado-live 17/12: a montagem final (arrays -> geometria +
@@ -1509,9 +1738,11 @@ function* buildChunkMeshSteps(
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(opNormS[s], 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(opUvS[s], 2));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(opColS[s], 3));
+    geo.setAttribute('aTile', new THREE.Float32BufferAttribute(opTileS[s], 1));
     geo.setIndex(opIdxS[s]);
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, materials.opaqueMaterial);
+    mesh.customDepthMaterial = materials.opaqueDepthMaterial;
     // Corte manual por secao no motor (frustumCulled do Three ja
     // fez chunk sumir no aparelho do Gilberto; o manual e
     // conservador, com margem).
@@ -1611,7 +1842,7 @@ function* buildChunkMeshSteps(
   for (const m of [waterMesh, flowWaterMesh, lavaMesh, glassMesh]) {
     if (m) malhasCulling.push({ mesh: m, y0: WORLD_Y_MIN, y1: WORLD_HEIGHT });
   }
-  return { group, opaqueMesh, opaqueMeshes, malhasCulling, waterMesh, flowWaterMesh, lavaMesh, glassMesh, cx, cz };
+  return { group, opaqueMesh, opaqueMeshes, malhasCulling, waterMesh, flowWaterMesh, lavaMesh, glassMesh, cx, cz, statsGreedy };
 }
 
 export function disposeChunkMesh(cm: ChunkMeshGroup) {

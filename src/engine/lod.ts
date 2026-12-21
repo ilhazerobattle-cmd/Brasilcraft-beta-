@@ -98,6 +98,7 @@ export function buildLowPolyChunkMesh(
   const norm: number[] = [];
   const col: number[] = [];
   const uv: number[] = [];
+  const tileArr: number[] = [];
   const idx: number[] = [];
   const quad = (
     cantos: [number, number, number][],
@@ -113,6 +114,7 @@ export function buildLowPolyChunkMesh(
       norm.push(normal[0], normal[1], normal[2]);
       col.push(shade, shade, shade);
       uv.push(uvs[i][0], uvs[i][1]);
+      tileArr.push(tile);
     }
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
@@ -151,6 +153,7 @@ export function buildLowPolyChunkMesh(
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('aTile', new THREE.Float32BufferAttribute(tileArr, 1));
   geo.setIndex(idx);
   geo.computeBoundingSphere();
   const mesh = new THREE.Mesh(geo, materials.opaqueMaterial);

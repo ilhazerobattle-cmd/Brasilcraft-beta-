@@ -677,9 +677,44 @@ function drawOreTile(
   });
 }
 
+/**
+ * Otimizado estilo Minecraft (21/12): faces iguais vizinhas do chunk
+ * viram UM retangulo grande (greedy meshing, igual aos otimizadores
+ * do Minecraft). Para a textura continuar repetindo bloco a bloco
+ * dentro do retangulo (sem esticar), cada vertice carrega o indice
+ * do tile (atributo aTile) e o fragmento repete o tile com fract().
+ * textureGrad com a derivada do UV continuo evita a linha borrada
+ * de mipmap na emenda entre blocos. Face comum (1 bloco) sai igual
+ * a antes: localUv entre 0 e 1, fract nao muda nada.
+ */
+export function injetarRepeticaoTile(shader: { vertexShader: string; fragmentShader: string }) {
+  shader.vertexShader = 'attribute float aTile;\nvarying float vTile;\n' + shader.vertexShader.replace(
+    '#include <begin_vertex>',
+    '#include <begin_vertex>\n vTile = aTile;',
+  );
+  shader.fragmentShader = 'varying float vTile;\n' + shader.fragmentShader.replace(
+    '#include <map_fragment>',
+    `{
+      float tileIdx = floor(vTile + 0.5);
+      float tx = mod(tileIdx, 16.0);
+      float ty = floor(tileIdx / 16.0);
+      float padTile = 0.0015;
+      vec2 tileOrigin = vec2(tx / 16.0 + padTile, 1.0 - (ty + 1.0) / 16.0 + padTile);
+      vec2 tileSize = vec2(1.0 / 16.0 - 2.0 * padTile);
+      vec2 localUv = (vMapUv - tileOrigin) / tileSize;
+      vec2 tileUv = tileOrigin + fract(localUv) * tileSize;
+      vec4 sampledDiffuseColor = textureGrad(map, tileUv, dFdx(vMapUv), dFdy(vMapUv));
+      diffuseColor *= sampledDiffuseColor;
+    }`,
+  );
+}
+
 export interface WorldMaterials {
   atlasTexture: THREE.CanvasTexture;
   opaqueMaterial: THREE.MeshLambertMaterial;
+  /** Profundidade p/ sombra do chunk com a mesma repeticao de tile
+   * (planta recortada continua projetando sombra recortada). */
+  opaqueDepthMaterial: THREE.MeshDepthMaterial;
   waterMaterial: THREE.MeshLambertMaterial;
   // Água caindo/escorrendo (cascata no buraco): azul liso, SEM as
   // listras de onda — onda é só na superfície calma (mar/rio/lagoa).
@@ -2861,6 +2896,18 @@ export function createWorldMaterials(
     alphaTest: 0.5,
     vertexColors: true,
   });
+  // Repeticao de tile do greedy meshing (ver injetarRepeticaoTile).
+  // As causticas do fundo (aguaSol.ts) compoem por cima deste patch,
+  // sem apagar ele.
+  opaqueMaterial.onBeforeCompile = (shader) => injetarRepeticaoTile(shader);
+  opaqueMaterial.customProgramCacheKey = () => 'tile-greedy-21-12';
+  const opaqueDepthMaterial = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    map: atlasTexture,
+    alphaTest: 0.5,
+  });
+  opaqueDepthMaterial.onBeforeCompile = (shader) => injetarRepeticaoTile(shader);
+  opaqueDepthMaterial.customProgramCacheKey = () => 'tile-greedy-depth-21-12';
 
   // Agua e lava ANIMADAS estilo Minecraft (15/12, pedido do Gilberto:
   // procurar textura no GitHub e botar no jogo + lava tambem).
@@ -2919,6 +2966,7 @@ export function createWorldMaterials(
   return {
     atlasTexture,
     opaqueMaterial,
+    opaqueDepthMaterial,
     waterMaterial,
     waterFlowMaterial,
     waterTexture,
