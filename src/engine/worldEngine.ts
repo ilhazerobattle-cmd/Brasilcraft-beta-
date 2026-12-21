@@ -692,7 +692,7 @@ export class BrasilWorldEngine {
       la o FPS ja ta bom, nao mexe (Gilberto 19/12). */
   private distCullingEfetiva(): number {
     if (this.servidor || this.nivelAparelho !== 'fraco') return this.distanciaCulling;
-    return Math.min(this.distanciaCulling, 34);
+    return Math.min(this.distanciaCulling, 30); // fps-mobile 21/12: 34->30 m no fraco
   }
   private configRender: ConfigRenderizacao = { ...CONFIG_RENDER_PADRAO };
   private ultimoFrameMs = 0;
@@ -3974,7 +3974,7 @@ export class BrasilWorldEngine {
     // continua bonito; no fraco o teto protege sem virar borrão.
     const tetoAparelho = BrasilWorldEngine.telaGrandePc() || this.nivelAparelho === 'forte'
       ? 2.0
-      : this.nivelAparelho === 'medio' ? 1.3 : 1.15;
+      : this.nivelAparelho === 'medio' ? 1.3 : 1.05; // fps-mobile 21/12: fraco 1.15->1.05 (~17% menos pixel, ainda nitido)
     const tetoPreset = Math.min(
       tetoAparelho,
       cfg.graficos === 'baixo' ? 1.15 : cfg.graficos === 'alto' ? 2.0 : 1.3,
@@ -4031,10 +4031,10 @@ export class BrasilWorldEngine {
     // continua cheio), médio 56 m, forte o que escolheu. O alívio
     // automático aperta mais um pouco. Antes o piso de 56 m forçava
     // dezenas de rigs desenhando no celular fraco.
-    const tetoEntidades = this.nivelAparelho === 'fraco' ? 34
+    const tetoEntidades = this.nivelAparelho === 'fraco' ? 30
       : this.nivelAparelho === 'medio' ? 56 : 96;
     this.distanciaCulling = Math.max(
-      32,
+      this.nivelAparelho === 'fraco' && !this.servidor ? 24 : 32,
       Math.min(cfg.distanciaEntidades, tetoEntidades) - (nivel === 2 ? 8 : nivel === 1 ? 4 : 0),
     );
     // Nuvens/estrelas aparecem sempre (só em menor quantidade no Modo de
@@ -4813,10 +4813,10 @@ export class BrasilWorldEngine {
       // Travando de verdade: distância mínima automática de uma vez
       // (raio -2), resolução só um tiquinho. Sem virar borrão.
       this.autoNivel = 2;
-      this.escalaDinamica = Math.min(this.escalaDinamica, 0.9);
+      this.escalaDinamica = Math.min(this.escalaDinamica, 0.85);
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
-    } else if (fps < 22) {
+    } else if (fps < 25) { // fps-mobile 21/12: reage antes de despencar (era 22)
       // Abaixo de 22 FPS encurta um anel; entre 22 e 25 segura
       // (histerese). Resolução é o último recurso, piso 0.85.
       if (this.autoNivel < 2) this.autoNivel++;
@@ -16429,7 +16429,8 @@ export class BrasilWorldEngine {
         // caverna a 60 blocos abaixo nao aparece nem de perto; na
         // caverna, a superficie idem. Margem larga (40) = seguro.
         for (const item of cm.malhasCulling) {
-          const vis = item.y1 >= this.pos.y - 40 && item.y0 <= this.pos.y + 40;
+          const margemY = this.nivelAparelho === 'fraco' && !this.servidor ? 28 : 40; // fps-mobile 21/12
+          const vis = item.y1 >= this.pos.y - margemY && item.y0 <= this.pos.y + margemY;
           if (item.mesh.visible !== vis) item.mesh.visible = vis;
         }
         continue;
@@ -16519,7 +16520,12 @@ export class BrasilWorldEngine {
     // Fluido 16/12: aparelho sofrendo (qualidade aliviada ou frame
     // pesado) aperta o LOD longe — pecinha some mais cedo e sobra
     // draw call; perto continua igualzinho nas 3 cameras.
-    const sofrendo = this.modoOtimizacao || this.autoNivel >= 1 || this.frameMsEma > 32;
+    // fps-mobile 21/12: celular fraco no mundo NORMAL ja usa o tier
+    // apertado (antes so quando a qualidade automatica caia): rig a
+    // 20 m+ vira 8 pecas, pecinha some aos 14 m, sombra aos 28 m.
+    // Perto (<14 m) continua cheio e igual. One Block/Bed Wars nao muda.
+    const sofrendo = this.modoOtimizacao || this.autoNivel >= 1 || this.frameMsEma > 32
+      || (this.nivelAparelho === 'fraco' && !this.servidor);
     const perto = dist < (sofrendo ? 28 : 34);
     const detalheCheio = !detalhe || dist <= (sofrendo ? 14 : 18);
     const medioCheio = !detalhe || dist <= (sofrendo ? 28 : 36);

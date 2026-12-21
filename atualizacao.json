@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "protecao-codigo · 20/12",
+  "marca": "fps-mobile · 21/12",
   "novidades": "PROTECAO DE CODIGO (20/12)\n\n• Codigo do jogo ofuscado/minificado no APK e no .exe, sem mapa de codigo-fonte nem comentarios.\n• APK confere a assinatura oficial: copia adulterada/reassinada nao abre.\n• Copia hospedada em site estranho nao abre; so no aparelho, no PC e nos enderecos oficiais.\n• Servidor com limite anti-flood e anti-pacote-gigante, dono so autenticado.\n• Mantido: pulo, bloco no lado, FPS, mesa craftada, arco, One Block, baú slots.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
-  "versionCode": 2026121305,
-  "versionName": "protecao-codigo"
+  "versionCode": 2026121306,
+  "versionName": "fps-mobile"
 }
