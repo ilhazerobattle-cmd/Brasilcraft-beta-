@@ -1139,8 +1139,12 @@ export default function App() {
   // SÓ pro dono autenticado (nick IIBERTOX travado com a chave do dono
   // no servidor). Antes a regra "primeiro da sala vira dono" mostrava
   // o painel da chave Pix pra jogador comum sozinho na sala — acabou.
+  // dono-so-servidor 21/12: nick travado SEM servidor (pendenteSync)
+  // nao prova nada — qualquer um digita IIBERTOX com o servidor fora
+  // do ar. Dono de verdade = servidor confirmou (sem pendenteSync).
   const euSouDono =
     Boolean(lockedNick?.owner) &&
+    !lockedNick?.pendenteSync &&
     (lockedNick?.nick ?? '').trim().toLowerCase() === 'iibertox';
   // Espectador/evento: só o dono de verdade (IIBERTOX travado), não o
   // primeiro da sala.
@@ -3647,7 +3651,9 @@ export default function App() {
         const ehDono = nick.toLowerCase() === 'iibertox';
         const offline: LockedNick = {
           nick,
-          owner: ehDono,
+          // Sem servidor ninguem vira dono neste aparelho: o selo e o
+          // painel so voltam quando o servidor confirmar com a chave.
+          owner: false,
           pendenteSync: true,
           temSenha: true,
           senhaHash: await hashSenhaNick(nickSenha),
@@ -3662,7 +3668,7 @@ export default function App() {
         engineRef.current?.updateLocalLook(nick, skin);
         showToast(
           ehDono
-            ? `👑 Nick travado neste aparelho: ${nick}. O servidor está fora do ar, mas você já é o dono aqui. Quando ele voltar, sincroniza com tua senha.`
+            ? `👑 Nick travado neste aparelho: ${nick}. O servidor está fora do ar: o Painel do Dono só abre depois que o servidor confirmar com tua chave. Quando ele voltar, sincroniza na tela NICK.`
             : `Nick travado neste aparelho: ${nick}. O servidor está fora do ar; quando ele voltar, sincroniza com tua senha.`,
         );
       } else {
@@ -3934,7 +3940,9 @@ export default function App() {
         if ('erro' in comando) {
           showToast(comando.erro);
         } else {
-          const r = darOuro(playerName, comando.alvo, comando.quantidade, jogadoresOnline, !(hud.connected && hud.worldMode === 'online'));
+          const r = euSouDono
+            ? darOuro(playerName, comando.alvo, comando.quantidade, jogadoresOnline, !(hud.connected && hud.worldMode === 'online'))
+            : { ok: false as const, erro: 'Só o dono do jogo pode usar /darouro.' };
           if (!r.ok) {
             showToast(r.erro ?? 'Não foi possível dar as moedas de ouro.');
           } else if (r.paraSiMesmo) {
@@ -6279,7 +6287,7 @@ export default function App() {
       {!entered && lobbyView === 'home' && (
         <LobbyNovo
           playerName={playerName}
-          dono={Boolean(lockedNick?.owner)}
+          dono={euSouDono}
           moedas={moedasLobby}
           skin={skin}
           armor={armor}
@@ -6331,7 +6339,7 @@ export default function App() {
                 <div className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-slate-950 px-3 py-1.5 text-sm">
                   <Lock className="h-3.5 w-3.5 shrink-0 text-amber-300" />
                   <span className="truncate font-bold text-white">{lockedNick.nick}</span>
-                  {lockedNick.owner && (
+                  {euSouDono && (
                     <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">DONO</span>
                   )}
                   <span className="ml-auto text-[11px] text-slate-400">
@@ -6358,7 +6366,7 @@ export default function App() {
                       className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
                       placeholder="Confirmar senha"
                     />
-                    {lockedNick.owner && (
+                    {lockedNick.nick.trim().toLowerCase() === 'iibertox' && (
                       <input
                         type="password"
                         value={nickOwnerKey}
@@ -6382,8 +6390,8 @@ export default function App() {
                   <>
                     <p className="text-[11px] leading-snug text-amber-200">
                       🔒 Travado neste aparelho. O servidor está fora do ar, então ainda falta
-                      sincronizar — quando ele voltar, o nick registra lá também. Seus poderes
-                      já valem aqui.
+                      sincronizar — quando ele voltar, o nick registra lá também. Poder de
+                      dono só vale depois que o servidor confirmar.
                     </p>
                     {lockedNick.syncErro && (
                       <p className="text-[11px] leading-snug text-rose-300">
@@ -6399,7 +6407,7 @@ export default function App() {
                         className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
                         placeholder="Senha do nick (pra sincronizar)"
                       />
-                      {lockedNick.owner && (
+                      {lockedNick.nick.trim().toLowerCase() === 'iibertox' && (
                         <input
                           type="password"
                           value={nickOwnerKey}
@@ -6410,7 +6418,7 @@ export default function App() {
                       )}
                       <button
                         type="button"
-                        disabled={nickBusy || nickSenha.length < 4 || (lockedNick.owner && !nickOwnerKey.trim())}
+                        disabled={nickBusy || nickSenha.length < 4 || (lockedNick.nick.trim().toLowerCase() === 'iibertox' && !nickOwnerKey.trim())}
                         onClick={async () => {
                           setNickBusy(true);
                           const ok = await sincronizarNickPendente(nickOwnerKey.trim(), nickSenha);
@@ -7466,7 +7474,7 @@ export default function App() {
 
       {/* Painel do Dono — só abre pelo botão 👑 Dono, que só o dono vê */}
       <PainelDono
-        aberta={painelDonoAberto}
+        aberta={painelDonoAberto && euSouDono}
         onFechar={() => setPainelDonoAberto(false)}
         jogadorNome={playerName}
         jogadoresOnline={jogadoresOnline}
