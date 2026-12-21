@@ -2397,21 +2397,50 @@ export class BrasilWorldEngine {
   // limitar CPU; no celular vira tela preta/congelada e o navegador
   // pode matar o contexto WebGL). Agora cada bicho/NPC nasce numa
   // fila fatiada por frame, DEPOIS que o mundo ja apareceu.
-  private propsFila: Array<() => void> = [];
+  private propsFila: Array<{ tarefa: () => void; x?: number; z?: number; prontoEm?: number }> = [];
   private propsGeracao = 0;
 
-  private enfileirarProp(tarefa: () => void) {
+  // fps-caca 21/12: prop/bicho so nasce PERTO do jogador (<=80 m).
+  // Antes os ~230 animais/aquaticos/NPCs do mapa inteiro nasciam na
+  // entrada, e achar o chao de cada um GERAVA o chunk dele na hora
+  // (getBlockAt -> ensureChunkData sincrono): picos de 50-380 ms por
+  // bicho no perfil, frame congelado atras de frame. Longe, a tarefa
+  // espera na fila (custo zero) e nasce quando ele chega perto.
+  private enfileirarProp(tarefa: () => void, x?: number, z?: number, atrasoMs = 0) {
     const geracao = this.propsGeracao;
-    this.propsFila.push(() => { if (geracao === this.propsGeracao) tarefa(); });
+    this.propsFila.push({
+      tarefa: () => { if (geracao === this.propsGeracao) tarefa(); },
+      x, z,
+      prontoEm: atrasoMs ? performance.now() + atrasoMs : undefined,
+    });
+  }
+
+  /** Chunk ja gerado? (sem gerar: so consulta o cache) */
+  private chunkGeradoEm(x: number, z: number): boolean {
+    return this.chunkData.has(this.chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)));
   }
 
   /** Avanca a fila de props dentro do orcamento do frame. */
   private processarPropsFila(orcamentoMs: number) {
     if (!this.propsFila.length) return;
     const limite = performance.now() + orcamentoMs;
-    while (this.propsFila.length && performance.now() < limite) {
-      const tarefa = this.propsFila.shift();
-      try { tarefa?.(); } catch { /* prop que falhou nao derruba o mundo */ }
+    const agora = performance.now();
+    // No fraco, no maximo 1 nascimento por frame: montar rig +
+    // achar chao ja e o pico; dois no mesmo frame dobra o engasgo.
+    const maxTarefas = this.nivelAparelho === 'fraco' ? 1 : 4;
+    let feitas = 0;
+    while (feitas < maxTarefas && performance.now() < limite) {
+      const idx = this.propsFila.findIndex((it) => {
+        if (it.prontoEm && agora < it.prontoEm) return false;
+        if (it.x === undefined || it.z === undefined) return true;
+        const dx = it.x - this.pos.x;
+        const dz = it.z - this.pos.z;
+        return dx * dx + dz * dz <= 80 * 80;
+      });
+      if (idx < 0) return;
+      const [item] = this.propsFila.splice(idx, 1);
+      try { item.tarefa(); } catch { /* prop que falhou nao derruba o mundo */ }
+      feitas++;
     }
   }
 
@@ -2431,7 +2460,7 @@ export class BrasilWorldEngine {
       rig.group.position.set(tr.x, gy, tr.z);
       this.scene.add(rig.group);
       this.trophyMeshes.set(tr.id, rig);
-    });
+    }, tr.x, tr.z);
 
     // Campinho Soccer Ball + bandeira + camas: modelos baratos,
     // criados ja (updateWorldProps usa bola/bandeira todo frame);
@@ -2474,7 +2503,7 @@ export class BrasilWorldEngine {
         y: s.y,
         angle: idx * 1.6,
       });
-    }));
+    }, s.cx, s.cz));
 
     // NPCs brasileiros articulados em todos os biomas, SEM nome
     // flutuando na cabeca (pedido do Gilberto: fica mais limpo e
@@ -2502,11 +2531,11 @@ export class BrasilWorldEngine {
         waitTimer: 1.5 + Math.random() * 2.5,
         dialogueIdx: 0,
       });
-    });
+    }, profile.homeX, profile.homeZ);
 
     // Guardioes Caipiras guardando os aldeoes: um na Vila, um na Capital.
-    this.enfileirarProp(() => this.criarGuardiaoCaipira(2, -2));
-    this.enfileirarProp(() => this.criarGuardiaoCaipira(0, -152));
+    this.enfileirarProp(() => this.criarGuardiaoCaipira(2, -2), 2, -2);
+    this.enfileirarProp(() => this.criarGuardiaoCaipira(0, -152), 0, -152);
 
     // 7 Wandering 3D Capybaras
     CAPYBARA_SPAWNS.forEach((cap, idx) => this.enfileirarProp(() => {
@@ -2528,7 +2557,7 @@ export class BrasilWorldEngine {
         susto: 0,
         mortoTimer: 0,
       });
-    }));
+    }, cap.x, cap.z));
 
     // Jacarés do Pântano
     JACARE_SPAWNS.forEach((jac, idx) => this.enfileirarProp(() => {
@@ -2549,11 +2578,30 @@ export class BrasilWorldEngine {
         dir: 1,
         ataqueCd: 0,
       });
-    }));
+    }, jac.x, jac.z));
 
     // Animais do mundo: porco, macaco, galinha, cavalo, ovelha, vaca,
     // burro, cachorro, gato, pato, cabra e onça (ver animais.ts).
     ANIMAL_SPAWNS.forEach((spawn, idx) => this.enfileirarProp(() => {
+      // Chunk ainda nao gerado: espera ele chegar pela fila fatiada
+      // em vez de gerar sincrono aqui (era o pico de frame).
+      if (!this.chunkGeradoEm(spawn.x, spawn.z)) {
+        this.enfileirarProp(() => {
+          if (!this.chunkGeradoEm(spawn.x, spawn.z)) {
+            this.enfileirarProp(() => this.nascerAnimalFixo(spawn, idx), spawn.x, spawn.z, 2500);
+            return;
+          }
+          this.nascerAnimalFixo(spawn, idx);
+        }, spawn.x, spawn.z, 2500);
+        return;
+      }
+      this.nascerAnimalFixo(spawn, idx);
+    }, spawn.x, spawn.z));
+    this.initAquaticosFixos();
+  }
+
+  private nascerAnimalFixo(spawn: (typeof ANIMAL_SPAWNS)[number], idx: number) {
+    {
       // Ovelha nasce com a cor da lã sorteada: branca, preta, marrom,
       // cinza ou rosa — e a dourada rara, que pode ou não aparecer (2%).
       const corLa = spawn.kind === 'ovelha' ? sortearCorLaOvelha() : null;
@@ -2605,7 +2653,10 @@ export class BrasilWorldEngine {
       });
       // Domado/sela/coleira salvos entram no init (worldId só é
       // conhecido lá) — ver aplicarPetsSalvos.
-    }));
+    }
+  }
+
+  private initAquaticosFixos() {
 
     // Animais aquáticos: peixe, tartaruga, golfinho, tubarão, baleia, polvo,
     // arraia, caranguejo, camarão, peixe-boi, piranha, dourado, tucunaré,
@@ -2614,7 +2665,14 @@ export class BrasilWorldEngine {
     // o bicho nem nasce (nunca aparece peixe na terra).
     AQUATIC_SPAWNS.forEach((spawn, idx) => this.enfileirarProp(() => {
       const spot = this.findWaterSpot(spawn.x, spawn.z);
-      if (!spot) return;
+      if (!spot) {
+        // Sem chunk gerado nao da pra saber se tem agua: tenta de
+        // novo quando ele chegar, sem gerar sincrono.
+        if (!this.chunkGeradoEm(spawn.x, spawn.z)) {
+          this.enfileirarProp(() => this.tentarAquaticoFixo(spawn, idx), spawn.x, spawn.z, 3000);
+        }
+        return;
+      }
       const behavior = AQUATIC_BEHAVIOR[spawn.kind];
       const rig = createAquaticModel(spawn.kind);
       const homeY = behavior.floorWalker
@@ -2641,7 +2699,38 @@ export class BrasilWorldEngine {
         mordidaCd: 0,
         susto: 0,
       });
-    }));
+    }, spawn.x, spawn.z));
+  }
+
+  private tentarAquaticoFixo(spawn: (typeof AQUATIC_SPAWNS)[number], idx: number) {
+    // Reagenda pela mesma porta: se ainda nao tem chunk, espera mais.
+    AQUATIC_SPAWNS.forEach((sp, i) => {
+      if (sp === spawn && i === idx) {
+        this.enfileirarProp(() => {
+          const spot = this.findWaterSpot(spawn.x, spawn.z);
+          if (!spot) {
+            if (!this.chunkGeradoEm(spawn.x, spawn.z)) {
+              this.enfileirarProp(() => this.tentarAquaticoFixo(spawn, idx), spawn.x, spawn.z, 3000);
+            }
+            return;
+          }
+          const behavior = AQUATIC_BEHAVIOR[spawn.kind];
+          const rig = createAquaticModel(spawn.kind);
+          const homeY = behavior.floorWalker
+            ? spot.floorY + 0.3
+            : Math.max(spot.floorY + 0.5, Math.min(WATER_LEVEL - behavior.depth, WATER_LEVEL - 0.6));
+          const y = Math.max(spot.floorY + 0.4, Math.min(homeY, WATER_LEVEL - 0.6));
+          rig.group.position.set(spot.x, y, spot.z);
+          this.scene.add(rig.group);
+          this.aquatics.push({
+            kind: spawn.kind, rig, x: spot.x, y, z: spot.z,
+            homeX: spot.x, homeY: y, homeZ: spot.z, floorY: spot.floorY,
+            yaw: 0, angle: idx * 1.7, dir: 1, phase: idx * 0.9,
+            ambiente: false, mordidaCd: 0, susto: 0,
+          });
+        }, spawn.x, spawn.z);
+      }
+    });
   }
 
   private initShipwrecks() {
@@ -2705,7 +2794,7 @@ export class BrasilWorldEngine {
         info: { id: s.id, name: s.name, x: sx, y: bedY + 1.4, z: sz, loot, looted },
         rig,
       });
-    }));
+    }, s.x, s.z));
   }
 
   private initEvents() {
@@ -8332,8 +8421,18 @@ export class BrasilWorldEngine {
   }
 
   // --- Chunk & Voxel Helpers ---
+  private chunkKeyCache = new Map<number, string>();
   private chunkKey(cx: number, cz: number): string {
-    return `${cx},${cz}`;
+    // Cache: eram ~1.000 chaves de texto novas por frame (perfil
+    // fps-caca) so pra consultar mapa; reaproveitar corta alocacao/GC.
+    const id = (cx + 32768) * 65536 + (cz + 32768);
+    let k = this.chunkKeyCache.get(id);
+    if (k === undefined) {
+      if (this.chunkKeyCache.size > 8192) this.chunkKeyCache.clear();
+      k = `${cx},${cz}`;
+      this.chunkKeyCache.set(id, k);
+    }
+    return k;
   }
 
   /** Registra edicao de bloco mantendo o indice por chunk. */
@@ -8432,27 +8531,30 @@ export class BrasilWorldEngine {
       // fundo continua.
       {
         let limpou = false;
+        // fps-caca 21/12: varredura de cima pra baixo por coluna,
+        // lembrando se ja passou solido. Antes cada celula de agua
+        // varria a coluna inteira pra cima de novo (quadratico) e
+        // chamava getTerrainHeight por celula — custo escondido em
+        // todo chunk que finalizava andando pelo mundo.
         for (let lx = 0; lx < CHUNK_SIZE; lx++) {
           const wx = startX + lx;
           for (let lz = 0; lz < CHUNK_SIZE; lz++) {
             const wz = startZ + lz;
-            for (let y = WORLD_Y_MIN + 1; y < WORLD_HEIGHT; y++) {
+            let temSolidoAcima = false;
+            for (let y = WORLD_HEIGHT - 1; y > WORLD_Y_MIN; y--) {
               const idx = ((y - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
-              if (data[idx] !== BLOCK_IDS.WATER) continue;
-              let temSolidoAcima = false;
-              for (let ty = y + 1; ty < WORLD_HEIGHT; ty++) {
-                const tid = data[((ty - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
+              const id = data[idx];
+              if (id !== BLOCK_IDS.WATER) {
                 if (
-                  BLOCK_DEFS[tid]?.solid &&
-                  tid !== BLOCK_IDS.LEAVES_GREEN &&
-                  tid !== BLOCK_IDS.LEAVES_IPE_YELLOW &&
-                  tid !== BLOCK_IDS.LEAVES_IPE_PURPLE
-                ) {
-                  temSolidoAcima = true;
-                  break;
-                }
+                  BLOCK_DEFS[id]?.solid &&
+                  id !== BLOCK_IDS.LEAVES_GREEN &&
+                  id !== BLOCK_IDS.LEAVES_IPE_YELLOW &&
+                  id !== BLOCK_IDS.LEAVES_IPE_PURPLE
+                ) temSolidoAcima = true;
+                continue;
               }
-              if (!this.aguaProibidaNaCelula(wx, y, wz, temSolidoAcima)) continue;
+              if (!temSolidoAcima) continue;
+              if (!this.aguaProibidaNaCelula(wx, y, wz, true)) continue;
               data[idx] = BLOCK_IDS.AIR;
               this.aguasCavernaRemovidas++;
               const ekey = `${wx},${y},${wz}`;
@@ -9927,6 +10029,7 @@ export class BrasilWorldEngine {
       Math.abs(item.cx - this.lastCenterCx), Math.abs(item.cz - this.lastCenterCz));
     const lodItem = lodFila; void anelItem;
     if (lodItem >= 1) {
+      if (!this.chunkData.has(this.chunkKey(item.cx, item.cz))) { item.etapa = 0; return false; }
       const data = this.ensureChunkData(item.cx, item.cz);
       const built = buildLowPolyChunkMesh(
         item.cx, item.cz, data, this.materials, this.alturaTopoSemGerar,
@@ -9944,6 +10047,7 @@ export class BrasilWorldEngine {
       return true;
     }
     if (!item.builder) {
+      if (!this.chunkData.has(this.chunkKey(item.cx, item.cz))) { item.etapa = 0; return false; }
       const data = this.ensureChunkData(item.cx, item.cz);
       item.builder = createChunkMeshBuilder(
         item.cx, item.cz, data, this.getBlockAtParaMalha, this.materials, this.nivelFluidoParaMalha,
@@ -10030,8 +10134,11 @@ export class BrasilWorldEngine {
   public getSurfaceY(x: number, z: number): number {
     const bx = Math.floor(x);
     const bz = Math.floor(z);
+    // Sem gerar chunk sincrono (fps-caca 21/12): quem chama e prop
+    // longe/navio; chunk nao gerado cai na altura do terreno.
+    if (!this.chunkGeradoEm(bx, bz)) return getTerrainHeight(bx, bz) + 1;
     for (let y = WORLD_HEIGHT - 2; y >= 1; y--) {
-      const b = this.getBlockAt(bx, y, bz);
+      const b = this.getBlockAtSemGerar(bx, y, bz);
       if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER) {
         return y + 1;
       }
@@ -10144,8 +10251,12 @@ export class BrasilWorldEngine {
     const bx = Math.floor(x);
     const bz = Math.floor(z);
     const base = Math.max(WATER_LEVEL, getTerrainHeight(bx, bz));
+    // Sem gerar chunk: achar chao de bicho/NPC longe gerava o chunk
+    // inteiro sincrono no meio do frame (fps-caca 21/12). Chunk nao
+    // gerado = altura do terreno; quando o jogador chega perto o
+    // chunk ja existe e o chao sai exato.
     for (let y = base; y <= WORLD_HEIGHT - 3; y++) {
-      if (this.isSolidAt(bx, y, bz) && !this.isSolidAt(bx, y + 1, bz) && !this.isSolidAt(bx, y + 2, bz)) {
+      if (this.isSolidAtSemGerar(bx, y, bz) && !this.isSolidAtSemGerar(bx, y + 1, bz) && !this.isSolidAtSemGerar(bx, y + 2, bz)) {
         return y + 1;
       }
     }
@@ -10160,7 +10271,7 @@ export class BrasilWorldEngine {
    * em cima da árvore, y 25-34 com o chão em y 19 — ninguém via.)
    * Devolve o y dos pés, ou null se ali é água/lava/sem chão seco.
    */
-  private chaoAnimalEm(x: number, z: number, semGerar = false): number | null {
+  private chaoAnimalEm(x: number, z: number, semGerar = true): number | null {
     const bx = Math.floor(x);
     const bz = Math.floor(z);
     const ler = semGerar ? this.getBlockAtSemGerar : this.getBlockAt;
