@@ -64,6 +64,7 @@ import {
 import { soundEngine } from './audio.ts';
 import { TocadorVitrola, discosDoBau } from './vitrola.ts';
 import { buildChunkMesh, createChunkMeshBuilder, type ChunkMeshBuilder, type ChunkMeshGroup, disposeChunkMesh } from './chunkMesher.ts';
+import { alturasOclusaoDoChunk, caixaTapada } from './occlusionCulling.ts';
 import { buildImpostorLonge, buildLowPolyChunkMesh, disposeImpostorLonge, type ImpostorLonge } from './lod.ts';
 import {
   createAnimalModel,
@@ -698,6 +699,19 @@ export class BrasilWorldEngine {
   private ultimoFrameMs = 0;
   private chunkData = new Map<string, Uint16Array>();
   private chunkMeshes = new Map<string, ChunkMeshGroup>();
+  // Occlusion Culling 23/12: altura do bloco opaco mais alto por
+  // coluna de chunk (cache) + conjunto de malhas tapadas atras do
+  // terreno no ultimo passe. Ver occlusionCulling.ts.
+  private alturasOclusao = new Map<string, Int16Array>();
+  private malhasOcluidas = new Set<THREE.Mesh>();
+  private impostoresOcluidos = new Set<object>();
+  private ultimoPasseOclusao = -999;
+  private oclusaoCamX = 0;
+  private oclusaoCamY = 0;
+  private oclusaoCamZ = 0;
+  private oclusaoYaw = 0;
+  /** Medicao do ultimo passe de oclusao (teste/print, nao e HUD). */
+  public occlusionStats = { testadas: 0, ocultas: 0, triangulosOcultos: 0, impostoresOcultos: 0, ativo: false };
   // Fila de chunks em fatias (anti-congelamento): gerar dados e
   // montar a malha sao etapas separadas, cada frame gasta so o
   // orcamento dele. Antes 1-2 chunks inteiros por frame levavam
@@ -8456,6 +8470,7 @@ export class BrasilWorldEngine {
     const [ex, , ez] = key.split(',').map(Number);
     this.superficieCache.delete(`${this.dimension}:${ex},${ez}`);
     const ck = this.chunkKey(Math.floor(ex / CHUNK_SIZE), Math.floor(ez / CHUNK_SIZE));
+    this.alturasOclusao.delete(`${this.dimension}:${ck}`);
     let doChunk = this.editsPorChunk.get(ck);
     if (!doChunk) {
       doChunk = new Map();
@@ -16496,6 +16511,107 @@ export class BrasilWorldEngine {
    * some chunk da frente) e so alem do anel 2 (chunk perto continua
    * projetando sombra pra dentro da tela). Visual identico.
    */
+
+  /**
+   * Occlusion Culling 23/12 (pedido do Gilberto): secao de chunk
+   * tapada atras do terreno nao desenha. Passe leve a cada 6 frames
+   * (ou quando a camera anda/gira), raios ate o topo da secao
+   * contra a altura das colunas no caminho (cache por chunk).
+   * Conservador: anel <=1 nunca esconde, lava nunca esconde,
+   * camera sob teto/caverna desliga, sem dado desenha. One Block/
+   * Bed Wars e outras dimensoes nao mudam. Visual identico: so
+   * sai o que o terreno ja tapava na tela.
+   */
+  private passeOclusao(pcx: number, pcz: number) {
+    const cam = this.camera.position;
+    let dyaw = Math.abs(this.yaw - this.oclusaoYaw);
+    if (dyaw > Math.PI) dyaw = Math.PI * 2 - dyaw;
+    const moveu = Math.hypot(cam.x - this.oclusaoCamX, cam.y - this.oclusaoCamY, cam.z - this.oclusaoCamZ) > 4 || dyaw > 0.2;
+    if (!moveu && this.frameContador - this.ultimoPasseOclusao < 6) return;
+    this.ultimoPasseOclusao = this.frameContador;
+    this.oclusaoCamX = cam.x; this.oclusaoCamY = cam.y; this.oclusaoCamZ = cam.z;
+    this.oclusaoYaw = this.yaw;
+    this.malhasOcluidas.clear();
+    this.impostoresOcluidos.clear();
+    this.occlusionStats = { testadas: 0, ocultas: 0, triangulosOcultos: 0, impostoresOcultos: 0, ativo: false };
+    if (this.servidor || this.dimension !== 'overworld') return;
+    if (this.alturasOclusao.size > 260) {
+      for (const k of this.alturasOclusao.keys()) {
+        if (!this.chunkData.has(k.slice(k.indexOf(':') + 1))) this.alturasOclusao.delete(k);
+      }
+    }
+    // Altura da coluna com cache; monta no maximo 3 chunks por passe
+    // (sem engasgo) — sem dado o raio e inconclusivo e desenha.
+    let orcamento = 3;
+    const alturaNaColuna = (wx: number, wz: number): number | null => {
+      const cx = Math.floor(wx / CHUNK_SIZE);
+      const cz = Math.floor(wz / CHUNK_SIZE);
+      const chave = `overworld:${this.chunkKey(cx, cz)}`;
+      let alt = this.alturasOclusao.get(chave);
+      if (!alt) {
+        const data = this.chunkData.get(this.chunkKey(cx, cz));
+        if (!data || orcamento <= 0) return null;
+        orcamento--;
+        alt = alturasOclusaoDoChunk(data);
+        this.alturasOclusao.set(chave, alt);
+      }
+      return alt[(wz - cz * CHUNK_SIZE) * CHUNK_SIZE + (wx - cx * CHUNK_SIZE)];
+    };
+    // Camera sob teto (caverna, casa, beirada): a coluna nao e solida
+    // ate o topo e o teste mentiria — desliga e fica so o frustum.
+    const topoCam = alturaNaColuna(Math.floor(cam.x), Math.floor(cam.z));
+    if (topoCam !== null && topoCam > cam.y + 2.5) return;
+    this.occlusionStats.ativo = true;
+    this.camera.getWorldDirection(this._frenteCamera);
+    const frente = this._frenteCamera;
+    const candidatos = [...this.chunkMeshes.values()]
+      .filter((cm) => Math.max(Math.abs(cm.cx - pcx), Math.abs(cm.cz - pcz)) >= 2)
+      .sort((a, b) =>
+        (Math.abs(a.cx - pcx) + Math.abs(a.cz - pcz)) - (Math.abs(b.cx - pcx) + Math.abs(b.cz - pcz)));
+    for (const cm of candidatos) {
+      const anel = Math.max(Math.abs(cm.cx - pcx), Math.abs(cm.cz - pcz));
+      const centroX = cm.cx * CHUNK_SIZE + CHUNK_SIZE / 2;
+      const centroZ = cm.cz * CHUNK_SIZE + CHUNK_SIZE / 2;
+      const distCentro = Math.hypot(centroX - cam.x, centroZ - cam.z) || 1;
+      // Atras da camera o frustum ja tira; nao gasta raio.
+      if (((centroX - cam.x) * frente.x + (centroZ - cam.z) * frente.z) / distCentro < -0.35) continue;
+      for (const item of cm.malhasCulling) {
+        if (item.mesh === cm.lavaMesh) continue; // lava nunca some
+        let caixa = item.mesh.userData.__occCaixa as number[] | undefined;
+        if (!caixa) {
+          const geo = item.mesh.geometry as THREE.BufferGeometry;
+          if (!geo.boundingBox) geo.computeBoundingBox();
+          const bb = geo.boundingBox;
+          if (!bb) continue;
+          caixa = [
+            cm.group.position.x + bb.min.x, bb.min.y, cm.group.position.z + bb.min.z,
+            cm.group.position.x + bb.max.x, bb.max.y, cm.group.position.z + bb.max.z,
+          ];
+          item.mesh.userData.__occCaixa = caixa;
+        }
+        // Anel 2 normal: so secao bem abaixo da camera (caverna sob
+        // o chao); superficie perto continua desenhando (sombra).
+        // Anel 2 low poly (fraco/G9) nao projeta sombra: testa tudo.
+        if (anel === 2 && !(cm.lod !== undefined && cm.lod >= 1) && caixa[4] >= cam.y - 4) continue;
+        this.occlusionStats.testadas++;
+        if (caixaTapada(cam.x, cam.y, cam.z, caixa[0], caixa[1], caixa[2], caixa[3], caixa[4], caixa[5], alturaNaColuna, cm.cx, cm.cz)) {
+          this.malhasOcluidas.add(item.mesh);
+          this.occlusionStats.ocultas++;
+          const idx = (item.mesh.geometry as THREE.BufferGeometry).index;
+          if (idx) this.occlusionStats.triangulosOcultos += Math.floor(idx.count / 3);
+        }
+      }
+    }
+    for (const imp of this.impostoresLonge.values()) {
+      const x0 = imp.cx * CHUNK_SIZE;
+      const z0 = imp.cz * CHUNK_SIZE;
+      if (caixaTapada(cam.x, cam.y, cam.z, x0, 4, z0, x0 + CHUNK_SIZE * 2, imp.topoY, z0 + CHUNK_SIZE * 2, alturaNaColuna, imp.cx, imp.cz)) {
+        this.impostoresOcluidos.add(imp);
+        this.occlusionStats.impostoresOcultos++;
+      }
+    }
+  }
+
   private cullingChunksAtrasDaCamera() {
     // Otimizado-live 17/12: antes so chunk ATRAS da camera saia do
     // desenho; os chunks dos LADOS (fora da tela, mas nao atras)
@@ -16516,6 +16632,7 @@ export class BrasilWorldEngine {
     const pcz = Math.floor(this.pos.z / CHUNK_SIZE);
     const margem = 2;
     const raioVisivel = this.raioEfetivoChunks() + 0.75;
+    this.passeOclusao(pcx, pcz);
     for (const cm of this.chunkMeshes.values()) {
       const cx = cm.cx;
       const cz = cm.cz;
@@ -16560,6 +16677,7 @@ export class BrasilWorldEngine {
             break;
           }
         }
+        if (visivel && this.malhasOcluidas.has(item.mesh)) visivel = false;
         if (item.mesh.visible !== visivel) item.mesh.visible = visivel;
       }
     }
@@ -16587,6 +16705,7 @@ export class BrasilWorldEngine {
           break;
         }
       }
+      if (visivel && this.impostoresOcluidos.has(imp)) visivel = false;
       for (const filho of imp.group.children) {
         if (filho.visible !== visivel) filho.visible = visivel;
       }

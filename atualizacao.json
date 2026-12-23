@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "dono-so-servidor · 21/12",
-  "novidades": "FPS CACADO (21/12)\n\n• Achei o que derrubava o FPS: bicho/NPC do mapa inteiro nascia na entrada gerando chunk na hora. Agora so nasce perto de voce, sem travar o frame.\n• Chao de bicho nao gera chunk sincrono, limpeza de agua do chunk sem varredura pesada, menos alocacao por frame.\n• Mantido: otimizacao estilo Minecraft, protecao, pulo, mesa craftada, arco, One Block, bau slots, atualizacao manual.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
-  "versionCode": 2026121309,
-  "versionName": "dono-so-servidor"
+  "marca": "occlusion-culling · 23/12",
+  "novidades": "OCCLUSION CULLING (23/12)\n\n• Chunk escondido atras de morro/montanha/chao nao desenha mais: o jogo so desenha o que da pra ver, pra aliviar o FPS no celular.\n• Caverna embaixo do chao tambem sai do desenho quando voce esta na superficie (e volta quando voce desce).\n• Mantido: dono so com servidor, FPS cacado, otimizacao estilo Minecraft, atualizacao manual, botoes 123/456, Sair so em Configuracoes.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
+  "versionCode": 2026121310,
+  "versionName": "occlusion-culling"
 }
