@@ -712,6 +712,7 @@ export class BrasilWorldEngine {
   private oclusaoYaw = 0;
   /** Medicao do ultimo passe de oclusao (teste/print, nao e HUD). */
   public occlusionStats = { testadas: 0, ocultas: 0, triangulosOcultos: 0, impostoresOcultos: 0, ativo: false };
+  public renderStats = { entidadesForaDaTela: 0, entidadesTestadas: 0 };
   // Fila de chunks em fatias (anti-congelamento): gerar dados e
   // montar a malha sao etapas separadas, cada frame gasta so o
   // orcamento dele. Antes 1-2 chunks inteiros por frame levavam
@@ -1171,6 +1172,7 @@ export class BrasilWorldEngine {
     dir: number;
     susto: number;
     mortoTimer: number;
+    ambiente?: boolean;
   }[] = [];
   private jacares: {
     rig: ReturnType<typeof createJacareModel>;
@@ -2554,17 +2556,20 @@ export class BrasilWorldEngine {
     // 7 Wandering 3D Capybaras
     CAPYBARA_SPAWNS.forEach((cap, idx) => this.enfileirarProp(() => {
       const rig = createCapybaraModel();
-      const gy = this.findSpawnGroundY(cap.x, cap.z);
-      rig.group.position.set(cap.x, gy, cap.z);
+      const chao = this.chaoAnimalPerto(cap.x, cap.z);
+      const sx = chao ? chao.x : cap.x;
+      const sz = chao ? chao.z : cap.z;
+      const gy = chao ? chao.y : this.findSpawnGroundY(cap.x, cap.z);
+      rig.group.position.set(sx, gy, sz);
       this.scene.add(rig.group);
       this.capybaras.push({
         rig,
-        x: cap.x,
+        x: sx,
         y: gy,
-        z: cap.z,
-        homeX: cap.x,
+        z: sz,
+        homeX: sx,
         homeY: gy,
-        homeZ: cap.z,
+        homeZ: sz,
         yaw: 0,
         angle: idx * 1.7,
         dir: 1,
@@ -10366,6 +10371,15 @@ export class BrasilWorldEngine {
         this.aquatics.splice(i, 1);
       }
     }
+    // Capivara ambiente longe sai (igual animal ambiente).
+    for (let i = this.capybaras.length - 1; i >= 0; i--) {
+      const cap = this.capybaras[i];
+      if (!cap.ambiente) continue;
+      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) > 76 || this.dimension !== 'overworld') {
+        this.scene.remove(cap.rig.group); descartarGrupo(cap.rig.group);
+        this.capybaras.splice(i, 1);
+      }
+    }
     if (this.dimension !== 'overworld' || this.morto) return;
     // Dentro de caverna não nasce animal da superfície.
     if (this.pos.y < getTerrainHeight(this.pos.x, this.pos.z) - 4) return;
@@ -10446,6 +10460,46 @@ export class BrasilWorldEngine {
         alturaExtra: 0,
       });
       nascer -= 1;
+    }
+
+    // Capivara ambiente (24/12): nasce perto do jogador em bioma de
+    // grama/agua (vila, praia, mata, pantanal, pampa, cerrado), em
+    // grupinho, teto baixo pra nao pesar no G9. Pacifica, passeia
+    // perto de casa igual as fixas.
+    {
+      const biomaJog = getBiomeAt(this.pos.x, this.pos.z);
+      const biomaCapivara = ['vila','praia','amazonia','mata-atlantica','pantanal','pantanal-brasileiro','pampa','cerrado','manguezal','selva-bambu'].includes(biomaJog);
+      const capAmbiente = this.capybaras.filter((c) => c.ambiente && c.mortoTimer <= 0).length;
+      const capPerto = this.capybaras.filter((c) => c.mortoTimer <= 0 && Math.hypot(this.pos.x - c.x, this.pos.z - c.z) < 40).length;
+      if (biomaCapivara && capAmbiente < 4 && capPerto < 6 && Math.random() < 0.55) {
+        for (let tentativa = 0; tentativa < 8; tentativa++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 13 + Math.random() * 16;
+          const x = this.pos.x + Math.cos(ang) * dist;
+          const z = this.pos.z + Math.sin(ang) * dist;
+          if (x >= -41 && x <= -27 && z >= 23 && z <= 39) continue;
+          const y = this.chaoAnimalEm(x, z, true);
+          if (y === null) continue;
+          // Prefere margem: agua a ate 7 blocos OU grama do bioma.
+          let pertoAgua = false;
+          for (let dx = -7; dx <= 7 && !pertoAgua; dx += 2) {
+            for (let dz = -7; dz <= 7 && !pertoAgua; dz += 2) {
+              if (this.getBlockAt(x + dx, y - 1, z + dz) === BLOCK_IDS.WATER
+                || this.getBlockAt(x + dx, y, z + dz) === BLOCK_IDS.WATER) pertoAgua = true;
+            }
+          }
+          if (!pertoAgua && Math.random() < 0.6) continue;
+          const rig = createCapybaraModel();
+          rig.group.position.set(x, y, z);
+          this.scene.add(rig.group);
+          this.capybaras.push({
+            rig, x, y, z, homeX: x, homeY: y, homeZ: z,
+            yaw: Math.random() * Math.PI * 2, angle: Math.random() * Math.PI * 2,
+            dir: 1, susto: 0, mortoTimer: 0, ambiente: true,
+          });
+          break;
+        }
+      }
     }
 
     // Aquáticos ambiente: só se tiver água de verdade por perto.
@@ -16564,11 +16618,10 @@ export class BrasilWorldEngine {
     this.occlusionStats.ativo = true;
     this.camera.getWorldDirection(this._frenteCamera);
     const frente = this._frenteCamera;
-    const candidatos = [...this.chunkMeshes.values()]
-      .filter((cm) => Math.max(Math.abs(cm.cx - pcx), Math.abs(cm.cz - pcz)) >= 2)
-      .sort((a, b) =>
-        (Math.abs(a.cx - pcx) + Math.abs(a.cz - pcz)) - (Math.abs(b.cx - pcx) + Math.abs(b.cz - pcz)));
-    for (const cm of candidatos) {
+    // Capivara-render 24/12: sem copiar/ordenar a lista a cada passe
+    // (alocacao + sort no CPU fraco); anel e testado direto no loop.
+    for (const cm of this.chunkMeshes.values()) {
+      if (Math.max(Math.abs(cm.cx - pcx), Math.abs(cm.cz - pcz)) < 2) continue;
       const anel = Math.max(Math.abs(cm.cx - pcx), Math.abs(cm.cz - pcz));
       const centroX = cm.cx * CHUNK_SIZE + CHUNK_SIZE / 2;
       const centroZ = cm.cz * CHUNK_SIZE + CHUNK_SIZE / 2;
@@ -16710,6 +16763,47 @@ export class BrasilWorldEngine {
         if (filho.visible !== visivel) filho.visible = visivel;
       }
     }
+    // Capivara-render 24/12 (arrumar a renderizacao): bicho/NPC/
+    // capivara/jacare/aquatico FORA da tela nao desenha. Antes o
+    // culling era so por distancia: rig atras da camera ou do lado
+    // fora da tela pagava ~25 pecinhas de draw call todo frame
+    // (medido 143 draw calls pra 21 chunks). Teste de esfera contra
+    // o frustum, conservador: perto (<7 m) nunca esconde, raio
+    // largo (2,2; girafa/elefante/guarda-chuva maior), so esconde
+    // quem esta inteiro fora da tela e mostra de volta ao entrar.
+    // Visual identico: o que sai ja nao aparecia na tela.
+    let foraTela = 0; let testadas = 0;
+    const testarRig = (group: THREE.Group, x: number, y: number, z: number, raio: number) => {
+      const dist = Math.hypot(this.pos.x - x, this.pos.z - z);
+      if (dist < 7) {
+        if (group.userData.__foraDaTela) { group.userData.__foraDaTela = false; group.visible = true; }
+        return;
+      }
+      if (!group.visible && !group.userData.__foraDaTela) return; // longe/morto: quem manda e o update
+      testadas++;
+      let dentro = true;
+      for (let i = 0; i < 6; i++) {
+        const pl = planos[i];
+        if (pl.normal.x * x + pl.normal.y * (y + raio * 0.5) + pl.normal.z * z + pl.constant < -raio) { dentro = false; break; }
+      }
+      if (!dentro) {
+        group.visible = false;
+        group.userData.__foraDaTela = true;
+        foraTela++;
+      } else if (group.userData.__foraDaTela) {
+        group.userData.__foraDaTela = false;
+        group.visible = true;
+      }
+    };
+    for (const an of this.animals) {
+      if (!an.morto) testarRig(an.rig.group, an.x, an.y, an.z,
+        an.kind === 'girafa' || an.kind === 'elefante' ? 3.4 : an.kind === 'guardaChuvaBrejo' ? 4.5 : 2.2);
+    }
+    for (const npc of this.npcs) testarRig(npc.rig.group, npc.x, npc.y, npc.z, 2.2);
+    for (const cap of this.capybaras) if (cap.mortoTimer <= 0) testarRig(cap.rig.group, cap.x, cap.y, cap.z, 2.0);
+    for (const jac of this.jacares) testarRig(jac.rig.group, jac.x, jac.y, jac.z, 2.4);
+    for (const aq of this.aquatics) testarRig(aq.rig.group, aq.x, aq.y, aq.z, 2.6);
+    this.renderStats = { entidadesForaDaTela: foraTela, entidadesTestadas: testadas };
   }
   private updateSunTracking() {
     this.sunLight.target.position.set(this.pos.x, this.pos.y, this.pos.z);
@@ -16757,7 +16851,7 @@ export class BrasilWorldEngine {
     const sofrendo = this.modoOtimizacao || this.autoNivel >= 1 || this.frameMsEma > 32
       || (this.nivelAparelho === 'fraco' && !this.servidor);
     const perto = dist < (sofrendo ? 28 : 34);
-    const detalheCheio = !detalhe || dist <= (sofrendo ? 14 : 18);
+    const detalheCheio = !detalhe || dist <= (sofrendo ? 10 : 18); // capivara-render: pecinha some aos 10 m no fraco
     const medioCheio = !detalhe || dist <= (sofrendo ? 28 : 36);
     const nomeVisivel = dist <= (sofrendo ? 34 : 42);
     // Otimizado-live 17/12: tier LONGE de verdade. Na vila sao
@@ -16766,7 +16860,7 @@ export class BrasilWorldEngine {
     // nas 3 cameras. Alem de ~30 m sobram so as 8 pecas maiores
     // (corpo/cabeca/pernas): de longe o bicho continua igual, com
     // menos da metade dos desenhos. Perto, volta tudo.
-    const longe = detalhe && dist > (sofrendo ? 20 : 24); // pulo-fps: rig longe simplifica mais cedo
+    const longe = detalhe && dist > (sofrendo ? 14 : 24); // capivara-render: rig simplifica aos 14 m no fraco (vila densa = centenas de draw calls)
     const estado = `${perto ? 1 : 0}${detalheCheio ? 1 : 0}${medioCheio ? 1 : 0}${nomeVisivel ? 1 : 0}${longe ? 1 : 0}`;
     if (group.userData.__lodEstado === estado) return;
     group.userData.__lodEstado = estado;
@@ -17057,7 +17151,7 @@ export class BrasilWorldEngine {
       // caçando), corre pra água da casa e boia até acalmar.
       cap.susto = Math.max(0, cap.susto - stepDt);
       const oncaPerto = this.animals.some((a) => a.kind === 'onca' && !a.morto && Math.hypot(a.x - cap.x, a.z - cap.z) < 13);
-      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) < 6.5 || oncaPerto) cap.susto = 3;
+      if (Math.hypot(this.pos.x - cap.x, this.pos.z - cap.z) < 2.2 || oncaPerto) cap.susto = 3; // pacifica: so foge encostando ou de onca
       let nx: number; let nz: number;
       if (cap.susto > 0) {
         const dl = Math.max(0.1, Math.hypot(cap.homeX - cap.x, cap.homeZ - cap.z));

@@ -2216,7 +2216,7 @@ export function GameModal({
                           title={
                             comprada
                               ? preset.presetName
-                              : `${preset.presetName} — compre na Loja (lobby) por 50 moedas de ouro`
+                              : `${preset.presetName} — GRÁTIS`
                           }
                           onClick={() => setDraftSkin(preset)}
                           className={`rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
@@ -2277,10 +2277,10 @@ export function GameModal({
                         <button
                           key="gorro_natal_locked"
                           disabled
-                          title="Gorro de Natal — compre uma skin de Natal na Loja (lobby) por 50 moedas de ouro"
+                          title="Gorro de Natal — GRÁTIS"
                           className="rounded-md border border-red-400/50 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-200 opacity-80"
                         >
-                          🔒 Gorro Natal
+                          Gorro Natal 🎁
                         </button>
                       )}
                     </div>
@@ -2329,7 +2329,7 @@ export function GameModal({
                         <button
                           key="papai_noel_locked"
                           disabled
-                          title="Camisa Papai Noel — compre a skin na Loja (lobby) por 50 moedas de ouro"
+                          title="Camisa Papai Noel — GRÁTIS"
                           className="rounded-md border border-red-400/50 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-200 opacity-80"
                         >
                           🔒 Papai Noel
@@ -2351,7 +2351,7 @@ export function GameModal({
                         <button
                           key="mamae_noel_locked"
                           disabled
-                          title="Camisa Mamãe Noel — compre a skin na Loja (lobby) por 50 moedas de ouro"
+                          title="Camisa Mamãe Noel — GRÁTIS"
                           className="rounded-md border border-red-400/50 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-200 opacity-80"
                         >
                           🔒 Mamãe Noel

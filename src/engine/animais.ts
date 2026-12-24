@@ -116,48 +116,49 @@ export function sortearCorLaOvelha(aleatorio: number = Math.random()): CorLaOvel
   return CORES_LA_OVELHA[0];
 }
 
-/** Tamanho de verdade de cada animal (pedido do Gilberto: porco e os
- * outros estavam muito pequenos; agora no tamanho da vida real, igual
- * ao Minecraft, proporcional ao personagem de ~1,9 de altura).
+/** Tamanho dos animais do Minecraft (pedido do Gilberto 24/12:
+ * "Deixa os animais do tamanho dos animais do Minecraft"): altura
+ * final conferida no modelo, proporcional ao personagem de 1,80 —
+ * vaca 1,40, ovelha 1,30, porco 0,90, galinha 0,70, cavalo 1,60.
  * escala: multiplica o modelo; raio: colisão no chão (cerca/portão/
  * parede); alturaMira: onde o golpe do jogador acerta no corpo. */
 export const ANIMAL_TAMANHO: Record<AnimalKind, { escala: number; raio: number; alturaMira: number }> = {
-  porco: { escala: 1.35, raio: 0.4, alturaMira: 0.55 }, // ~0,9 de altura, igual ao porco do Minecraft
-  macaco: { escala: 1.15, raio: 0.32, alturaMira: 0.6 },
-  galinha: { escala: 1.1, raio: 0.26, alturaMira: 0.45 }, // menorzinha, proporcional
-  cavalo: { escala: 1.45, raio: 0.45, alturaMira: 0.95 }, // ~1,7, maior que o personagem no ombro
-  ovelha: { escala: 1.35, raio: 0.42, alturaMira: 0.7 }, // ~1,3 com a lã fofa
-  vaca: { escala: 1.5, raio: 0.46, alturaMira: 0.85 }, // ~1,4, igual à vaca do Minecraft
-  burro: { escala: 1.3, raio: 0.42, alturaMira: 0.85 },
-  cachorro: { escala: 1.25, raio: 0.34, alturaMira: 0.55 },
-  gato: { escala: 1.15, raio: 0.28, alturaMira: 0.42 },
-  pato: { escala: 1.1, raio: 0.27, alturaMira: 0.45 },
-  cabra: { escala: 1.45, raio: 0.4, alturaMira: 0.75 }, // ~1,3 com os chifres
-  onca: { escala: 1.45, raio: 0.45, alturaMira: 0.7 }, // onça grande e comprida
-  arara: { escala: 1.25, raio: 0.3, alturaMira: 0.55 },
-  tucano: { escala: 1.2, raio: 0.3, alturaMira: 0.55 },
-  veado: { escala: 1.4, raio: 0.42, alturaMira: 0.85 },
-  loboGuara: { escala: 1.45, raio: 0.4, alturaMira: 0.8 }, // perna comprida do cerrado
-  tamandua: { escala: 1.4, raio: 0.44, alturaMira: 0.7 },
-  anta: { escala: 1.55, raio: 0.5, alturaMira: 0.85 },
-  leao: { escala: 1.55, raio: 0.48, alturaMira: 0.8 },
-  elefante: { escala: 2.0, raio: 0.7, alturaMira: 1.3 },
-  girafa: { escala: 1.9, raio: 0.48, alturaMira: 1.5 },
-  zebra: { escala: 1.45, raio: 0.45, alturaMira: 0.95 },
-  hipopotamo: { escala: 1.8, raio: 0.65, alturaMira: 0.9 },
-  crocodilo: { escala: 1.5, raio: 0.5, alturaMira: 0.45 },
-  urso: { escala: 1.6, raio: 0.55, alturaMira: 0.95 },
-  lobo: { escala: 1.35, raio: 0.4, alturaMira: 0.7 },
-  raposa: { escala: 1.15, raio: 0.32, alturaMira: 0.5 },
-  ursoPolar: { escala: 1.75, raio: 0.6, alturaMira: 1.0 },
-  pinguim: { escala: 1.15, raio: 0.28, alturaMira: 0.5 },
-  foca: { escala: 1.3, raio: 0.42, alturaMira: 0.4 },
-  morsa: { escala: 1.65, raio: 0.6, alturaMira: 0.55 },
-  raposaArtico: { escala: 1.1, raio: 0.3, alturaMira: 0.45 },
-  corujaNeve: { escala: 1.1, raio: 0.28, alturaMira: 0.5 },
-  rena: { escala: 1.5, raio: 0.45, alturaMira: 0.9 },
-  jacarePantanal: { escala: 1.45, raio: 0.48, alturaMira: 0.42 },
-  guardaChuvaBrejo: { escala: 1.0, raio: 0.55, alturaMira: 1.7 }, // arvore alta de ~4 blocos
+  porco: { escala: 1.09, raio: 0.38, alturaMira: 0.5 }, // altura 0,90 igual ao porco do Minecraft (personagem 1,80)
+  macaco: { escala: 0.96, raio: 0.3, alturaMira: 0.5 }, // altura 0,90 (personagem 1,80)
+  galinha: { escala: 0.68, raio: 0.2, alturaMira: 0.35 }, // altura 0,70 igual a galinha do Minecraft (personagem 1,80)
+  cavalo: { escala: 1.25, raio: 0.42, alturaMira: 0.9 }, // altura 1,60 igual ao cavalo do Minecraft (personagem 1,80)
+  ovelha: { escala: 1.3, raio: 0.4, alturaMira: 0.7 }, // altura 1,30 igual a ovelha do Minecraft (personagem 1,80)
+  vaca: { escala: 1.3, raio: 0.44, alturaMira: 0.8 }, // altura 1,40 igual a vaca do Minecraft (personagem 1,80)
+  burro: { escala: 1.09, raio: 0.38, alturaMira: 0.8 }, // altura 1,50 igual ao burro do Minecraft (personagem 1,80)
+  cachorro: { escala: 0.96, raio: 0.32, alturaMira: 0.5 }, // altura 0,85 igual ao lobo do Minecraft (personagem 1,80)
+  gato: { escala: 0.87, raio: 0.26, alturaMira: 0.4 }, // altura 0,70 igual ao gato do Minecraft (personagem 1,80)
+  pato: { escala: 0.79, raio: 0.24, alturaMira: 0.4 }, // altura 0,70 (personagem 1,80)
+  cabra: { escala: 0.93, raio: 0.36, alturaMira: 0.55 }, // altura 0,95, perto da cabra do Minecraft (0,90) (personagem 1,80)
+  onca: { escala: 0.93, raio: 0.4, alturaMira: 0.55 }, // altura 0,90 (personagem 1,80)
+  arara: { escala: 0.87, raio: 0.27, alturaMira: 0.5 }, // altura 0,90 igual ao papagaio do Minecraft (personagem 1,80)
+  tucano: { escala: 0.88, raio: 0.27, alturaMira: 0.5 }, // altura 0,90 (personagem 1,80)
+  veado: { escala: 1.15, raio: 0.38, alturaMira: 0.75 }, // altura corpo ~1,35, galhada ate ~2,0 (personagem 1,80)
+  loboGuara: { escala: 0.82, raio: 0.34, alturaMira: 0.65 }, // altura 1,15 (personagem 1,80)
+  tamandua: { escala: 1.09, raio: 0.42, alturaMira: 0.55 }, // altura 1,00 (personagem 1,80)
+  anta: { escala: 1.22, raio: 0.46, alturaMira: 0.75 }, // altura 1,40 (personagem 1,80)
+  leao: { escala: 1.01, raio: 0.44, alturaMira: 0.65 }, // altura 1,25 com juba (personagem 1,80)
+  elefante: { escala: 1.75, raio: 0.65, alturaMira: 1.2 }, // altura ~2,50 (personagem 1,80)
+  girafa: { escala: 1.4, raio: 0.44, alturaMira: 1.4 }, // altura ~3,10 (personagem 1,80)
+  zebra: { escala: 1.27, raio: 0.42, alturaMira: 0.9 }, // altura 1,60 igual ao cavalo (personagem 1,80)
+  hipopotamo: { escala: 1.52, raio: 0.6, alturaMira: 0.8 }, // altura 1,50 (personagem 1,80)
+  crocodilo: { escala: 1.13, raio: 0.46, alturaMira: 0.35 }, // altura 0,60 (personagem 1,80)
+  urso: { escala: 1.21, raio: 0.5, alturaMira: 0.8 }, // altura 1,40 igual ao urso-polar do Minecraft (personagem 1,80)
+  lobo: { escala: 0.88, raio: 0.36, alturaMira: 0.5 }, // altura 0,85 igual ao lobo do Minecraft (personagem 1,80)
+  raposa: { escala: 0.78, raio: 0.3, alturaMira: 0.42 }, // altura 0,70 igual a raposa do Minecraft (personagem 1,80)
+  ursoPolar: { escala: 1.2, raio: 0.55, alturaMira: 0.85 }, // altura 1,40 igual ao urso-polar do Minecraft (personagem 1,80)
+  pinguim: { escala: 0.85, raio: 0.25, alturaMira: 0.45 }, // altura 0,90 (personagem 1,80)
+  foca: { escala: 0.97, raio: 0.38, alturaMira: 0.35 }, // altura 0,60 (personagem 1,80)
+  morsa: { escala: 1.16, raio: 0.55, alturaMira: 0.5 }, // altura 1,00 (personagem 1,80)
+  raposaArtico: { escala: 0.78, raio: 0.3, alturaMira: 0.42 }, // altura 0,70 igual a raposa do Minecraft (personagem 1,80)
+  corujaNeve: { escala: 0.66, raio: 0.24, alturaMira: 0.4 }, // altura 0,70 (personagem 1,80)
+  rena: { escala: 1.05, raio: 0.4, alturaMira: 0.8 }, // altura corpo ~1,30, galhada ate ~1,85 (personagem 1,80)
+  jacarePantanal: { escala: 1.1, raio: 0.44, alturaMira: 0.32 }, // altura 0,55 (personagem 1,80)
+  guardaChuvaBrejo: { escala: 1.0, raio: 0.55, alturaMira: 1.7 }, // altura mob alto de ~4-6 blocos (boss, nao muda) (personagem 1,80)
 };
 
 export interface AnimalSpawn {

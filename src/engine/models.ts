@@ -2227,7 +2227,7 @@ export function createCapybaraModel() {
   for (const sx of [-0.15, 0.15]) caixaBonita(group, [0.05, 0.06, 0.03], '#d9a066', [sx, 0.82, 0.39]);
 
   group.add(body, head, snout);
-  group.scale.setScalar(1.15); // capivara no tamanho de verdade
+  group.scale.setScalar(0.85); // capivara estilo Minecraft: ~0,75 de altura, comprida e baixa (personagem 1,80; porco 0,90)
   return { group, legs };
 }
 
@@ -2308,6 +2308,7 @@ export function createJacareModel() {
   }
 
   group.add(body, belly, head, snout, tail, tailTip);
+  group.scale.setScalar(0.95); // jacare ~0,55 de altura, baixo igual ao Minecraft
   return { group, legs };
 }
 

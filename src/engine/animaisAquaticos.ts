@@ -52,25 +52,26 @@ export const AQUATIC_NAMES: Record<AquaticKind, string> = {
   boto: 'Boto-cor-de-rosa',
 };
 
-/** Tamanho de verdade dos aquáticos (mesmo pedido dos animais de
- * terra): baleia/tubarão/golfinho grandes, peixinho proporcional. */
+/** Tamanho estilo Minecraft dos aquáticos (24/12, mesmo pedido dos
+ * de terra): peixe/lula/tartaruga pequenos igual ao Minecraft,
+ * baleia/tubarão/golfinho grandes, peixinho proporcional. */
 export const AQUATIC_ESCALA: Record<AquaticKind, number> = {
-  peixe: 1.2,
-  tartaruga: 1.3,
-  golfinho: 1.5,
-  tubarao: 1.6,
+  peixe: 0.8,
+  tartaruga: 0.9,
+  golfinho: 1.2,
+  tubarao: 1.4,
   baleia: 1.8,
-  polvo: 1.4,
-  arraia: 1.4,
-  caranguejo: 1.3,
-  camarao: 1.2,
-  peixeBoi: 1.4,
-  piranha: 1.1,
-  dourado: 1.2,
-  tucunare: 1.2,
-  cavaloMarinho: 1.1,
-  lula: 1.4,
-  boto: 1.45,
+  polvo: 1.0,
+  arraia: 1.1,
+  caranguejo: 0.8,
+  camarao: 0.6,
+  peixeBoi: 1.2,
+  piranha: 0.7,
+  dourado: 0.9,
+  tucunare: 0.9,
+  cavaloMarinho: 0.7,
+  lula: 1.0,
+  boto: 1.2,
 };
 
 export interface AquaticSpawn {

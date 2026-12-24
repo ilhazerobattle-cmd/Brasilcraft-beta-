@@ -373,6 +373,16 @@ export const CAPYBARA_SPAWNS: { id: string; x: number; z: number }[] = [
   { id: 'cap-8', x: 180, z: 160 },
   { id: 'cap-9', x: 205, z: 185 },
   { id: 'cap-10', x: 195, z: 200 },
+  // Capivara-render 24/12: mais capivaras perto de agua/grama (vila,
+  // praia, rio e pantanal) — nascem so perto do jogador, igual ao resto.
+  { id: 'cap-11', x: 24, z: 28 },
+  { id: 'cap-12', x: -24, z: 30 },
+  { id: 'cap-13', x: 46, z: -18 },
+  { id: 'cap-14', x: -38, z: -30 },
+  { id: 'cap-15', x: 64, z: 44 },
+  { id: 'cap-16', x: 150, z: 140 },
+  { id: 'cap-17', x: 16, z: -24 },
+  { id: 'cap-18', x: -16, z: -14 },
 ];
 
 export const JACARE_SPAWNS: { id: string; x: number; z: number }[] = [

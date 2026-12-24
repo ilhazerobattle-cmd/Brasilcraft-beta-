@@ -6782,7 +6782,7 @@ export default function App() {
                         cada. Sem comprar, o botão abre a Loja. */}
                     <div>
                       <div className="mb-1 text-xs font-semibold text-slate-300">
-                        🎅 Skins de Natal — 50 moedas de ouro
+                        🎅 Skins de Natal — GRÁTIS 🎁
                       </div>
                       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                         {SKINS_NATAL.map((preset) => {
@@ -6802,14 +6802,13 @@ export default function App() {
                                     : 'border-red-400/50 bg-red-500/10 text-red-200'
                               }`}
                             >
-                              {comprada ? `🎅 ${preset.presetName}` : `🔒 ${preset.presetName} — 50 🪙`}
+                              {comprada ? `🎅 ${preset.presetName}` : `🎅 ${preset.presetName} — GRÁTIS`}
                             </button>
                           );
                         })}
                       </div>
                       <div className="mt-1 text-[10px] text-slate-400">
-                        Compra na Loja (botão LOJA da tela inicial): o dono libera o pedido e você retira
-                        a skin por 50 moedas de ouro.
+                        Trajes grátis pra todo mundo: toca e veste na hora, sem moedas.
                       </div>
                     </div>
 
@@ -6857,7 +6856,7 @@ export default function App() {
                               onClick={() => setLojaAberta(true)}
                               className="rounded border border-red-400/50 bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-200"
                             >
-                              🔒 Gorro Natal
+                              Gorro Natal 🎁
                             </button>
                           )}
                         </div>

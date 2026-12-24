@@ -77,30 +77,8 @@ export interface ItemLoja {
  *   + escudo, tudo junto).
  */
 export const ITENS_LOJA: ItemLoja[] = [
-  // --- Skins de Natal (50 moedas de ouro cada) ---
-  // A skin não vai para o inventário: quando o pedido é liberado e o
-  // jogador retira, a skin é desbloqueada e vestida na tela de Skin
-  // (ver App.tsx: handleRetirarItemLoja + desbloquearSkin abaixo).
-  {
-    id: 'skin-papai-noel',
-    itemId: 0,
-    nome: '🎅 Skin Papai Noel',
-    preco: 50,
-    descricao: 'Roupa vermelha de Papai Noel, gorro de Natal, barba branca e botas. Veste na tela de Skin.',
-    cor: '#dc2626',
-    tipo: 'skin',
-    skinPreset: 'Papai Noel',
-  },
-  {
-    id: 'skin-mamae-noel',
-    itemId: 0,
-    nome: '🎅 Skin Mamãe Noel',
-    preco: 50,
-    descricao: 'Vestido vermelho de Mamãe Noel com gorro de Natal. Veste na tela de Skin.',
-    cor: '#dc2626',
-    tipo: 'skin',
-    skinPreset: 'Mamãe Noel',
-  },
+  // Trajes/skins: GRATIS pra todo mundo (24/12) — fora do catalogo
+  // pago, veste direto na tela de Skin sem moedas.
   {
     id: 'pao-de-queijo',
     itemId: 138,
@@ -230,8 +208,11 @@ export function listarSkinsCompradas(): string[] {
 
 /** true quando o jogador já comprou (desbloqueou) esta skin. */
 export function isSkinComprada(presetName: string | undefined): boolean {
-  if (!presetName) return false;
-  return listarSkinsCompradas().includes(presetName);
+  // Trajes gratis (pedido do Gilberto 24/12: "bota os trajes pagos
+  // gratis"): todo traje/skin fica liberado pra todo mundo, sem
+  // preco nem cadeado de moedas. Precos dos outros itens da Loja
+  // e do addon nao mudam.
+  return Boolean(presetName);
 }
 
 /** Desbloqueia uma skin comprada (fica vestível na tela de Skin). */
