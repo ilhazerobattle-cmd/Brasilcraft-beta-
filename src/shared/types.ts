@@ -360,6 +360,11 @@ export const BLOCK_IDS = {
   ARCO_DEMONIO: 763,
   // Guerra de Bolas de Gelo (evento do dono, 19/12)
   BOLA_GELO: 764,
+  // Biomas novos 25/12: Floresta de Outono + Floresta Tropical Profunda.
+  FOLHA_OUTONO: 765,
+  FOLHA_OUTONO_VERMELHA: 766,
+  COGUMELO_VERMELHO: 767,
+  CIPO: 768,
 } as const;
 
 /** TNT colocada (media ou forte, acesa ou nao)? */
@@ -384,7 +389,8 @@ export function ehFolhaArvore(id: number): boolean {
     id === BLOCK_IDS.FOLHA_CARVALHO_ESCURO || id === BLOCK_IDS.FOLHA_BETULA ||
     id === BLOCK_IDS.FOLHA_CEREJEIRA || id === BLOCK_IDS.FOLHA_SELVA ||
     id === BLOCK_IDS.FOLHA_MANGUE || id === BLOCK_IDS.FOLHA_PINHEIRO ||
-    id === BLOCK_IDS.FOLHA_PANTANAL;
+    id === BLOCK_IDS.FOLHA_PANTANAL || id === BLOCK_IDS.FOLHA_OUTONO ||
+    id === BLOCK_IDS.FOLHA_OUTONO_VERMELHA;
 }
 
 /** Gelo da Gruta Gelada (inteiro ou rachado)? */
@@ -2715,7 +2721,7 @@ BLOCK_MINING[BLOCK_IDS.ESTRELA_DO_MAR] = { hardness: 0.1, preferredTool: 'any', 
 for (const id of [BLOCK_IDS.LOG_CARVALHO_ESCURO, BLOCK_IDS.LOG_BETULA, BLOCK_IDS.LOG_CEREJEIRA, BLOCK_IDS.LOG_MANGUE, BLOCK_IDS.LOG_PINHEIRO, BLOCK_IDS.LOG_PANTANAL, BLOCK_IDS.TABUA_PANTANAL]) {
   BLOCK_MINING[id] = { hardness: 1.05, preferredTool: 'axe', minPickaxeTier: 0 };
 }
-for (const id of [BLOCK_IDS.FOLHA_CARVALHO_ESCURO, BLOCK_IDS.FOLHA_BETULA, BLOCK_IDS.FOLHA_CEREJEIRA, BLOCK_IDS.FOLHA_SELVA, BLOCK_IDS.FOLHA_MANGUE, BLOCK_IDS.FOLHA_PINHEIRO, BLOCK_IDS.FOLHA_PANTANAL]) {
+for (const id of [BLOCK_IDS.FOLHA_CARVALHO_ESCURO, BLOCK_IDS.FOLHA_BETULA, BLOCK_IDS.FOLHA_CEREJEIRA, BLOCK_IDS.FOLHA_SELVA, BLOCK_IDS.FOLHA_MANGUE, BLOCK_IDS.FOLHA_PINHEIRO, BLOCK_IDS.FOLHA_PANTANAL, BLOCK_IDS.FOLHA_OUTONO, BLOCK_IDS.FOLHA_OUTONO_VERMELHA]) {
   BLOCK_MINING[id] = { hardness: 0.22, preferredTool: 'any', minPickaxeTier: 0 };
 }
 BLOCK_MINING[BLOCK_IDS.BAMBU_GRANDE] = { hardness: 0.15, preferredTool: 'any', minPickaxeTier: 0, dropItemId: BLOCK_IDS.BAMBU_GRANDE };
@@ -3571,6 +3577,10 @@ for (const crop of CROPS) {
     [BLOCK_IDS.TNT_FORTE, 'TNT Forte', false, true, '#7f1d1d', '#facc15'],
     [BLOCK_IDS.TNT_MEDIA_ACESA, 'TNT Média Acesa', false, true, '#f8fafc', '#dc2626'],
     [BLOCK_IDS.TNT_FORTE_ACESA, 'TNT Forte Acesa', false, true, '#fef08a', '#7f1d1d'],
+    [BLOCK_IDS.FOLHA_OUTONO, 'Folha de Outono Laranja', true, true, '#e8762a', '#b34a12'],
+    [BLOCK_IDS.FOLHA_OUTONO_VERMELHA, 'Folha de Outono Vermelha', true, true, '#c23a22', '#7e1f12'],
+    [BLOCK_IDS.COGUMELO_VERMELHO, 'Cogumelo Vermelho', true, false, '#dc2626', '#f8fafc'],
+    [BLOCK_IDS.CIPO, 'Cipó da Floresta Tropical', true, false, '#2e7d32', '#1b4d1e'],
   ];
   for (const [id, name, transparent, solid, previewColor, accentColor] of novos) {
     BLOCK_DEFS[id] = {
@@ -3844,6 +3854,10 @@ export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.CRISTAL_GELO_BLOCO,
   BLOCK_IDS.TNT_MEDIA,
   BLOCK_IDS.TNT_FORTE,
+  BLOCK_IDS.FOLHA_OUTONO,
+  BLOCK_IDS.FOLHA_OUTONO_VERMELHA,
+  BLOCK_IDS.COGUMELO_VERMELHO,
+  BLOCK_IDS.CIPO,
 ];
 
 export type WeatherKind = 'sol' | 'chuva' | 'tempestade';

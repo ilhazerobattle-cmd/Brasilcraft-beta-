@@ -237,6 +237,9 @@ export const TILE_INDEX = {
   // TNT media/forte: lado com faixa, topo com pavio, acesa piscando.
   TNT_MEDIA_LADO: 214, TNT_MEDIA_TOPO: 215, TNT_FORTE_LADO: 216,
   TNT_FORTE_TOPO: 217, TNT_ACESA_LADO: 218, TNT_ACESA_TOPO: 219,
+  // Biomas novos 25/12: outono + cogumelo + cipo.
+  FOLHA_OUTONO: 220, FOLHA_OUTONO_VERMELHA: 221,
+  COGUMELO_VERMELHO: 222, CIPO: 223,
 } as const;
 
 export const TELHADO_TILES = {
@@ -303,6 +306,10 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
   if (blockId === BLOCK_IDS.GELO_RACHADO_1) return TILE_INDEX.GELO_RACHADO_1;
   if (blockId === BLOCK_IDS.GELO_RACHADO_2) return TILE_INDEX.GELO_RACHADO_2;
   if (blockId === BLOCK_IDS.CRISTAL_GELO_BLOCO) return TILE_INDEX.CRISTAL_GELO;
+  if (blockId === BLOCK_IDS.FOLHA_OUTONO) return TILE_INDEX.FOLHA_OUTONO;
+  if (blockId === BLOCK_IDS.FOLHA_OUTONO_VERMELHA) return TILE_INDEX.FOLHA_OUTONO_VERMELHA;
+  if (blockId === BLOCK_IDS.COGUMELO_VERMELHO) return TILE_INDEX.COGUMELO_VERMELHO;
+  if (blockId === BLOCK_IDS.CIPO) return TILE_INDEX.CIPO;
   if (blockId === BLOCK_IDS.TNT_MEDIA) return faceDir === 'side' ? TILE_INDEX.TNT_MEDIA_LADO : TILE_INDEX.TNT_MEDIA_TOPO;
   if (blockId === BLOCK_IDS.TNT_FORTE) return faceDir === 'side' ? TILE_INDEX.TNT_FORTE_LADO : TILE_INDEX.TNT_FORTE_TOPO;
   if (blockId === BLOCK_IDS.TNT_MEDIA_ACESA || blockId === BLOCK_IDS.TNT_FORTE_ACESA) {
@@ -2496,6 +2503,28 @@ export function createWorldMaterials(
   troncoTile(TILE_INDEX.LOG_PANTANAL_LADO, '#8a5a2b', '#5d3a17', '#b07a3f', 441);
   topoTile(TILE_INDEX.LOG_PANTANAL_TOPO, '#d9b47c', '#8a5a2b', 442);
   copaFolhas(TILE_INDEX.FOLHA_PANTANAL, ['#7ed957', '#2f8f4e', '#1f6e3a', '#14522a'], 443);
+  // Floresta de Outono: copa laranja/dourada e copa vermelha.
+  copaFolhas(TILE_INDEX.FOLHA_OUTONO, ['#f5a83d', '#e8762a', '#c75a16', '#8f3c0d'], 460);
+  copaFolhas(TILE_INDEX.FOLHA_OUTONO_VERMELHA, ['#e86a4a', '#c23a22', '#9c2818', '#641708'], 461);
+  // Cogumelo vermelho de chapeu com bolinha branca e pe claro.
+  drawTile(ctx, TILE_INDEX.COGUMELO_VERMELHO, (x, y) => {
+    const chapeu = y >= 2 && y <= 7 && Math.abs(x - 7.5) <= 3 + (y - 2) * 0.8;
+    if (chapeu) {
+      const bolinha = Math.hypot(x - 5, y - 4) <= 1 || Math.hypot(x - 10, y - 5) <= 1.1 || Math.hypot(x - 7.5, y - 3) <= 0.8;
+      return bolinha ? '#ffffff' : (y >= 6 ? '#b91c1c' : '#dc2626');
+    }
+    if (x >= 6 && x <= 9 && y >= 8) return x === 6 || x === 9 ? '#d8c9a8' : '#f3ead2';
+    if (y >= 13 && Math.abs(x - 7.5) <= 4) return '#5d7a35';
+    return 'rgba(0,0,0,0)';
+  });
+  // Cipo: fios verdes pendurados com folhinha, fundo transparente.
+  drawTile(ctx, TILE_INDEX.CIPO, (x, y) => {
+    const fio = x === 3 || x === 7 || x === 11 || (x === 5 && y > 5) || (x === 13 && y > 8);
+    if (fio) return noiseByte(x, y, 462) > 0.6 ? '#3f9e46' : '#2e7d32';
+    const folha = (Math.abs(x - 4) <= 1 && y % 6 === 2) || (Math.abs(x - 9) <= 1 && y % 7 === 4) || (Math.abs(x - 12) <= 1 && y % 5 === 1);
+    if (folha) return '#57b84f';
+    return 'rgba(0,0,0,0)';
+  });
   drawTile(ctx, TILE_INDEX.FLOR_PANTANAL, (x, y) => {
     const d = Math.hypot(x - 7.5, y - 9.5);
     if (Math.hypot(x - 7.5, y - 5.5) <= 2.6) {

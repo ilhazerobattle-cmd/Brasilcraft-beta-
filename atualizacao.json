@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "capivara-render · 24/12",
-  "novidades": "CAPIVARA + RENDERIZACAO (24/12)\n\n• Renderizacao arrumada: bicho/NPC fora da tela nao desenha mais (menos draw call, FPS mais leve), sem mudar o visual.\n• Capivara mansa perto de agua e grama, em grupinho, no tamanho estilo Minecraft.\n• Todos os animais no tamanho dos animais do Minecraft: vaca 1,40, ovelha 1,30, porco 0,90, galinha 0,70, cavalo 1,60 (personagem 1,80).\n• Trajes/skins pagos agora GRATIS pra todo mundo, sem moedas.\n• Addon Sobrevivencia no Oceano: comeca numa jangada no meio do mar (nao e ilha).\n• Mantido: occlusion culling, dono so com servidor, atualizacao manual, botoes 123/456, Sair so em Configuracoes.\n\n⚠️ Instala POR CIMA (nao desinstala, senao apaga o mundo). Confere a marca em Configuracoes.",
-  "versionCode": 2026121311,
-  "versionName": "capivara-render"
+  "marca": "2-biomas-hud-minecraft · 25/12",
+  "novidades": "2 biomas novos: Floresta de Outono (arvores alaranjadas, folhas caindo e cogumelos) e Floresta Tropical Profunda (cachoeiras, arvores gigantes, cipos e animais exoticos), pelo Viajar Rapido. HUD igual ao Minecraft: coracoes, coxinhas, armadura, XP e hotbar quadrada.",
+  "versionCode": 2026121317,
+  "versionName": "2-biomas-hud-minecraft"
 }

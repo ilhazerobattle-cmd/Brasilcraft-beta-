@@ -10402,20 +10402,22 @@ export class BrasilWorldEngine {
       if (y === null) continue;
       const bioma = getBiomeAt(x, z);
       const tipos: Record<string, AnimalKind[]> = {
-        vila: ['galinha', 'porco', 'ovelha', 'cachorro', 'gato', 'vaca'],
-        praia: ['galinha', 'pato', 'cachorro', 'porco'],
-        amazonia: ['macaco', 'onca', 'arara', 'tucano', 'veado', 'anta', 'tamandua', 'galinha'],
+        vila: ['galinha', 'porco', 'ovelha', 'cachorro', 'gato', 'vaca', 'moobloom', 'tuffGolem', 'alpaca'],
+        praia: ['galinha', 'pato', 'cachorro', 'porco', 'crab', 'crab', 'barnacle'],
+        amazonia: ['macaco', 'onca', 'arara', 'tucano', 'veado', 'anta', 'tamandua', 'galinha', 'glare', 'shade'],
         'mata-atlantica': ['macaco', 'arara', 'tucano', 'veado', 'galinha', 'pato'],
-        pampa: ['veado', 'loboGuara', 'cavalo', 'vaca', 'ovelha', 'cabra', 'leao', 'elefante', 'girafa', 'zebra', 'zebra', 'lobo', 'raposa'],
-        cerrado: ['loboGuara', 'tamandua', 'veado', 'cavalo', 'vaca', 'ovelha', 'cabra', 'leao', 'girafa', 'zebra', 'elefante', 'raposa'],
-        serra: ['cabra', 'ovelha', 'burro', 'cavalo', 'urso', 'lobo', 'raposa'],
-        sertao: ['cabra', 'cabra', 'burro', 'galinha'],
+        pampa: ['veado', 'loboGuara', 'cavalo', 'vaca', 'ovelha', 'cabra', 'leao', 'elefante', 'girafa', 'zebra', 'zebra', 'lobo', 'raposa', 'meerkat', 'ostrich', 'termite', 'moobloom'],
+        cerrado: ['loboGuara', 'tamandua', 'veado', 'cavalo', 'vaca', 'ovelha', 'cabra', 'leao', 'girafa', 'zebra', 'elefante', 'raposa', 'meerkat', 'ostrich', 'termite', 'vulture'],
+        serra: ['cabra', 'ovelha', 'burro', 'cavalo', 'urso', 'lobo', 'raposa', 'alpaca', 'rascal', 'greatHunger', 'redDragon'],
+        sertao: ['cabra', 'cabra', 'burro', 'galinha', 'vulture', 'meerkat'],
         caatinga: ['cabra', 'cabra', 'burro', 'galinha'],
-        deserto: ['cabra', 'burro'],
+        deserto: ['cabra', 'burro', 'vulture', 'meerkat', 'termite'],
         pantanal: ['anta', 'arara', 'tucano', 'veado', 'onca', 'pato', 'cavalo', 'hipopotamo', 'crocodilo'],
-        vulcao: ['cabra', 'burro'],
-        'polo-norte': ['ursoPolar', 'pinguim', 'pinguim', 'foca', 'morsa', 'raposaArtico', 'corujaNeve', 'rena', 'rena'],
+        vulcao: ['cabra', 'burro', 'wildfire', 'pigmanBodyguard'],
+        'polo-norte': ['ursoPolar', 'pinguim', 'pinguim', 'foca', 'morsa', 'raposaArtico', 'corujaNeve', 'rena', 'rena', 'iceologer', 'penguin', 'penguin'],
         'pantanal-brasileiro': ['onca', 'jacarePantanal', 'jacarePantanal', 'arara', 'anta', 'pato', 'veado', 'tucano', 'guardaChuvaBrejo'],
+        'floresta-outono': ['veado', 'raposa', 'ovelha', 'moobloom', 'alpaca', 'galinha', 'rascal', 'cabra'],
+        'floresta-tropical-profunda': ['macaco', 'arara', 'tucano', 'onca', 'anta', 'tamandua', 'glare', 'shade', 'veado', 'galinha'],
       };
       const lista = tipos[bioma] ?? tipos.cerrado;
       const kind = lista[Math.floor(Math.random() * lista.length)];
@@ -10468,7 +10470,7 @@ export class BrasilWorldEngine {
     // perto de casa igual as fixas.
     {
       const biomaJog = getBiomeAt(this.pos.x, this.pos.z);
-      const biomaCapivara = ['vila','praia','amazonia','mata-atlantica','pantanal','pantanal-brasileiro','pampa','cerrado','manguezal','selva-bambu'].includes(biomaJog);
+      const biomaCapivara = ['vila','praia','amazonia','mata-atlantica','pantanal','pantanal-brasileiro','pampa','cerrado','manguezal','selva-bambu','floresta-tropical-profunda'].includes(biomaJog);
       const capAmbiente = this.capybaras.filter((c) => c.ambiente && c.mortoTimer <= 0).length;
       const capPerto = this.capybaras.filter((c) => c.mortoTimer <= 0 && Math.hypot(this.pos.x - c.x, this.pos.z - c.z) < 40).length;
       if (biomaCapivara && capAmbiente < 4 && capPerto < 6 && Math.random() < 0.55) {
@@ -10517,7 +10519,7 @@ export class BrasilWorldEngine {
       // Polo Norte e mar congelado: aquatico ambiente nao nasce
       // debaixo do gelo (quem mora la e foca/pinguim/urso-polar).
       if (bioma === 'polo-norte') continue;
-      const rio = bioma === 'amazonia' || bioma === 'pantanal' || bioma === 'mata-atlantica' || bioma === 'manguezal' || bioma === 'selva-bambu';
+      const rio = bioma === 'amazonia' || bioma === 'pantanal' || bioma === 'mata-atlantica' || bioma === 'manguezal' || bioma === 'selva-bambu' || bioma === 'floresta-tropical-profunda';
       // Oceano vivo real: tubarao, BALEIA (rarinha), golfinho,
       // tartaruga, polvo, arraia, cavalo-marinho, lula e cardume.
       const lista: AquaticKind[] = bioma === 'pantanal-brasileiro'
@@ -16297,12 +16299,12 @@ export class BrasilWorldEngine {
       // Pouquinhas por segundo e teto baixo: nao pesa no Moto G9.
       this.particulaBiomaTimer -= dt;
       if (this.particulaBiomaTimer <= 0 && this.pos.y > getTerrainHeight(Math.floor(this.pos.x), Math.floor(this.pos.z)) - 3 && this.debrisParticles.length < this.tetoFragmentos()) {
-        this.particulaBiomaTimer = this.modoOtimizacao ? 1.4 : 0.55;
+        this.particulaBiomaTimer = this.modoOtimizacao ? 1.4 : biomaCeu.particula === 'folhas-outono' ? 0.3 : 0.55;
         const tipo = biomaCeu.particula;
         const noite = daylight < 0.35;
         if (tipo !== 'nenhuma' && (tipo !== 'vagalumes' || noite) && (tipo !== 'neve' || this.pos.y > 26)) {
           const cores: Record<string, string> = {
-            folhas: '#4ade80', poeira: '#d6c49a', neve: '#f8fafc',
+            folhas: '#4ade80', 'folhas-outono': '#e8762a', poeira: '#d6c49a', neve: '#f8fafc',
             vagalumes: '#fde047', cinzas: '#a8a29e',
           };
           const mat = new THREE.MeshBasicMaterial({ color: cores[tipo] });
@@ -17336,7 +17338,7 @@ export class BrasilWorldEngine {
           alvoX = this.pos.x; alvoZ = this.pos.z;
           velocidade = distJogador > 9 ? 6.2 : 4.3;
         }
-      } else if (!an.domado && ['onca','arara','tucano','veado','loboGuara','tamandua','anta','macaco','leao','elefante','girafa','zebra','hipopotamo','crocodilo','urso','lobo','raposa','galinha','cavalo','ursoPolar','pinguim','foca','morsa','raposaArtico','corujaNeve','rena','jacarePantanal','guardaChuvaBrejo'].includes(an.kind)) {
+      } else if (!an.domado && ['onca','arara','tucano','veado','loboGuara','tamandua','anta','macaco','leao','elefante','girafa','zebra','hipopotamo','crocodilo','urso','lobo','raposa','galinha','cavalo','ursoPolar','pinguim','foca','morsa','raposaArtico','corujaNeve','rena','jacarePantanal','guardaChuvaBrejo','iceologer','moobloom','glare','rascal','tuffGolem','crab','penguin','barnacle','greatHunger','wildfire','meerkat','ostrich','vulture','termite','redDragon','alpaca','pigmanBodyguard','shade'].includes(an.kind)) {
         // ===== Comportamento de verdade (animais-vivos) =====
         const hora = this.getTimeOfDay();
         const ehDia = hora > 0.3 && hora < 0.78;
@@ -17611,6 +17613,69 @@ export class BrasilWorldEngine {
           if (predador) { an.estado = 'fugindo'; fugirDe(this.pos.x, this.pos.z, 6.4); }
           else if (Math.sin(elapsed * 0.11 + i * 2.5) > 0.5) { an.estado = 'pastando'; ficar(); }
           else an.estado = 'passeio';
+        } else if (['iceologer','barnacle','greatHunger','wildfire','shade','redDragon'].includes(an.kind)) {
+          // 18 mobs Mojang hostis: perseguem e mordem/atingem de perto;
+          // flutuantes (wildfire/shade/dragao) voam baixo atras.
+          const voador = an.kind === 'wildfire' || an.kind === 'shade' || an.kind === 'redDragon';
+          const alcance = an.kind === 'redDragon' ? 20 : an.kind === 'iceologer' ? 16 : 13;
+          const dano = an.kind === 'redDragon' ? 7 : an.kind === 'greatHunger' ? 6 : an.kind === 'barnacle' ? 5 : 4;
+          const nomes: Record<string, [string, string]> = {
+            iceologer: ['O Iceologer', '🧊'], barnacle: ['O Barnacle', '🐙'],
+            greatHunger: ['The Great Hunger', '👹'], wildfire: ['O Wildfire', '🔥'],
+            shade: ['A Shade', '🌑'], redDragon: ['O Red Dragon', '🐲'],
+          };
+          if (an.hp <= 5 && distJogador < 10 && an.kind !== 'redDragon') {
+            an.estado = 'fugindo'; fugirDe(this.pos.x, this.pos.z, 5.0);
+          } else if (distJogador < alcance && !this.creativeMode && !this.modoEspectador) {
+            an.estado = 'atacando'; alvoX = this.pos.x; alvoZ = this.pos.z;
+            velocidade = an.kind === 'redDragon' ? 6.2 : distJogador > 7 ? 2.2 : 5.0;
+            if (voador) an.alturaExtra = an.kind === 'redDragon' ? 2.6 + Math.sin(elapsed * 1.6 + i) * 0.6 : 1.1 + Math.sin(elapsed * 2.2 + i) * 0.3;
+            if (an.kind === 'iceologer' && distJogador > 3 && an.estadoTimer <= 0) {
+              an.estadoTimer = 9;
+              this.callbacks.onPlayerStatusMsg?.('🧊 O Iceologer invocou um cristal de gelo sobre você! Sai de baixo!');
+            }
+            morderJogador(dano, nomes[an.kind][0], nomes[an.kind][1]);
+          } else {
+            an.estado = 'passeio';
+            if (voador) an.alturaExtra = an.kind === 'redDragon' ? 3.2 : 1.3;
+          }
+        } else if (an.kind === 'pigmanBodyguard') {
+          // Guarda neutro: so ataca quem chega colado ou bate nele.
+          if ((distJogador < 3.2 || an.hp < 40) && !this.creativeMode && !this.modoEspectador) {
+            an.estado = 'atacando'; alvoX = this.pos.x; alvoZ = this.pos.z; velocidade = 5.2;
+            morderJogador(6, 'O Pigman Bodyguard', '🐷');
+          } else an.estado = 'passeio';
+        } else if (an.kind === 'glare' || an.kind === 'vulture') {
+          // Glare flutua na sombra e foge da luz/jogador; urubu voa
+          // em circulo alto e pousa de vez em quando.
+          if (distJogador < 6) { an.estado = 'voando'; fugirDe(this.pos.x, this.pos.z, 5.6); an.alturaExtra = an.kind === 'glare' ? 1.6 : 4.2; }
+          else if (an.estadoTimer <= 0) {
+            an.estado = an.estado === 'voando' ? 'pousado' : 'voando';
+            an.estadoTimer = an.estado === 'voando' ? 7 + Math.random() * 5 : 5 + Math.random() * 6;
+          }
+          if (an.estado === 'voando') {
+            an.alturaExtra = (an.kind === 'glare' ? 1.5 : 4.4) + Math.sin(elapsed * 1.4 + i) * 0.5;
+            const a = elapsed * 0.32 + i * 1.9;
+            alvoX = an.homeX + Math.cos(a) * behavior.radius;
+            alvoZ = an.homeZ + Math.sin(a) * behavior.radius;
+            velocidade = 5.0;
+          } else { an.alturaExtra = an.kind === 'glare' ? 1.2 : 0; ficar(); }
+        } else if (['moobloom','alpaca','meerkat','ostrich','penguin','crab','termite','rascal','tuffGolem'].includes(an.kind)) {
+          // Pacificos/timidos: pastam, vigiam em pe (meerkat), fogem
+          // de perto; rascal some correndo, tuff golem fica estatua.
+          const fogePerto = an.kind === 'rascal' ? 9 : an.kind === 'meerkat' ? 7 : an.kind === 'ostrich' ? 8 : 5;
+          if (an.kind === 'tuffGolem') {
+            if (Math.sin(elapsed * 0.1 + i * 2.1) > 0.2) { an.estado = 'estatua'; ficar(); }
+            else an.estado = 'passeio';
+          } else if (distJogador < fogePerto) {
+            an.estado = 'fugindo';
+            fugirDe(this.pos.x, this.pos.z, an.kind === 'ostrich' ? 6.6 : an.kind === 'rascal' ? 6.0 : 4.6);
+            if (an.kind === 'ostrich' || an.kind === 'meerkat') an.alturaExtra = Math.abs(Math.sin(elapsed * 8 + i)) * 0.3;
+          } else if (an.kind === 'meerkat' && Math.sin(elapsed * 0.18 + i * 2.6) > 0.3) {
+            an.estado = 'vigiando'; ficar(); // em pe olhando o horizonte
+          } else if ((an.kind === 'moobloom' || an.kind === 'alpaca') && Math.sin(elapsed * 0.12 + i * 2.9) > 0.45) {
+            an.estado = 'pastando'; ficar();
+          } else an.estado = 'passeio';
         }
         if (alvoX === null && an.estado === 'passeio') {
           // Passeio normal em volta de casa (mesmo do resto).

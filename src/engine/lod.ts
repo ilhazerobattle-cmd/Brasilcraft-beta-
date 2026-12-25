@@ -197,6 +197,7 @@ const COR_SUPERFICIE: Partial<Record<BiomeId, string>> = {
   'floresta-escura': '#33512e', betula: '#6fae57', cerejeira: '#d9a7bd',
   'selva-bambu': '#4e9a44', manguezal: '#4a7a52', 'campo-flores': '#86b85c',
   'mata-pinheiros': '#46684a', 'ilha-tropical': '#e6d69e',
+  'floresta-outono': '#c97a35', 'floresta-tropical-profunda': '#2e6b34',
 };
 
 export interface ImpostorLonge {

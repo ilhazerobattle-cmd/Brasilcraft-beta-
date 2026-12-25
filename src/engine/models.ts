@@ -173,6 +173,11 @@ const PADRAO_TERRESTRE: Record<string, { padrao: PadraoAnimal; cor?: string }> =
   foca: { padrao: 'manchas', cor: '#64748b' }, morsa: { padrao: 'pelagem' },
   raposaArtico: { padrao: 'pelagem' }, corujaNeve: { padrao: 'penas', cor: '#334155' },
   rena: { padrao: 'pelagem' },
+  moobloom: { padrao: 'pelagem' }, crab: { padrao: 'pelagem' },
+  penguin: { padrao: 'penas' }, barnacle: { padrao: 'pelagem' },
+  greatHunger: { padrao: 'pelagem' }, meerkat: { padrao: 'pelagem' },
+  ostrich: { padrao: 'penas' }, vulture: { padrao: 'penas' }, termite: { padrao: 'pelagem' },
+  redDragon: { padrao: 'pelagem' }, alpaca: { padrao: 'la' },
 };
 const PADRAO_AQUATICO: Record<string, { padrao: PadraoAnimal; cor?: string }> = {
   peixe: { padrao: 'escamas', cor: '#ffffff' }, tartaruga: { padrao: 'casco', cor: '#365314' },
@@ -2203,7 +2208,6 @@ export function createCapybaraModel() {
     eye.position.set(sx * 1.25, 0.68, 0.62);
     group.add(ear, eye);
   }
-
   const legs: THREE.Mesh[] = [];
   const legGeo = new THREE.BoxGeometry(0.14, 0.24, 0.14);
   for (const [lx, lz] of [
@@ -2382,6 +2386,44 @@ const ANIMAL_VISUAL: Record<AnimalKind, AnimalVisual> = {
   // Guarda-Chuva do Brejo tem modelo proprio (createAnimalModel);
   // esta linha so completa o Record.
   guardaChuvaBrejo: { body: [0.62, 2.2, 0.62], bodyColor: '#5b3a1e', headColor: '#5b3a1e', legColor: '#4a2f18', headPos: [0, 2.3, 0], headSize: [0.5, 0.5, 0.5], legSize: [0.16, 0.9, 0.16], legCount: 4 },
+  // ===== 18 mobs que a Mojang nao botou (24/12) — design proprio
+  // inspirado no conceito de votacao (arte oficial), sem copiar textura.
+  // Iceologer: illager de manto azul com pele branca, cristal de gelo.
+  iceologer: { body: [0.56, 0.98, 0.38], bodyColor: '#2563eb', headColor: '#b6bfae', legColor: '#172554', headPos: [0, 1.62, 0], headSize: [0.42, 0.5, 0.42], legSize: [0.15, 0.62, 0.15], legCount: 2 },
+  // Moobloom: vaca amarela com flores amarelas nas costas/cabeca.
+  moobloom: { body: [0.6, 0.6, 1.05], bodyColor: '#facc15', headColor: '#fde047', legColor: '#eab308', headPos: [0, 0.74, 0.6], headSize: [0.46, 0.42, 0.44], legSize: [0.16, 0.28, 0.16], legCount: 4, snout: '#f9a8d4', horns: '#d6d3d1', tail: 'comprida' },
+  // Glare: arbusto verde-escuro flutuante, olhao, folhas na cabeca.
+  glare: { body: [0.6, 0.54, 0.58], bodyColor: '#4d7c0f', headColor: '#65a30d', legColor: '#365314', headPos: [0, 0.55, 0.08], headSize: [0.5, 0.46, 0.5], legSize: [0.08, 0.12, 0.08], legCount: 2 },
+  // Rascal: baixinho de capuz marrom/cinza, narizao, mochila.
+  rascal: { body: [0.46, 0.56, 0.38], bodyColor: '#78716c', headColor: '#d9b48c', legColor: '#44403c', headPos: [0, 1.02, 0], headSize: [0.4, 0.42, 0.4], legSize: [0.12, 0.42, 0.12], legCount: 2 },
+  // Tuff Golem: estatua de tufo cinza com musgo, segura item na frente.
+  tuffGolem: { body: [0.56, 0.64, 0.44], bodyColor: '#a8a29e', headColor: '#c2bcb4', legColor: '#57534e', headPos: [0, 1.02, 0], headSize: [0.44, 0.42, 0.44], legSize: [0.15, 0.36, 0.15], legCount: 2 },
+  // Crab: caranguejo azul de mangue, uma garra gigante.
+  crab: { body: [0.78, 0.36, 0.64], bodyColor: '#2f7df6', headColor: '#2563eb', legColor: '#1e40af', headPos: [0, 0.42, 0.28], headSize: [0.5, 0.3, 0.34], legSize: [0.09, 0.18, 0.09], legCount: 4 },
+  // Penguin: pinguim de crista amarela (rockhopper do conceito).
+  penguin: { body: [0.44, 0.58, 0.48], bodyColor: '#1e293b', headColor: '#1e293b', legColor: '#f59e0b', headPos: [0, 0.86, 0.1], headSize: [0.34, 0.32, 0.34], legSize: [0.08, 0.16, 0.12], legCount: 2, beak: '#dc2626', wings: true },
+  // Barnacle: monstro do oceano, boca cheia de dentes e tentaculos.
+  barnacle: { body: [0.72, 0.58, 0.98], bodyColor: '#0e7490', headColor: '#0891b2', legColor: '#134e4a', headPos: [0, 0.62, 0.5], headSize: [0.62, 0.52, 0.5], legSize: [0.13, 0.24, 0.13], legCount: 4, tail: 'comprida' },
+  // The Great Hunger: fera escura de caverna, bocarra com dentes.
+  greatHunger: { body: [0.74, 0.64, 1.18], bodyColor: '#52525b', headColor: '#3f3f46', legColor: '#18181b', headPos: [0, 0.68, 0.62], headSize: [0.66, 0.56, 0.55], legSize: [0.16, 0.34, 0.16], legCount: 4, tail: 'comprida' },
+  // Wildfire: blaze dourado com placas-escudo girando, flutua.
+  wildfire: { body: [0.48, 0.6, 0.48], bodyColor: '#fbbf24', headColor: '#fde68a', legColor: '#f59e0b', headPos: [0, 1.28, 0], headSize: [0.46, 0.44, 0.46], legSize: [0.08, 0.3, 0.08], legCount: 2 },
+  // Meerkat: suricato em pe, bege listrado, olho com mascara.
+  meerkat: { body: [0.36, 0.52, 0.34], bodyColor: '#d9a066', headColor: '#e7c39a', legColor: '#b97f2c', headPos: [0, 0.98, 0.04], headSize: [0.34, 0.32, 0.34], legSize: [0.09, 0.3, 0.09], legCount: 2, ears: 'curta', tail: 'comprida' },
+  // Ostrich: avestruz de pescoco e perna compridos, corpo de penas.
+  ostrich: { body: [0.6, 0.64, 0.98], bodyColor: '#57534e', headColor: '#d9a066', legColor: '#c9a07a', headPos: [0, 1.78, 0.42], headSize: [0.3, 0.3, 0.36], legSize: [0.09, 0.85, 0.09], legCount: 2, beak: '#f59e0b', wings: true, tail: 'pena' },
+  // Vulture: urubu de cabeca pelada rosa, asas largas.
+  vulture: { body: [0.52, 0.56, 0.82], bodyColor: '#44403c', headColor: '#f9a8d4', legColor: '#78716c', headPos: [0, 0.92, 0.34], headSize: [0.3, 0.34, 0.34], legSize: [0.08, 0.34, 0.08], legCount: 2, beak: '#d6d3d1', wings: true, tail: 'pena' },
+  // Termite: cupim marrom de abdomen grande.
+  termite: { body: [0.42, 0.36, 0.85], bodyColor: '#b97f2c', headColor: '#92400e', legColor: '#78350f', headPos: [0, 0.4, 0.48], headSize: [0.36, 0.32, 0.36], legSize: [0.07, 0.2, 0.07], legCount: 4, tail: 'curta' },
+  // Red Dragon: dragao vermelho de asas e chifres.
+  redDragon: { body: [0.68, 0.68, 1.48], bodyColor: '#dc2626', headColor: '#ef4444', legColor: '#7f1d1d', headPos: [0, 1.05, 0.85], headSize: [0.5, 0.48, 0.7], legSize: [0.17, 0.5, 0.17], legCount: 4, horns: '#fef3c7', wings: true, tail: 'comprida' },
+  // Alpaca: lhama fofinha de pescoco comprido.
+  alpaca: { body: [0.58, 0.62, 0.96], bodyColor: '#fde8c8', headColor: '#c98d54', legColor: '#b97f2c', headPos: [0, 1.42, 0.42], headSize: [0.34, 0.42, 0.44], legSize: [0.12, 0.5, 0.12], legCount: 4, ears: 'pontuda', wool: '#fff3d6', tail: 'curta' },
+  // Pigman Bodyguard: guarda porco de armadura dourada e machado.
+  pigmanBodyguard: { body: [0.62, 0.95, 0.44], bodyColor: '#d97706', headColor: '#f4a8b8', legColor: '#92400e', headPos: [0, 1.68, 0], headSize: [0.48, 0.5, 0.48], legSize: [0.17, 0.66, 0.17], legCount: 2, snout: '#e0708a', ears: 'pontuda' },
+  // Shade: sombra escura flutuante de olhos roxos.
+  shade: { body: [0.58, 1.05, 0.44], bodyColor: '#312e3f', headColor: '#1e1b2e', legColor: '#18181b', headPos: [0, 1.62, 0], headSize: [0.46, 0.52, 0.46], legSize: [0.1, 0.4, 0.1], legCount: 2 },
 };
 
 /**
@@ -2527,8 +2569,875 @@ function createGuardaChuvaBrejoModel() {
   return { group: grupoExterno, legs: [] as THREE.Mesh[], asas: [] as THREE.Mesh[] };
 }
 
+// ============================================================================
+// 18 mobs que a Mojang nao botou — MODELOS PROPRIOS do zero (vc314, 24/12,
+// "ta horrivel"): cada um com silhueta, proporcao e textura pixel desenhada
+// parte por parte, no padrao de mob oficial do Minecraft. Nada de corpo
+// generico com detalhe colado, nada de textura copiada da Mojang.
+// Frente do modelo = +z. Textura 16x16 por face (cara, lado, topo).
+// ============================================================================
+type PxMob = (x: number, y: number, w: number, h: number, c: string) => void;
+const cacheTexMob = new Map<string, THREE.CanvasTexture>();
+
+function texMob(chave: string, base: string, desenho?: (px: PxMob) => void): THREE.CanvasTexture {
+  const pronta = cacheTexMob.get(chave);
+  if (pronta) return pronta;
+  const c = document.createElement('canvas');
+  c.width = 16; c.height = 16;
+  const ctx = c.getContext('2d')!;
+  let seed = 2166136261;
+  for (const ch of chave) { seed ^= ch.charCodeAt(0); seed = Math.imul(seed, 16777619); }
+  const rand = () => { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return ((seed >>> 0) % 1000) / 1000; };
+  // Base com variacao pixel sutil (pelagem/tecido), luz no topo, sombra embaixo.
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const f = (1.05 - (y / 15) * 0.16) * (0.95 + rand() * 0.1);
+    ctx.fillStyle = sombrearCor(base, f);
+    ctx.fillRect(x, y, 1, 1);
+  }
+  const px: PxMob = (x, y, w, h, cor) => { ctx.fillStyle = cor; ctx.fillRect(x, y, w, h); };
+  if (desenho) desenho(px);
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cacheTexMob.set(chave, tex);
+  return tex;
+}
+
+function matMob(chave: string, base: string, desenho?: (px: PxMob) => void) {
+  return new THREE.MeshLambertMaterial({ map: texMob(chave, base, desenho) });
+}
+function corMob(cor: string) { return new THREE.MeshLambertMaterial({ color: cor }); }
+function brilhoMob(cor: string) { return new THREE.MeshBasicMaterial({ color: cor }); }
+
+type MatMob = THREE.Material | THREE.Material[];
+function cxMob(g: THREE.Group, size: [number, number, number], pos: [number, number, number],
+  mat: MatMob, rot?: [number, number, number]): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(...size), mat);
+  m.position.set(...pos);
+  if (rot) m.rotation.set(...rot);
+  m.castShadow = true;
+  g.add(m);
+  return m;
+}
+// Caixa com textura por face: [lado, lado, topo, baixo, frente, tras]
+function cxFaces(g: THREE.Group, size: [number, number, number], pos: [number, number, number],
+  faces: { frente: THREE.Material; lado?: THREE.Material; topo?: THREE.Material; tras?: THREE.Material },
+  rot?: [number, number, number]): THREE.Mesh {
+  const lado = faces.lado ?? faces.frente;
+  const topo = faces.topo ?? lado;
+  return cxMob(g, size, pos, [lado, lado, topo, topo, faces.frente, faces.tras ?? lado], rot);
+}
+// Perna com pivo no quadril (anda sem atravessar o chao).
+function pernaMob(g: THREE.Group, legs: THREE.Mesh[], size: [number, number, number],
+  pos: [number, number, number], mat: MatMob) {
+  const geo = new THREE.BoxGeometry(...size);
+  geo.translate(0, -size[1] / 2, 0);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(...pos);
+  m.castShadow = true;
+  legs.push(m);
+  g.add(m);
+  return m;
+}
+// Olhos estilo Minecraft na textura da cara (grade 16): branco + iris.
+function olhosPx(px: PxMob, iris: string, y = 6, x1 = 3, x2 = 11, alt = 2) {
+  for (const x of [x1, x2]) {
+    px(x, y, 2, alt, '#ffffff');
+    px(x + (x < 8 ? 1 : 0), y, 1, alt, iris);
+  }
+}
+function florMob(g: THREE.Group, x: number, y: number, z: number, petala = '#fde047', miolo = '#d97706', esc = 1) {
+  cxMob(g, [0.035 * esc, 0.18 * esc, 0.035 * esc], [x, y, z], corMob('#15803d'));
+  for (const [dx, dz] of [[0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]] as [number, number][])
+    cxMob(g, [0.11 * esc, 0.045 * esc, 0.11 * esc], [x + dx * esc, y + 0.12 * esc, z + dz * esc], corMob(petala));
+  cxMob(g, [0.09 * esc, 0.07 * esc, 0.09 * esc], [x, y + 0.14 * esc, z], corMob(miolo));
+}
+
+const MOBS18_KINDS = ['iceologer', 'moobloom', 'glare', 'rascal', 'tuffGolem', 'crab', 'penguin',
+  'barnacle', 'greatHunger', 'wildfire', 'meerkat', 'ostrich', 'vulture', 'termite',
+  'redDragon', 'alpaca', 'pigmanBodyguard', 'shade'];
+
+function createMob18Model(kind: AnimalKind) {
+  const g = new THREE.Group();
+  const legs: THREE.Mesh[] = [];
+  const asas: THREE.Mesh[] = [];
+
+  if (kind === 'iceologer') {
+    // Illager alto de manto azul com pele branca, bracos cruzados, cristal.
+    const pele = '#9aa88f';
+    const cara = matMob('ice-cara', pele, (px) => {
+      px(2, 4, 12, 2, '#3f4a3a'); // monocelha brava
+      px(3, 6, 2, 2, '#67e8f9'); px(11, 6, 2, 2, '#67e8f9'); px(3, 6, 1, 1, '#ecfeff'); px(11, 6, 1, 1, '#ecfeff');
+      px(6, 12, 4, 1, '#5b6650'); // boca seria
+      px(0, 0, 16, 2, '#e8eef2'); // borda do capuz
+    });
+    const ladoCab = matMob('ice-lado', pele, (px) => { px(0, 0, 16, 3, '#dbe7ee'); px(6, 6, 3, 4, '#8a947f'); });
+    cxFaces(g, [0.5, 0.62, 0.5], [0, 1.63, 0], { frente: cara, lado: ladoCab, topo: matMob('ice-topo', '#dbe7ee') });
+    cxMob(g, [0.14, 0.34, 0.16], [0, 1.5, 0.31], corMob('#8a947f')); // narizao de illager
+    // Capuz de pele: topo, laterais e costas, com borda branca na frente.
+    cxMob(g, [0.6, 0.14, 0.6], [0, 1.99, -0.02], matMob('ice-capuz', '#172554', (px) => { px(0, 12, 16, 4, '#f1f5f9'); }));
+    for (const sx of [-1, 1]) cxMob(g, [0.09, 0.62, 0.56], [sx * 0.29, 1.66, -0.02], matMob('ice-capuz-l', '#1e40af'));
+    cxMob(g, [0.6, 0.72, 0.09], [0, 1.62, -0.29], matMob('ice-capuz-t', '#1e40af'));
+    // Manto: peito com gola de pele em V, faixa branca, gema de gelo, cinto.
+    const manto = matMob('ice-manto', '#1e3a8a', (px) => {
+      px(0, 0, 5, 4, '#f1f5f9'); px(11, 0, 5, 4, '#f1f5f9'); px(5, 0, 6, 2, '#f1f5f9');
+      px(7, 2, 2, 10, '#e2e8f0'); // faixa central
+      px(0, 12, 16, 2, '#172554'); px(6, 12, 4, 2, '#facc15'); // cinto + fivela
+      px(1, 5, 2, 6, '#1e40af'); px(13, 5, 2, 6, '#1e40af'); // sombra lateral
+    });
+    const mantoLado = matMob('ice-manto-l', '#1e40af', (px) => { px(0, 12, 16, 2, '#172554'); px(0, 0, 16, 2, '#dbe7ee'); });
+    cxFaces(g, [0.56, 0.78, 0.4], [0, 1.06, 0], { frente: manto, lado: mantoLado });
+    cxMob(g, [0.15, 0.15, 0.06], [0, 1.3, 0.22], brilhoMob('#7dd3fc'), [0, 0, Math.PI / 4]); // gema
+    // Saia do manto aberta embaixo, barra de pele.
+    const saia = matMob('ice-saia', '#1d4ed8', (px) => { px(0, 13, 16, 3, '#f1f5f9'); px(7, 0, 2, 13, '#e2e8f0'); });
+    cxFaces(g, [0.66, 0.42, 0.48], [0, 0.5, 0], { frente: saia, lado: matMob('ice-saia-l', '#1e40af', (px) => px(0, 13, 16, 3, '#f1f5f9')) });
+    // Bracos cruzados na frente do peito (pose classica de illager).
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.15, 0.62, 0.15], [sx * 0.36, 1.12, 0.02], matMob('ice-manga', '#1e40af'), [0, 0, sx * 0.12]);
+      cxMob(g, [0.52, 0.14, 0.15], [sx * 0.1, 0.98 + (sx > 0 ? 0.13 : 0), 0.26], matMob('ice-manga2', '#2456c8'), [0, sx * 0.25, sx * 0.1]);
+      cxMob(g, [0.13, 0.13, 0.13], [sx * -0.24, 0.98 + (sx > 0 ? 0.13 : 0), 0.3], corMob(pele)); // mao
+    }
+    for (const sx of [-1, 1]) pernaMob(g, legs, [0.17, 0.34, 0.19], [sx * 0.14, 0.34, 0], matMob('ice-bota', '#172554', (px) => px(0, 12, 16, 4, '#0b1120')));
+    // Cajado de cristal de gelo na mao direita (referencia do Gilberto).
+    cxMob(g, [0.07, 1.7, 0.07], [0.52, 0.95, 0.18], corMob('#1e293b'), [0, 0, 0.06]);
+    cxMob(g, [0.22, 0.34, 0.22], [0.57, 1.95, 0.18], brilhoMob('#7dd3fc'), [0.5, 0.5, 0]);
+    cxMob(g, [0.13, 0.24, 0.13], [0.42, 1.82, 0.22], brilhoMob('#bae6fd'), [0.4, 0, 0.6]);
+    cxMob(g, [0.13, 0.24, 0.13], [0.7, 1.84, 0.14], brilhoMob('#a5e3fc'), [0, 0.4, -0.6]);
+    cxMob(g, [0.14, 0.14, 0.14], [0.5, 1.28, 0.2], corMob('#9aa88f')); // mao no cajado
+    // Cristal de gelo flutuando sobre a cabeca.
+    cxMob(g, [0.2, 0.42, 0.2], [0, 2.42, 0], brilhoMob('#a5e3fc'), [0.5, 0.5, 0]);
+    cxMob(g, [0.11, 0.26, 0.11], [0.24, 2.28, 0.06], brilhoMob('#7dd3fc'), [0.4, 0, 0.6]);
+    cxMob(g, [0.11, 0.26, 0.11], [-0.24, 2.28, -0.06], brilhoMob('#bae6fd'), [0, 0.4, -0.6]);
+  }
+
+  else if (kind === 'moobloom') {
+    // Vaca amarela de botao-de-ouro: corpo de vaca, flores nas costas.
+    const corpoLado = matMob('moo-corpo', '#f2d06b', (px) => {
+      px(2, 3, 5, 5, '#d97706'); px(10, 8, 4, 4, '#d97706'); px(12, 2, 3, 3, '#b45309');
+      px(0, 13, 16, 3, '#f7d774'); // barriga clara
+    });
+    const corpoTopo = matMob('moo-topo', '#f2d06b', (px) => { px(3, 4, 4, 4, '#d97706'); px(10, 10, 4, 3, '#b45309'); });
+    cxFaces(g, [0.62, 0.56, 1.04], [0, 0.62, -0.04], { frente: corpoLado, lado: corpoLado, topo: corpoTopo });
+    const cara = matMob('moo-cara', '#f7dc8a', (px) => {
+      olhosPx(px, '#3b2f13', 5, 2, 12);
+      px(0, 0, 16, 2, '#eab308');
+    });
+    const ladoCab = matMob('moo-cab-l', '#f2d06b', (px) => { px(11, 5, 2, 2, '#ffffff'); px(12, 5, 1, 2, '#3b2f13'); px(3, 8, 4, 4, '#d97706'); });
+    cxFaces(g, [0.48, 0.44, 0.42], [0, 0.74, 0.62], { frente: cara, lado: ladoCab, topo: matMob('moo-cab-t', '#f7dc8a') });
+    // Focinho rosa largo com narinas e boca.
+    const foc = matMob('moo-foc', '#f4a8b8', (px) => {
+      px(3, 5, 3, 4, '#c2516d'); px(10, 5, 3, 4, '#c2516d'); px(5, 12, 6, 1, '#c2516d');
+    });
+    cxFaces(g, [0.38, 0.26, 0.16], [0, 0.64, 0.88], { frente: foc, lado: matMob('moo-foc-l', '#eda0b2') });
+    for (const sx of [-1, 1]) {
+      // Orelha horizontal com dentro rosa + chifrinho creme.
+      cxMob(g, [0.24, 0.09, 0.14], [sx * 0.36, 0.88, 0.58], corMob('#eab308'), [0, 0, sx * -0.25]);
+      cxMob(g, [0.16, 0.05, 0.1], [sx * 0.38, 0.86, 0.62], corMob('#f9a8d4'), [0, 0, sx * -0.25]);
+      cxMob(g, [0.07, 0.18, 0.07], [sx * 0.17, 1.02, 0.56], corMob('#e7e0c8'), [0, 0, sx * -0.3]);
+      cxMob(g, [0.06, 0.1, 0.06], [sx * 0.22, 1.13, 0.56], corMob('#f3ecd9'), [0, 0, sx * -0.7]);
+    }
+    for (const [lx, lz] of [[-0.2, 0.34], [0.2, 0.34], [-0.2, -0.42], [0.2, -0.42]] as [number, number][])
+      pernaMob(g, legs, [0.17, 0.36, 0.17], [lx, 0.36, lz], matMob('moo-perna', '#eab308', (px) => px(0, 12, 16, 4, '#57534e')));
+    cxMob(g, [0.3, 0.18, 0.3], [0, 0.3, -0.34], corMob('#f4a8b8')); // ubere
+    cxMob(g, [0.07, 0.5, 0.07], [0, 0.62, -0.62], corMob('#d97706'), [0.25, 0, 0]); // rabo
+    cxMob(g, [0.12, 0.18, 0.12], [0, 0.36, -0.68], corMob('#92400e'));
+    florMob(g, 0.12, 0.94, 0.24); florMob(g, -0.18, 0.94, -0.18); florMob(g, 0.16, 0.94, -0.42, '#fde047', '#d97706', 0.85);
+    florMob(g, 0.14, 1.0, 0.6, '#fde047', '#d97706', 0.9);
+  }
+
+  else if (kind === 'glare') {
+    // Arbusto flutuante: camadas de folha, olhao, bracinhos de galho.
+    const folha = (chave: string, base: string) => matMob(chave, base, (px) => {
+      for (let i = 0; i < 26; i++) px((i * 7) % 16, (i * 11) % 16, 2, 2, i % 2 ? '#3f6212' : '#84cc16');
+    });
+    const cara = matMob('glare-cara', '#4d7c0f', (px) => {
+      for (let i = 0; i < 18; i++) px((i * 9) % 16, (i * 5) % 16, 2, 2, i % 2 ? '#3f6212' : '#65a30d');
+      px(1, 4, 5, 5, '#fef08a'); px(10, 4, 5, 5, '#fef08a'); // olhao brilhando
+      px(3, 6, 2, 3, '#1a2e05'); px(11, 6, 2, 3, '#1a2e05');
+      px(3, 6, 1, 1, '#ffffff'); px(11, 6, 1, 1, '#ffffff');
+      px(6, 12, 4, 1, '#1a2e05'); // boquinha
+    });
+    cxFaces(g, [0.58, 0.52, 0.56], [0, 0.52, 0], { frente: cara, lado: folha('glare-lado', '#4d7c0f'), topo: folha('glare-topo', '#65a30d') });
+    cxMob(g, [0.48, 0.2, 0.46], [0, 0.86, 0], folha('glare-cima', '#65a30d'));
+    cxMob(g, [0.42, 0.18, 0.4], [0, 0.2, 0], folha('glare-baixo', '#3f6212'));
+    // Folhas espetadas em volta do topo.
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      cxMob(g, [0.2, 0.34, 0.05], [Math.cos(a) * 0.3, 0.98, Math.sin(a) * 0.27],
+        corMob(i % 2 ? '#65a30d' : '#84cc16'), [Math.sin(a) * 0.55, 0, Math.cos(a) * -0.55]);
+    }
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.36, 0.07, 0.07], [sx * 0.44, 0.46, 0.08], corMob('#365314'), [0, 0, sx * 0.55]); // bracinho
+      cxMob(g, [0.16, 0.16, 0.04], [sx * 0.6, 0.36, 0.1], corMob('#65a30d'), [0, 0, sx * 0.6]); // maozinha folha
+      pernaMob(g, legs, [0.09, 0.16, 0.09], [sx * 0.13, 0.14, 0.02], corMob('#365314'));
+    }
+    florMob(g, 0.2, 1.02, 0.14, '#f9a8d4', '#fde047', 0.8);
+    // Cipos e folhas pendurados embaixo (referencia: arbusto com raiz).
+    for (let i = 0; i < 9; i++) {
+      const vx = -0.24 + i * 0.06, vh = 0.18 + (i % 3) * 0.09;
+      cxMob(g, [0.05, vh, 0.05], [vx, 0.14 - vh / 2 + 0.12, 0.2], corMob(i % 2 ? '#3f6212' : '#65a30d'), [0.15, 0, (i - 4) * 0.06]);
+      cxMob(g, [0.05, vh * 0.8, 0.05], [vx, 0.14 - vh * 0.4 + 0.12, -0.22], corMob('#4d7c0f'), [-0.15, 0, (4 - i) * 0.06]);
+    }
+  }
+
+  else if (kind === 'rascal') {
+    // Baixinho de capuz, narizao, orelhao e mochila de tesouro.
+    const pele = '#d9b48c';
+    const cara = matMob('ras-cara', pele, (px) => {
+      olhosPx(px, '#292524', 6);
+      px(2, 4, 4, 1, '#5b4632'); px(10, 4, 4, 1, '#5b4632'); // sobrancelha
+      px(6, 12, 4, 1, '#8a6544');
+      px(0, 0, 16, 2, '#6b5a4a');
+    });
+    cxFaces(g, [0.46, 0.46, 0.44], [0, 0.98, 0], { frente: cara, lado: matMob('ras-cab-l', pele), topo: matMob('ras-cab-t', '#6b5a4a') });
+    cxMob(g, [0.13, 0.26, 0.18], [0, 0.88, 0.28], corMob('#c49a6c')); // narizao
+    for (const sx of [-1, 1]) cxMob(g, [0.2, 0.12, 0.06], [sx * 0.32, 1.04, 0], corMob(pele), [0, 0, sx * 0.35]); // orelhao
+    // Capuz com ponta pra tras e borda.
+    cxMob(g, [0.56, 0.16, 0.54], [0, 1.26, -0.02], matMob('ras-capuz', '#6b5a4a', (px) => px(0, 13, 16, 3, '#4a3d31')));
+    for (const sx of [-1, 1]) cxMob(g, [0.08, 0.46, 0.5], [sx * 0.26, 1.02, -0.03], matMob('ras-capuz-l', '#5d4e3f'));
+    cxMob(g, [0.34, 0.3, 0.34], [0, 1.42, -0.14], matMob('ras-ponta', '#6b5a4a'), [-0.5, 0, 0]);
+    // Tunica com cinto, bolsinho e cachecol verde.
+    const tunica = matMob('ras-tunica', '#7a6a58', (px) => {
+      px(0, 0, 16, 3, '#4d7c0f'); // cachecol
+      px(0, 10, 16, 2, '#3f3226'); px(6, 10, 4, 2, '#facc15');
+      px(2, 5, 4, 4, '#66573f'); px(11, 6, 3, 3, '#66573f'); // bolsos
+      px(7, 3, 2, 7, '#66573f');
+    });
+    cxFaces(g, [0.48, 0.52, 0.36], [0, 0.55, 0], { frente: tunica, lado: matMob('ras-tunica-l', '#6b5a4a') });
+    // Mochila verde com aba, fivela e item brilhando saindo.
+    cxMob(g, [0.44, 0.54, 0.24], [0, 0.62, -0.32], matMob('ras-mochila', '#4d7c0f', (px) => {
+      px(0, 0, 16, 5, '#3f6212'); px(6, 4, 4, 3, '#facc15'); px(2, 9, 5, 5, '#65a30d');
+    }));
+    cxMob(g, [0.16, 0.24, 0.16], [0.12, 1.0, -0.34], brilhoMob('#38bdf8'), [0.4, 0.4, 0]); // gema
+    cxMob(g, [0.14, 0.2, 0.14], [-0.14, 0.98, -0.32], brilhoMob('#facc15'), [0.3, 0, 0.4]); // ouro
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.13, 0.46, 0.13], [sx * 0.32, 0.58, 0.02], matMob('ras-manga', '#6b5a4a'), [0, 0, sx * 0.18]);
+      cxMob(g, [0.12, 0.12, 0.12], [sx * 0.37, 0.34, 0.04], corMob(pele));
+      pernaMob(g, legs, [0.15, 0.3, 0.16], [sx * 0.12, 0.3, 0], matMob('ras-bota', '#44403c', (px) => px(0, 12, 16, 4, '#292524')));
+    }
+  }
+
+  else if (kind === 'tuffGolem') {
+    // Estatua de tufo com musgo, segurando uma flor na frente.
+    const pedra = (chave: string, base: string, musgo = true) => matMob(chave, base, (px) => {
+      px(0, 5, 16, 1, '#8a8478'); px(0, 11, 16, 1, '#8a8478'); // junta da pedra
+      px(5, 0, 1, 5, '#8a8478'); px(11, 6, 1, 5, '#8a8478');
+      if (musgo) { px(1, 1, 5, 3, '#65a30d'); px(11, 12, 4, 3, '#4d7c0f'); px(13, 2, 3, 2, '#84cc16'); }
+    });
+    const cara = matMob('tuff-cara', '#b8b0a0', (px) => {
+      px(0, 0, 16, 3, '#65a30d'); px(2, 3, 4, 2, '#4d7c0f'); // musgo na testa
+      px(2, 7, 3, 2, '#3f3a30'); px(11, 7, 3, 2, '#3f3a30'); // olho de pedra
+      px(3, 7, 1, 1, '#fde047'); px(12, 7, 1, 1, '#fde047');
+      px(7, 9, 2, 3, '#9c9484'); // nariz
+      px(6, 13, 4, 1, '#6b6558');
+    });
+    cxFaces(g, [0.48, 0.46, 0.46], [0, 1.0, 0], { frente: cara, lado: pedra('tuff-cab-l', '#a8a090'), topo: pedra('tuff-cab-t', '#b8b0a0') });
+    cxMob(g, [0.2, 0.16, 0.2], [0, 1.3, 0], pedra('tuff-topete', '#a8a090')); // topetinho de pedra
+    for (const sx of [-1, 1]) cxMob(g, [0.1, 0.2, 0.12], [sx * 0.29, 1.08, 0], pedra('tuff-orelha', '#9c9484'));
+    // Corpo de estatua: ombro largo, cintura, base.
+    cxFaces(g, [0.6, 0.3, 0.46], [0, 0.66, 0], { frente: pedra('tuff-ombro', '#a8a090'), lado: pedra('tuff-ombro-l', '#9c9484') });
+    const peito = matMob('tuff-peito', '#b0a892', (px) => {
+      px(0, 5, 16, 1, '#8a8478'); px(1, 8, 5, 4, '#65a30d'); px(11, 1, 4, 3, '#4d7c0f');
+      px(6, 2, 4, 4, '#8a8478'); px(7, 3, 2, 2, '#facc15'); // selo dourado
+    });
+    cxFaces(g, [0.52, 0.34, 0.42], [0, 0.36, 0], { frente: peito, lado: pedra('tuff-peito-l', '#9c9484') });
+    // Bracos pra frente segurando a flor.
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.16, 0.16, 0.5], [sx * 0.3, 0.62, 0.28], pedra('tuff-braco', '#a8a090'), [0.25, sx * -0.15, 0]);
+      cxMob(g, [0.17, 0.15, 0.17], [sx * 0.16, 0.56, 0.52], pedra('tuff-mao', '#9c9484'));
+      pernaMob(g, legs, [0.18, 0.22, 0.2], [sx * 0.15, 0.22, 0], pedra('tuff-pe', '#8a8478', false));
+    }
+    florMob(g, 0, 0.58, 0.56, '#f472b6', '#fde047', 1.25);
+  }
+
+  else if (kind === 'crab') {
+    // Caranguejo azul de mangue: casco largo, garra gigante erguida.
+    const casco = matMob('crab-casco', '#2f7df6', (px) => {
+      px(0, 6, 16, 2, '#1d4ed8'); px(7, 0, 2, 16, '#2563eb');
+      px(2, 2, 3, 2, '#60a5fa'); px(11, 10, 3, 2, '#60a5fa'); px(3, 11, 2, 2, '#93c5fd');
+    });
+    const cascoTopo = matMob('crab-topo', '#3b82f6', (px) => {
+      px(0, 7, 16, 2, '#2563eb'); px(7, 0, 2, 16, '#2563eb');
+      px(2, 2, 4, 3, '#60a5fa'); px(10, 11, 4, 3, '#60a5fa');
+    });
+    cxFaces(g, [0.88, 0.34, 0.66], [0, 0.4, -0.04], { frente: casco, lado: casco, topo: cascoTopo });
+    cxMob(g, [0.72, 0.16, 0.52], [0, 0.62, -0.06], cascoTopo); // casco de cima
+    cxMob(g, [0.6, 0.2, 0.1], [0, 0.36, 0.32], matMob('crab-cara', '#60a5fa', (px) => {
+      px(5, 9, 6, 2, '#172554'); px(1, 6, 3, 3, '#f9a8d4'); px(12, 6, 3, 3, '#f9a8d4');
+    }));
+    // Olhos no talo.
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.06, 0.24, 0.06], [sx * 0.15, 0.76, 0.3], corMob('#1e40af'), [0, 0, sx * -0.15]);
+      cxMob(g, [0.14, 0.14, 0.14], [sx * 0.19, 0.92, 0.32], corMob('#ffffff'));
+      cxMob(g, [0.08, 0.08, 0.05], [sx * 0.19, 0.92, 0.4], corMob('#1c1917'));
+    }
+    // Garra GIGANTE (direita, erguida, pinca aberta).
+    cxMob(g, [0.18, 0.18, 0.44], [0.52, 0.42, 0.3], corMob('#2563eb'), [0, -0.5, 0]);
+    const garra = matMob('crab-garra', '#2f7df6', (px) => { px(2, 2, 5, 4, '#60a5fa'); px(10, 10, 4, 3, '#1d4ed8'); });
+    cxMob(g, [0.42, 0.5, 0.3], [0.78, 0.72, 0.44], garra, [0, -0.3, -0.15]);
+    cxMob(g, [0.34, 0.16, 0.24], [0.88, 1.08, 0.5], corMob('#60a5fa'), [0, -0.3, 0.6]); // pinca de cima
+    cxMob(g, [0.3, 0.14, 0.22], [0.68, 1.04, 0.4], corMob('#93c5fd'), [0, -0.3, -0.45]); // pinca de baixo
+    // Garra menor (esquerda).
+    cxMob(g, [0.15, 0.15, 0.36], [-0.5, 0.36, 0.28], corMob('#2563eb'), [0, 0.5, 0]);
+    cxMob(g, [0.28, 0.32, 0.24], [-0.68, 0.48, 0.42], garra, [0, 0.35, 0.1]);
+    cxMob(g, [0.22, 0.12, 0.18], [-0.76, 0.7, 0.48], corMob('#60a5fa'), [0, 0.35, -0.5]);
+    // Pernas de caranguejo dos lados (segmentadas).
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const lz = 0.16 - i * 0.24;
+      const p = pernaMob(g, legs, [0.09, 0.34, 0.09], [sx * 0.48, 0.34, lz], corMob('#1e40af'));
+      p.rotation.z = sx * 0.7;
+      cxMob(g, [0.4, 0.08, 0.08], [sx * 0.68, 0.1, lz - 0.04], corMob('#2563eb'), [0, sx * (0.35 - i * 0.3), sx * 0.25]);
+    }
+  }
+
+  else if (kind === 'penguin') {
+    // Pinguim-de-crista: corpo preto, barriga branca, crista amarela.
+    const corpo = matMob('pen-corpo', '#232c3d', (px) => {
+      px(4, 2, 8, 12, '#ffffff'); px(5, 1, 6, 1, '#ffffff'); // barriga
+      px(4, 13, 8, 1, '#e2e8f0');
+    });
+    const corpoLado = matMob('pen-corpo-l', '#1e293b', (px) => { px(12, 2, 4, 12, '#f1f5f9'); });
+    cxFaces(g, [0.46, 0.6, 0.46], [0, 0.46, 0], { frente: corpo, lado: corpoLado, topo: matMob('pen-topo', '#1e293b') });
+    cxMob(g, [0.38, 0.18, 0.38], [0, 0.82, 0.02], matMob('pen-peito', '#232c3d', (px) => px(4, 0, 8, 16, '#ffffff')));
+    const cara = matMob('pen-cara', '#232c3d', (px) => {
+      px(3, 8, 10, 8, '#ffffff'); // queixo branco
+      olhosPx(px, '#1c1917', 5, 3, 11);
+      px(0, 8, 3, 3, '#fb923c'); px(13, 8, 3, 3, '#fb923c'); // bochecha laranja
+    });
+    cxFaces(g, [0.4, 0.38, 0.4], [0, 1.08, 0.03], { frente: cara, lado: matMob('pen-cab-l', '#1e293b', (px) => { px(10, 9, 6, 7, '#ffffff'); px(12, 5, 2, 2, '#ffffff'); px(13, 5, 1, 2, '#1c1917'); }), topo: matMob('pen-cab-t', '#232c3d') });
+    // Bico vermelho-alaranjado em duas partes.
+    cxMob(g, [0.18, 0.09, 0.22], [0, 1.04, 0.3], corMob('#dc2626'), [0.15, 0, 0]);
+    cxMob(g, [0.14, 0.07, 0.16], [0, 0.97, 0.28], corMob('#f97316'), [0.3, 0, 0]);
+    // Crista amarela espetada pra tras dos lados.
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.05, 0.3, 0.09], [sx * 0.24, 1.34, -0.02], corMob('#fde047'), [0.3, 0, sx * 0.75]);
+      cxMob(g, [0.05, 0.24, 0.08], [sx * 0.18, 1.38, 0.06], corMob('#facc15'), [0.15, 0, sx * 0.45]);
+      cxMob(g, [0.05, 0.2, 0.07], [sx * 0.12, 1.4, -0.08], corMob('#fde047'), [0.5, 0, sx * 0.25]);
+      // Nadadeira.
+      const asa = cxMob(g, [0.07, 0.5, 0.24], [sx * 0.3, 0.52, -0.02], matMob('pen-asa', '#17202f'), [0, 0, sx * 0.28]);
+      asas.push(asa);
+      pernaMob(g, legs, [0.11, 0.18, 0.12], [sx * 0.12, 0.18, 0.02], corMob('#f59e0b'));
+      cxMob(g, [0.18, 0.05, 0.28], [sx * 0.13, 0.025, 0.12], corMob('#f59e0b')); // pezinho
+    }
+    cxMob(g, [0.24, 0.1, 0.2], [0, 0.24, -0.3], corMob('#17202f'), [0.5, 0, 0]); // rabinho
+  }
+
+  else if (kind === 'barnacle') {
+    // Monstro do oceano: bocarra, tentaculos, conchas nas costas.
+    const corpoLado = matMob('bar-corpo', '#0e7490', (px) => {
+      for (let i = 0; i < 14; i++) px((i * 5) % 16, (i * 7) % 16, 3, 2, i % 2 ? '#155e75' : '#0891b2');
+      px(0, 13, 16, 3, '#a5f3fc');
+    });
+    cxFaces(g, [0.74, 0.56, 0.98], [0, 0.5, -0.12], { frente: corpoLado, lado: corpoLado, topo: matMob('bar-topo', '#0891b2') });
+    // Cabeca: mandibula de cima e de baixo abertas, boca escura, dentes.
+    cxMob(g, [0.66, 0.3, 0.52], [0, 0.82, 0.48], matMob('bar-cab', '#0891b2', (px) => {
+      for (let i = 0; i < 10; i++) px((i * 6) % 16, (i * 4) % 16, 3, 2, '#0e7490');
+    }), [-0.12, 0, 0]);
+    cxMob(g, [0.58, 0.34, 0.06], [0, 0.6, 0.72], corMob('#450a0a')); // fundo da boca
+    cxMob(g, [0.34, 0.07, 0.3], [0, 0.48, 0.72], corMob('#e11d63'), [0.25, 0, 0]); // lingua
+    cxMob(g, [0.6, 0.18, 0.48], [0, 0.38, 0.52], matMob('bar-queixo', '#0e7490'), [0.3, 0, 0]);
+    for (let i = 0; i < 6; i++) {
+      cxMob(g, [0.07, 0.18, 0.06], [-0.25 + i * 0.1, 0.68, 0.74], corMob('#ffffff'), [0.2, 0, 0]);
+      cxMob(g, [0.06, 0.14, 0.05], [-0.2 + i * 0.085, 0.5, 0.76], corMob('#fef3c7'), [-0.2, 0, 0]);
+    }
+    // Olhos amarelos em cima da cabeca.
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.16, 0.14, 0.16], [sx * 0.2, 1.02, 0.44], corMob('#155e75'));
+      cxMob(g, [0.11, 0.11, 0.05], [sx * 0.2, 1.03, 0.53], brilhoMob('#facc15'));
+      cxMob(g, [0.05, 0.07, 0.04], [sx * 0.2, 1.03, 0.56], corMob('#1c1917'));
+    }
+    // Conchas (barnacles) brancas e rosas nas costas.
+    for (const [cx2, cz, s] of [[-0.2, 0.12, 1], [0.18, -0.14, 1.2], [-0.06, -0.4, 0.9], [0.26, 0.28, 0.8], [-0.28, -0.3, 0.75]] as [number, number, number][]) {
+      cxMob(g, [0.2 * s, 0.14 * s, 0.2 * s], [cx2, 0.84, cz], corMob('#f1f5f9'));
+      cxMob(g, [0.12 * s, 0.1 * s, 0.12 * s], [cx2, 0.94, cz], corMob('#f9a8d4'));
+      cxMob(g, [0.06 * s, 0.05 * s, 0.06 * s], [cx2, 1.0, cz], corMob('#be185d'));
+    }
+    // Tentaculos segmentados dos lados da boca, com ventosas claras.
+    for (const sx of [-1, 1]) for (let t = 0; t < 3; t++) {
+      let tx = sx * (0.36 + t * 0.1), ty = 0.42, tz = 0.55 - t * 0.12;
+      for (let seg = 0; seg < 4; seg++) {
+        const s = 0.13 - seg * 0.02;
+        cxMob(g, [s, s, 0.2], [tx, ty, tz], corMob(seg % 2 ? '#0f766e' : '#14b8a6'));
+        cxMob(g, [s * 0.6, 0.03, 0.08], [tx, ty - s / 2, tz + 0.04], corMob('#ccfbf1'));
+        tx += sx * 0.07; ty -= 0.07; tz += 0.14;
+      }
+    }
+    for (const [lx, lz] of [[-0.26, 0.24], [0.26, 0.24], [-0.26, -0.44], [0.26, -0.44]] as [number, number][])
+      pernaMob(g, legs, [0.16, 0.26, 0.2], [lx, 0.26, lz], matMob('bar-perna', '#155e75'));
+    cxMob(g, [0.3, 0.24, 0.6], [0, 0.46, -0.82], matMob('bar-rabo', '#0e7490'), [0.15, 0, 0]);
+    cxMob(g, [0.44, 0.06, 0.3], [0, 0.52, -1.12], corMob('#14b8a6'), [0.3, 0, 0]); // nadadeira do rabo
+  }
+
+  else if (kind === 'greatHunger') {
+    // Fera escura de caverna: bocarra, olhos vermelhos, espinhos.
+    const corpoLado = matMob('hun-corpo', '#4b4b52', (px) => {
+      for (let i = 0; i < 20; i++) px((i * 6) % 16, (i * 9) % 16, 2, 3, i % 2 ? '#3a3a41' : '#5b5b63');
+      px(0, 13, 16, 3, '#2e2e34');
+    });
+    cxFaces(g, [0.76, 0.62, 1.14], [0, 0.62, -0.1], { frente: corpoLado, lado: corpoLado, topo: matMob('hun-topo', '#43434b') });
+    // Cabeca enorme: cranio, focinho de cima, queixo aberto.
+    cxMob(g, [0.68, 0.44, 0.56], [0, 0.88, 0.52], matMob('hun-cab', '#3f3f46', (px) => {
+      for (let i = 0; i < 12; i++) px((i * 7) % 16, (i * 5) % 16, 2, 2, '#2e2e34');
+    }));
+    cxMob(g, [0.6, 0.36, 0.06], [0, 0.62, 0.8], corMob('#450a0a')); // boca
+    cxMob(g, [0.36, 0.07, 0.32], [0, 0.48, 0.78], corMob('#b91c1c'), [0.25, 0, 0]); // lingua
+    cxMob(g, [0.62, 0.18, 0.5], [0, 0.4, 0.58], matMob('hun-queixo', '#35353c'), [0.32, 0, 0]);
+    for (let i = 0; i < 6; i++) {
+      cxMob(g, [0.07, 0.22, 0.06], [-0.26 + i * 0.105, 0.74, 0.82], corMob('#ffffff'), [0.15, 0, 0]);
+      cxMob(g, [0.06, 0.16, 0.05], [-0.21 + i * 0.09, 0.52, 0.84], corMob('#fef3c7'), [-0.15, 0, 0]);
+    }
+    for (const sx of [-1, 1]) {
+      // Olho vermelho brilhando sob a sobrancelha.
+      cxMob(g, [0.2, 0.08, 0.06], [sx * 0.19, 1.06, 0.8], corMob('#18181b'), [0, 0, sx * -0.4]);
+      cxMob(g, [0.12, 0.12, 0.05], [sx * 0.19, 0.96, 0.81], brilhoMob('#ef4444'));
+      cxMob(g, [0.05, 0.05, 0.04], [sx * 0.19, 0.96, 0.84], brilhoMob('#fecaca'));
+      // Orelha/chifre pra tras.
+      cxMob(g, [0.09, 0.34, 0.09], [sx * 0.26, 1.22, 0.36], corMob('#27272a'), [-0.6, 0, sx * -0.3]);
+    }
+    // Espinhos nas costas.
+    for (const pz of [0.34, 0.02, -0.3, -0.6])
+      cxMob(g, [0.14, 0.32, 0.14], [0, 1.02, pz], corMob('#27272a'), [0.45, 0, 0]);
+    for (const [lx, lz] of [[-0.27, 0.32], [0.27, 0.32], [-0.27, -0.5], [0.27, -0.5]] as [number, number][]) {
+      pernaMob(g, legs, [0.2, 0.34, 0.22], [lx, 0.34, lz], matMob('hun-perna', '#35353c'));
+      for (let i = 0; i < 3; i++)
+        cxMob(g, [0.05, 0.07, 0.16], [lx + (i - 1) * 0.07, 0.035, lz + 0.16], corMob('#e7e5e4'), [0.4, 0, 0]); // garra
+    }
+    cxMob(g, [0.34, 0.3, 0.66], [0, 0.58, -0.94], matMob('hun-rabo', '#3f3f46'), [0.2, 0, 0]);
+    cxMob(g, [0.16, 0.3, 0.16], [0, 0.78, -1.24], corMob('#27272a'), [0.6, 0, 0]);
+  }
+
+  else if (kind === 'wildfire') {
+    // Blaze dourado: cabeca, placas-escudo, nucleo de fogo, varinhas.
+    const cara = matMob('wild-cara', '#f6c453', (px) => {
+      px(2, 4, 4, 2, '#7c2d12'); px(10, 4, 4, 2, '#7c2d12'); // sobrancelha brava
+      olhosPx(px, '#7c2d12', 6);
+      px(5, 11, 6, 2, '#7c2d12'); px(6, 11, 1, 2, '#ffffff'); px(9, 11, 1, 2, '#ffffff'); // boca com dente
+      px(0, 0, 16, 2, '#d97706');
+    });
+    cxFaces(g, [0.52, 0.52, 0.52], [0, 1.42, 0], { frente: cara, lado: matMob('wild-cab-l', '#f0b93e', (px) => { px(0, 0, 16, 2, '#d97706'); px(6, 6, 4, 4, '#d97706'); }), topo: matMob('wild-cab-t', '#f6c453') });
+    // Chama na cabeca.
+    cxMob(g, [0.24, 0.36, 0.24], [0, 1.84, 0], brilhoMob('#f97316'), [0.45, 0.45, 0]);
+    cxMob(g, [0.15, 0.28, 0.15], [0.14, 1.92, 0.06], brilhoMob('#fde047'), [0.3, 0, 0.45]);
+    cxMob(g, [0.13, 0.22, 0.13], [-0.16, 1.88, -0.05], brilhoMob('#fb923c'), [0, 0.4, -0.45]);
+    // Nucleo de fogo girando embaixo da cabeca.
+    cxMob(g, [0.4, 0.42, 0.4], [0, 0.98, 0], brilhoMob('#f97316'), [0.5, 0.5, 0]);
+    cxMob(g, [0.26, 0.3, 0.26], [0, 0.98, 0], brilhoMob('#fde047'), [0.4, 0, 0.4]);
+    // 4 placas-escudo douradas em volta, com gema vermelha.
+    const placa = matMob('wild-placa', '#fdf3d8', (px) => {
+      px(0, 0, 16, 2, '#ea580c'); px(0, 14, 16, 2, '#ea580c');
+      px(0, 0, 2, 16, '#ea580c'); px(14, 0, 2, 16, '#ea580c');
+      px(2, 2, 12, 12, '#fdeec9');
+      px(7, 4, 2, 8, '#dc2626'); px(4, 7, 8, 2, '#dc2626'); // losango
+      px(6, 6, 4, 4, '#dc2626'); px(7, 7, 2, 2, '#fca5a5');
+    });
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.55;
+      cxMob(g, [0.46, 0.72, 0.08], [Math.cos(a) * 0.56, 1.08, Math.sin(a) * 0.56], placa, [0, -a + Math.PI / 2, 0]);
+    }
+    // Bracos de varinha de blaze + varinhas penduradas embaixo.
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.1, 0.56, 0.1], [sx * 0.42, 1.14, 0.1], matMob('wild-vara', '#d97706', (px) => { px(0, 5, 16, 2, '#92400e'); px(0, 11, 16, 2, '#92400e'); }), [0, 0, sx * 0.35]);
+      cxMob(g, [0.14, 0.14, 0.14], [sx * 0.52, 0.86, 0.12], brilhoMob('#f97316'), [0.4, 0.4, 0]);
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      pernaMob(g, legs, [0.09, 0.44, 0.09], [Math.cos(a) * 0.26, 0.72, Math.sin(a) * 0.26],
+        matMob('wild-vara2', '#e8a020', (px) => { px(0, 12, 16, 4, '#f97316'); }));
+    }
+  }
+
+  else if (kind === 'meerkat') {
+    // Suricato em pe vigiando: mascara, barriga clara, rabo com ponta preta.
+    const corpo = matMob('mee-corpo', '#c99a5e', (px) => {
+      px(4, 3, 8, 11, '#f3e2c2'); // barriga
+      px(0, 2, 16, 2, '#a97c42'); px(0, 13, 16, 3, '#a97c42');
+    });
+    const corpoLado = matMob('mee-corpo-l', '#c99a5e', (px) => {
+      px(0, 3, 16, 2, '#8a5f2b'); px(0, 8, 16, 2, '#8a5f2b'); px(12, 0, 4, 16, '#f3e2c2');
+    });
+    cxFaces(g, [0.38, 0.56, 0.34], [0, 0.52, 0], { frente: corpo, lado: corpoLado, topo: matMob('mee-topo', '#c99a5e') });
+    const cara = matMob('mee-cara', '#dcb27c', (px) => {
+      px(1, 4, 6, 5, '#5b3a1a'); px(9, 4, 6, 5, '#5b3a1a'); // mascara
+      px(3, 6, 2, 2, '#ffffff'); px(11, 6, 2, 2, '#ffffff');
+      px(4, 6, 1, 2, '#1c1917'); px(11, 6, 1, 2, '#1c1917');
+      px(5, 11, 6, 4, '#f3e2c2'); // focinho claro
+    });
+    cxFaces(g, [0.38, 0.36, 0.36], [0, 0.98, 0.02], { frente: cara, lado: matMob('mee-cab-l', '#dcb27c', (px) => { px(11, 5, 4, 4, '#5b3a1a'); px(12, 6, 2, 2, '#ffffff'); px(13, 6, 1, 2, '#1c1917'); }), topo: matMob('mee-cab-t', '#c99a5e') });
+    cxMob(g, [0.18, 0.14, 0.16], [0, 0.9, 0.24], corMob('#e8cc9e')); // focinho
+    cxMob(g, [0.09, 0.07, 0.06], [0, 0.93, 0.33], corMob('#3b2410')); // nariz
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.12, 0.12, 0.06], [sx * 0.21, 1.12, 0], corMob('#8a5f2b')); // orelhinha
+      cxMob(g, [0.07, 0.07, 0.04], [sx * 0.22, 1.12, 0.04], corMob('#5b3a1a'));
+      // Patinha da frente juntinha no peito.
+      cxMob(g, [0.1, 0.34, 0.1], [sx * 0.16, 0.62, 0.2], corMob('#dcb27c'), [0.65, 0, sx * 0.2]);
+      cxMob(g, [0.1, 0.1, 0.12], [sx * 0.1, 0.46, 0.3], corMob('#8a5f2b'));
+      pernaMob(g, legs, [0.13, 0.26, 0.14], [sx * 0.11, 0.26, 0], matMob('mee-perna', '#b98a4e'));
+      cxMob(g, [0.16, 0.06, 0.26], [sx * 0.12, 0.03, 0.1], corMob('#8a5f2b')); // pe
+    }
+    // Rabo comprido no chao com ponta preta.
+    cxMob(g, [0.09, 0.09, 0.5], [0.08, 0.14, -0.38], corMob('#c99a5e'), [0.35, 0.25, 0]);
+    cxMob(g, [0.1, 0.1, 0.24], [0.2, 0.06, -0.62], corMob('#3b2410'), [0.15, 0.4, 0]);
+  }
+
+  else if (kind === 'ostrich') {
+    // Avestruz: corpo de penas, pescoco comprido, perna de corredor.
+    const corpoLado = matMob('ost-corpo', '#26221f', (px) => {
+      for (let i = 0; i < 18; i++) px((i * 5) % 16, (i * 8) % 16, 3, 2, i % 2 ? '#38302a' : '#5d5044');
+      px(0, 13, 16, 3, '#2e2822');
+    });
+    cxFaces(g, [0.62, 0.66, 1.0], [0, 1.12, -0.06], { frente: corpoLado, lado: corpoLado, topo: matMob('ost-topo', '#332e2a') });
+    // Asas de pena com ponta branca dos lados.
+    for (const sx of [-1, 1]) {
+      const asa = cxMob(g, [0.08, 0.5, 0.78], [sx * 0.36, 1.12, -0.1],
+        matMob('ost-asa', '#1c1917', (px) => { px(0, 11, 16, 5, '#f1f5f9'); for (let i = 0; i < 8; i++) px((i * 6) % 16, (i * 4) % 10, 3, 2, '#55483c'); }),
+        [0.12, 0, sx * 0.14]);
+      asas.push(asa);
+    }
+    // Rabo de pluma branca.
+    cxMob(g, [0.5, 0.42, 0.3], [0, 1.42, -0.62], matMob('ost-rabo', '#f8fafc', (px) => {
+      for (let i = 0; i < 10; i++) px((i * 6) % 16, (i * 7) % 16, 2, 3, '#e2e8f0');
+    }), [0.4, 0, 0]);
+    // Pescoco comprido em dois segmentos (pele rosada).
+    cxMob(g, [0.24, 0.62, 0.26], [0, 1.62, 0.4], matMob('ost-pescoco', '#e8a8a0', (px) => { px(0, 12, 16, 4, '#4a4038'); }), [-0.22, 0, 0]);
+    cxMob(g, [0.2, 0.5, 0.22], [0, 2.06, 0.52], matMob('ost-pescoco2', '#eda9a0'), [-0.1, 0, 0]);
+    const cara = matMob('ost-cara', '#eda9a0', (px) => {
+      olhosPx(px, '#292524', 5, 2, 12);
+      px(1, 3, 4, 1, '#292524'); px(11, 3, 4, 1, '#292524'); // cilios
+    });
+    cxFaces(g, [0.3, 0.3, 0.38], [0, 2.42, 0.56], { frente: cara, lado: matMob('ost-cab-l', '#eda9a0', (px) => { px(11, 5, 2, 2, '#ffffff'); px(12, 5, 1, 2, '#292524'); }), topo: matMob('ost-cab-t', '#e8a8a0') });
+    cxMob(g, [0.22, 0.09, 0.3], [0, 2.38, 0.86], corMob('#f59e0b'), [0.12, 0, 0]); // bico chato
+    cxMob(g, [0.16, 0.06, 0.2], [0, 2.31, 0.82], corMob('#d9a07a'), [0.2, 0, 0]);
+    cxMob(g, [0.18, 0.16, 0.2], [0, 2.64, 0.48], corMob('#f8fafc')); // penacho
+    // Pernas: coxa de pena, canela fina, dois dedos.
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.2, 0.4, 0.24], [sx * 0.17, 0.72, 0.08], matMob('ost-coxa', '#4a4038'));
+      pernaMob(g, legs, [0.1, 0.56, 0.1], [sx * 0.17, 0.56, 0.08], matMob('ost-canela', '#e0a098', (px) => { px(0, 5, 16, 1, '#a97a52'); px(0, 10, 16, 1, '#a97a52'); }));
+      cxMob(g, [0.09, 0.06, 0.3], [sx * 0.14, 0.03, 0.2], corMob('#8a6544'));
+      cxMob(g, [0.08, 0.06, 0.2], [sx * 0.24, 0.03, 0.14], corMob('#8a6544'), [0, sx * 0.5, 0]);
+    }
+  }
+
+  else if (kind === 'vulture') {
+    // Urubu: corpo curvado, cabeca pelada rosa, gola branca, asa larga.
+    const corpoLado = matMob('vul-corpo', '#3d342c', (px) => {
+      for (let i = 0; i < 18; i++) px((i * 5) % 16, (i * 8) % 16, 3, 2, i % 2 ? '#2e2822' : '#50443a');
+    });
+    cxFaces(g, [0.56, 0.6, 0.92], [0, 0.66, -0.08], { frente: corpoLado, lado: corpoLado, topo: matMob('vul-topo', '#463b32'), }, [0.18, 0, 0]);
+    // Asas dobradas em camadas de pena.
+    for (const sx of [-1, 1]) {
+      const asa = cxMob(g, [0.09, 0.52, 0.86], [sx * 0.34, 0.72, -0.14],
+        matMob('vul-asa', '#2e2822', (px) => { for (let r = 0; r < 4; r++) px(0, 3 + r * 3, 16, 1, '#50443a'); px(0, 14, 16, 2, '#1c1917'); }),
+        [0.15, 0, sx * 0.12]);
+      asas.push(asa);
+      cxMob(g, [0.07, 0.34, 0.5], [sx * 0.4, 0.5, -0.42], corMob('#1c1917'), [0.35, 0, sx * 0.2]); // ponta da asa
+    }
+    // Rabo em leque.
+    cxMob(g, [0.44, 0.07, 0.42], [0, 0.62, -0.72], matMob('vul-rabo', '#2e2822', (px) => {
+      for (let i = 0; i < 5; i++) px(1 + i * 3, 0, 1, 16, '#50443a');
+    }), [0.35, 0, 0]);
+    // Gola de penas brancas + pescoco pelado rosa.
+    cxMob(g, [0.5, 0.3, 0.5], [0, 0.96, 0.34], matMob('vul-gola', '#f8fafc', (px) => {
+      for (let i = 0; i < 14; i++) px((i * 6) % 16, (i * 9) % 16, 2, 3, '#e2e8f0');
+    }));
+    cxMob(g, [0.2, 0.3, 0.2], [0, 1.18, 0.4], corMob('#e89aa8'), [0.3, 0, 0]);
+    const cara = matMob('vul-cara', '#eda4b2', (px) => {
+      olhosPx(px, '#7c2d12', 5, 2, 12);
+      px(1, 3, 5, 2, '#c97a8a'); px(10, 3, 5, 2, '#c97a8a'); // pele enrugada
+      px(6, 12, 4, 2, '#c97a8a');
+    });
+    cxFaces(g, [0.32, 0.34, 0.36], [0, 1.42, 0.48], { frente: cara, lado: matMob('vul-cab-l', '#eda4b2', (px) => { px(11, 5, 2, 2, '#ffffff'); px(12, 5, 1, 2, '#7c2d12'); }), topo: matMob('vul-cab-t', '#e89aa8') });
+    // Bico curvo de carniceiro.
+    cxMob(g, [0.16, 0.14, 0.26], [0, 1.38, 0.76], corMob('#d6cfc2'), [0.25, 0, 0]);
+    cxMob(g, [0.13, 0.2, 0.14], [0, 1.28, 0.88], corMob('#a89e8c'), [0.7, 0, 0]);
+    for (const sx of [-1, 1]) {
+      pernaMob(g, legs, [0.11, 0.38, 0.11], [sx * 0.14, 0.38, 0.06], matMob('vul-perna', '#a89e8c', (px) => { px(0, 5, 16, 1, '#8a7f6c'); px(0, 10, 16, 1, '#8a7f6c'); }));
+      for (let i = 0; i < 3; i++)
+        cxMob(g, [0.06, 0.05, 0.2], [sx * 0.14 + (i - 1) * 0.08, 0.025, 0.18], corMob('#57534e'), [0, (i - 1) * 0.45, 0]); // garra
+    }
+  }
+
+  else if (kind === 'termite') {
+    // Cupim: cabeca com mandibula, antenas, abdomen grande listrado.
+    const cara = matMob('ter-cara', '#8a5a2b', (px) => {
+      olhosPx(px, '#2e1a08', 5, 2, 12);
+      px(5, 12, 6, 2, '#5b3a1a');
+    });
+    cxFaces(g, [0.4, 0.36, 0.4], [0, 0.48, 0.52], { frente: cara, lado: matMob('ter-cab-l', '#8a5a2b', (px) => { px(11, 5, 2, 2, '#ffffff'); px(12, 5, 1, 2, '#2e1a08'); }), topo: matMob('ter-cab-t', '#96652f') });
+    for (const sx of [-1, 1]) {
+      // Mandibula curva.
+      cxMob(g, [0.08, 0.08, 0.26], [sx * 0.16, 0.4, 0.8], corMob('#4a2c10'), [0, sx * -0.45, 0]);
+      cxMob(g, [0.06, 0.06, 0.18], [sx * 0.08, 0.4, 0.94], corMob('#3b2410'), [0, sx * 0.5, 0]);
+      // Antena com cotovelo e bolinha na ponta.
+      cxMob(g, [0.045, 0.34, 0.045], [sx * 0.13, 0.82, 0.58], corMob('#5b3a1a'), [0.45, 0, sx * -0.35]);
+      cxMob(g, [0.04, 0.26, 0.04], [sx * 0.26, 1.0, 0.72], corMob('#5b3a1a'), [0.9, 0, sx * -0.7]);
+      cxMob(g, [0.09, 0.09, 0.09], [sx * 0.36, 1.06, 0.86], corMob('#d97706'));
+    }
+    // Torax.
+    cxFaces(g, [0.42, 0.38, 0.44], [0, 0.44, 0.12], { frente: matMob('ter-torax', '#a97c42'), lado: matMob('ter-torax-l', '#96652f', (px) => { px(0, 6, 16, 2, '#7c5226'); }) });
+    // Abdomen grande em segmentos listrados, afunilando.
+    const abd = (chave: string) => matMob(chave, '#e8cc9e', (px) => {
+      px(0, 0, 3, 16, '#b97f2c'); px(13, 0, 3, 16, '#b97f2c'); px(0, 13, 16, 3, '#d9b47c');
+    });
+    cxMob(g, [0.52, 0.48, 0.4], [0, 0.46, -0.3], abd('ter-abd1'));
+    cxMob(g, [0.56, 0.52, 0.38], [0, 0.46, -0.66], abd('ter-abd2'));
+    cxMob(g, [0.46, 0.42, 0.34], [0, 0.44, -0.98], abd('ter-abd3'));
+    cxMob(g, [0.32, 0.3, 0.26], [0, 0.42, -1.24], abd('ter-abd4'));
+    // 6 perninhas segmentadas.
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const lz = 0.3 - i * 0.26;
+      const p = pernaMob(g, legs, [0.07, 0.3, 0.07], [sx * 0.24, 0.3, lz], corMob('#7c5226'));
+      p.rotation.z = sx * 0.65;
+      cxMob(g, [0.34, 0.06, 0.06], [sx * 0.44, 0.08, lz - 0.03], corMob('#8a5a2b'), [0, sx * (0.4 - i * 0.35), sx * 0.2]);
+    }
+  }
+
+  else if (kind === 'redDragon') {
+    // Dragao vermelho: corpo longo, pescoco erguido, asas de membrana.
+    const escama = (chave: string, base: string) => matMob(chave, base, (px) => {
+      for (let r = 0; r < 4; r++) for (let i = 0; i < 4; i++)
+        px(i * 4 + (r % 2) * 2, r * 4 + 3, 3, 1, '#991b1b');
+    });
+    cxFaces(g, [0.68, 0.64, 1.5], [0, 0.78, -0.14], { frente: escama('dra-corpo', '#c22e2e'), lado: escama('dra-corpo-l', '#c22e2e'), topo: escama('dra-topo', '#d13a3a') });
+    // Barriga de placas creme.
+    for (const pz of [0.44, 0.14, -0.16, -0.46, -0.74])
+      cxMob(g, [0.48, 0.14, 0.24], [0, 0.44, pz], matMob('dra-barriga', '#f3dfae', (px) => px(0, 13, 16, 3, '#d9c48a')));
+    // Pescoco erguido em dois segmentos.
+    cxMob(g, [0.44, 0.6, 0.48], [0, 1.14, 0.66], escama('dra-pescoco', '#c22e2e'), [-0.7, 0, 0]);
+    cxMob(g, [0.38, 0.46, 0.42], [0, 1.42, 0.96], escama('dra-pescoco2', '#cb3434'), [-0.45, 0, 0]);
+    for (const [py, pz] of [[1.34, 0.42], [1.62, 0.66], [1.86, 0.84]] as [number, number][])
+      cxMob(g, [0.1, 0.24, 0.1], [0, py, pz], corMob('#7f1d1d'), [0.5, 0, 0]); // espinho do pescoco
+    // Cabeca longa com focinho, chifres e dentes.
+    const cara = matMob('dra-cara', '#cb3434', (px) => {
+      px(1, 3, 5, 2, '#7f1d1d'); px(10, 3, 5, 2, '#7f1d1d');
+      olhosPx(px, '#b45309', 5, 2, 12);
+    });
+    cxFaces(g, [0.48, 0.44, 0.54], [0, 1.68, 1.18], { frente: cara, lado: escama('dra-cab-l', '#c22e2e'), topo: escama('dra-cab-t', '#d13a3a') });
+    cxMob(g, [0.38, 0.26, 0.46], [0, 1.6, 1.58], matMob('dra-focinho', '#b92b2b', (px) => {
+      px(3, 3, 3, 3, '#7f1d1d'); px(10, 3, 3, 3, '#7f1d1d'); // narina
+    }));
+    cxMob(g, [0.34, 0.13, 0.42], [0, 1.44, 1.56], corMob('#a32424'), [0.18, 0, 0]); // queixo
+    for (let i = 0; i < 4; i++) {
+      cxMob(g, [0.055, 0.15, 0.05], [-0.14 + i * 0.09, 1.46, 1.76], corMob('#ffffff'));
+      cxMob(g, [0.05, 0.11, 0.045], [-0.1 + i * 0.07, 1.54, 1.74], corMob('#fef3c7'));
+    }
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.09, 0.5, 0.09], [sx * 0.18, 2.04, 1.0], corMob('#f3e5c0'), [-0.65, 0, sx * -0.25]); // chifre
+      cxMob(g, [0.2, 0.26, 0.05], [sx * 0.32, 1.76, 0.98], corMob('#e0655a'), [0, sx * 0.5, sx * 0.4]); // orelha/barbatana
+    }
+    // Asas: braco osseo + membrana em paineis.
+    for (const sx of [-1, 1]) {
+      const asa = new THREE.Group();
+      asa.position.set(sx * 0.34, 1.12, 0.24);
+      const membrana = matMob('dra-membrana', '#e0655a', (px) => {
+        for (let i = 0; i < 5; i++) px(i * 3, 0, 1, 16, '#b92b2b');
+        px(0, 13, 16, 3, '#c22e2e');
+      });
+      cxMob(asa, [1.2, 0.05, 0.95], [sx * 0.64, 0.26, -0.38], membrana, [0, sx * -0.22, sx * 0.3]);
+      cxMob(asa, [1.0, 0.045, 0.8], [sx * 1.38, 0.5, -0.72], membrana, [0, sx * -0.35, sx * 0.42]);
+      cxMob(asa, [1.5, 0.09, 0.11], [sx * 0.72, 0.42, 0.02], corMob('#991b1b'), [0, sx * -0.18, sx * 0.34]); // braco
+      cxMob(asa, [0.09, 0.3, 0.09], [sx * 1.42, 0.72, -0.2], corMob('#f3e5c0'), [0, 0, sx * -0.5]); // garra da asa
+      g.add(asa);
+      asas.push(asa.children[0] as THREE.Mesh);
+    }
+    // Espinhos nas costas.
+    for (const pz of [0.4, 0.06, -0.28, -0.6])
+      cxMob(g, [0.12, 0.3, 0.12], [0, 1.2, pz], corMob('#7f1d1d'), [0.45, 0, 0]);
+    for (const [lx, lz] of [[-0.26, 0.42], [0.26, 0.42], [-0.26, -0.68], [0.26, -0.68]] as [number, number][]) {
+      cxMob(g, [0.26, 0.34, 0.3], [lx, 0.56, lz], escama('dra-coxa', '#b92b2b')); // coxa
+      pernaMob(g, legs, [0.19, 0.44, 0.21], [lx, 0.44, lz], escama('dra-perna', '#a32424'));
+      for (let i = 0; i < 3; i++)
+        cxMob(g, [0.06, 0.07, 0.18], [lx + (i - 1) * 0.08, 0.035, lz + 0.18], corMob('#f3e5c0'), [0.4, 0, 0]);
+    }
+    // Rabo longo afunilando com ponta em espada.
+    cxMob(g, [0.42, 0.4, 0.7], [0, 0.72, -1.2], escama('dra-rabo', '#b92b2b'), [0.12, 0, 0]);
+    cxMob(g, [0.3, 0.28, 0.66], [0, 0.66, -1.82], escama('dra-rabo2', '#a32424'), [0.18, 0, 0]);
+    cxMob(g, [0.18, 0.18, 0.56], [0, 0.62, -2.38], corMob('#991b1b'), [0.22, 0, 0]);
+    cxMob(g, [0.34, 0.3, 0.08], [0, 0.72, -2.72], corMob('#7f1d1d'), [0.3, 0, Math.PI / 4]);
+  }
+
+  else if (kind === 'alpaca') {
+    // Alpaca da referencia do Gilberto (vc315): branca e fofa, pescoco
+    // comprido, cara clara caprichada, manta grande azul/vermelho/amarelo
+    // pendurada nas laterais e coleira vermelha. Sem cara marrom, sem
+    // topete achatado, sem la quadriculada.
+    const la = (chave: string, base = '#fbf3e2') => matMob(chave, base, (px) => {
+      // Fios de la suaves (nada de xadrez): tufinhos claros e sombra leve.
+      for (const [x, y] of [[1,2],[6,1],[11,3],[3,7],[9,6],[13,9],[2,12],[8,11],[12,14],[5,14]] as [number,number][]) {
+        px(x, y, 3, 2, '#fffdf6'); px(x, y + 2, 3, 1, '#f0e2c8');
+      }
+    });
+    // Corpo fofo em camadas: tronco, barriga baixa e laterais de la.
+    cxFaces(g, [0.62, 0.58, 1.0], [0, 0.74, -0.06], { frente: la('alp2-corpo'), lado: la('alp2-corpo-l'), topo: la('alp2-topo') });
+    cxMob(g, [0.66, 0.34, 0.9], [0, 0.56, -0.06], la('alp2-barriga', '#efe0c6'));
+    for (const sx of [-1, 1]) cxMob(g, [0.14, 0.44, 0.78], [sx * 0.35, 0.72, -0.08], la('alp2-lateral', '#fff6e6'));
+    // Costas de la aparecendo na frente e atras da manta.
+    cxMob(g, [0.56, 0.2, 0.3], [0, 1.06, 0.3], la('alp2-ombro', '#fffaf0'));
+    cxMob(g, [0.56, 0.22, 0.3], [0, 1.05, -0.44], la('alp2-garupa', '#fffaf0'));
+    // Manta tecida: topo + paineis grandes pendurados dos dois lados,
+    // azul com borda vermelha, losangos amarelo/laranja e franjinha.
+    const mantaDesenho = (px: PxMob) => {
+      px(0, 0, 16, 2, '#dc2626'); px(0, 13, 16, 1, '#dc2626');
+      px(0, 2, 16, 1, '#facc15'); px(0, 12, 16, 1, '#facc15');
+      for (let i = 0; i < 4; i++) {
+        const x = 1 + i * 4;
+        px(x + 1, 4, 2, 1, '#facc15'); px(x, 5, 4, 2, '#f97316'); px(x + 1, 7, 2, 1, '#facc15');
+        px(x + 1, 9, 2, 2, '#ffffff');
+      }
+      for (let i = 0; i < 8; i++) px(i * 2, 14, 1, 2, i % 2 ? '#facc15' : '#dc2626'); // franja
+    };
+    const manta = matMob('alp2-manta', '#1e40af', mantaDesenho);
+    cxMob(g, [0.74, 0.09, 0.68], [0, 1.12, -0.1], manta);
+    for (const sx of [-1, 1])
+      cxFaces(g, [0.07, 0.46, 0.66], [sx * 0.4, 0.88, -0.1], { frente: manta, lado: manta });
+    // Pescoco comprido de la + peitinho fofo na frente.
+    cxMob(g, [0.34, 0.8, 0.36], [0, 1.14, 0.42], la('alp2-pescoco'), [-0.1, 0, 0]);
+    cxMob(g, [0.3, 0.62, 0.14], [0, 1.12, 0.62], la('alp2-peito', '#fffaf0'), [-0.1, 0, 0]);
+    // Coleira vermelha com desenhos amarelos, logo abaixo da cabeca.
+    cxMob(g, [0.44, 0.14, 0.46], [0, 1.44, 0.47],
+      matMob('alp2-coleira', '#dc2626', (px) => {
+        px(0, 0, 16, 2, '#991b1b'); px(0, 14, 16, 2, '#991b1b');
+        for (let i = 0; i < 4; i++) { px(1 + i * 4, 5, 2, 6, '#facc15'); px(2 + i * 4, 7, 1, 2, '#ffffff'); }
+      }), [-0.1, 0, 0]);
+    // Cabeca clara e comprida, cara caprichada.
+    const cara = matMob('alp2-cara', '#f8efdc', (px) => {
+      for (const ex of [2, 11]) { px(ex, 5, 3, 4, '#2b1a0c'); px(ex, 5, 1, 1, '#ffffff'); }
+      px(1, 4, 4, 1, '#d9bd8f'); px(11, 4, 4, 1, '#d9bd8f'); // cilio suave
+      px(0, 10, 3, 3, '#f6c6c6'); px(13, 10, 3, 3, '#f6c6c6'); // bochecha
+      px(6, 13, 4, 2, '#e8cc9e');
+    });
+    // Lateral SEM olho (vc316): os 2 olhos ficam so na frente; com olho
+    // na lateral, de lado/3-4 apareciam 3 olhos (reclamacao do Gilberto).
+    const ladoCab = matMob('alp3-cab-l', '#f3e5cb', (px) => {
+      px(2, 3, 3, 2, '#fffaf0'); px(8, 2, 3, 2, '#fffaf0'); px(12, 3, 3, 2, '#fffaf0');
+      px(12, 10, 3, 3, '#f6c6c6'); // bochecha
+    });
+    cxFaces(g, [0.38, 0.46, 0.46], [0, 1.7, 0.52], { frente: cara, lado: ladoCab, topo: la('alp2-cab-t', '#fffaf0') });
+    // Focinho claro saliente, narinas e boquinha.
+    cxFaces(g, [0.27, 0.22, 0.24], [0, 1.58, 0.82], {
+      frente: matMob('alp2-focinho', '#efdcba', (px) => {
+        px(4, 5, 2, 3, '#8a5a2b'); px(10, 5, 2, 3, '#8a5a2b');
+        px(6, 11, 4, 1, '#8a5a2b'); px(7, 12, 2, 2, '#8a5a2b');
+      }),
+      lado: matMob('alp2-focinho-l', '#e8d2ab'),
+    });
+    // Topetinho fofo (pequeno, nao prancha) + orelhas altas de alpaca.
+    cxMob(g, [0.3, 0.15, 0.34], [0, 1.98, 0.48], la('alp2-topete', '#fffaf0'));
+    cxMob(g, [0.24, 0.13, 0.26], [0, 2.07, 0.48], la('alp2-topete2', '#ffffff'));
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.1, 0.36, 0.08], [sx * 0.21, 2.03, 0.46], la('alp2-orelha', '#f8efdc'), [0, 0, sx * 0.22]);
+      cxMob(g, [0.05, 0.26, 0.04], [sx * 0.23, 2.03, 0.51], corMob('#f2a7b8'), [0, 0, sx * 0.22]);
+    }
+    // Pernas: coxa de la, canela clara e casco marrom.
+    for (const [lx, lz] of [[-0.19, 0.3], [0.19, 0.3], [-0.19, -0.42], [0.19, -0.42]] as [number, number][]) {
+      cxMob(g, [0.22, 0.32, 0.24], [lx, 0.5, lz], la('alp2-coxa', '#fff6e6'));
+      pernaMob(g, legs, [0.14, 0.44, 0.15], [lx, 0.44, lz],
+        matMob('alp2-perna', '#e6cf9f', (px) => { px(0, 11, 16, 2, '#c9a86a'); px(0, 13, 16, 3, '#6b4a2a'); }));
+    }
+    cxMob(g, [0.26, 0.26, 0.2], [0, 0.94, -0.64], la('alp2-rabo', '#fffaf0')); // rabinho fofo
+  }
+  else if (kind === 'pigmanBodyguard') {
+    // Guarda porco de armadura dourada, capacete com crista, machado.
+    const ouro = (chave: string, base = '#e8a820') => matMob(chave, base, (px) => {
+      px(0, 0, 16, 2, '#f6c453'); px(0, 14, 16, 2, '#b45309');
+      px(1, 4, 2, 8, '#f6c453'); px(13, 4, 2, 8, '#b45309');
+    });
+    const cara = matMob('pig-cara', '#e8a0a8', (px) => {
+      px(1, 4, 5, 2, '#7c2d12'); px(10, 4, 5, 2, '#7c2d12'); // sobrancelha
+      olhosPx(px, '#7c2d12', 6, 2, 12);
+      px(0, 0, 16, 2, '#d98a94');
+    });
+    cxFaces(g, [0.5, 0.52, 0.5], [0, 1.66, 0], { frente: cara, lado: matMob('pig-cab-l', '#e8a0a8', (px) => { px(11, 6, 2, 2, '#ffffff'); px(12, 6, 1, 2, '#7c2d12'); }), topo: matMob('pig-cab-t', '#e8a0a8') });
+    // Focinho com narinas + presas pra cima.
+    cxMob(g, [0.3, 0.22, 0.16], [0, 1.56, 0.3], matMob('pig-focinho', '#d98a94', (px) => {
+      px(3, 5, 3, 5, '#a34a58'); px(10, 5, 3, 5, '#a34a58');
+    }));
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.07, 0.22, 0.07], [sx * 0.19, 1.46, 0.3], corMob('#fff7ed'), [0, 0, sx * -0.15]); // presa
+      cxMob(g, [0.16, 0.2, 0.06], [sx * 0.3, 1.86, 0], corMob('#e8a0a8'), [0, 0, sx * 0.4]); // orelha
+    }
+    // Capacete dourado com crista vermelha.
+    cxMob(g, [0.58, 0.2, 0.58], [0, 1.98, 0], ouro('pig-capacete'));
+    cxMob(g, [0.56, 0.14, 0.1], [0, 1.86, 0.26], ouro('pig-aba'));
+    cxMob(g, [0.1, 0.34, 0.56], [0, 2.22, 0], matMob('pig-crista', '#c22e2e', (px) => {
+      for (let i = 0; i < 5; i++) px(i * 3, 0, 2, 16, '#991b1b');
+    }));
+    // Peitoral dourado com selo, cinto e saia de placas.
+    const peito = matMob('pig-peito', '#e8a820', (px) => {
+      px(0, 0, 16, 2, '#f6c453'); px(7, 2, 2, 8, '#b45309');
+      px(5, 4, 6, 5, '#f6c453'); px(7, 5, 2, 3, '#c22e2e'); // selo vermelho
+      px(0, 12, 16, 2, '#5b3a1a'); px(6, 12, 4, 2, '#f6c453');
+    });
+    cxFaces(g, [0.64, 0.72, 0.46], [0, 1.06, 0], { frente: peito, lado: ouro('pig-peito-l') });
+    for (let i = 0; i < 5; i++)
+      cxMob(g, [0.13, 0.3, 0.05], [-0.26 + i * 0.13, 0.62, 0.24], ouro('pig-placa', i % 2 ? '#d97706' : '#e8a820'), [0.15, 0, 0]);
+    for (const sx of [-1, 1]) {
+      // Ombreira em camadas + braco musculoso com bracelete.
+      cxMob(g, [0.34, 0.2, 0.4], [sx * 0.46, 1.42, 0], ouro('pig-ombreira', '#f0b93e'));
+      cxMob(g, [0.3, 0.16, 0.36], [sx * 0.48, 1.28, 0], ouro('pig-ombreira2', '#d97706'));
+      cxMob(g, [0.2, 0.62, 0.22], [sx * 0.48, 0.92, 0.02], matMob('pig-braco', '#e8a0a8', (px) => { px(0, 10, 16, 4, '#e8a820'); }), [0, 0, sx * 0.1]);
+      cxMob(g, [0.19, 0.18, 0.19], [sx * 0.52, 0.58, 0.04], corMob('#e8a0a8'));
+      pernaMob(g, legs, [0.21, 0.56, 0.23], [sx * 0.16, 0.56, 0], matMob('pig-perna', '#8a5a3a', (px) => { px(0, 11, 16, 5, '#3f2a18'); px(0, 0, 16, 3, '#e8a820'); }));
+    }
+    // Machado de ouro grande na mao direita.
+    cxMob(g, [0.08, 1.15, 0.08], [0.58, 0.85, 0.16], corMob('#7c5226'), [0, 0, 0.1]);
+    cxMob(g, [0.4, 0.52, 0.08], [0.78, 1.32, 0.16], ouro('pig-machado', '#f0b93e'));
+    cxMob(g, [0.26, 0.4, 0.06], [0.78, 1.32, 0.21], matMob('pig-machado2', '#fde68a'));
+    cxMob(g, [0.12, 0.16, 0.1], [0.58, 1.5, 0.16], corMob('#b45309'));
+  }
+
+  else if (kind === 'shade') {
+    // Sombra flutuante: capuz, olhos roxos, manto rasgado em camadas.
+    const manto = (chave: string, base: string) => matMob(chave, base, (px) => {
+      for (let i = 0; i < 12; i++) px((i * 6) % 16, (i * 9) % 16, 2, 4, '#241f33');
+    });
+    const cara = matMob('sha-cara', '#100d1a', (px) => {
+      px(2, 6, 4, 3, '#c084fc'); px(10, 6, 4, 3, '#c084fc');
+      px(3, 7, 2, 1, '#f3e8ff'); px(11, 7, 2, 1, '#f3e8ff');
+      px(6, 12, 4, 1, '#7e22ce');
+    });
+    cxFaces(g, [0.46, 0.5, 0.46], [0, 1.62, 0], { frente: cara, lado: manto('sha-cab-l', '#1e1a2e'), topo: manto('sha-cab-t', '#241f33') });
+    // Capuz com borda roxa.
+    cxMob(g, [0.58, 0.16, 0.58], [0, 1.94, -0.02], manto('sha-capuz', '#2e2750'));
+    cxMob(g, [0.6, 0.08, 0.6], [0, 1.85, -0.02], corMob('#7e22ce'));
+    for (const sx of [-1, 1]) cxMob(g, [0.09, 0.56, 0.54], [sx * 0.28, 1.62, -0.03], manto('sha-capuz-l', '#2a2347'));
+    cxMob(g, [0.58, 0.66, 0.09], [0, 1.58, -0.29], manto('sha-capuz-t', '#241f33'));
+    cxMob(g, [0.3, 0.36, 0.3], [0, 2.14, -0.14], manto('sha-ponta', '#2e2750'), [-0.55, 0, 0]);
+    // Corpo do manto afunilando, peito com gema roxa.
+    const peito = matMob('sha-peito', '#2a2347', (px) => {
+      px(7, 2, 2, 12, '#4c1d95');
+      px(6, 4, 4, 4, '#a855f7'); px(7, 5, 2, 2, '#e9d5ff');
+      px(0, 0, 16, 2, '#7e22ce');
+    });
+    cxFaces(g, [0.56, 0.72, 0.44], [0, 1.06, 0], { frente: peito, lado: manto('sha-corpo-l', '#241f33') });
+    cxMob(g, [0.48, 0.4, 0.38], [0, 0.58, 0], manto('sha-baixo', '#1e1a2e'));
+    // Barra rasgada: pontas em alturas diferentes.
+    for (let i = 0; i < 6; i++) {
+      const h = 0.34 + (i % 3) * 0.14;
+      cxMob(g, [0.13, h, 0.1], [-0.27 + i * 0.11, 0.42 - h / 2 + 0.18, 0.1], manto('sha-rasgo', i % 2 ? '#2e2750' : '#1e1a2e'), [0, 0, (i - 2.5) * 0.1]);
+      cxMob(g, [0.13, h * 0.85, 0.1], [-0.27 + i * 0.11, 0.42 - h * 0.42 + 0.18, -0.14], manto('sha-rasgo2', '#241f33'), [0, 0, (2.5 - i) * 0.1]);
+    }
+    // Bracos longos de manga larga com garra palida.
+    for (const sx of [-1, 1]) {
+      cxMob(g, [0.18, 0.78, 0.2], [sx * 0.4, 1.0, 0.06], manto('sha-manga', '#241f33'), [0.2, 0, sx * 0.3]);
+      cxMob(g, [0.24, 0.24, 0.26], [sx * 0.52, 0.62, 0.14], manto('sha-punho', '#2e2750'), [0.2, 0, sx * 0.3]);
+      for (let i = 0; i < 3; i++)
+        cxMob(g, [0.045, 0.26, 0.045], [sx * 0.56 + (i - 1) * 0.07, 0.42, 0.2], corMob('#d8cdea'), [0.45, 0, (i - 1) * 0.2]);
+    }
+    // Fumacinhas roxas flutuando.
+    for (const [wx, wy, wz] of [[-0.5, 0.5, 0.2], [0.54, 0.72, -0.1], [-0.44, 1.3, -0.24], [0.48, 1.5, 0.24]] as [number, number, number][])
+      cxMob(g, [0.13, 0.13, 0.13], [wx, wy, wz], brilhoMob('#7e22ce'), [0.5, 0.5, 0]);
+  }
+
+  const externo = new THREE.Group();
+  g.scale.setScalar(ANIMAL_TAMANHO[kind].escala);
+  externo.add(g);
+  return { group: externo, legs, asas };
+}
+
 export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: string; woolRare?: boolean }) {
   if (kind === 'guardaChuvaBrejo') return createGuardaChuvaBrejoModel();
+  if (MOBS18_KINDS.includes(kind)) return createMob18Model(kind);
   const v = ANIMAL_VISUAL[kind];
   const group = new THREE.Group();
   const desenho = PADRAO_TERRESTRE[kind] ?? { padrao: 'pelagem' as PadraoAnimal };
@@ -2666,14 +3575,19 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
     group.add(tail);
   }
 
-  // Olhinhos fofinhos com brilho + bochecha rosada em todos.
+  // Olhinhos fofinhos com brilho + bochecha rosada (os 18 mobs tem
+  // cara propria no detalhe deles, sem bochecha/barriga generica).
+  const MOBS18 = ['iceologer','moobloom','glare','rascal','tuffGolem','crab','penguin','barnacle','greatHunger','wildfire','meerkat','ostrich','vulture','termite','redDragon','alpaca','pigmanBodyguard','shade'];
+  const ehMob18 = MOBS18.includes(kind);
   const faceZ = v.headPos[2] + v.headSize[2] / 2 + 0.01;
   const eyeX = Math.min(0.13, v.headSize[0] * 0.32);
-  for (const sx of [-1, 1]) olhoFofinho(group, v.headPos[0] + sx * eyeX, v.headPos[1] + 0.05, faceZ, 0.085);
-  bochechas(group, v.headSize[0] * 0.42, v.headPos[1] - 0.07, faceZ, 0.075);
+  if (!ehMob18) {
+    for (const sx of [-1, 1]) olhoFofinho(group, v.headPos[0] + sx * eyeX, v.headPos[1] + 0.05, faceZ, 0.085);
+    bochechas(group, v.headSize[0] * 0.42, v.headPos[1] - 0.07, faceZ, 0.075);
+  }
 
   // Barriguinha/peitinho mais claro (menos na ovelha, que é lã fofa).
-  if (!v.wool && kind !== 'galinha' && kind !== 'pato') {
+  if (!v.wool && !ehMob18 && kind !== 'galinha' && kind !== 'pato') {
     caixaBonita(group, [v.body[0] * 0.72, v.body[1] * 0.55, v.body[2] * 0.8], '#fff7ed', [0, bodyY - v.body[1] * 0.18, 0.02]);
   }
 
@@ -2918,6 +3832,433 @@ export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: strin
     caixaBonita(group, [0.32, 0.28, 0.04], '#ffffff', [0, v.headPos[1] - 0.02, faceZ - 0.005]);
     for (const sx of [-0.1, 0.1]) caixaBonita(group, [0.07, 0.07, 0.03], '#facc15', [sx, v.headPos[1] + 0.04, faceZ + 0.01]);
     for (const sx of [-1, 1]) caixaBonita(group, [0.03, 0.2, 0.3], '#334155', [sx * (v.body[0] / 2 + 0.01), bodyY + 0.05, -0.05]);
+  }
+
+
+  // ===== Detalhe dos 18 mobs que a Mojang nao botou: cada um com a
+  // cara do conceito de votacao, desenhado por nos (caixinhas).
+  if (kind === 'iceologer') {
+    // Manto azul com gola de pele branca, faixa, nariz de illager,
+    // sobrancelha brava e CRISTAL DE GELO flutuando sobre a cabeca.
+    caixaBonita(group, [0.58, 0.34, 0.44], '#f8fafc', [0, 1.28, 0]);
+    caixaBonita(group, [0.56, 0.16, 0.42], '#0ea5e9', [0, 0.78, 0]);
+    caixaBonita(group, [0.14, 0.3, 0.12], '#8a947f', [0, v.headPos[1] - 0.16, faceZ + 0.05]);
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.16, 0.05, 0.04], '#292524', [sx * 0.11, v.headPos[1] + 0.14, faceZ], [0, 0, sx * -0.45]);
+      caixaBonita(group, [0.13, 0.72, 0.13], '#1e40af', [sx * 0.36, 0.98, 0], [0, 0, sx * 0.18]);
+      caixaBonita(group, [0.12, 0.14, 0.12], '#a8b0a0', [sx * 0.43, 0.6, 0]);
+    }
+    caixaBonita(group, [0.2, 0.34, 0.2], '#7dd3fc', [0, topoCabeca + 0.42, 0], [0.6, 0.6, 0]);
+    caixaBonita(group, [0.12, 0.22, 0.12], '#e0f2fe', [0.16, topoCabeca + 0.3, 0.05], [0.4, 0, 0.5]);
+    caixaBonita(group, [0.12, 0.22, 0.12], '#bae6fd', [-0.16, topoCabeca + 0.3, -0.05], [0, 0.4, -0.5]);
+  } else if (kind === 'moobloom') {
+    // Flores amarelas (botao-de-ouro) nas costas, cabeca e rabo.
+    const flor = (x: number, y: number, z: number) => {
+      caixaBonita(group, [0.05, 0.16, 0.05], '#15803d', [x, y, z]);
+      caixaBonita(group, [0.16, 0.08, 0.16], '#fde047', [x, y + 0.12, z]);
+      caixaBonita(group, [0.08, 0.06, 0.08], '#f59e0b', [x, y + 0.17, z]);
+    };
+    void flor;
+    for (const sx of [-1, 1]) caixaBonita(group, [0.03, 0.26, 0.32], '#b45309', [sx * (v.body[0] / 2 + 0.01), bodyY + 0.05, -0.14]);
+    caixaBonita(group, [0.28, 0.15, 0.28], '#f9a8d4', [0, bodyY - v.body[1] / 2 - 0.02, -0.22]);
+  } else if (kind === 'glare') {
+    // Folhas espetadas, olhao verde-claro e bracinhos de galho.
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      caixaBonita(group, [0.16, 0.3, 0.05], i % 2 ? '#4d7c0f' : '#65a30d',
+        [Math.cos(a) * 0.26, topoCabeca + 0.08, v.headPos[2] + Math.sin(a) * 0.2], [Math.sin(a) * 0.6, 0, Math.cos(a) * -0.6]);
+    }
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.34, 0.07, 0.07], '#365314', [sx * 0.42, 0.5, 0.05], [0, 0, sx * 0.5]);
+    }
+    caixaBonita(group, [0.18, 0.06, 0.04], '#1a2e05', [0, v.headPos[1] - 0.16, faceZ]);
+  } else if (kind === 'rascal') {
+    // Capuz marrom pontudo, narizao, mochila com item brilhando.
+    caixaBonita(group, [0.5, 0.34, 0.5], '#78350f', [0, topoCabeca - 0.02, v.headPos[2] - 0.03]);
+    caixaBonita(group, [0.3, 0.34, 0.3], '#92400e', [0, topoCabeca + 0.24, v.headPos[2] - 0.08], [-0.35, 0, 0]);
+    caixaBonita(group, [0.13, 0.24, 0.16], '#b98a5e', [0, v.headPos[1] - 0.1, faceZ + 0.06]);
+    caixaBonita(group, [0.4, 0.5, 0.2], '#365314', [0, 0.82, -0.3]);
+    caixaBonita(group, [0.14, 0.2, 0.14], '#facc15', [0.1, 1.14, -0.32], [0.4, 0.4, 0]);
+    for (const sx of [-1, 1]) caixaBonita(group, [0.11, 0.55, 0.11], '#57534e', [sx * 0.3, 0.78, 0], [0, 0, sx * 0.15]);
+    caixaBonita(group, [0.46, 0.12, 0.38], '#292524', [0, 0.56, 0]);
+  } else if (kind === 'tuffGolem') {
+    // Placas de tufo, musgo, olho de pedra e bracos segurando flor.
+    caixaBonita(group, [0.58, 0.18, 0.48], '#57534e', [0, 1.06, 0]);
+    caixaBonita(group, [0.4, 0.14, 0.06], '#4d7c0f', [-0.08, 0.86, 0.23]);
+    caixaBonita(group, [0.3, 0.12, 0.06], '#65a30d', [0.14, topoCabeca + 0.02, v.headPos[2] + 0.1]);
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.09, 0.11, 0.04], '#facc15', [sx * 0.11, v.headPos[1] + 0.05, faceZ]);
+      caixaBonita(group, [0.13, 0.5, 0.13], '#78716c', [sx * 0.34, 0.72, 0.14], [0.7, 0, sx * 0.1]);
+    }
+    caixaBonita(group, [0.05, 0.3, 0.05], '#15803d', [0, 0.62, 0.42]);
+    caixaBonita(group, [0.2, 0.12, 0.2], '#ec4899', [0, 0.82, 0.42]);
+    caixaBonita(group, [0.1, 0.08, 0.1], '#fde047', [0, 0.9, 0.42]);
+  } else if (kind === 'crab') {
+    // Garra gigante de um lado, garra menor do outro, olhos no talo.
+    caixaBonita(group, [0.46, 0.52, 0.52], '#2563eb', [0.64, 0.5, 0.42], [0, -0.4, 0]);
+    caixaBonita(group, [0.3, 0.2, 0.42], '#1d4ed8', [0.72, 0.68, 0.55], [0.5, -0.4, 0]);
+    caixaBonita(group, [0.26, 0.26, 0.34], '#3b82f6', [-0.55, 0.36, 0.38], [0, 0.4, 0]);
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.06, 0.26, 0.06], '#1e40af', [sx * 0.14, 0.72, 0.36]);
+      caixaBonita(group, [0.12, 0.12, 0.12], '#1c1917', [sx * 0.14, 0.88, 0.36]);
+      for (let i = 0; i < 3; i++)
+        caixaBonita(group, [0.42, 0.07, 0.07], '#1e40af', [sx * 0.52, 0.2, 0.22 - i * 0.24], [0, sx * (0.5 - i * 0.35), sx * 0.35]);
+    }
+    caixaBonita(group, [0.6, 0.1, 0.5], '#60a5fa', [0, 0.62, -0.02]);
+  } else if (kind === 'penguin') {
+    // Barriga branca, crista amarela espetada, nadadeiras.
+    caixaBonita(group, [0.32, 0.48, 0.05], '#ffffff', [0, bodyY - 0.02, v.body[2] / 2 + 0.01]);
+    caixaBonita(group, [0.26, 0.2, 0.04], '#ffffff', [0, v.headPos[1] - 0.05, faceZ - 0.005]);
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.05, 0.24, 0.05], '#facc15', [sx * 0.16, topoCabeca + 0.06, v.headPos[2]], [0, 0, sx * 0.7]);
+      caixaBonita(group, [0.06, 0.42, 0.2], '#0f172a', [sx * (v.body[0] / 2 + 0.04), bodyY, 0], [0, 0, sx * 0.25]);
+    }
+  } else if (kind === 'barnacle') {
+    // Bocarra aberta com dentes, tentaculos e olho no topo.
+    caixaBonita(group, [0.56, 0.3, 0.08], '#450a0a', [0, v.headPos[1] - 0.08, faceZ]);
+    for (let i = 0; i < 5; i++) {
+      caixaBonita(group, [0.07, 0.16, 0.05], '#ffffff', [-0.2 + i * 0.1, v.headPos[1] + 0.02, faceZ + 0.03]);
+      caixaBonita(group, [0.07, 0.13, 0.05], '#ffffff', [-0.16 + i * 0.09, v.headPos[1] - 0.2, faceZ + 0.03]);
+    }
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.1, 0.12, 0.1], '#facc15', [sx * 0.18, topoCabeca + 0.06, v.headPos[2] + 0.08]);
+      for (let i = 0; i < 3; i++)
+        caixaBonita(group, [0.09, 0.09, 0.55], '#0f766e', [sx * (0.3 + i * 0.12), 0.24, 0.55 - i * 0.1], [0.3, sx * (0.3 + i * 0.25), 0]);
+    }
+    caixaBonita(group, [0.5, 0.14, 0.7], '#2dd4bf', [0, bodyY + 0.32, -0.05]);
+  } else if (kind === 'greatHunger') {
+    // Bocarra gigante que abre, dentes, olhos vermelhos, garras.
+    caixaBonita(group, [0.6, 0.34, 0.1], '#450a0a', [0, v.headPos[1] - 0.1, faceZ]);
+    for (let i = 0; i < 6; i++) {
+      caixaBonita(group, [0.07, 0.2, 0.06], '#ffffff', [-0.25 + i * 0.1, v.headPos[1] + 0.03, faceZ + 0.04]);
+      caixaBonita(group, [0.07, 0.16, 0.06], '#fef3c7', [-0.2 + i * 0.09, v.headPos[1] - 0.24, faceZ + 0.04]);
+    }
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.1, 0.1, 0.05], '#ef4444', [sx * 0.17, v.headPos[1] + 0.2, faceZ]);
+      for (let i = 0; i < 3; i++)
+        caixaBonita(group, [0.05, 0.16, 0.05], '#ffffff', [sx * 0.3 + (i - 1) * 0.08, 0.1, v.body[2] / 2 - 0.02], [0.6, 0, 0]);
+      caixaBonita(group, [0.08, 0.3, 0.08], '#18181b', [sx * 0.2, topoCabeca + 0.12, v.headPos[2] - 0.1], [0, 0, sx * -0.4]);
+    }
+    caixaBonita(group, [0.4, 0.16, 0.9], '#52525b', [0, bodyY + 0.36, -0.08]);
+  } else if (kind === 'wildfire') {
+    // Placas-escudo douradas em volta, nucleo de fogo, olhos bravos.
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      caixaBonita(group, [0.42, 0.62, 0.08], i % 2 ? '#d97706' : '#f59e0b',
+        [Math.cos(a) * 0.52, 0.95, Math.sin(a) * 0.52], [0, -a + Math.PI / 2, 0]);
+    }
+    caixaBonita(group, [0.34, 0.4, 0.34], '#f97316', [0, 0.62, 0], [0.5, 0.5, 0]);
+    caixaBonita(group, [0.2, 0.26, 0.2], '#fde047', [0, 0.6, 0], [0.4, 0, 0.4]);
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.09, 0.5, 0.09], '#f59e0b', [sx * 0.36, 1.0, 0], [0, 0, sx * 0.3]);
+    }
+  } else if (kind === 'meerkat') {
+    // Mascara escura nos olhos, barriga clara, rabo com ponta preta.
+    caixaBonita(group, [0.28, 0.14, 0.04], '#451a03', [0, v.headPos[1] + 0.05, faceZ - 0.005]);
+    caixaBonita(group, [0.24, 0.36, 0.04], '#fff7ed', [0, bodyY, v.body[2] / 2 + 0.01]);
+    caixaBonita(group, [0.14, 0.12, 0.16], '#b98a5e', [0, v.headPos[1] - 0.08, faceZ + 0.04]);
+    caixaBonita(group, [0.09, 0.3, 0.09], '#1c1917', [0, bodyY - 0.1, -v.body[2] / 2 - 0.48], [0.5, 0, 0]);
+    for (const sx of [-1, 1]) caixaBonita(group, [0.09, 0.34, 0.09], '#d9a066', [sx * 0.24, 0.68, 0.08], [0.4, 0, sx * 0.2]);
+  } else if (kind === 'ostrich') {
+    // Pescoco comprido, asas de pena, rabo fofo branco.
+    caixaBonita(group, [0.2, 0.95, 0.22], '#d9a066', [0, 1.32, 0.4], [-0.18, 0, 0]);
+    caixaBonita(group, [0.5, 0.3, 0.3], '#f8fafc', [0, bodyY + 0.34, -0.34]);
+    for (const sx of [-1, 1]) caixaBonita(group, [0.07, 0.44, 0.7], '#292524', [sx * (v.body[0] / 2 + 0.05), bodyY + 0.05, -0.05], [0, 0, sx * 0.15]);
+    caixaBonita(group, [0.2, 0.08, 0.24], '#fbbf24', [0, v.headPos[1] - 0.04, faceZ + 0.06]);
+  } else if (kind === 'vulture') {
+    // Gola de penas brancas, bico curvo, asas enormes abertas.
+    caixaBonita(group, [0.44, 0.24, 0.44], '#f8fafc', [0, 0.74, 0.3]);
+    caixaBonita(group, [0.14, 0.22, 0.2], '#d6d3d1', [0, v.headPos[1] - 0.1, faceZ + 0.06], [0.5, 0, 0]);
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.85, 0.07, 0.5], '#1c1917', [sx * 0.72, bodyY + 0.28, -0.05], [0, 0, sx * 0.22]);
+      caixaBonita(group, [0.5, 0.06, 0.36], '#44403c', [sx * 1.05, bodyY + 0.42, -0.08], [0, 0, sx * 0.35]);
+    }
+  } else if (kind === 'termite') {
+    // Abdomen listrado grande, antenas e mandibula.
+    caixaBonita(group, [0.48, 0.42, 0.55], '#e7c39a', [0, 0.42, -0.42]);
+    for (const lz of [-0.24, -0.42, -0.6]) caixaBonita(group, [0.5, 0.44, 0.07], '#92400e', [0, 0.42, lz]);
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.04, 0.3, 0.04], '#451a03', [sx * 0.1, 0.72, 0.58], [0.5, 0, sx * -0.4]);
+      caixaBonita(group, [0.06, 0.06, 0.2], '#451a03', [sx * 0.13, 0.34, faceZ + 0.06], [0, sx * 0.4, 0]);
+      for (let i = 0; i < 3; i++)
+        caixaBonita(group, [0.34, 0.06, 0.06], '#78350f', [sx * 0.36, 0.18, 0.3 - i * 0.28], [0, sx * (0.4 - i * 0.3), sx * 0.3]);
+    }
+  } else if (kind === 'redDragon') {
+    // Asas vermelhas grandes, barriga clara, espinhos, focinho com dentes.
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [1.35, 0.07, 0.95], '#991b1b', [sx * 1.0, bodyY + 0.48, -0.18], [0, sx * -0.2, sx * 0.16]);
+      caixaBonita(group, [0.9, 0.06, 0.7], '#dc2626', [sx * 1.45, bodyY + 0.62, -0.32], [0, sx * -0.25, sx * 0.28]);
+      caixaBonita(group, [0.09, 0.34, 0.09], '#fef3c7', [sx * 0.18, topoCabeca + 0.18, v.headPos[2] - 0.12], [-0.5, 0, sx * -0.25]);
+    }
+    caixaBonita(group, [0.44, 0.5, 1.25], '#fef3c7', [0, bodyY - 0.16, 0.02]);
+    for (const pz of [0.5, 0.15, -0.2, -0.55, -0.9])
+      caixaBonita(group, [0.12, 0.26, 0.12], '#7f1d1d', [0, bodyY + 0.44, pz], [0.4, 0, 0]);
+    caixaBonita(group, [0.4, 0.24, 0.34], '#b91c1c', [0, v.headPos[1] - 0.14, faceZ + 0.1]);
+    for (let i = 0; i < 4; i++) caixaBonita(group, [0.06, 0.14, 0.05], '#ffffff', [-0.15 + i * 0.1, v.headPos[1] - 0.3, faceZ + 0.24]);
+    caixaBonita(group, [0.3, 0.3, 0.9], '#b91c1c', [0, bodyY, -v.body[2] / 2 - 0.45]);
+    caixaBonita(group, [0.36, 0.08, 0.3], '#991b1b', [0, bodyY + 0.12, -v.body[2] / 2 - 0.95]);
+  } else if (kind === 'alpaca') {
+    // Pescoco de la, topete fofo, focinho claro.
+    caixaBonita(group, [0.34, 0.85, 0.36], '#f5f0e6', [0, 1.05, 0.4], [-0.15, 0, 0]);
+    caixaBonita(group, [0.44, 0.26, 0.46], '#ffffff', [0, topoCabeca + 0.06, v.headPos[2]]);
+    caixaBonita(group, [0.24, 0.2, 0.2], '#e7c39a', [0, v.headPos[1] - 0.12, faceZ + 0.04]);
+    for (const [fx, fz] of [[-0.16, 0.2], [0.16, 0.2], [-0.16, -0.24], [0.16, -0.24], [0, -0.02]] as [number, number][])
+      caixaBonita(group, [0.32, 0.26, 0.32], '#ffffff', [fx, bodyY + v.body[1] / 2 + 0.12, fz]);
+  } else if (kind === 'pigmanBodyguard') {
+    // Armadura dourada com ombreira, capacete, machado de ouro.
+    caixaBonita(group, [0.68, 0.5, 0.5], '#f59e0b', [0, 1.18, 0]);
+    caixaBonita(group, [0.56, 0.24, 0.56], '#d97706', [0, topoCabeca + 0.04, v.headPos[2]]);
+    caixaBonita(group, [0.2, 0.3, 0.08], '#b45309', [0, topoCabeca + 0.28, v.headPos[2]]);
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.26, 0.22, 0.3], '#fbbf24', [sx * 0.42, 1.36, 0]);
+      caixaBonita(group, [0.15, 0.7, 0.15], '#f4a8b8', [sx * 0.44, 0.98, 0], [0, 0, sx * 0.12]);
+      caixaBonita(group, [0.07, 0.12, 0.04], '#ffffff', [sx * 0.07, v.headPos[1] - 0.2, faceZ + 0.12]);
+    }
+    caixaBonita(group, [0.07, 0.85, 0.07], '#78350f', [0.52, 0.85, 0.12], [0, 0, 0.15]);
+    caixaBonita(group, [0.34, 0.4, 0.07], '#facc15', [0.66, 1.18, 0.12]);
+    caixaBonita(group, [0.64, 0.16, 0.46], '#292524', [0, 0.78, 0]);
+  } else if (kind === 'shade') {
+    // Manto rasgado flutuante, olhos roxos brilhantes, garras.
+    for (let i = 0; i < 5; i++)
+      caixaBonita(group, [0.14, 0.5 - (i % 2) * 0.18, 0.1], '#27272a', [-0.24 + i * 0.12, 0.42, 0], [0, 0, (i - 2) * 0.12]);
+    caixaBonita(group, [0.52, 0.3, 0.48], '#09090b', [0, topoCabeca - 0.02, v.headPos[2] - 0.02]);
+    for (const sx of [-1, 1]) {
+      const olho = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.04),
+        new THREE.MeshBasicMaterial({ color: '#c084fc' }));
+      olho.position.set(sx * 0.12, v.headPos[1] + 0.04, faceZ);
+      group.add(olho);
+      caixaBonita(group, [0.13, 0.8, 0.13], '#18181b', [sx * 0.38, 1.05, 0.05], [0.25, 0, sx * 0.35]);
+      for (let i = 0; i < 3; i++)
+        caixaBonita(group, [0.045, 0.24, 0.045], '#e9d5ff', [sx * 0.52 + (i - 1) * 0.07, 0.62, 0.16], [0.4, 0, 0]);
+    }
+    caixaBonita(group, [0.2, 0.08, 0.04], '#3b0764', [0, v.headPos[1] - 0.18, faceZ]);
+  }
+
+  // ===== Design v2 dos 18 (24/12, "tao feios arruma"): detalhe
+  // caprichado por cima, cara fiel ao conceito, cor viva.
+  const olhoVivo = (x: number, y: number, z: number, cor = '#1c1917', tam = 0.1) => {
+    caixaBonita(group, [tam, tam * 1.25, 0.035], '#ffffff', [x, y, z]);
+    caixaBonita(group, [tam * 0.58, tam * 0.78, 0.04], cor, [x, y - tam * 0.04, z + 0.006]);
+    caixaBonita(group, [tam * 0.24, tam * 0.24, 0.045], '#ffffff', [x + tam * 0.15, y + tam * 0.2, z + 0.01]);
+  };
+  if (kind === 'iceologer') {
+    // Capuz de pele em volta da cara, manto com faixa branca e gema.
+    caixaBonita(group, [0.54, 0.16, 0.52], '#f8fafc', [0, topoCabeca + 0.03, v.headPos[2] - 0.02]);
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.1, 0.44, 0.46], '#e2e8f0', [sx * 0.26, v.headPos[1], v.headPos[2] - 0.02]);
+      olhoVivo(sx * 0.12, v.headPos[1] + 0.07, faceZ, '#0369a1', 0.1);
+    }
+    caixaBonita(group, [0.16, 0.78, 0.05], '#f8fafc', [0, 1.0, 0.21]);
+    caixaBonita(group, [0.14, 0.14, 0.06], '#38bdf8', [0, 1.24, 0.23], [0, 0, 0.78]);
+    caixaBonita(group, [0.6, 0.14, 0.44], '#172554', [0, 0.52, 0]);
+    caixaBonita(group, [0.16, 0.1, 0.05], '#facc15', [0, 0.52, 0.23]);
+  } else if (kind === 'moobloom') {
+    // Cara de vaca fofa, orelha rosa, flores grandes de 5 petalas.
+    for (const sx of [-1, 1]) {
+      olhoVivo(sx * 0.14, v.headPos[1] + 0.08, faceZ, '#451a03', 0.11);
+      caixaBonita(group, [0.18, 0.08, 0.1], '#f9a8d4', [sx * 0.32, v.headPos[1] + 0.14, v.headPos[2]], [0, 0, sx * 0.4]);
+      caixaBonita(group, [0.05, 0.05, 0.03], '#be185d', [sx * 0.08, v.headPos[1] - 0.04, faceZ + 0.16]);
+      caixaBonita(group, [0.03, 0.3, 0.36], '#d97706', [sx * (v.body[0] / 2 + 0.015), bodyY + 0.06, 0.18]);
+    }
+    const florGrande = (x: number, y: number, z: number) => {
+      caixaBonita(group, [0.05, 0.2, 0.05], '#16a34a', [x, y, z]);
+      for (const [px, pz] of [[0.11, 0], [-0.11, 0], [0, 0.11], [0, -0.11]] as [number, number][])
+        caixaBonita(group, [0.13, 0.07, 0.13], '#fef08a', [x + px, y + 0.15, z + pz]);
+      caixaBonita(group, [0.1, 0.09, 0.1], '#f59e0b', [x, y + 0.18, z]);
+    };
+    florGrande(0.05, bodyY + 0.36, 0.3); florGrande(-0.2, bodyY + 0.36, -0.28);
+    florGrande(0.18, topoCabeca + 0.04, v.headPos[2] - 0.08);
+    caixaBonita(group, [0.1, 0.2, 0.1], '#d97706', [0, bodyY - 0.05, -v.body[2] / 2 - 0.46]);
+  } else if (kind === 'glare') {
+    // Arbusto fofo: folha clara, olhao brilhando, florzinha.
+    for (const sx of [-1, 1]) olhoVivo(sx * 0.14, v.headPos[1] + 0.05, faceZ, '#365314', 0.15);
+    caixaBonita(group, [0.14, 0.05, 0.04], '#1a2e05', [0, v.headPos[1] - 0.14, faceZ + 0.01]);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      caixaBonita(group, [0.2, 0.36, 0.06], i % 2 ? '#84cc16' : '#65a30d',
+        [Math.cos(a) * 0.3, topoCabeca + 0.14, v.headPos[2] + Math.sin(a) * 0.24], [Math.sin(a) * 0.55, 0, Math.cos(a) * -0.55]);
+    }
+    caixaBonita(group, [0.36, 0.3, 0.05], '#a3e635', [0, 0.42, 0.3]);
+    caixaBonita(group, [0.12, 0.1, 0.12], '#f9a8d4', [0.24, topoCabeca + 0.2, 0.18]);
+    caixaBonita(group, [0.12, 0.1, 0.12], '#fde047', [-0.26, topoCabeca + 0.16, 0.1]);
+  } else if (kind === 'rascal') {
+    // Cara aberta no capuz, orelhao, mochila com tesouro, botinha.
+    caixaBonita(group, [0.36, 0.36, 0.04], '#e7c39a', [0, v.headPos[1] - 0.02, faceZ - 0.01]);
+    for (const sx of [-1, 1]) {
+      olhoVivo(sx * 0.11, v.headPos[1] + 0.08, faceZ + 0.02, '#292524', 0.1);
+      caixaBonita(group, [0.16, 0.2, 0.06], '#d9b48c', [sx * 0.3, v.headPos[1] + 0.02, v.headPos[2]], [0, 0, sx * 0.3]);
+      caixaBonita(group, [0.14, 0.1, 0.2], '#451a03', [sx * 0.12, 0.05, 0.08]);
+    }
+    caixaBonita(group, [0.12, 0.06, 0.04], '#92400e', [0, v.headPos[1] - 0.2, faceZ + 0.08]);
+    caixaBonita(group, [0.42, 0.16, 0.24], '#84cc16', [0, 1.06, -0.3]);
+    caixaBonita(group, [0.16, 0.22, 0.16], '#38bdf8', [-0.12, 1.2, -0.32], [0.4, 0.4, 0]);
+    caixaBonita(group, [0.3, 0.34, 0.05], '#a8a29e', [0, 0.8, 0.2]);
+    caixaBonita(group, [0.12, 0.12, 0.05], '#facc15', [0, 0.56, 0.21]);
+  } else if (kind === 'tuffGolem') {
+    // Estatua clara com musgo, cara de pedra fofa, flor na mao.
+    caixaBonita(group, [0.38, 0.34, 0.04], '#d6d0c4', [0, v.headPos[1], faceZ - 0.01]);
+    for (const sx of [-1, 1]) {
+      olhoVivo(sx * 0.11, v.headPos[1] + 0.06, faceZ + 0.02, '#57534e', 0.1);
+      caixaBonita(group, [0.12, 0.2, 0.12], '#78716c', [sx * 0.3, topoCabeca + 0.06, v.headPos[2]]);
+    }
+    caixaBonita(group, [0.14, 0.05, 0.04], '#57534e', [0, v.headPos[1] - 0.13, faceZ + 0.02]);
+    caixaBonita(group, [0.5, 0.14, 0.06], '#65a30d', [0, 1.0, 0.24]);
+    caixaBonita(group, [0.34, 0.3, 0.05], '#b8b0a0', [0, 0.72, 0.23]);
+    caixaBonita(group, [0.14, 0.14, 0.05], '#facc15', [0, 0.72, 0.27], [0, 0, 0.78]);
+    caixaBonita(group, [0.62, 0.16, 0.5], '#78716c', [0, 0.34, 0]);
+  } else if (kind === 'crab') {
+    // Garra gigante erguida com pinca aberta, casco brilhante.
+    caixaBonita(group, [0.5, 0.14, 0.56], '#93c5fd', [0, 0.66, -0.02]);
+    caixaBonita(group, [0.44, 0.5, 0.2], '#3b82f6', [0.78, 0.78, 0.5], [0, -0.35, -0.2]);
+    caixaBonita(group, [0.36, 0.18, 0.18], '#60a5fa', [0.92, 1.08, 0.56], [0, -0.35, 0.55]);
+    caixaBonita(group, [0.3, 0.16, 0.16], '#2563eb', [0.66, 1.06, 0.44], [0, -0.35, -0.5]);
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.13, 0.13, 0.05], '#ffffff', [sx * 0.14, 0.9, 0.43]);
+      caixaBonita(group, [0.07, 0.07, 0.04], '#1c1917', [sx * 0.14, 0.9, 0.46]);
+    }
+    caixaBonita(group, [0.24, 0.06, 0.04], '#172554', [0, 0.38, 0.48]);
+    for (const sx of [-1, 1]) caixaBonita(group, [0.1, 0.08, 0.04], '#f9a8d4', [sx * 0.24, 0.42, 0.47]);
+  } else if (kind === 'penguin') {
+    // Crista amarela espetada, bochecha laranja, pezinho.
+    for (const sx of [-1, 1]) {
+      olhoVivo(sx * 0.1, v.headPos[1] + 0.06, faceZ, '#1c1917', 0.09);
+      caixaBonita(group, [0.06, 0.3, 0.06], '#fde047', [sx * 0.2, topoCabeca + 0.12, v.headPos[2]], [0, 0, sx * 0.85]);
+      caixaBonita(group, [0.05, 0.22, 0.05], '#facc15', [sx * 0.13, topoCabeca + 0.14, v.headPos[2] + 0.04], [0, 0, sx * 0.45]);
+      caixaBonita(group, [0.1, 0.08, 0.04], '#fb923c', [sx * 0.15, v.headPos[1] - 0.06, faceZ]);
+      caixaBonita(group, [0.16, 0.06, 0.24], '#f59e0b', [sx * 0.12, 0.03, 0.14]);
+    }
+    caixaBonita(group, [0.16, 0.1, 0.18], '#ef4444', [0, v.headPos[1] - 0.08, faceZ + 0.06]);
+  } else if (kind === 'barnacle') {
+    // Lingua rosa, conchinhas nas costas, tentaculo com ventosa.
+    caixaBonita(group, [0.3, 0.08, 0.2], '#f472b6', [0, v.headPos[1] - 0.22, faceZ + 0.08], [0.35, 0, 0]);
+    for (const [cx, cz] of [[-0.2, 0.1], [0.16, -0.12], [-0.05, -0.36], [0.24, 0.24]] as [number, number][]) {
+      caixaBonita(group, [0.18, 0.14, 0.18], '#f8fafc', [cx, bodyY + 0.36, cz]);
+      caixaBonita(group, [0.1, 0.08, 0.1], '#f9a8d4', [cx, bodyY + 0.45, cz]);
+    }
+    for (const sx of [-1, 1]) {
+      olhoVivo(sx * 0.19, topoCabeca + 0.1, v.headPos[2] + 0.16, '#7c2d12', 0.11);
+      caixaBonita(group, [0.12, 0.12, 0.12], '#5eead4', [sx * 0.52, 0.18, 0.72]);
+      caixaBonita(group, [0.1, 0.1, 0.1], '#5eead4', [sx * 0.66, 0.3, 0.5]);
+    }
+  } else if (kind === 'greatHunger') {
+    // Fera de caverna: espinho nas costas, lingua, garra branca.
+    caixaBonita(group, [0.34, 0.08, 0.22], '#b91c1c', [0, v.headPos[1] - 0.28, faceZ + 0.08], [0.3, 0, 0]);
+    for (const pz of [0.42, 0.1, -0.22, -0.54])
+      caixaBonita(group, [0.14, 0.3, 0.14], '#27272a', [0, bodyY + 0.48, pz], [0.45, 0, 0]);
+    for (const sx of [-1, 1]) {
+      const olho = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.04),
+        new THREE.MeshBasicMaterial({ color: '#ef4444' }));
+      olho.position.set(sx * 0.18, v.headPos[1] + 0.22, faceZ + 0.02);
+      group.add(olho);
+      caixaBonita(group, [0.2, 0.06, 0.04], '#18181b', [sx * 0.18, v.headPos[1] + 0.33, faceZ + 0.01], [0, 0, sx * -0.5]);
+      caixaBonita(group, [0.2, 0.44, 0.2], '#3f3f46', [sx * 0.42, 0.42, 0.42], [0.4, 0, sx * 0.2]);
+    }
+  } else if (kind === 'wildfire') {
+    // Placas douradas grandes na frente, chama na cabeca, nucleo.
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.4, 0.72, 0.09], '#f59e0b', [sx * 0.5, 1.0, 0.34], [0, sx * -0.35, 0]);
+      caixaBonita(group, [0.3, 0.56, 0.05], '#fde68a', [sx * 0.5, 1.0, 0.4], [0, sx * -0.35, 0]);
+      caixaBonita(group, [0.14, 0.14, 0.05], '#ea580c', [sx * 0.5, 1.0, 0.44], [0, sx * -0.35, 0.78]);
+      olhoVivo(sx * 0.11, v.headPos[1] + 0.05, faceZ, '#7c2d12', 0.1);
+    }
+    caixaBonita(group, [0.2, 0.34, 0.2], '#f97316', [0, topoCabeca + 0.16, 0], [0.4, 0.4, 0]);
+    caixaBonita(group, [0.12, 0.24, 0.12], '#fde047', [0.1, topoCabeca + 0.26, 0.05], [0.3, 0, 0.4]);
+    caixaBonita(group, [0.18, 0.06, 0.04], '#7c2d12', [0, v.headPos[1] - 0.13, faceZ + 0.01]);
+  } else if (kind === 'meerkat') {
+    // Suricato em pe vigiando: mascara, orelhinha, patinha na frente.
+    for (const sx of [-1, 1]) {
+      olhoVivo(sx * 0.1, v.headPos[1] + 0.06, faceZ + 0.01, '#292524', 0.1);
+      caixaBonita(group, [0.11, 0.11, 0.05], '#92400e', [sx * 0.19, v.headPos[1] + 0.12, v.headPos[2]]);
+      caixaBonita(group, [0.1, 0.3, 0.1], '#e7c39a', [sx * 0.2, 0.72, 0.16], [0.7, 0, sx * 0.15]);
+      caixaBonita(group, [0.16, 0.06, 0.22], '#92400e', [sx * 0.12, 0.03, 0.12]);
+    }
+    caixaBonita(group, [0.08, 0.06, 0.05], '#451a03', [0, v.headPos[1] - 0.07, faceZ + 0.13]);
+    for (const ly of [0.86, 0.7, 0.54]) caixaBonita(group, [0.38, 0.07, 0.36], '#b97f2c', [0, ly, -0.02]);
+  } else if (kind === 'ostrich') {
+    // Pescoco com anel, penacho, asa com ponta branca, rabão fofo.
+    for (const sx of [-1, 1]) {
+      olhoVivo(sx * 0.09, v.headPos[1] + 0.05, faceZ, '#292524', 0.09);
+      caixaBonita(group, [0.06, 0.36, 0.62], '#f8fafc', [sx * (v.body[0] / 2 + 0.09), bodyY - 0.02, -0.18], [0.3, 0, sx * 0.15]);
+      caixaBonita(group, [0.18, 0.06, 0.26], '#92400e', [sx * 0.13, 0.03, 0.1]);
+    }
+    caixaBonita(group, [0.16, 0.18, 0.16], '#f8fafc', [0, topoCabeca + 0.07, v.headPos[2] - 0.04]);
+    caixaBonita(group, [0.24, 0.1, 0.26], '#e7c39a', [0, 1.28, 0.44]);
+    caixaBonita(group, [0.54, 0.4, 0.34], '#ffffff', [0, bodyY + 0.36, -0.42], [0.3, 0, 0]);
+  } else if (kind === 'vulture') {
+    // Cabeca pelada rosa, gola branca fofa, asa com pena separada.
+    for (const sx of [-1, 1]) {
+      olhoVivo(sx * 0.09, v.headPos[1] + 0.07, faceZ, '#7c2d12', 0.09);
+      for (let i = 0; i < 3; i++)
+        caixaBonita(group, [0.34, 0.06, 0.16], i % 2 ? '#292524' : '#57534e',
+          [sx * (1.18 + i * 0.1), bodyY + 0.5 - i * 0.07, -0.3 + i * 0.22], [0, sx * 0.3, sx * 0.3]);
+    }
+    caixaBonita(group, [0.5, 0.3, 0.5], '#ffffff', [0, 0.78, 0.28]);
+    caixaBonita(group, [0.3, 0.24, 0.3], '#fda4af', [0, v.headPos[1] + 0.1, v.headPos[2]]);
+  } else if (kind === 'termite') {
+    // Abdomen grande listrado, antena com bolinha, olhinho.
+    for (const sx of [-1, 1]) {
+      olhoVivo(sx * 0.11, v.headPos[1] + 0.06, faceZ, '#451a03', 0.1);
+      caixaBonita(group, [0.09, 0.09, 0.09], '#f59e0b', [sx * 0.2, 0.92, 0.68]);
+    }
+    caixaBonita(group, [0.52, 0.46, 0.6], '#f3d9ae', [0, 0.44, -0.48]);
+    for (const lz of [-0.3, -0.48, -0.66]) caixaBonita(group, [0.54, 0.48, 0.08], '#b45309', [0, 0.44, lz]);
+    caixaBonita(group, [0.2, 0.08, 0.05], '#451a03', [0, v.headPos[1] - 0.1, faceZ + 0.02]);
+  } else if (kind === 'redDragon') {
+    // Asa com membrana clara, barriga de placa, chifre e garra.
+    for (const sx of [-1, 1]) {
+      olhoVivo(sx * 0.15, v.headPos[1] + 0.1, faceZ, '#7f1d1d', 0.11);
+      caixaBonita(group, [1.1, 0.05, 0.72], '#fca5a5', [sx * 1.05, bodyY + 0.42, -0.22], [0, sx * -0.2, sx * 0.14]);
+      caixaBonita(group, [0.08, 0.44, 0.08], '#fef3c7', [sx * 0.2, topoCabeca + 0.24, v.headPos[2] - 0.16], [-0.6, 0, sx * -0.3]);
+      for (let i = 0; i < 3; i++)
+        caixaBonita(group, [0.05, 0.16, 0.05], '#ffffff', [sx * 0.28 + (i - 1) * 0.09, 0.08, v.body[2] / 2 - 0.04], [0.6, 0, 0]);
+    }
+    for (const pz of [0.42, 0.12, -0.18, -0.48])
+      caixaBonita(group, [0.46, 0.12, 0.2], '#fde68a', [0, bodyY - 0.34, pz]);
+    caixaBonita(group, [0.16, 0.3, 0.16], '#991b1b', [0, bodyY + 0.3, -v.body[2] / 2 - 0.92], [0.5, 0, 0.78]);
+    for (const sx of [-0.09, 0.09]) caixaBonita(group, [0.06, 0.06, 0.04], '#7f1d1d', [sx, v.headPos[1] - 0.02, faceZ + 0.26]);
+  } else if (kind === 'alpaca') {
+    // Cara marrom fofa, topete de la, orelha comprida.
+    for (const sx of [-1, 1]) {
+      olhoVivo(sx * 0.1, v.headPos[1] + 0.07, faceZ, '#451a03', 0.1);
+      caixaBonita(group, [0.09, 0.26, 0.07], '#c98d54', [sx * 0.16, topoCabeca + 0.12, v.headPos[2] - 0.04], [0, 0, sx * 0.25]);
+      caixaBonita(group, [0.1, 0.08, 0.04], '#f9a8d4', [sx * 0.14, v.headPos[1] - 0.06, faceZ]);
+    }
+    caixaBonita(group, [0.48, 0.3, 0.5], '#fff7ed', [0, topoCabeca + 0.1, v.headPos[2]]);
+    caixaBonita(group, [0.2, 0.14, 0.16], '#f3d9ae', [0, v.headPos[1] - 0.14, faceZ + 0.08]);
+    caixaBonita(group, [0.08, 0.05, 0.04], '#92400e', [0, v.headPos[1] - 0.1, faceZ + 0.17]);
+    for (const [fx, fz] of [[-0.2, 0.28], [0.2, 0.28], [-0.2, -0.3], [0.2, -0.3]] as [number, number][])
+      caixaBonita(group, [0.34, 0.3, 0.34], '#fff7ed', [fx, bodyY + 0.18, fz]);
+  } else if (kind === 'pigmanBodyguard') {
+    // Guarda de ouro: capacete com crista, ombreira, machado grande.
+    for (const sx of [-1, 1]) {
+      olhoVivo(sx * 0.13, v.headPos[1] + 0.08, faceZ, '#7c2d12', 0.1);
+      caixaBonita(group, [0.05, 0.08, 0.04], '#9d2c4a', [sx * 0.06, v.headPos[1] - 0.04, faceZ + 0.16]);
+      caixaBonita(group, [0.3, 0.26, 0.34], '#fde047', [sx * 0.44, 1.42, 0]);
+      caixaBonita(group, [0.18, 0.12, 0.24], '#451a03', [sx * 0.14, 0.06, 0.06]);
+    }
+    caixaBonita(group, [0.6, 0.18, 0.6], '#facc15', [0, topoCabeca + 0.02, v.headPos[2]]);
+    caixaBonita(group, [0.12, 0.36, 0.5], '#dc2626', [0, topoCabeca + 0.28, v.headPos[2]]);
+    caixaBonita(group, [0.4, 0.44, 0.06], '#fde68a', [0, 1.18, 0.27]);
+    caixaBonita(group, [0.16, 0.16, 0.06], '#b45309', [0, 1.18, 0.31], [0, 0, 0.78]);
+    caixaBonita(group, [0.08, 1.0, 0.08], '#92400e', [0.58, 0.9, 0.18], [0, 0, 0.12]);
+    caixaBonita(group, [0.42, 0.5, 0.08], '#fde047', [0.76, 1.3, 0.18]);
+    caixaBonita(group, [0.3, 0.36, 0.06], '#fef9c3', [0.76, 1.3, 0.23]);
+  } else if (kind === 'shade') {
+    // Sombra roxa: capuz com borda, olho brilhando, manto em camada.
+    caixaBonita(group, [0.56, 0.14, 0.52], '#7e22ce', [0, topoCabeca + 0.02, v.headPos[2] - 0.02]);
+    for (const sx of [-1, 1]) {
+      caixaBonita(group, [0.09, 0.5, 0.46], '#4c1d95', [sx * 0.28, v.headPos[1] - 0.04, v.headPos[2] - 0.02]);
+      const olho = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.04),
+        new THREE.MeshBasicMaterial({ color: '#e9d5ff' }));
+      olho.position.set(sx * 0.12, v.headPos[1] + 0.05, faceZ + 0.01);
+      group.add(olho);
+    }
+    caixaBonita(group, [0.22, 0.09, 0.04], '#a855f7', [0, v.headPos[1] - 0.18, faceZ + 0.01]);
+    caixaBonita(group, [0.5, 0.7, 0.06], '#3b3554', [0, 1.05, 0.24]);
+    caixaBonita(group, [0.16, 0.16, 0.05], '#c084fc', [0, 1.24, 0.28], [0, 0, 0.78]);
+    for (let i = 0; i < 5; i++)
+      caixaBonita(group, [0.15, 0.62 - (i % 2) * 0.2, 0.1], i % 2 ? '#4c1d95' : '#312e3f',
+        [-0.26 + i * 0.13, 0.4, 0.06], [0, 0, (i - 2) * 0.14]);
   }
 
   const legs: THREE.Mesh[] = [];

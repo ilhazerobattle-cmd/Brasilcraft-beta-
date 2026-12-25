@@ -47,7 +47,10 @@ export type BiomeId =
   | 'mata-pinheiros'
   | 'ilha-tropical'
   | 'polo-norte'
-  | 'pantanal-brasileiro';
+  | 'pantanal-brasileiro'
+  // Biomas novos 25/12 (pedido do Gilberto).
+  | 'floresta-outono'
+  | 'floresta-tropical-profunda';
 
 // Vulcão do Sertão: bioma vulcânico fixo no sudoeste do mapa.
 // Centro (-170, 150), raio 30, pico em y ~48 com cratera e lago de lava.
@@ -62,6 +65,14 @@ export const POLO_NORTE = { x: 0, z: -1500, raio: 340, y: 19 } as const;
 // floresta alagada, casas de palafita, onca-pintada, boto-cor-
 // de-rosa, jacare-do-pantanal e a cheia nas noites determinadas.
 export const PANTANAL_BRASILEIRO = { x: 1750, z: 1350, raio: 330 } as const;
+// FLORESTA DE OUTONO (25/12): regiao fixa a sudoeste, arvores
+// alaranjadas/vermelhas, folhas caindo e cogumelos. Viajar Rapido leva.
+export const FLORESTA_OUTONO = { x: -1050, z: 850, raio: 300 } as const;
+// FLORESTA TROPICAL PROFUNDA (25/12): regiao fixa a nordeste,
+// cachoeiras, arvores gigantes, cipos e animais exoticos.
+export const FLORESTA_TROPICAL = { x: 1050, z: -950, raio: 320 } as const;
+export const CACHOEIRA_TROPICAL = { x: 1050, z: -985 } as const;
+export const CACHOEIRA_TROPICAL_2 = { x: 1145, z: -875 } as const;
 // Cachoeira do Pantanal (pedido do Gilberto 17/12): paredao de
 // pedra com queda d'agua e, ESCONDIDO atras da cortina de agua,
 // um bau bem raro com o tesouro escondido.
@@ -125,7 +136,7 @@ export interface BiomeInfo {
    *  sem saturacao exagerada (qualidade tipo Minecraft). */
   corCeu: string;
   neblina: number;
-  particula: 'folhas' | 'poeira' | 'neve' | 'vagalumes' | 'cinzas' | 'nenhuma';
+  particula: 'folhas' | 'folhas-outono' | 'poeira' | 'neve' | 'vagalumes' | 'cinzas' | 'nenhuma';
 }
 
 export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
@@ -297,6 +308,22 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
     accent: '#7dd3fc',
     temperatura: -18, climaRotulo: 'Gelado', chanceChuva: 0.7, quedaNoite: 3,
     corCeu: '#d7ecf7', neblina: 0.0042, particula: 'neve',
+  },
+  'floresta-outono': {
+    id: 'floresta-outono',
+    name: 'Floresta de Outono',
+    subtitle: 'Árvores alaranjadas, folhas caindo e cogumelos',
+    accent: '#e8762a',
+    temperatura: 18, climaRotulo: 'Fresco de outono', chanceChuva: 0.9, quedaNoite: 7,
+    corCeu: '#f2ddba', neblina: 0.0038, particula: 'folhas-outono',
+  },
+  'floresta-tropical-profunda': {
+    id: 'floresta-tropical-profunda',
+    name: 'Floresta Tropical Profunda',
+    subtitle: 'Cachoeiras, árvores gigantes, cipós e animais exóticos',
+    accent: '#1e7a34',
+    temperatura: 32, climaRotulo: 'Quente e úmido', chanceChuva: 2.4, quedaNoite: 4,
+    corCeu: '#bfe8cf', neblina: 0.0062, particula: 'folhas',
   },
   'pantanal-brasileiro': {
     id: 'pantanal-brasileiro',
@@ -589,6 +616,9 @@ function getBiomeAtSemCache(x: number, z: number): BiomeId {
   if (Math.hypot(x - POLO_NORTE.x, z - POLO_NORTE.z) < POLO_NORTE.raio) return 'polo-norte';
   // Pantanal Brasileiro: regiao fixa bem longe e rara (so la).
   if (Math.hypot(x - PANTANAL_BRASILEIRO.x, z - PANTANAL_BRASILEIRO.z) < PANTANAL_BRASILEIRO.raio) return 'pantanal-brasileiro';
+  // Biomas novos 25/12: regioes fixas proprias, longe do centro.
+  if (Math.hypot(x - FLORESTA_OUTONO.x, z - FLORESTA_OUTONO.z) < FLORESTA_OUTONO.raio) return 'floresta-outono';
+  if (Math.hypot(x - FLORESTA_TROPICAL.x, z - FLORESTA_TROPICAL.z) < FLORESTA_TROPICAL.raio) return 'floresta-tropical-profunda';
   // Keep main trophy & road landmarks predictable while adding seeded macro variation further out
   const distCore = Math.hypot(x, z);
   const warp = distCore > 145 ? (fbm2D((x + seedOffsetX) * 0.008, (z + seedOffsetZ) * 0.008, 2) - 0.5) * 40 : 0;
@@ -915,6 +945,21 @@ function getTerrainHeightSemCache(x: number, z: number): number {
     // Ilha de areia no mar: sobe da agua com duna baixa no meio.
     const ilha = Math.max(0, macro - 0.5) * 26 + Math.max(0, n1 - 0.45) * 14;
     targetH = Math.max(9, WATER_LEVEL + 0.5 + ilha + (n2 - 0.5) * 1.6);
+  } else if (biome === 'floresta-outono') {
+    // Colinas suaves de outono, sem montanha.
+    targetH = BASE_GROUND_Y + 1 + (n1 - 0.45) * 8 + (n2 - 0.5) * 2.5 + ridgeSignal * 3;
+  } else if (biome === 'floresta-tropical-profunda') {
+    // Morros de mata fechada + rio serpenteante de agua de verdade.
+    targetH = BASE_GROUND_Y + (n1 - 0.4) * 12 + (macro - 0.5) * 6 + ridgeSignal * 8;
+    const canal = Math.abs(fbm2D(sx * 0.006 + 733.1, sz * 0.006 - 411.7, 2) - 0.5);
+    if (canal < 0.016) targetH = Math.min(targetH, WATER_LEVEL - 3);
+    else if (canal < 0.03) targetH = Math.max(WATER_LEVEL + 0.5, Math.min(targetH, WATER_LEVEL + 1.5));
+    // Clareira plana na frente da cachoeira grande (Viajar Rapido pousa aqui).
+    const dClareira = Math.hypot(x - FLORESTA_TROPICAL.x, z - (FLORESTA_TROPICAL.z + 28));
+    if (dClareira < 26) {
+      const t = Math.max(0, (dClareira - 14) / 12);
+      targetH = lerp(BASE_GROUND_Y, targetH, t * t);
+    }
   } else if (biome === 'pantanal-brasileiro') {
     // Planicie alagada: solo umido colado no nivel da agua, lagoas
     // e um rio sinuoso cortando o bioma. No centro, a lagoa das
@@ -959,7 +1004,7 @@ function getTerrainHeightSemCache(x: number, z: number): number {
   return Math.max(7, Math.min(WORLD_HEIGHT - 8, Math.round(lerp(BASE_GROUND_Y, targetH, blend))));
 }
 
-export type TreeKind = 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | 'mangueira' | 'jatoba' | 'umbuzeiro' | 'carvalho_escuro' | 'betula' | 'cerejeira' | 'selva' | 'mangue' | 'pinheiro' | 'pantanal';
+export type TreeKind = 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | 'mangueira' | 'jatoba' | 'umbuzeiro' | 'carvalho_escuro' | 'betula' | 'cerejeira' | 'selva' | 'mangue' | 'pinheiro' | 'pantanal' | 'outono' | 'outono_vermelho' | 'tropical_gigante';
 export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): TreeKind | null {
   // No vulcão não nasce árvore: só pedra vulcânica, cinzas e lava.
   // No deserto tambem nao: so cacto e arbusto seco (oasis tem palmeira fixa).
@@ -1021,6 +1066,8 @@ export function getTreeTypeForBiome(biome: BiomeId, rx: number, rz: number): Tre
   if (biome === 'campo-flores') return r < 0.6 ? 'ipe_yellow' : 'ipe_purple';
   if (biome === 'polo-norte') return 'pinheiro'; // pinheiro raro na beira do gelo
   if (biome === 'pantanal-brasileiro') return r < 0.78 ? 'pantanal' : 'ipe_yellow';
+  if (biome === 'floresta-outono') return r < 0.55 ? 'outono' : r < 0.85 ? 'outono_vermelho' : 'betula';
+  if (biome === 'floresta-tropical-profunda') return r < 0.5 ? 'tropical_gigante' : r < 0.8 ? 'selva' : 'jatoba';
   // Pampa: campo aberto, sem árvores
   return null;
 }
@@ -1277,6 +1324,53 @@ function stampTree(
       }
     }
     setLocal(blocks, cx, cz, tx, baseY + altura + 1, tz, BLOCK_IDS.FOLHA_PINHEIRO, false);
+    return;
+  }
+
+  if (kind === 'outono' || kind === 'outono_vermelho') {
+    // Arvore de outono: tronco marrom, copa redonda laranja ou
+    // vermelha com pitada da outra cor, igual floresta de outono.
+    const altura = 6 + Math.floor(hash2D(tx, tz) * 3);
+    for (let i = 1; i <= altura; i++) setLocal(blocks, cx, cz, tx, baseY + i, tz, BLOCK_IDS.LOG_PAU_BRASIL);
+    setLocal(blocks, cx, cz, tx + 1, baseY + altura - 1, tz, BLOCK_IDS.LOG_PAU_BRASIL, false);
+    const folha = kind === 'outono' ? BLOCK_IDS.FOLHA_OUTONO : BLOCK_IDS.FOLHA_OUTONO_VERMELHA;
+    const outra = kind === 'outono' ? BLOCK_IDS.FOLHA_OUTONO_VERMELHA : BLOCK_IDS.FOLHA_OUTONO;
+    for (let dy = -1; dy <= 3; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        for (let dz = -3; dz <= 3; dz++) {
+          if (Math.hypot(dx, (dy - 1) * 1.3, dz) > 2.5) continue;
+          const mistura = hash2D(tx + dx * 3 + dy, tz + dz * 3) > 0.82;
+          setLocal(blocks, cx, cz, tx + dx, baseY + altura + dy, tz + dz, mistura ? outra : folha, false);
+        }
+      }
+    }
+    return;
+  }
+  if (kind === 'tropical_gigante') {
+    // Arvore gigante da floresta tropical: tronco grosso 2x2 bem
+    // alto, raizes expostas, copa larga no topo e CIPOS pendurados
+    // caindo da copa (bloco leve, nasce na geracao).
+    for (const [ox, oz] of [[2, 0], [-1, 0], [0, 2], [0, -1], [2, 1], [1, 2]] as const) {
+      setLocal(blocks, cx, cz, tx + ox, baseY + 1, tz + oz, BLOCK_IDS.LOG_MANGUE, false);
+    }
+    const altura = 15 + Math.floor(hash2D(tx, tz) * 5);
+    for (let i = 1; i <= altura; i++) {
+      for (const [ox, oz] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+        setLocal(blocks, cx, cz, tx + ox, baseY + i, tz + oz, BLOCK_IDS.LOG_MANGUE);
+      }
+    }
+    const topY = baseY + altura;
+    copa(tx, topY, tz, 4, BLOCK_IDS.FOLHA_SELVA, 2);
+    copa(tx + 1, topY + 1, tz + 1, 3, BLOCK_IDS.FOLHA_SELVA, 1);
+    copa(tx, topY - 5, tz, 2, BLOCK_IDS.FOLHA_MANGUE, 1);
+    // Cipos pendurados nas bordas da copa.
+    for (const [ox, oz] of [[4, 0], [-3, 1], [1, 4], [0, -3], [3, 3], [-2, -2]] as const) {
+      if (hash2D(tx + ox * 7, tz + oz * 7) < 0.25) continue;
+      const queda = 4 + Math.floor(hash2D(tx + ox, tz + oz) * 5);
+      for (let i = 1; i <= queda; i++) {
+        setLocal(blocks, cx, cz, tx + ox, topY - i, tz + oz, BLOCK_IDS.CIPO, false);
+      }
+    }
     return;
   }
 
@@ -2282,6 +2376,14 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
           } else if (biome === 'floresta-escura' || biome === 'selva-bambu') {
             const mancha = fbm2D(wx * 0.06 - 9.3, wz * 0.06 + 23.9, 2);
             block = mancha > 0.66 ? BLOCK_IDS.DIRT : BLOCK_IDS.GRASS;
+          } else if (biome === 'floresta-outono') {
+            // Chao de outono: grama com tapete de folha seca/terra vermelha.
+            const mancha = fbm2D(wx * 0.06 + 51.3, wz * 0.06 - 29.7, 2);
+            block = mancha > 0.68 ? BLOCK_IDS.TERRA_VERMELHA
+              : mancha < 0.36 ? BLOCK_IDS.DIRT : BLOCK_IDS.GRASS;
+          } else if (biome === 'floresta-tropical-profunda') {
+            const mancha = fbm2D(wx * 0.06 - 9.3, wz * 0.06 + 23.9, 2);
+            block = mancha > 0.64 ? BLOCK_IDS.DIRT : BLOCK_IDS.GRASS;
           } else if (biome === 'mata-pinheiros') {
             block = h >= 36 ? BLOCK_IDS.SNOW_PEAK : BLOCK_IDS.GRASS;
           } else {
@@ -2973,6 +3075,8 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         : biome === 'ilha-tropical' ? 0.34
         : biome === 'campo-flores' ? 0.05
         : biome === 'polo-norte' ? 0.03
+        : biome === 'floresta-outono' ? 0.58
+        : biome === 'floresta-tropical-profunda' ? 0.42
         : 0.24;
       const r = hash2D(wx * 13 + 7, wz * 29 - 11);
       if (r > density) continue;
@@ -3151,6 +3255,17 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         if (r < 0.015 && h > WATER_LEVEL + 1) por(BLOCK_IDS.ARBUSTO_SECO); // restinga
       } else if (biome === 'vulcao') {
         if (r < 0.035) por(BLOCK_IDS.BASALT); // pedra vulcanica solta
+      } else if (biome === 'floresta-outono') {
+        // Cogumelos de verdade no chao do outono + arbusto alaranjado.
+        if (r < 0.035) por(BLOCK_IDS.COGUMELO_VERMELHO);
+        else if (r < 0.05) por(BLOCK_IDS.COGUMELO_DOURADO);
+        else if (r < 0.062) por(BLOCK_IDS.COGUMELO_SOMBRIO);
+        else if (r < 0.11) por(BLOCK_IDS.FOLHA_OUTONO);
+      } else if (biome === 'floresta-tropical-profunda') {
+        // Samambaia/arbusto da mata, flor e cogumelo na sombra.
+        if (r < 0.06) por(BLOCK_IDS.LEAVES_GREEN);
+        else if (r < 0.075) por(BLOCK_IDS.FLOR_CAMPO);
+        else if (r < 0.085) por(BLOCK_IDS.COGUMELO_VERMELHO);
       }
     }
   }
@@ -3353,6 +3468,8 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
   stampGrutaGelada(blocks, cx, cz);
   stampPalafitasPantanal(blocks, cx, cz);
   stampCachoeiraPantanal(blocks, cx, cz);
+  stampCachoeiraTropical(blocks, cx, cz, CACHOEIRA_TROPICAL.x, CACHOEIRA_TROPICAL.z, 1);
+  stampCachoeiraTropical(blocks, cx, cz, CACHOEIRA_TROPICAL_2.x, CACHOEIRA_TROPICAL_2.z, 0.7);
 
   return blocks;
 }
@@ -4657,6 +4774,52 @@ function stampCachoeiraPantanal(blocks: Uint16Array, cx: number, cz: number) {
   }
 }
 
+/** Cachoeira da Floresta Tropical Profunda: paredao de pedra
+ *  musgosa com cortina de agua caindo na lagoa (agua parada na
+ *  geracao, sem fisica pesada — leve pro Moto G9). */
+function stampCachoeiraTropical(blocks: Uint16Array, cx: number, cz: number, bx: number, bz: number, escala: number) {
+  const meia = Math.round(13 * escala);
+  const topoBase = Math.round(31 * escala) + 6;
+  if (cx * CHUNK_SIZE > bx + meia + 4 || cx * CHUNK_SIZE + CHUNK_SIZE < bx - meia - 4 ||
+      cz * CHUNK_SIZE > bz + 20 || cz * CHUNK_SIZE + CHUNK_SIZE < bz - 12) return;
+  const S = (x: number, y: number, z: number, id: BlockId) => setLocal(blocks, cx, cz, x, y, z, id);
+  for (let dx = -meia; dx <= meia; dx++) {
+    const topo = topoBase + Math.floor(hash2D(bx + dx, bz) * 3) - (Math.abs(dx) > meia - 4 ? 4 : 0);
+    for (let dz = -5; dz <= 1; dz++) {
+      for (let y = WATER_LEVEL - 3; y <= topo; y++) {
+        const musgo = hash2D(bx + dx * 3 + y, bz + dz) > 0.62;
+        S(bx + dx, y, bz + dz, y === topo ? BLOCK_IDS.GRASS : musgo ? BLOCK_IDS.MUSGO_CAVERNA : BLOCK_IDS.STONE);
+      }
+    }
+    // Cipo pendurado no paredao, do lado da queda.
+    if (Math.abs(dx) > 5 && hash2D(bx + dx * 11, bz) > 0.55) {
+      const queda = 5 + Math.floor(hash2D(bx + dx, bz + 3) * 7);
+      for (let i = 0; i < queda; i++) S(bx + dx, topo - 1 - i, bz + 2, BLOCK_IDS.CIPO);
+    }
+  }
+  // Cortina de agua larga + riozinho no topo + lagoa embaixo.
+  const meiaQueda = Math.max(3, Math.round(5 * escala));
+  for (let dx = -meiaQueda; dx <= meiaQueda; dx++) {
+    for (let y = WATER_LEVEL; y <= topoBase; y++) {
+      S(bx + dx, y, bz + 3, BLOCK_IDS.WATER);
+      if (Math.abs(dx) <= meiaQueda - 2) S(bx + dx, y, bz + 4, BLOCK_IDS.WATER);
+    }
+  }
+  for (let dz = -5; dz <= 3; dz++)
+    for (let dx = -meiaQueda + 1; dx <= meiaQueda - 1; dx++) S(bx + dx, topoBase + 1, bz + dz, BLOCK_IDS.WATER);
+  for (let dx = -meia + 2; dx <= meia - 2; dx++) {
+    for (let dz = 4; dz <= 15; dz++) {
+      const fundo = WATER_LEVEL - 2 - (Math.abs(dx) < 6 && dz < 10 ? 1 : 0);
+      for (let y = fundo; y <= WATER_LEVEL; y++) {
+        S(bx + dx, y, bz + dz, y === fundo ? BLOCK_IDS.SAND : BLOCK_IDS.WATER);
+      }
+    }
+  }
+  for (const [ox, oz] of [[-8, 9], [7, 11], [-4, 13], [10, 7]] as const) {
+    S(bx + Math.round(ox * escala), WATER_LEVEL + 1, bz + oz, BLOCK_IDS.FLOR_PANTANAL);
+  }
+}
+
 /** Iglu do Polo Norte: cupula de neve com tunel de entrada,
  *  lampiao e bau dentro, no plato do centro do bioma. */
 function stampIgluPoloNorte(blocks: Uint16Array, cx: number, cz: number) {
@@ -4832,6 +4995,8 @@ export const TELEPORT_LOCATIONS = [
   { name: 'Deserto Sem Fim', x: -720, z: -380, desc: 'Terra longe: deserto enorme a mais de 800 blocos do centro' },
   { name: 'Chapada Longe', x: 680, z: -520, desc: 'Terra longe: cerrado de chapadas a mais de 800 blocos do centro' },
   { name: 'Polo Norte', x: 0, z: -1486, desc: 'Bioma de gelo bem longe ao norte: iglu, icebergs, mar congelado, urso polar, pinguim, foca, morsa e rena' },
+  { name: 'Floresta de Outono', x: -1050, z: 850, desc: 'Bioma novo: árvores alaranjadas, folhas caindo e cogumelos' },
+  { name: 'Floresta Tropical Profunda', x: 1050, z: -922, desc: 'Bioma novo: cachoeiras, árvores gigantes, cipós e animais exóticos' },
   { name: 'Pantanal Brasileiro', x: 1750, z: 1372, desc: 'Bioma raro bem longe (2.200 blocos): rios, casas de palafita, onça-pintada, boto-cor-de-rosa, jacaré-do-pantanal e cheia à noite' },
 ];
 

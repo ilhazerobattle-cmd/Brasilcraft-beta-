@@ -51,7 +51,13 @@ export type AnimalKind =
   | 'jacarePantanal'
   // Mob misterioso do Pantanal (foto do Gilberto 17/12): parado
   // disfarcado de arvore perto de pontes/baus, cospe lama eletrica.
-  | 'guardaChuvaBrejo';
+  | 'guardaChuvaBrejo'
+  // 18 mobs que a Mojang nao botou (pedido do Gilberto 24/12):
+  // design proprio inspirado no conceito de votacao, sem copiar textura.
+  | 'iceologer' | 'moobloom' | 'glare' | 'rascal' | 'tuffGolem'
+  | 'crab' | 'penguin' | 'barnacle' | 'greatHunger' | 'wildfire'
+  | 'meerkat' | 'ostrich' | 'vulture' | 'termite' | 'redDragon'
+  | 'alpaca' | 'pigmanBodyguard' | 'shade';
 
 export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   porco: 'Porco',
@@ -90,6 +96,14 @@ export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   rena: 'Rena',
   jacarePantanal: 'Jacaré-do-pantanal',
   guardaChuvaBrejo: 'Guarda-Chuva do Brejo',
+  iceologer: 'Iceologer', moobloom: 'Moobloom', glare: 'Glare',
+  rascal: 'Rascal', tuffGolem: 'Tuff Golem', crab: 'Caranguejo (Crab)',
+  penguin: 'Pinguim (Penguin)', barnacle: 'Barnacle',
+  greatHunger: 'The Great Hunger', wildfire: 'Wildfire',
+  meerkat: 'Meerkat (Suricato)', ostrich: 'Ostrich (Avestruz)',
+  vulture: 'Vulture (Urubu)', termite: 'Termite (Cupim)',
+  redDragon: 'Red Dragon (Dragão Vermelho)', alpaca: 'Alpaca',
+  pigmanBodyguard: 'Pigman Bodyguard', shade: 'Shade (Sombra)',
 };
 
 // Cores de lã das ovelhas (pedido do Gilberto): branca, preta, marrom,
@@ -159,6 +173,25 @@ export const ANIMAL_TAMANHO: Record<AnimalKind, { escala: number; raio: number; 
   rena: { escala: 1.05, raio: 0.4, alturaMira: 0.8 }, // altura corpo ~1,30, galhada ate ~1,85 (personagem 1,80)
   jacarePantanal: { escala: 1.1, raio: 0.44, alturaMira: 0.32 }, // altura 0,55 (personagem 1,80)
   guardaChuvaBrejo: { escala: 1.0, raio: 0.55, alturaMira: 1.7 }, // altura mob alto de ~4-6 blocos (boss, nao muda) (personagem 1,80)
+  // 18 mobs Mojang: altura proporcional ao conceito (personagem 1,80)
+  iceologer: { escala: 0.8, raio: 0.34, alturaMira: 1.1 }, // ~1,95 illager alto
+  moobloom: { escala: 1.17, raio: 0.44, alturaMira: 0.8 }, // 1,40 igual vaca
+  glare: { escala: 0.66, raio: 0.3, alturaMira: 0.55 }, // ~0,65 flutuando
+  rascal: { escala: 0.64, raio: 0.28, alturaMira: 0.5 }, // ~0,95 baixinho
+  tuffGolem: { escala: 0.79, raio: 0.34, alturaMira: 0.6 }, // ~1,05 estatua
+  crab: { escala: 0.77, raio: 0.42, alturaMira: 0.3 }, // ~0,55 garra grande
+  penguin: { escala: 0.63, raio: 0.25, alturaMira: 0.45 }, // ~0,90
+  barnacle: { escala: 1.04, raio: 0.5, alturaMira: 0.6 }, // ~1,15 boca tentaculo
+  greatHunger: { escala: 0.95, raio: 0.55, alturaMira: 0.7 }, // ~1,30 bocarra
+  wildfire: { escala: 1.0, raio: 0.4, alturaMira: 1.0 }, // ~1,80 flutuando
+  meerkat: { escala: 0.63, raio: 0.22, alturaMira: 0.4 }, // ~0,70 em pe
+  ostrich: { escala: 0.79, raio: 0.36, alturaMira: 1.1 }, // ~2,10 pescoco alto
+  vulture: { escala: 0.72, raio: 0.34, alturaMira: 0.6 }, // ~1,00
+  termite: { escala: 0.51, raio: 0.26, alturaMira: 0.25 }, // ~0,45
+  redDragon: { escala: 1.06, raio: 0.7, alturaMira: 1.2 }, // ~2,60 com asas
+  alpaca: { escala: 0.83, raio: 0.4, alturaMira: 0.95 }, // ~1,70 pescoco
+  pigmanBodyguard: { escala: 0.85, raio: 0.42, alturaMira: 1.1 }, // ~2,00 guarda
+  shade: { escala: 0.81, raio: 0.36, alturaMira: 1.0 }, // ~1,90 flutuando
 };
 
 export interface AnimalSpawn {
@@ -206,6 +239,15 @@ export const ANIMAL_BEHAVIOR: Record<AnimalKind, { speed: number; radius: number
   rena: { speed: 0.55, radius: 6 },
   jacarePantanal: { speed: 0.32, radius: 3.5 },
   guardaChuvaBrejo: { speed: 0.01, radius: 0.1 }, // paradão disfarçado de árvore
+  iceologer: { speed: 0.5, radius: 6 }, moobloom: { speed: 0.34, radius: 3 },
+  glare: { speed: 0.6, radius: 5 }, rascal: { speed: 0.7, radius: 6 },
+  tuffGolem: { speed: 0.22, radius: 2.4 }, crab: { speed: 0.45, radius: 3 },
+  penguin: { speed: 0.4, radius: 3 }, barnacle: { speed: 0.35, radius: 3.5 },
+  greatHunger: { speed: 0.45, radius: 6 }, wildfire: { speed: 0.5, radius: 6 },
+  meerkat: { speed: 0.65, radius: 4 }, ostrich: { speed: 0.7, radius: 7 },
+  vulture: { speed: 0.6, radius: 8 }, termite: { speed: 0.4, radius: 2.5 },
+  redDragon: { speed: 0.55, radius: 10 }, alpaca: { speed: 0.42, radius: 4 },
+  pigmanBodyguard: { speed: 0.5, radius: 5 }, shade: { speed: 0.55, radius: 7 },
 };
 
 export const ANIMAL_SPAWNS: AnimalSpawn[] = [
@@ -361,6 +403,32 @@ export const ANIMAL_SPAWNS: AnimalSpawn[] = [
   { id: 'pan-gcb-2', kind: 'guardaChuvaBrejo', x: 1763, z: 1344 },
   { id: 'pan-gcb-3', kind: 'guardaChuvaBrejo', x: 1861, z: 1263 },
   { id: 'pan-gcb-4', kind: 'guardaChuvaBrejo', x: 1732, z: 1382 },
+  // --- 18 mobs que a Mojang nao botou (24/12), cada um no seu lugar ---
+  { id: 'moj-ice-1', kind: 'iceologer', x: 10, z: -1496 },
+  { id: 'moj-ice-2', kind: 'iceologer', x: -14, z: -1526 },
+  { id: 'moj-moo-1', kind: 'moobloom', x: 26, z: 22 },
+  { id: 'moj-moo-2', kind: 'moobloom', x: -24, z: -18 },
+  { id: 'moj-gla-1', kind: 'glare', x: -56, z: -66 },
+  { id: 'moj-ras-1', kind: 'rascal', x: 14, z: 124 },
+  { id: 'moj-tuf-1', kind: 'tuffGolem', x: 2, z: 6 },
+  { id: 'moj-cra-1', kind: 'crab', x: 64, z: 6 },
+  { id: 'moj-cra-2', kind: 'crab', x: 74, z: -6 },
+  { id: 'moj-pen-1', kind: 'penguin', x: 12, z: -1486 },
+  { id: 'moj-pen-2', kind: 'penguin', x: -10, z: -1502 },
+  { id: 'moj-bar-1', kind: 'barnacle', x: 82, z: 2 },
+  { id: 'moj-hun-1', kind: 'greatHunger', x: -20, z: 132 },
+  { id: 'moj-wil-1', kind: 'wildfire', x: -112, z: 14 },
+  { id: 'moj-mee-1', kind: 'meerkat', x: 100, z: 84 },
+  { id: 'moj-mee-2', kind: 'meerkat', x: 94, z: 92 },
+  { id: 'moj-ost-1', kind: 'ostrich', x: 90, z: 72 },
+  { id: 'moj-vul-1', kind: 'vulture', x: -104, z: 26 },
+  { id: 'moj-ter-1', kind: 'termite', x: 84, z: 90 },
+  { id: 'moj-ter-2', kind: 'termite', x: 86, z: 88 },
+  { id: 'moj-dra-1', kind: 'redDragon', x: 24, z: 138 },
+  { id: 'moj-alp-1', kind: 'alpaca', x: 18, z: 116 },
+  { id: 'moj-alp-2', kind: 'alpaca', x: -4, z: 108 },
+  { id: 'moj-pig-1', kind: 'pigmanBodyguard', x: -116, z: 30 },
+  { id: 'moj-sha-1', kind: 'shade', x: -84, z: -74 },
 ];
 
 // ============================================================================
@@ -405,6 +473,10 @@ export const ANIMAL_HP: Record<AnimalKind, number> = {
   rena: 18,
   jacarePantanal: 22,
   guardaChuvaBrejo: 60,
+  iceologer: 24, moobloom: 12, glare: 10, rascal: 14, tuffGolem: 30,
+  crab: 10, penguin: 8, barnacle: 28, greatHunger: 36, wildfire: 30,
+  meerkat: 8, ostrich: 16, vulture: 14, termite: 6, redDragon: 80,
+  alpaca: 16, pigmanBodyguard: 40, shade: 26,
 };
 
 export interface AnimalDrop {
@@ -517,6 +589,25 @@ export const ANIMAL_DROPS: Record<AnimalKind, AnimalDrop[]> = {
     { itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 3, chance: 1 },
     { itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 },
   ],
+  // 18 mobs Mojang
+  iceologer: [{ itemId: ITEM_IDS.STRING, min: 0, max: 2, chance: 1 }],
+  moobloom: [{ itemId: ITEM_IDS.BIFE_CRU, min: 1, max: 3, chance: 1 }, { itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 }],
+  glare: [{ itemId: ITEM_IDS.STRING, min: 0, max: 1, chance: 1 }],
+  rascal: [{ itemId: ITEM_IDS.COURO, min: 0, max: 1, chance: 1 }],
+  tuffGolem: [{ itemId: ITEM_IDS.BONE, min: 0, max: 1, chance: 1 }],
+  crab: [{ itemId: ITEM_IDS.RAW_FISH, min: 1, max: 2, chance: 1 }],
+  penguin: [{ itemId: ITEM_IDS.RAW_FISH, min: 0, max: 1, chance: 1 }, { itemId: ITEM_IDS.PENA, min: 1, max: 2, chance: 1 }],
+  barnacle: [{ itemId: ITEM_IDS.RAW_FISH, min: 1, max: 3, chance: 1 }],
+  greatHunger: [{ itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 3, chance: 1 }, { itemId: ITEM_IDS.BONE, min: 0, max: 2, chance: 1 }],
+  wildfire: [{ itemId: ITEM_IDS.BONE, min: 0, max: 2, chance: 1 }],
+  meerkat: [{ itemId: ITEM_IDS.COURO, min: 0, max: 1, chance: 1 }],
+  ostrich: [{ itemId: ITEM_IDS.FRANGO_CRU, min: 1, max: 2, chance: 1 }, { itemId: ITEM_IDS.PENA, min: 1, max: 3, chance: 1 }],
+  vulture: [{ itemId: ITEM_IDS.PENA, min: 1, max: 3, chance: 1 }],
+  termite: [{ itemId: ITEM_IDS.STRING, min: 0, max: 1, chance: 1 }],
+  redDragon: [{ itemId: ITEM_IDS.RAW_MEAT, min: 3, max: 6, chance: 1 }, { itemId: ITEM_IDS.COURO, min: 2, max: 4, chance: 1 }],
+  alpaca: [{ itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 }],
+  pigmanBodyguard: [{ itemId: ITEM_IDS.PORCO_CRU, min: 1, max: 3, chance: 1 }],
+  shade: [{ itemId: ITEM_IDS.STRING, min: 0, max: 2, chance: 1 }],
 };
 
 /** Carne crua -> assada quando o animal morre queimando (fogo/lava/
@@ -559,4 +650,9 @@ export const ANIMAL_ATRACT_FOOD: Partial<Record<AnimalKind, number[]>> = {
   raposa: [ITEM_IDS.RAW_MEAT],
   rena: [ITEM_IDS.CENOURA, ITEM_IDS.TRIGO],
   pinguim: [ITEM_IDS.RAW_FISH],
+  moobloom: [ITEM_IDS.TRIGO, ITEM_IDS.SEMENTE_TRIGO],
+  alpaca: [ITEM_IDS.TRIGO, ITEM_IDS.CENOURA],
+  penguin: [ITEM_IDS.RAW_FISH],
+  meerkat: [ITEM_IDS.CENOURA],
+  ostrich: [ITEM_IDS.SEMENTE_MILHO, ITEM_IDS.MILHO],
 };

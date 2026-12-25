@@ -19,8 +19,8 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121311;
-export const VERSAO_ATUAL_MARCA = 'capivara-render · 24/12';
+export const VERSAO_ATUAL_CODIGO = 2026121317;
+export const VERSAO_ATUAL_MARCA = '2-biomas-hud-minecraft · 25/12';
 
 // Codigo REAL instalado, lido do Android pela ponte. Na quebrar-de-vez
 // a constante ficou 2026121231 com o APK/json em 2026121232: o jogo

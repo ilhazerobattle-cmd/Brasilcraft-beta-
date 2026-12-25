@@ -140,3 +140,23 @@ button {
   /* FPS sai de cima do analogico, vai embaixo da caixa do bioma */
   #fps-visivel { top: 94px; bottom: auto !important; }
 }
+
+/* HUD igual Minecraft (25/12, pedido do Gilberto): hotbar quadrada
+   cinza com borda preta, slot selecionado com moldura branca grossa,
+   barra de XP fina segmentada. Botoes 123/456 de cima nao mudam. */
+.bc-hotbar-mc { box-shadow: inset 0 0 0 2px rgba(255,255,255,0.25), 0 2px 6px rgba(0,0,0,0.55); }
+.bc-slot-mc {
+  background: rgba(139,139,139,0.55);
+  border: 2px solid;
+  border-color: #373737 #ffffff #ffffff #373737;
+  box-shadow: inset 0 0 0 2px rgba(0,0,0,0.35);
+}
+.bc-slot-mc-ativo {
+  border-color: #ffffff;
+  box-shadow: inset 0 0 0 2px #ffffff, 0 0 0 1px rgba(0,0,0,0.6);
+  background: rgba(180,180,180,0.6);
+  z-index: 1;
+}
+.bc-xp-barra {
+  background-image: repeating-linear-gradient(90deg, transparent 0 17px, rgba(0,0,0,0.55) 17px 18px);
+}
