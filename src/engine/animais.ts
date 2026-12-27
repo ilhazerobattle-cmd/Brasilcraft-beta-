@@ -62,7 +62,9 @@ export type AnimalKind =
   // escala tamanho_real_m do catalogo (faunaKit.ts).
   | 'faunaOnca' | 'faunaMicoLeao' | 'faunaAnta' | 'faunaAraraLear'
   | 'faunaGaviaoReal' | 'faunaPreguica' | 'faunaMacacoAranha'
-  | 'faunaTamandua' | 'faunaQueixada' | 'faunaJararacucu';
+  | 'faunaTamandua' | 'faunaQueixada' | 'faunaJararacucu'
+  // TODAS as 450 especies do kit (vc319): especie vai no spawn/instancia.
+  | 'fauna450';
 
 export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   porco: 'Porco',
@@ -113,7 +115,7 @@ export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   faunaAnta: 'Anta (fauna ameaçada)', faunaAraraLear: 'Arara-azul-de-lear',
   faunaGaviaoReal: 'Gavião-real', faunaPreguica: 'Preguiça-de-coleira',
   faunaMacacoAranha: 'Macaco-aranha', faunaTamandua: 'Tamanduá-bandeira (fauna ameaçada)',
-  faunaQueixada: 'Queixada', faunaJararacucu: 'Jararacuçu',
+  faunaQueixada: 'Queixada', faunaJararacucu: 'Jararacuçu', fauna450: 'Fauna ameaçada (450)',
 };
 
 // Cores de lã das ovelhas (pedido do Gilberto): branca, preta, marrom,
@@ -213,6 +215,7 @@ export const ANIMAL_TAMANHO: Record<AnimalKind, { escala: number; raio: number; 
   faunaTamandua: { escala: 1, raio: 0.42, alturaMira: 0.55 },
   faunaQueixada: { escala: 1, raio: 0.34, alturaMira: 0.45 },
   faunaJararacucu: { escala: 1, raio: 0.4, alturaMira: 0.22 },
+  fauna450: { escala: 1, raio: 0.34, alturaMira: 0.4 },
 };
 
 export interface AnimalSpawn {
@@ -220,6 +223,8 @@ export interface AnimalSpawn {
   kind: AnimalKind;
   x: number;
   z: number;
+  /** Habitat do kit fauna450 (pool rotativo por bioma). */
+  faunaHabitat?: string;
 }
 
 /** Velocidade de passeio (blocos/s) e raio de passeio de cada tipo. */
@@ -272,7 +277,7 @@ export const ANIMAL_BEHAVIOR: Record<AnimalKind, { speed: number; radius: number
   faunaAnta: { speed: 0.4, radius: 5 }, faunaAraraLear: { speed: 0.65, radius: 7 },
   faunaGaviaoReal: { speed: 0.6, radius: 7 }, faunaPreguica: { speed: 0.12, radius: 2 },
   faunaMacacoAranha: { speed: 0.55, radius: 5 }, faunaTamandua: { speed: 0.36, radius: 4 },
-  faunaQueixada: { speed: 0.5, radius: 5 }, faunaJararacucu: { speed: 0.28, radius: 3 },
+  faunaQueixada: { speed: 0.5, radius: 5 }, faunaJararacucu: { speed: 0.28, radius: 3 }, fauna450: { speed: 0.45, radius: 5 },
   pigmanBodyguard: { speed: 0.5, radius: 5 }, shade: { speed: 0.55, radius: 7 },
 };
 
@@ -458,21 +463,34 @@ export const ANIMAL_SPAWNS: AnimalSpawn[] = [
   // --- Kit Fauna Ameacada CC0 na Floresta Tropical Profunda
   // (centro 1050,-950; Viajar Rapido cai 1050,-922): poucos vivos
   // por vez, culling de 82 m igual aos outros animais. ---
-  { id: 'ftp-onca-1', kind: 'faunaOnca', x: 1042, z: -936 },
-  { id: 'ftp-onca-2', kind: 'faunaOnca', x: 1078, z: -968 },
-  { id: 'ftp-mico-1', kind: 'faunaMicoLeao', x: 1056, z: -928 },
-  { id: 'ftp-mico-2', kind: 'faunaMicoLeao', x: 1034, z: -958 },
-  { id: 'ftp-anta-1', kind: 'faunaAnta', x: 1064, z: -944 },
-  { id: 'ftp-arara-1', kind: 'faunaAraraLear', x: 1048, z: -918 },
-  { id: 'ftp-arara-2', kind: 'faunaAraraLear', x: 1086, z: -940 },
-  { id: 'ftp-gaviao-1', kind: 'faunaGaviaoReal', x: 1028, z: -930 },
-  { id: 'ftp-preguica-1', kind: 'faunaPreguica', x: 1058, z: -962 },
-  { id: 'ftp-aranha-1', kind: 'faunaMacacoAranha', x: 1038, z: -946 },
-  { id: 'ftp-aranha-2', kind: 'faunaMacacoAranha', x: 1072, z: -922 },
-  { id: 'ftp-tamandua-1', kind: 'faunaTamandua', x: 1092, z: -956 },
-  { id: 'ftp-queixada-1', kind: 'faunaQueixada', x: 1022, z: -964 },
-  { id: 'ftp-queixada-2', kind: 'faunaQueixada', x: 1068, z: -982 },
-  { id: 'ftp-jararacucu-1', kind: 'faunaJararacucu', x: 1044, z: -974 },
+  { id: 'ftp-onca-1', kind: 'fauna450', faunaHabitat: 'tropical', x: 1042, z: -936 },
+  { id: 'ftp-onca-2', kind: 'fauna450', faunaHabitat: 'tropical', x: 1078, z: -968 },
+  { id: 'ftp-mico-1', kind: 'fauna450', faunaHabitat: 'tropical', x: 1056, z: -928 },
+  { id: 'ftp-mico-2', kind: 'fauna450', faunaHabitat: 'tropical', x: 1034, z: -958 },
+  { id: 'ftp-anta-1', kind: 'fauna450', faunaHabitat: 'tropical', x: 1064, z: -944 },
+  { id: 'ftp-arara-1', kind: 'fauna450', faunaHabitat: 'tropical', x: 1048, z: -918 },
+  { id: 'ftp-arara-2', kind: 'fauna450', faunaHabitat: 'tropical', x: 1086, z: -940 },
+  { id: 'ftp-gaviao-1', kind: 'fauna450', faunaHabitat: 'tropical', x: 1028, z: -930 },
+  { id: 'ftp-preguica-1', kind: 'fauna450', faunaHabitat: 'tropical', x: 1058, z: -962 },
+  { id: 'ftp-aranha-1', kind: 'fauna450', faunaHabitat: 'tropical', x: 1038, z: -946 },
+  { id: 'ftp-aranha-2', kind: 'fauna450', faunaHabitat: 'tropical', x: 1072, z: -922 },
+  { id: 'ftp-tamandua-1', kind: 'fauna450', faunaHabitat: 'tropical', x: 1092, z: -956 },
+  { id: 'ftp-queixada-1', kind: 'fauna450', faunaHabitat: 'tropical', x: 1022, z: -964 },
+  { id: 'ftp-queixada-2', kind: 'fauna450', faunaHabitat: 'tropical', x: 1068, z: -982 },
+  { id: 'ftp-jararacucu-1', kind: 'fauna450', faunaHabitat: 'tropical', x: 1044, z: -974 },
+  // Slots rotativos fauna450 nos outros biomas (especie muda todo dia)
+  { id: 'fauna-pan-1', kind: 'fauna450', faunaHabitat: 'pantanal', x: 1746, z: 1340 },
+  { id: 'fauna-pan-2', kind: 'fauna450', faunaHabitat: 'pantanal', x: 1766, z: 1364 },
+  { id: 'fauna-pan-3', kind: 'fauna450', faunaHabitat: 'pantanal', x: 1734, z: 1356 },
+  { id: 'fauna-pan-4', kind: 'fauna450', faunaHabitat: 'pantanal', x: 1758, z: 1328 },
+  { id: 'fauna-out-1', kind: 'fauna450', faunaHabitat: 'outono', x: -1042, z: 842 },
+  { id: 'fauna-out-2', kind: 'fauna450', faunaHabitat: 'outono', x: -1064, z: 866 },
+  { id: 'fauna-out-3', kind: 'fauna450', faunaHabitat: 'outono', x: -1032, z: 858 },
+  { id: 'fauna-out-4', kind: 'fauna450', faunaHabitat: 'outono', x: -1056, z: 828 },
+  { id: 'fauna-cer-1', kind: 'fauna450', faunaHabitat: 'cerrado', x: 96, z: 76 },
+  { id: 'fauna-cer-2', kind: 'fauna450', faunaHabitat: 'cerrado', x: -88, z: 52 },
+  { id: 'fauna-seco-1', kind: 'fauna450', faunaHabitat: 'seco', x: -286, z: -16 },
+  { id: 'fauna-praia-1', kind: 'fauna450', faunaHabitat: 'praia', x: 48, z: 18 },
 ];
 
 // ============================================================================
@@ -523,7 +541,7 @@ export const ANIMAL_HP: Record<AnimalKind, number> = {
   alpaca: 16, pigmanBodyguard: 40, shade: 26,
   faunaOnca: 20, faunaMicoLeao: 6, faunaAnta: 24, faunaAraraLear: 8,
   faunaGaviaoReal: 12, faunaPreguica: 8, faunaMacacoAranha: 10,
-  faunaTamandua: 16, faunaQueixada: 14, faunaJararacucu: 16,
+  faunaTamandua: 16, faunaQueixada: 14, faunaJararacucu: 16, fauna450: 12,
 };
 
 export interface AnimalDrop {
@@ -665,6 +683,7 @@ export const ANIMAL_DROPS: Record<AnimalKind, AnimalDrop[]> = {
   faunaTamandua: [{ itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 }],
   faunaQueixada: [{ itemId: ITEM_IDS.PORCO_CRU, min: 1, max: 3, chance: 1 }],
   faunaJararacucu: [{ itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 2, chance: 1 }],
+  fauna450: [{ itemId: ITEM_IDS.RAW_MEAT, min: 0, max: 1, chance: 1 }],
 };
 
 /** Carne crua -> assada quando o animal morre queimando (fogo/lava/

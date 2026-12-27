@@ -154,6 +154,7 @@ import {
   type AquaticKind,
 } from './animaisAquaticos.ts';
 import { createWorldMaterials, type WorldMaterials } from './textures.ts';
+import { createFaunaKitModel, especieFaunaAleatoria, especieFaunaRotativa, habitatDoBioma, marcarFaunaVista, nomeFauna } from './faunaKit.ts';
 import { ProximityVoiceManager } from './voiceChat.ts';
 import { CONTROL_DEFS, getBindings, type ControlAction } from './controls.ts';
 import { blocosDaCasa, CHAO_DA_VILA_Y, listarCasasDaVila, posicaoCama } from './dono.ts';
@@ -1193,6 +1194,7 @@ export class BrasilWorldEngine {
   private animals: {
     id: string;
     kind: AnimalKind;
+    faunaEspecie?: number;
     rig: ReturnType<typeof createAnimalModel>;
     x: number;
     y: number;
@@ -1279,6 +1281,7 @@ export class BrasilWorldEngine {
   // mesmo culling de 82 m dos animais de terra.
   private aquatics: {
     kind: AquaticKind;
+    faunaEspecie?: number;
     rig: ReturnType<typeof createAquaticModel>;
     x: number;
     y: number;
@@ -2624,9 +2627,12 @@ export class BrasilWorldEngine {
       // Ovelha nasce com a cor da lã sorteada: branca, preta, marrom,
       // cinza ou rosa — e a dourada rara, que pode ou não aparecer (2%).
       const corLa = spawn.kind === 'ovelha' ? sortearCorLaOvelha() : null;
+      const faunaEspecie = spawn.kind === 'fauna450'
+        ? especieFaunaRotativa(spawn.faunaHabitat ?? 'tropical', idx) : undefined;
       const rig = createAnimalModel(
         spawn.kind,
-        corLa ? { woolColor: corLa.hex, woolRare: corLa.nome === 'dourada rara' } : undefined,
+        corLa ? { woolColor: corLa.hex, woolRare: corLa.nome === 'dourada rara' }
+          : faunaEspecie !== undefined ? { faunaEspecie } : undefined,
       );
       const chao = this.chaoAnimalPerto(spawn.x, spawn.z);
       const sx = chao ? chao.x : spawn.x;
@@ -2637,6 +2643,7 @@ export class BrasilWorldEngine {
       this.animals.push({
         id: spawn.id,
         kind: spawn.kind,
+        faunaEspecie,
         rig,
         x: sx,
         y: gy,
@@ -10351,6 +10358,21 @@ export class BrasilWorldEngine {
     // nascimento demorava demais justamente no celular fraco.
     const agora = performance.now();
     if (agora < this.ambienteProximoEm) return;
+    // Colecao fauna450: viu de perto (18 m) = entra na colecao.
+    for (const an of this.animals) {
+      if (an.faunaEspecie !== undefined && !an.morto
+        && Math.hypot(this.pos.x - an.x, this.pos.z - an.z) < 18
+        && marcarFaunaVista(an.faunaEspecie)) {
+        this.callbacks.onPlayerStatusMsg?.(`🦜 Nova espécie na coleção: ${nomeFauna(an.faunaEspecie)}!`);
+      }
+    }
+    for (const aq of this.aquatics) {
+      if (aq.faunaEspecie !== undefined
+        && Math.hypot(this.pos.x - aq.x, this.pos.z - aq.z) < 18
+        && marcarFaunaVista(aq.faunaEspecie)) {
+        this.callbacks.onPlayerStatusMsg?.(`🐟 Nova espécie na coleção: ${nomeFauna(aq.faunaEspecie)}!`);
+      }
+    }
     this.ambienteProximoEm = agora + 1200;
     // Limpeza: ambiente longe demais, abatido ou em outra dimensão sai.
     for (let i = this.animals.length - 1; i >= 0; i--) {
@@ -10420,11 +10442,16 @@ export class BrasilWorldEngine {
         'floresta-tropical-profunda': ['macaco', 'arara', 'tucano', 'onca', 'anta', 'tamandua', 'glare', 'shade', 'veado', 'galinha'],
       };
       const lista = tipos[bioma] ?? tipos.cerrado;
-      const kind = lista[Math.floor(Math.random() * lista.length)];
+      // Kit fauna450: ~35% dos ambientes sao especie ameacada do bioma
+      // (rotativo, poucos vivos; os 450 estao no jogo/colecao).
+      const ehFauna = bioma !== 'polo-norte' && Math.random() < 0.35;
+      const kind: AnimalKind = ehFauna ? 'fauna450' : lista[Math.floor(Math.random() * lista.length)];
+      const faunaEspecie = ehFauna ? especieFaunaAleatoria(habitatDoBioma(bioma)) : undefined;
       const corLa = kind === 'ovelha' ? sortearCorLaOvelha() : null;
       const rig = createAnimalModel(
         kind,
-        corLa ? { woolColor: corLa.hex, woolRare: corLa.nome === 'dourada rara' } : undefined,
+        corLa ? { woolColor: corLa.hex, woolRare: corLa.nome === 'dourada rara' }
+          : faunaEspecie !== undefined ? { faunaEspecie } : undefined,
       );
       rig.group.position.set(x, y, z);
       this.scene.add(rig.group);
@@ -10432,6 +10459,7 @@ export class BrasilWorldEngine {
       this.animals.push({
         id: `amb-${this.ambienteSeq}`,
         kind,
+        faunaEspecie,
         rig,
         x, y, z,
         homeX: x, homeY: y, homeZ: z,
@@ -10528,12 +10556,14 @@ export class BrasilWorldEngine {
         ? ['piranha', 'dourado', 'tucunare', 'peixeBoi', 'camarao', 'tartaruga']
         : ['peixe', 'peixe', 'peixe', 'tartaruga', 'golfinho', 'golfinho', 'arraia', 'polvo', 'caranguejo', 'cavaloMarinho', 'lula', 'tubarao', 'tubarao', 'baleia'];
       const kind = lista[Math.floor(Math.random() * lista.length)];
+      const faunaEspecie = Math.random() < 0.45
+        ? especieFaunaAleatoria(rio || bioma === 'pantanal-brasileiro' ? 'rio' : 'mar') : undefined;
       const behavior = AQUATIC_BEHAVIOR[kind];
       // Mar vivo: peixe nasce em CARDUME colorido (5 juntos, mesma
       // casa, fases vizinhas) — um spawn ambiente vira o cardume.
-      const cardume = kind === 'peixe' || kind === 'piranha' ? 5 : 1;
+      const cardume = faunaEspecie === undefined && (kind === 'peixe' || kind === 'piranha') ? 5 : 1;
       for (let ci = 0; ci < cardume; ci++) {
-      const rig = createAquaticModel(kind, ci + Math.floor(Math.random() * 4));
+      const rig = faunaEspecie !== undefined ? { ...createFaunaKitModel(faunaEspecie), tail: null, fins: [] as THREE.Mesh[] } : createAquaticModel(kind, ci + Math.floor(Math.random() * 4));
       const homeY = behavior.floorWalker
         ? spot.floorY + 0.3
         : Math.max(spot.floorY + 0.5, Math.min(WATER_LEVEL - behavior.depth, WATER_LEVEL - 0.6));
@@ -10542,6 +10572,7 @@ export class BrasilWorldEngine {
       this.scene.add(rig.group);
       this.aquatics.push({
         kind,
+        faunaEspecie,
         rig,
         x: spot.x, y, z: spot.z,
         homeX: spot.x, homeY: y, homeZ: spot.z,
@@ -14984,7 +15015,7 @@ export class BrasilWorldEngine {
     }
     if (perto) {
       const an = perto;
-      const nome = ANIMAL_NAMES[an.kind];
+      const nome = an.faunaEspecie !== undefined ? nomeFauna(an.faunaEspecie) : ANIMAL_NAMES[an.kind];
       const naMao = (id: number) => this.heldBlock === id || this.offhandItem === id;
       const consumir = (id: number) =>
         this.creativeMode || !this.callbacks.onConsumeItem || this.callbacks.onConsumeItem(id);

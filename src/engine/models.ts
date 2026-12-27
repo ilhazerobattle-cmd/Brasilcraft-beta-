@@ -12,7 +12,7 @@ import {
 import { createArmorPlateTexture, getEquipmentCanvasTexture } from './equipmentTextures.ts';
 import { getBlockFaceTexture } from './textures.ts';
 import { ANIMAL_TAMANHO } from './animais.ts';
-import { createFaunaKitModel, ehFaunaKit } from './faunaKit.ts';
+import { createFaunaKitModel, ehFaunaKit, especieAntiga } from './faunaKit.ts';
 import { AQUATIC_ESCALA } from './animaisAquaticos.ts';
 
 // --- Ajudantes para deixar os bichos mais bonitinhos (olhinhos com brilho,
@@ -2436,6 +2436,7 @@ const ANIMAL_VISUAL: Record<AnimalKind, AnimalVisual> = {
   faunaTamandua: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
   faunaQueixada: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
   faunaJararacucu: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
+  fauna450: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
 };
 
 /**
@@ -3447,9 +3448,9 @@ function createMob18Model(kind: AnimalKind) {
   return { group: externo, legs, asas };
 }
 
-export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: string; woolRare?: boolean }) {
+export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: string; woolRare?: boolean; faunaEspecie?: number }) {
   if (kind === 'guardaChuvaBrejo') return createGuardaChuvaBrejoModel();
-  if (ehFaunaKit(kind)) return createFaunaKitModel(kind);
+  if (ehFaunaKit(kind)) return createFaunaKitModel(opcoes?.faunaEspecie ?? Math.max(0, especieAntiga(kind)));
   if (MOBS18_KINDS.includes(kind)) return createMob18Model(kind);
   const v = ANIMAL_VISUAL[kind];
   const group = new THREE.Group();

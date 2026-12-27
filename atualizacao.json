@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "fauna-tropical-impostor · 27/12",
-  "novidades": "Fauna ameacada do Brasil na Floresta Tropical Profunda: onca-pintada, mico-leao-dourado, anta, arara-azul-de-lear, gaviao-real, preguica-de-coleira, macaco-aranha, tamandua, queixada e jararacucu no tamanho real. Arvore longe vira foto (impostor) pra subir o FPS.",
-  "versionCode": 2026121318,
-  "versionName": "fauna-tropical-impostor"
+  "marca": "fauna-450-todas · 27/12",
+  "novidades": "TODOS os 450 animais ameacados do Brasil no jogo, rodando por bioma (poucos vivos por vez pra nao pesar): peixes no rio/mar, sapos no Pantanal/tropical, aves/mamiferos/repteis/insetos em terra. Colecao 450 no menu (Colecao), especie muda todo dia nos pontos fixos.",
+  "versionCode": 2026121319,
+  "versionName": "fauna-450-todas"
 }

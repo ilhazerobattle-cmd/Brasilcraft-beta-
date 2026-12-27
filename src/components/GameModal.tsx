@@ -74,6 +74,7 @@ import {
   type WeatherKind,
 } from '../shared/types.ts';
 import { isSkinComprada } from '../engine/loja.ts';
+import { FAUNA_450, faunaVistas } from '../engine/faunaKit.ts';
 import {
   estruturasDoLivro,
   type EstruturaPlanta,
@@ -2008,6 +2009,26 @@ export function GameModal({
                       </div>
                     );
                   })}
+                </div>
+              </div>
+              <div className="rounded-2xl border-2 border-emerald-400/40 bg-[#06231a] p-3">
+                <div className="flex items-center gap-2 text-sm font-bold text-white">
+                  🦜 Fauna Ameaçada do Brasil ({faunaVistas().length}/450 vistas)
+                </div>
+                <div className="mt-1 text-[11px] text-slate-300">
+                  Todas as 450 espécies estão no jogo, rodando por bioma (poucas vivas por vez pra não pesar). Chega perto de uma pra ela entrar aqui. Peixes no rio/mar, sapos no Pantanal/tropical, o resto em terra.
+                </div>
+                <div className="mt-2 max-h-64 overflow-y-auto pr-1">
+                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                    {FAUNA_450.map((e, i) => {
+                      const viu = faunaVistas().includes(i);
+                      return (
+                        <div key={i} className={`rounded-lg border px-2 py-1 text-[11px] ${viu ? 'border-emerald-300/50 bg-emerald-500/15 text-white' : 'border-white/10 bg-slate-950/60 text-slate-500'}`}>
+                          {viu ? '✅' : '❔'} {e[0]} <span className="opacity-70">· {e[1]} · {e[3]}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
               <div className="rounded-2xl border-2 border-purple-400/40 bg-[#160b2e] p-3">
