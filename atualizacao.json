@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "fauna-450-todas · 27/12",
-  "novidades": "TODOS os 450 animais ameacados do Brasil no jogo, rodando por bioma (poucos vivos por vez pra nao pesar): peixes no rio/mar, sapos no Pantanal/tropical, aves/mamiferos/repteis/insetos em terra. Colecao 450 no menu (Colecao), especie muda todo dia nos pontos fixos.",
-  "versionCode": 2026121319,
-  "versionName": "fauna-450-todas"
+  "marca": "aves-voando · 27/12",
+  "novidades": "Aves dos 450 animais agora VOAM de verdade: tesourao, arara, gaviao e as outras aves voam em circulo alto, pousam um pouco e fogem voando. Cor levantada pra ave escura aparecer. Colecao 450 no menu.",
+  "versionCode": 2026121320,
+  "versionName": "aves-voando"
 }

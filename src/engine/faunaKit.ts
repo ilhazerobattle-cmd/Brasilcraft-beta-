@@ -23,6 +23,12 @@ export function especieAntiga(kind: AnimalKind): number {
 }
 export function ehFaunaKit(kind: AnimalKind): boolean { return kind === 'fauna450' || especieAntiga(kind) >= 0; }
 export function nomeFauna(especie: number): string { return FAUNA_450[especie]?.[0] ?? 'Fauna ameaçada'; }
+export function categoriaFauna(especie: number): string { return FAUNA_450[especie]?.[1] ?? ''; }
+/** Ave do kit (ou arara/gaviao dos kinds antigos): voa, nao anda no chao. */
+export function ehAveFauna(kind: string, especie?: number): boolean {
+  if (kind === 'faunaAraraLear' || kind === 'faunaGaviaoReal') return true;
+  return especie !== undefined && categoriaFauna(especie) === 'aves';
+}
 
 // --- Pools por habitat (categoria do catalogo + tamanho) ---
 const idxCat = (cats: string[], maxM = 6) => FAUNA_450
@@ -98,7 +104,13 @@ function geometria(especie: number, buf: ArrayBuffer): THREE.BufferGeometry {
   for (let i = 0; i < pos.length; i++) pos[i] = posQ[i] / 30000;
   const corB = new Uint8Array(buf, offset + vertices * 6, vertices * 3);
   const cor = new Float32Array(vertices * 3);
-  for (let i = 0; i < cor.length; i++) cor[i] = corB[i] / 255;
+  // Ave escura (tesourao ~preto) sumia achatada no chao: gama levanta
+  // a cor mantendo o tom; resto da fauna fica como veio do kit.
+  const ehAve = FAUNA_450[especie][1] === 'aves';
+  for (let i = 0; i < cor.length; i++) {
+    const c = corB[i] / 255;
+    cor[i] = ehAve ? Math.pow(c, 0.6) : c;
+  }
   const tris = FAUNA_450[especie][7];
   const idx = new Uint16Array(buf.slice(offset + vertices * 9, offset + vertices * 9 + tris * 6));
   const geo = new THREE.BufferGeometry();
@@ -114,13 +126,39 @@ export function escalaFauna(especie: number): number {
   return Math.max(0.18, Math.min(6, FAUNA_450[especie]?.[2] ?? 1));
 }
 export function createFaunaKitModel(especie: number) {
-  if (!material) material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  // Emissivo leve: barriga da asa (normal pra baixo) nao vira preto total.
+  if (!material) material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x232323 });
   const group = new THREE.Group();
+  const pose = new THREE.Group();
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
-  mesh.scale.setScalar(escalaFauna(especie));
+  const escala = escalaFauna(especie);
+  mesh.scale.setScalar(escala);
   mesh.rotation.y = Math.PI;
   mesh.castShadow = true;
-  group.add(mesh);
-  void carregarBlob().then((buf) => { mesh.geometry = geometria(especie, buf); }).catch(() => undefined);
+  pose.add(mesh);
+  group.add(pose);
+  void carregarBlob().then((buf) => {
+    mesh.geometry = geometria(especie, buf);
+    if (categoriaFauna(especie) === 'peixes') {
+      mesh.geometry.computeBoundingBox();
+      const tam = new THREE.Vector3();
+      mesh.geometry.boundingBox?.getSize(tam);
+      pose.position.y = -tam.y * escala * 0.5;
+    } else if (categoriaFauna(especie) === 'aves') {
+      // Pose do GLB varia: tesourao ja vem voando (asas abertas, fino
+      // em Y); arara/gaviao vem em pe pousado (alto em Y). Em pe =
+      // inclina pra frente pra voar deitado, cabeca na frente (+Z).
+      mesh.geometry.computeBoundingBox();
+      const tam = new THREE.Vector3();
+      mesh.geometry.boundingBox?.getSize(tam);
+      const maior = Math.max(tam.x, tam.y, tam.z, 0.001);
+      if (tam.y > maior * 0.55) {
+        pose.rotation.x = 0.95;
+        pose.position.set(0, escala * 0.32, -escala * 0.36);
+      } else {
+        pose.position.y = escala * 0.06;
+      }
+    }
+  }).catch(() => undefined);
   return { group, legs: [] as THREE.Mesh[] };
 }

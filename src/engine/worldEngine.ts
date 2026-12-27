@@ -154,7 +154,7 @@ import {
   type AquaticKind,
 } from './animaisAquaticos.ts';
 import { createWorldMaterials, type WorldMaterials } from './textures.ts';
-import { createFaunaKitModel, especieFaunaAleatoria, especieFaunaRotativa, habitatDoBioma, marcarFaunaVista, nomeFauna } from './faunaKit.ts';
+import { createFaunaKitModel, ehAveFauna, especieFaunaAleatoria, especieFaunaRotativa, habitatDoBioma, marcarFaunaVista, nomeFauna } from './faunaKit.ts';
 import { ProximityVoiceManager } from './voiceChat.ts';
 import { CONTROL_DEFS, getBindings, type ControlAction } from './controls.ts';
 import { blocosDaCasa, CHAO_DA_VILA_Y, listarCasasDaVila, posicaoCama } from './dono.ts';
@@ -2558,11 +2558,12 @@ export class BrasilWorldEngine {
 
     // 7 Wandering 3D Capybaras
     CAPYBARA_SPAWNS.forEach((cap, idx) => this.enfileirarProp(() => {
-      const rig = createCapybaraModel();
       const chao = this.chaoAnimalPerto(cap.x, cap.z);
-      const sx = chao ? chao.x : cap.x;
-      const sz = chao ? chao.z : cap.z;
-      const gy = chao ? chao.y : this.findSpawnGroundY(cap.x, cap.z);
+      if (!chao) return; // sem chao seco nao nasce em copa/telhado
+      const rig = createCapybaraModel();
+      const sx = chao.x;
+      const sz = chao.z;
+      const gy = chao.y;
       rig.group.position.set(sx, gy, sz);
       this.scene.add(rig.group);
       this.capybaras.push({
@@ -2635,9 +2636,15 @@ export class BrasilWorldEngine {
           : faunaEspecie !== undefined ? { faunaEspecie } : undefined,
       );
       const chao = this.chaoAnimalPerto(spawn.x, spawn.z);
-      const sx = chao ? chao.x : spawn.x;
-      const sz = chao ? chao.z : spawn.z;
-      const gy = chao ? chao.y : this.findSpawnGroundY(spawn.x, spawn.z);
+      if (!chao) {
+        // Sem chao seco (agua/copa/telhado): espera e tenta de novo
+        // em vez de nascer flutuando em cima da arvore.
+        this.enfileirarProp(() => this.nascerAnimalFixo(spawn, idx), spawn.x, spawn.z, 3000);
+        return;
+      }
+      const sx = chao.x;
+      const sz = chao.z;
+      const gy = chao.y;
       rig.group.position.set(sx, gy, sz);
       this.scene.add(rig.group);
       this.animals.push({
@@ -2673,9 +2680,9 @@ export class BrasilWorldEngine {
         selaMesh: null,
         coleiraMesh: null,
         ambiente: false,
-        estado: 'passeio',
-        estadoTimer: Math.random() * 4,
-        alturaExtra: 0,
+        estado: ehAveFauna(spawn.kind, faunaEspecie) || ['arara','tucano','corujaNeve','glare','vulture'].includes(spawn.kind) ? 'voando' : 'passeio',
+        estadoTimer: 6 + Math.random() * 5,
+        alturaExtra: ehAveFauna(spawn.kind, faunaEspecie) || ['arara','tucano','corujaNeve','vulture'].includes(spawn.kind) ? 3.8 : spawn.kind === 'glare' ? 1.5 : 0,
       });
       // Domado/sela/coleira salvos entram no init (worldId só é
       // conhecido lá) — ver aplicarPetsSalvos.
@@ -10345,6 +10352,37 @@ export class BrasilWorldEngine {
   }
 
   /**
+   * Anti-flutuando (27/12): terrestre sem chao embaixo cai pro chao
+   * de verdade; alto demais (copa/telhado do spawn antigo, capivara
+   * y35) e resgatado pro chao seco perto de casa. Quem boia/nada ou
+   * esta na agua nao e mexido. Devolve true se esta caindo.
+   */
+  private assentarNoChao(
+    ent: { x: number; y: number; z: number; homeX: number; homeY: number; homeZ: number },
+    stepDt: number,
+  ): boolean {
+    if (this.aguaNosPes(ent.x, ent.y, ent.z)) return false;
+    const chao = this.chaoAnimalEm(ent.x, ent.z);
+    const altoDemais = chao === null
+      ? ent.y > getTerrainHeight(Math.floor(ent.x), Math.floor(ent.z)) + 4
+      : ent.y - chao > 2.5;
+    if (altoDemais) {
+      const destino = this.chaoAnimalPerto(ent.homeX, ent.homeZ) ?? this.chaoAnimalPerto(ent.x, ent.z);
+      if (destino) {
+        ent.x = destino.x; ent.z = destino.z; ent.y = destino.y;
+        ent.homeX = destino.x; ent.homeZ = destino.z; ent.homeY = destino.y;
+        return false;
+      }
+      if (chao === null) return false;
+    }
+    if (chao !== null && ent.y > chao + 0.55) {
+      ent.y = Math.max(chao, ent.y - stepDt * 7);
+      return ent.y > chao + 0.02;
+    }
+    return false;
+  }
+
+  /**
    * Animais pelo mundo todo (pedido do Gilberto: "cadê os animais no
    * mundo todo? não tô vendo nenhum"). Antes eram só 64 animais fixos
    * em bolsões (vila, farm, Amazônia...): andando para longe deles, o
@@ -10485,9 +10523,9 @@ export class BrasilWorldEngine {
         selaMesh: null,
         coleiraMesh: null,
         ambiente: true,
-        estado: 'passeio',
-        estadoTimer: Math.random() * 4,
-        alturaExtra: 0,
+        estado: ehAveFauna(kind, faunaEspecie) || ['arara','tucano','corujaNeve','glare','vulture'].includes(kind) ? 'voando' : 'passeio',
+        estadoTimer: 6 + Math.random() * 5,
+        alturaExtra: ehAveFauna(kind, faunaEspecie) || ['arara','tucano','corujaNeve','vulture'].includes(kind) ? 3.8 : kind === 'glare' ? 1.5 : 0,
       });
       nascer -= 1;
     }
@@ -11503,7 +11541,7 @@ export class BrasilWorldEngine {
     for (const an of this.animals) {
       if (an.morto) continue;
       const mx = an.x - eyeX;
-      const my = an.y + ANIMAL_TAMANHO[an.kind].alturaMira - eyeY;
+      const my = an.y + an.alturaExtra + ANIMAL_TAMANHO[an.kind].alturaMira - eyeY;
       const mz = an.z - eyeZ;
       const d = Math.hypot(mx, my, mz);
       if (d > bestAnimalDist || d < 0.1) continue;
@@ -17203,6 +17241,7 @@ export class BrasilWorldEngine {
         if (cn > 0) { nx = nx * 0.6 + (cx / cn) * 0.4; nz = nz * 0.6 + (cz / cn) * 0.4; }
         cap.angle = nextAngle;
       }
+      if ((this.frameContador + i) % 3 === 0) this.assentarNoChao(cap, stepDt * 3);
       const stepY = this.tryEntityStepY(nx, nz, cap.y, cap.homeY, 0.32, { atualX: cap.x, atualZ: cap.z, modoAgua: 'boiar' });
       if (stepY !== null) {
         if (Math.hypot(nx - cap.x, nz - cap.z) > 0.001) cap.yaw = Math.atan2(nx - cap.x, nz - cap.z);
@@ -17255,6 +17294,7 @@ export class BrasilWorldEngine {
       } else {
         nx = jac.x; nz = jac.z; // paradão no sol
       }
+      if ((this.frameContador + i) % 3 === 0) this.assentarNoChao(jac, stepDt * 3);
       const stepY = this.tryEntityStepY(nx, nz, jac.y, jac.homeY, 0.32, { atualX: jac.x, atualZ: jac.z, modoAgua: 'boiar' });
       if (stepY !== null) {
         if (Math.hypot(nx - jac.x, nz - jac.z) > 0.001) jac.yaw = Math.atan2(nx - jac.x, nz - jac.z);
@@ -17299,6 +17339,13 @@ export class BrasilWorldEngine {
       // Perto (vila/farm) continua todo frame, igual a antes.
       if (distJogador > 24 && (this.frameContador + i) % 4 !== 0) continue;
       const behavior = ANIMAL_BEHAVIOR[an.kind];
+      const faunaAve = ehAveFauna(an.kind, an.faunaEspecie);
+      // Anti-flutuando: terrestre (e ave pousada) assenta no chao;
+      // voador/hover (glare, wildfire, shade, dragao) fica no ar voando.
+      const ehHover = ['glare','wildfire','shade','redDragon'].includes(an.kind);
+      if (!ehHover && an.estado !== 'voando' && this.montadoEm !== an && (this.frameContador + i) % 3 === 0) {
+        this.assentarNoChao(an, stepDt * 3);
+      }
 
       // Galinha e pato botam ovo de vez em quando.
       if (an.kind === 'galinha' || an.kind === 'pato') {
@@ -17456,7 +17503,12 @@ export class BrasilWorldEngine {
             alvoX = an.homeX + Math.cos(a) * behavior.radius;
             alvoZ = an.homeZ + Math.sin(a) * behavior.radius;
             velocidade = 5.2;
-          } else { an.alturaExtra = 2.3; ficar(); }
+          } else {
+            // Pousada e no CHAO (antes ficava parada a 2,3 m no ar).
+            an.estado = 'pousado';
+            an.alturaExtra = Math.max(0, an.alturaExtra - stepDt * 2.4);
+            ficar();
+          }
         } else if (an.kind === 'ursoPolar') {
           // Urso-polar caca foca/pinguim no gelo e e perigoso de
           // perto (morde sem matar em 1 golpe, igual a onca).
@@ -17680,7 +17732,11 @@ export class BrasilWorldEngine {
           // Glare flutua na sombra e foge da luz/jogador; urubu voa
           // em circulo alto e pousa de vez em quando.
           if (distJogador < 6) { an.estado = 'voando'; fugirDe(this.pos.x, this.pos.z, 5.6); an.alturaExtra = an.kind === 'glare' ? 1.6 : 4.2; }
-          else if (an.estadoTimer <= 0) {
+          else if (an.kind === 'glare') {
+            // Glare flutua, mas sempre se mexendo em circulo — nunca
+            // parado no ar (antes pousado a 1,2 m).
+            an.estado = 'voando';
+          } else if (an.estadoTimer <= 0) {
             an.estado = an.estado === 'voando' ? 'pousado' : 'voando';
             an.estadoTimer = an.estado === 'voando' ? 7 + Math.random() * 5 : 5 + Math.random() * 6;
           }
@@ -17690,7 +17746,10 @@ export class BrasilWorldEngine {
             alvoX = an.homeX + Math.cos(a) * behavior.radius;
             alvoZ = an.homeZ + Math.sin(a) * behavior.radius;
             velocidade = 5.0;
-          } else { an.alturaExtra = an.kind === 'glare' ? 1.2 : 0; ficar(); }
+          } else {
+            an.alturaExtra = Math.max(0, an.alturaExtra - stepDt * 2.4);
+            ficar();
+          }
         } else if (['moobloom','alpaca','meerkat','ostrich','penguin','crab','termite','rascal','tuffGolem'].includes(an.kind)) {
           // Pacificos/timidos: pastam, vigiam em pe (meerkat), fogem
           // de perto; rascal some correndo, tuff golem fica estatua.
@@ -17715,6 +17774,45 @@ export class BrasilWorldEngine {
           alvoX = an.homeX + Math.cos(a) * behavior.radius;
           alvoZ = an.homeZ + Math.sin(a * 0.85) * behavior.radius * 0.85;
           velocidade = behavior.speed * 1.6;
+        }
+      } else if (faunaAve && !an.domado) {
+        // Ave do kit fauna450 (tesourao, arara, gaviao...): voa em
+        // circulo alto em volta de casa, pousa um pouco, foge voando
+        // do jogador/perigo — nunca anda achatada no chao (vc319).
+        an.estadoTimer -= stepDt;
+        if (an.fleeTimer > 0) {
+          an.fleeTimer -= stepDt;
+          an.estado = 'voando'; an.estadoTimer = Math.max(an.estadoTimer, 4);
+          const fl = Math.max(0.1, Math.hypot(an.fleeX, an.fleeZ));
+          alvoX = an.x + (an.fleeX / fl) * 9;
+          alvoZ = an.z + (an.fleeZ / fl) * 9;
+          velocidade = 7;
+          an.alturaExtra = 5.2;
+        } else if (distJogador < 6) {
+          an.estado = 'voando'; an.estadoTimer = Math.max(an.estadoTimer, 4);
+          const dl = Math.max(0.1, distJogador);
+          alvoX = an.x + ((an.x - this.pos.x) / dl) * 9;
+          alvoZ = an.z + ((an.z - this.pos.z) / dl) * 9;
+          velocidade = 6.8;
+          an.alturaExtra = 5.0;
+        } else if (an.estadoTimer <= 0) {
+          an.estado = an.estado === 'voando' ? 'pousado' : 'voando';
+          an.estadoTimer = an.estado === 'voando' ? 7 + Math.random() * 6 : 4 + Math.random() * 5;
+        }
+        if (an.estado === 'voando') {
+          if (alvoX === null) {
+            const a = elapsed * 0.32 + i * 1.7;
+            alvoX = an.homeX + Math.cos(a) * 7;
+            alvoZ = an.homeZ + Math.sin(a) * 7;
+            velocidade = 5.4;
+          }
+          // Sobe/desce suave + balanco do voo (asa sem articulacao).
+          const alvoAltura = 3.9 + Math.sin(elapsed * 1.25 + i * 2.1) * 0.75;
+          an.alturaExtra += (Math.max(alvoAltura, an.alturaExtra > 4.6 ? 4.8 : alvoAltura) - an.alturaExtra) * Math.min(1, stepDt * 1.6);
+        } else {
+          // Pousada: desce ate o chao (alturaExtra -> 0) e fica.
+          an.alturaExtra = Math.max(0, an.alturaExtra - stepDt * 2.4);
+          alvoX = an.x; alvoZ = an.z; velocidade = 0.01;
         }
       } else if (an.fleeTimer > 0 && !an.domado) {
         an.fleeTimer -= stepDt;
@@ -17770,7 +17868,18 @@ export class BrasilWorldEngine {
       if (performance.now() < ((an as unknown as { lentidaoAte?: number }).lentidaoAte ?? 0)) {
         velocidade *= 0.5; // Lama Condutora: lentidão leve
       }
-      if (alvoX !== null && alvoZ !== null) {
+      if ((faunaAve || ['arara','tucano','corujaNeve','glare','vulture'].includes(an.kind)) && an.estado === 'voando' && alvoX !== null && alvoZ !== null) {
+        // Voando: vai direto pelo ar (arvore/cerca/agua nao barram),
+        // y fica na altura da casa e alturaExtra poe ela no ceu.
+        const dx = alvoX - an.x;
+        const dz = alvoZ - an.z;
+        const dl = Math.max(0.05, Math.hypot(dx, dz));
+        const passo = Math.min(dl, velocidade * stepDt);
+        an.yaw = Math.atan2(dx, dz);
+        an.x += (dx / dl) * passo;
+        an.z += (dz / dl) * passo;
+        an.y = an.homeY;
+      } else if (alvoX !== null && alvoZ !== null) {
         const dx = alvoX - an.x;
         const dz = alvoZ - an.z;
         const dl = Math.max(0.05, Math.hypot(dx, dz));
@@ -17831,9 +17940,13 @@ export class BrasilWorldEngine {
         }
       }
       // Kit fauna (GLB sem pernas articuladas): balancinho ao andar.
-      const balancoFauna = an.kind.startsWith('fauna') ? Math.abs(Math.sin(elapsed * 5.2 + i)) * 0.035 : 0;
+      const balancoFauna = faunaAve && an.estado === 'voando'
+        ? Math.sin(elapsed * 6.4 + i * 2.3) * 0.07
+        : an.kind.startsWith('fauna') ? Math.abs(Math.sin(elapsed * 5.2 + i)) * 0.035 : 0;
       an.rig.group.position.set(an.x, an.y + an.alturaExtra + balancoFauna, an.z);
       an.rig.group.rotation.y = an.yaw;
+      // Ave voando inclina na curva (banking); pousada volta reta.
+      an.rig.group.rotation.z = (faunaAve || ['arara','tucano','corujaNeve','vulture'].includes(an.kind)) && an.estado === 'voando' ? Math.sin(elapsed * 0.85 + i * 1.7) * 0.22 : 0;
       // Pet sentado: corpinho abaixado e inclinado pra trás.
       an.rig.group.rotation.x = an.sentado ? -0.16 : an.estado === 'espreitando' ? 0.14 : 0;
       const asas = (an.rig as { asas?: THREE.Mesh[] }).asas;
