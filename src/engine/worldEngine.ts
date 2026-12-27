@@ -17799,7 +17799,9 @@ export class BrasilWorldEngine {
           an.dir *= -1;
         }
       }
-      an.rig.group.position.set(an.x, an.y + an.alturaExtra, an.z);
+      // Kit fauna (GLB sem pernas articuladas): balancinho ao andar.
+      const balancoFauna = an.kind.startsWith('fauna') ? Math.abs(Math.sin(elapsed * 5.2 + i)) * 0.035 : 0;
+      an.rig.group.position.set(an.x, an.y + an.alturaExtra + balancoFauna, an.z);
       an.rig.group.rotation.y = an.yaw;
       // Pet sentado: corpinho abaixado e inclinado pra trás.
       an.rig.group.rotation.x = an.sentado ? -0.16 : an.estado === 'espreitando' ? 0.14 : 0;

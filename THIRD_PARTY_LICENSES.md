@@ -49,3 +49,12 @@ Brasilcraft: arquivos embutidos em base64 em
 no pacote de textura Oceano Tropical, a água é recolorida para
 turquesa claro (obra derivada sob a mesma licença CC BY-SA 3.0).
 Não são as texturas oficiais do Minecraft/Mojang.
+
+## Kit Fauna Ameaçada Low Poly (animais da Floresta Tropical Profunda)
+
+Modelos 3D de animais brasileiros ameaçados do Kit Fauna Ameaçada
+Low Poly (https://kkyqr.itch.io/threatened-brazilian-fauna-low-poly-kit),
+licença CC0 1.0 (domínio público). Só 10 espécies entram no jogo
+(onça-pintada, mico-leão-dourado, anta, arara-azul-de-lear,
+gavião-real, preguiça-de-coleira, macaco-aranha, tamanduá-bandeira,
+queixada e jararacuçu), na escala real do catálogo do kit.

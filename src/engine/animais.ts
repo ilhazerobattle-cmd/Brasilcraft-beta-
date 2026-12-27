@@ -57,7 +57,12 @@ export type AnimalKind =
   | 'iceologer' | 'moobloom' | 'glare' | 'rascal' | 'tuffGolem'
   | 'crab' | 'penguin' | 'barnacle' | 'greatHunger' | 'wildfire'
   | 'meerkat' | 'ostrich' | 'vulture' | 'termite' | 'redDragon'
-  | 'alpaca' | 'pigmanBodyguard' | 'shade';
+  | 'alpaca' | 'pigmanBodyguard' | 'shade'
+  // Kit Fauna Ameacada CC0 (27/12): so Floresta Tropical Profunda,
+  // escala tamanho_real_m do catalogo (faunaKit.ts).
+  | 'faunaOnca' | 'faunaMicoLeao' | 'faunaAnta' | 'faunaAraraLear'
+  | 'faunaGaviaoReal' | 'faunaPreguica' | 'faunaMacacoAranha'
+  | 'faunaTamandua' | 'faunaQueixada' | 'faunaJararacucu';
 
 export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   porco: 'Porco',
@@ -104,6 +109,11 @@ export const ANIMAL_NAMES: Record<AnimalKind, string> = {
   vulture: 'Vulture (Urubu)', termite: 'Termite (Cupim)',
   redDragon: 'Red Dragon (Dragão Vermelho)', alpaca: 'Alpaca',
   pigmanBodyguard: 'Pigman Bodyguard', shade: 'Shade (Sombra)',
+  faunaOnca: 'Onça-pintada (fauna ameaçada)', faunaMicoLeao: 'Mico-leão-dourado',
+  faunaAnta: 'Anta (fauna ameaçada)', faunaAraraLear: 'Arara-azul-de-lear',
+  faunaGaviaoReal: 'Gavião-real', faunaPreguica: 'Preguiça-de-coleira',
+  faunaMacacoAranha: 'Macaco-aranha', faunaTamandua: 'Tamanduá-bandeira (fauna ameaçada)',
+  faunaQueixada: 'Queixada', faunaJararacucu: 'Jararacuçu',
 };
 
 // Cores de lã das ovelhas (pedido do Gilberto): branca, preta, marrom,
@@ -192,6 +202,17 @@ export const ANIMAL_TAMANHO: Record<AnimalKind, { escala: number; raio: number; 
   alpaca: { escala: 0.83, raio: 0.4, alturaMira: 0.95 }, // ~1,70 pescoco
   pigmanBodyguard: { escala: 0.85, raio: 0.42, alturaMira: 1.1 }, // ~2,00 guarda
   shade: { escala: 0.81, raio: 0.36, alturaMira: 1.0 }, // ~1,90 flutuando
+  // Kit fauna: escala 1 = tamanho_real_m ja aplicado no modelo.
+  faunaOnca: { escala: 1, raio: 0.42, alturaMira: 0.55 },
+  faunaMicoLeao: { escala: 1, raio: 0.16, alturaMira: 0.16 },
+  faunaAnta: { escala: 1, raio: 0.46, alturaMira: 0.7 },
+  faunaAraraLear: { escala: 1, raio: 0.2, alturaMira: 0.4 },
+  faunaGaviaoReal: { escala: 1, raio: 0.26, alturaMira: 0.55 },
+  faunaPreguica: { escala: 1, raio: 0.2, alturaMira: 0.3 },
+  faunaMacacoAranha: { escala: 1, raio: 0.3, alturaMira: 0.45 },
+  faunaTamandua: { escala: 1, raio: 0.42, alturaMira: 0.55 },
+  faunaQueixada: { escala: 1, raio: 0.34, alturaMira: 0.45 },
+  faunaJararacucu: { escala: 1, raio: 0.4, alturaMira: 0.22 },
 };
 
 export interface AnimalSpawn {
@@ -247,6 +268,11 @@ export const ANIMAL_BEHAVIOR: Record<AnimalKind, { speed: number; radius: number
   meerkat: { speed: 0.65, radius: 4 }, ostrich: { speed: 0.7, radius: 7 },
   vulture: { speed: 0.6, radius: 8 }, termite: { speed: 0.4, radius: 2.5 },
   redDragon: { speed: 0.55, radius: 10 }, alpaca: { speed: 0.42, radius: 4 },
+  faunaOnca: { speed: 0.5, radius: 6 }, faunaMicoLeao: { speed: 0.55, radius: 4 },
+  faunaAnta: { speed: 0.4, radius: 5 }, faunaAraraLear: { speed: 0.65, radius: 7 },
+  faunaGaviaoReal: { speed: 0.6, radius: 7 }, faunaPreguica: { speed: 0.12, radius: 2 },
+  faunaMacacoAranha: { speed: 0.55, radius: 5 }, faunaTamandua: { speed: 0.36, radius: 4 },
+  faunaQueixada: { speed: 0.5, radius: 5 }, faunaJararacucu: { speed: 0.28, radius: 3 },
   pigmanBodyguard: { speed: 0.5, radius: 5 }, shade: { speed: 0.55, radius: 7 },
 };
 
@@ -429,6 +455,24 @@ export const ANIMAL_SPAWNS: AnimalSpawn[] = [
   { id: 'moj-alp-2', kind: 'alpaca', x: -4, z: 108 },
   { id: 'moj-pig-1', kind: 'pigmanBodyguard', x: -116, z: 30 },
   { id: 'moj-sha-1', kind: 'shade', x: -84, z: -74 },
+  // --- Kit Fauna Ameacada CC0 na Floresta Tropical Profunda
+  // (centro 1050,-950; Viajar Rapido cai 1050,-922): poucos vivos
+  // por vez, culling de 82 m igual aos outros animais. ---
+  { id: 'ftp-onca-1', kind: 'faunaOnca', x: 1042, z: -936 },
+  { id: 'ftp-onca-2', kind: 'faunaOnca', x: 1078, z: -968 },
+  { id: 'ftp-mico-1', kind: 'faunaMicoLeao', x: 1056, z: -928 },
+  { id: 'ftp-mico-2', kind: 'faunaMicoLeao', x: 1034, z: -958 },
+  { id: 'ftp-anta-1', kind: 'faunaAnta', x: 1064, z: -944 },
+  { id: 'ftp-arara-1', kind: 'faunaAraraLear', x: 1048, z: -918 },
+  { id: 'ftp-arara-2', kind: 'faunaAraraLear', x: 1086, z: -940 },
+  { id: 'ftp-gaviao-1', kind: 'faunaGaviaoReal', x: 1028, z: -930 },
+  { id: 'ftp-preguica-1', kind: 'faunaPreguica', x: 1058, z: -962 },
+  { id: 'ftp-aranha-1', kind: 'faunaMacacoAranha', x: 1038, z: -946 },
+  { id: 'ftp-aranha-2', kind: 'faunaMacacoAranha', x: 1072, z: -922 },
+  { id: 'ftp-tamandua-1', kind: 'faunaTamandua', x: 1092, z: -956 },
+  { id: 'ftp-queixada-1', kind: 'faunaQueixada', x: 1022, z: -964 },
+  { id: 'ftp-queixada-2', kind: 'faunaQueixada', x: 1068, z: -982 },
+  { id: 'ftp-jararacucu-1', kind: 'faunaJararacucu', x: 1044, z: -974 },
 ];
 
 // ============================================================================
@@ -477,6 +521,9 @@ export const ANIMAL_HP: Record<AnimalKind, number> = {
   crab: 10, penguin: 8, barnacle: 28, greatHunger: 36, wildfire: 30,
   meerkat: 8, ostrich: 16, vulture: 14, termite: 6, redDragon: 80,
   alpaca: 16, pigmanBodyguard: 40, shade: 26,
+  faunaOnca: 20, faunaMicoLeao: 6, faunaAnta: 24, faunaAraraLear: 8,
+  faunaGaviaoReal: 12, faunaPreguica: 8, faunaMacacoAranha: 10,
+  faunaTamandua: 16, faunaQueixada: 14, faunaJararacucu: 16,
 };
 
 export interface AnimalDrop {
@@ -608,6 +655,16 @@ export const ANIMAL_DROPS: Record<AnimalKind, AnimalDrop[]> = {
   alpaca: [{ itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 }],
   pigmanBodyguard: [{ itemId: ITEM_IDS.PORCO_CRU, min: 1, max: 3, chance: 1 }],
   shade: [{ itemId: ITEM_IDS.STRING, min: 0, max: 2, chance: 1 }],
+  faunaOnca: [{ itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 2, chance: 1 }],
+  faunaMicoLeao: [{ itemId: ITEM_IDS.COCO_VERDE, min: 0, max: 1, chance: 1 }],
+  faunaAnta: [{ itemId: ITEM_IDS.RAW_MEAT, min: 2, max: 3, chance: 1 }],
+  faunaAraraLear: [{ itemId: ITEM_IDS.PENA, min: 1, max: 3, chance: 1 }],
+  faunaGaviaoReal: [{ itemId: ITEM_IDS.PENA, min: 1, max: 2, chance: 1 }],
+  faunaPreguica: [{ itemId: ITEM_IDS.COURO, min: 0, max: 1, chance: 1 }],
+  faunaMacacoAranha: [{ itemId: ITEM_IDS.COCO_VERDE, min: 0, max: 2, chance: 1 }],
+  faunaTamandua: [{ itemId: ITEM_IDS.COURO, min: 0, max: 2, chance: 1 }],
+  faunaQueixada: [{ itemId: ITEM_IDS.PORCO_CRU, min: 1, max: 3, chance: 1 }],
+  faunaJararacucu: [{ itemId: ITEM_IDS.RAW_MEAT, min: 1, max: 2, chance: 1 }],
 };
 
 /** Carne crua -> assada quando o animal morre queimando (fogo/lava/

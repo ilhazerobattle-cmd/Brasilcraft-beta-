@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK_IDS } from '../shared/types.ts';
+import { BLOCK_IDS, ehFolhaArvore } from '../shared/types.ts';
 import { CHUNK_SIZE, WATER_LEVEL, WORLD_HEIGHT, WORLD_Y_MIN, getBiomeAt, getTerrainHeight, type BiomeId } from './noise.ts';
 import { getBlockFaceTile, getTileUVRect, type WorldMaterials } from './textures.ts';
 import type { ChunkMeshGroup } from './chunkMesher.ts';
@@ -128,6 +128,37 @@ export function buildLowPolyChunkMesh(
       const x1 = x0 + PASSO;
       const z1 = z0 + PASSO;
       const y = yTopo + 1;
+      // IMPOSTOR DE ARVORE (27/12, truque foto-longe p/ FPS): celula
+      // cuja copa e o topo vira 2 planos cruzados com a textura da
+      // folha + tronco cruzado estreito, em vez da caixa da copa
+      // (topo + 4 saias). De longe a silhueta continua arvore e sao
+      // menos triangulos/pixels que a caixa; de perto o chunk cheio
+      // (nivel 0) nao muda nada.
+      if (ehFolhaArvore(id)) {
+        const cxm = (x0 + x1) / 2; const czm = (z0 + z1) / 2;
+        const larg = PASSO * 0.85; // meia-largura da copa-foto
+        const yCopaBaixo = y - PASSO * 1.6;
+        const yChao = y - PASSO * 2.6;
+        const tileFolha = getBlockFaceTile(id, 'side');
+        // Chao sob a arvore (fecha o buraco visto de cima).
+        quad([[x0, yChao, z1], [x1, yChao, z1], [x1, yChao, z0], [x0, yChao, z0]],
+          getBlockFaceTile(BLOCK_IDS.GRASS, 'top'), 0.92, [0, 1, 0]);
+        // Copa: planos cruzados em X (encara a camera de qualquer lado).
+        quad([[cxm - larg, yCopaBaixo, czm - larg], [cxm + larg, yCopaBaixo, czm + larg],
+              [cxm + larg, y, czm + larg], [cxm - larg, y, czm - larg]],
+          tileFolha, 0.96, [0.7, 0, -0.7]);
+        quad([[cxm + larg, yCopaBaixo, czm - larg], [cxm - larg, yCopaBaixo, czm + larg],
+              [cxm - larg, y, czm + larg], [cxm + larg, y, czm - larg]],
+          tileFolha, 0.88, [-0.7, 0, -0.7]);
+        // Tronco: cruz estreito do chao ate a copa.
+        const t = 0.22;
+        const tileTronco = getBlockFaceTile(BLOCK_IDS.LOG_PAU_BRASIL, 'side');
+        quad([[cxm - t, yChao, czm], [cxm + t, yChao, czm], [cxm + t, yCopaBaixo + 0.4, czm], [cxm - t, yCopaBaixo + 0.4, czm]],
+          tileTronco, 0.85, [0, 0, 1]);
+        quad([[cxm, yChao, czm - t], [cxm, yChao, czm + t], [cxm, yCopaBaixo + 0.4, czm + t], [cxm, yCopaBaixo + 0.4, czm - t]],
+          tileTronco, 0.78, [1, 0, 0]);
+        continue;
+      }
       // Topo da celula.
       quad(
         [[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0]],

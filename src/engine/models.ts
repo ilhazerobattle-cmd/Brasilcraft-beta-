@@ -12,6 +12,7 @@ import {
 import { createArmorPlateTexture, getEquipmentCanvasTexture } from './equipmentTextures.ts';
 import { getBlockFaceTexture } from './textures.ts';
 import { ANIMAL_TAMANHO } from './animais.ts';
+import { createFaunaKitModel, ehFaunaKit } from './faunaKit.ts';
 import { AQUATIC_ESCALA } from './animaisAquaticos.ts';
 
 // --- Ajudantes para deixar os bichos mais bonitinhos (olhinhos com brilho,
@@ -2424,6 +2425,17 @@ const ANIMAL_VISUAL: Record<AnimalKind, AnimalVisual> = {
   pigmanBodyguard: { body: [0.62, 0.95, 0.44], bodyColor: '#d97706', headColor: '#f4a8b8', legColor: '#92400e', headPos: [0, 1.68, 0], headSize: [0.48, 0.5, 0.48], legSize: [0.17, 0.66, 0.17], legCount: 2, snout: '#e0708a', ears: 'pontuda' },
   // Shade: sombra escura flutuante de olhos roxos.
   shade: { body: [0.58, 1.05, 0.44], bodyColor: '#312e3f', headColor: '#1e1b2e', legColor: '#18181b', headPos: [0, 1.62, 0], headSize: [0.46, 0.52, 0.46], legSize: [0.1, 0.4, 0.1], legCount: 2 },
+  // Kit fauna CC0: visual real vem do GLB (faunaKit.ts); isto e so reserva.
+  faunaOnca: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
+  faunaMicoLeao: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
+  faunaAnta: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
+  faunaAraraLear: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
+  faunaGaviaoReal: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
+  faunaPreguica: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
+  faunaMacacoAranha: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
+  faunaTamandua: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
+  faunaQueixada: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
+  faunaJararacucu: { body: [0.5, 0.5, 1.0], bodyColor: '#7c5338', headColor: '#7c5338', legColor: '#5d3416', headPos: [0, 0.7, 0.55], headSize: [0.4, 0.38, 0.4], legSize: [0.12, 0.3, 0.12], legCount: 4 },
 };
 
 /**
@@ -3437,6 +3449,7 @@ function createMob18Model(kind: AnimalKind) {
 
 export function createAnimalModel(kind: AnimalKind, opcoes?: { woolColor?: string; woolRare?: boolean }) {
   if (kind === 'guardaChuvaBrejo') return createGuardaChuvaBrejoModel();
+  if (ehFaunaKit(kind)) return createFaunaKitModel(kind);
   if (MOBS18_KINDS.includes(kind)) return createMob18Model(kind);
   const v = ANIMAL_VISUAL[kind];
   const group = new THREE.Group();
