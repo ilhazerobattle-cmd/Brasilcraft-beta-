@@ -240,6 +240,8 @@ export const TILE_INDEX = {
   // Biomas novos 25/12: outono + cogumelo + cipo.
   FOLHA_OUTONO: 220, FOLHA_OUTONO_VERMELHA: 221,
   COGUMELO_VERMELHO: 222, CIPO: 223,
+  // Minério do Portal (28/12): cristal roxo com brilho dourado.
+  MINERIO_PORTAL: 224,
 } as const;
 
 export const TELHADO_TILES = {
@@ -276,6 +278,7 @@ export function getBlockFaceTile(blockId: number, faceDir: 'top' | 'bottom' | 's
   if (blockId === BLOCK_IDS.MINERIO_CAIPIRA_ORE) return TILE_INDEX.MINERIO_CAIPIRA;
   if (blockId === BLOCK_IDS.CRISTAL_LUMINOSO) return TILE_INDEX.CRISTAL_LUMINOSO;
   if (blockId === BLOCK_IDS.MINERIO_ESTRELA_ORE) return TILE_INDEX.MINERIO_ESTRELA;
+  if (blockId === BLOCK_IDS.MINERIO_PORTAL_ORE) return TILE_INDEX.MINERIO_PORTAL;
   if (blockId === BLOCK_IDS.PURIFICADOR_AGUA) {
     return faceDir === 'side' ? TILE_INDEX.PURIFICADOR_LADO : TILE_INDEX.PURIFICADOR_TOPO;
   }
@@ -2237,6 +2240,7 @@ export function createWorldMaterials(
   drawOreTile(ctx, TILE_INDEX.MINERIO_CAIPIRA, '#facc15', '#fde68a', 21, '#92400e', '#fff7cc');
   // Minério Estrela: pedra profunda escura com estrela ciano/rosa.
   drawOreTile(ctx, TILE_INDEX.MINERIO_ESTRELA, '#22d3ee', '#a5f3fc', 23, '#f0abfc', '#ffffff');
+  drawOreTile(ctx, TILE_INDEX.MINERIO_PORTAL, '#a855f7', '#e9d5ff', 29, '#facc15', '#ffffff');
   // Cristal Luminoso: pontas de cristal ciano/rosa brilhando sobre
   // pedra profunda, fundo escuro pra destacar na caverna.
   drawTile(ctx, TILE_INDEX.CRISTAL_LUMINOSO, (x, y) => {

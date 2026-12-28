@@ -1884,6 +1884,42 @@ export function createVehicleModel(type: VehicleType, color: string): VehicleRig
     }
 
     group.add(hull, accentDeck, teakFloor, windshield, rearBench, bowLight, motorHousing, motorCap, propeller);
+  } else if (type === 'barquinho') {
+    // Barquinho de madeira simples (28/12): casco de tabuas com
+    // bico, banquinho no meio e remos dos lados.
+    const cascoMat = new THREE.MeshLambertMaterial({ color });
+    const tabuaMat = new THREE.MeshLambertMaterial({ color: '#b47b44' });
+    const escuroMat = new THREE.MeshLambertMaterial({ color: '#6b4423' });
+    const hullShape = new THREE.Shape();
+    hullShape.moveTo(-0.78, -1.45);
+    hullShape.lineTo(0.78, -1.45);
+    hullShape.lineTo(0.86, 0.35);
+    hullShape.lineTo(0, 1.75);
+    hullShape.lineTo(-0.86, 0.35);
+    hullShape.closePath();
+    const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
+      depth: 0.5, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.08, bevelSegments: 1,
+    });
+    hullGeo.rotateX(Math.PI / 2);
+    const hull = new THREE.Mesh(hullGeo, cascoMat);
+    hull.position.set(0, 0.62, 0);
+    hull.castShadow = true;
+    const fundo = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 2.2), tabuaMat);
+    fundo.position.set(0, 1.24, -0.25);
+    const banco = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.12, 0.42), escuroMat);
+    banco.position.set(0, 1.34, -0.55);
+    const banco2 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.36), escuroMat);
+    banco2.position.set(0, 1.34, 0.55);
+    group.add(hull, fundo, banco, banco2);
+    for (const sx of [-1, 1]) {
+      const remo = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 1.7), tabuaMat);
+      remo.position.set(sx * 1.0, 0.78, -0.35);
+      remo.rotation.set(0.35, sx * 0.5, sx * 0.25);
+      const pa = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.55), escuroMat);
+      pa.position.set(sx * 1.32, 0.5, -0.95);
+      pa.rotation.set(0.35, sx * 0.5, sx * 0.25);
+      group.add(remo, pa);
+    }
   } else if (type === 'navio_explorador') {
     const hullMat = new THREE.MeshLambertMaterial({ color});
     const deckMat = new THREE.MeshLambertMaterial({ color: '#b47b44'});

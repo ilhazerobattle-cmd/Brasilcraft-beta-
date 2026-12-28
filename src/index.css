@@ -117,8 +117,8 @@ button {
   [data-hud-novo] { width: 38px !important; height: 38px !important; }
   [data-hud-novo] svg { width: 16px !important; height: 16px !important; }
   [data-hud-novo] span { font-size: 8px !important; }
-  .bc-minimapa-wrap { width: 60px; height: 74px; }
-  .bc-minimapa { transform: scale(0.58); transform-origin: top right; }
+  .bc-minimapa-wrap { width: 68px; height: 84px; }
+  .bc-minimapa { transform: scale(0.66); transform-origin: top right; }
   /* grade 123/456 la em cima, na linha do topo (sem empurrar) */
   .bc-hud-util button { height: 28px !important; width: 28px !important; }
   .bc-touch-hud { bottom: 10px !important; }

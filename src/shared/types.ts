@@ -270,6 +270,11 @@ export const BLOCK_IDS = {
   // Bau escondido da cachoeira do Pantanal: bloco bem diferente,
   // exclusivo, nao craftavel (so achando o bau raro).
   BLOCO_CRISTAL_PANTANAL: 676,
+  // Minério do Portal (28/12): pedra com cristal roxo/dourado nas
+  // cavernas. Quebrar dropa o Cristal do Portal, que abre os
+  // portais na Mesa de Construção — nada de bloco de portal
+  // pronto nascendo no mundo.
+  MINERIO_PORTAL_ORE: 769,
   // Gruta Gelada (18/12): gelo quebradico do lago da gruta na
   // montanha — ficar PARADO em cima racha em 2 estagios visiveis
   // e quebra (cai na agua gelada embaixo); fora dele, recongela.
@@ -894,6 +899,9 @@ export const ITEM_IDS = {
   // Drop do Guarda-Chuva do Brejo (mob do Pantanal, foto do
   // Gilberto 17/12): lama com raio, usada pra deixar lento.
   LAMA_CONDUTORA: 682,
+  // Cristal do Portal (28/12): sai do Minério do Portal minerado
+  // na caverna e abre o Portal do Tesouro/Sombrio na mesa.
+  CRISTAL_PORTAL: 770,
   // Cristal de Gelo da Gruta Gelada (18/12): coletado quebrando os
   // cristais da gruta; material raro de exploracao.
   CRISTAL_GELO: 687,
@@ -2400,6 +2408,10 @@ ITEM_DEFS[ITEM_IDS.CRISTAL_CACHOEIRA] = {
   id: ITEM_IDS.CRISTAL_CACHOEIRA, name: 'Cristal da Cachoeira', kind: 'material', tier: 7,
   miningSpeed: 1, placeable: false, previewColor: '#38bdf8', accentColor: '#facc15',
 };
+ITEM_DEFS[ITEM_IDS.CRISTAL_PORTAL] = {
+  id: ITEM_IDS.CRISTAL_PORTAL, name: 'Cristal do Portal', kind: 'material', tier: 6,
+  miningSpeed: 1, placeable: false, previewColor: '#7c3aed', accentColor: '#facc15',
+};
 ITEM_DEFS[ITEM_IDS.LAMA_CONDUTORA] = {
   id: ITEM_IDS.LAMA_CONDUTORA, name: 'Lama Condutora', kind: 'material', tier: 5,
   miningSpeed: 1, placeable: false, previewColor: '#6b4423', accentColor: '#facc15',
@@ -3685,6 +3697,19 @@ BLOCK_MINING[BLOCK_IDS.MINERIO_ESTRELA_ORE] = {
   dropItemId: ITEM_IDS.CRISTAL_ESTELAR,
 };
 
+// Minério do Portal (28/12): pedra com cristal roxo/dourado das
+// cavernas fundas. Quebrar com picareta dropa o Cristal do Portal,
+// que abre os portais na Mesa de Construção.
+BLOCK_DEFS[BLOCK_IDS.MINERIO_PORTAL_ORE] = {
+  id: BLOCK_IDS.MINERIO_PORTAL_ORE, name: 'Minério do Portal', category: 'minerio',
+  transparent: false, solid: true, emissive: true,
+  previewColor: '#44403c', accentColor: '#a855f7',
+};
+BLOCK_MINING[BLOCK_IDS.MINERIO_PORTAL_ORE] = {
+  hardness: 2.8, preferredTool: 'pickaxe', minPickaxeTier: 2,
+  dropItemId: ITEM_IDS.CRISTAL_PORTAL,
+};
+
 // Purificador de Água (addon Sobrevivência no Oceano): destilador de
 // pedra/vidro/carvão. Tocar nele com garrafa de água do mar + carvão
 // no inventário destila 1 garrafa de água potável (worldEngine).
@@ -4101,6 +4126,7 @@ export const SKINS_NATAL: SkinConfig[] = [
 ];
 
 export type VehicleType =
+  | 'barquinho'
   | 'lancha'
   | 'navio_explorador';
 
@@ -4114,6 +4140,14 @@ export interface VehicleMeta {
 }
 
 export const VEHICLE_CATALOG: Record<VehicleType, VehicleMeta> = {
+  barquinho: {
+    type: 'barquinho',
+    label: 'Barquinho de Madeira',
+    category: 'barco',
+    maxSpeed: 17,
+    defaultColor: '#a16207',
+    description: 'Barquinho simples de tabuas pra atravessar o oceano entre os biomas. Crafta com 5 tabuas.',
+  },
   lancha: {
     type: 'lancha',
     label: 'Lancha Copacabana',

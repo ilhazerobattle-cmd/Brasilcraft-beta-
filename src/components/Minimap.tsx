@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { getBiomeAt } from '../engine/noise.ts';
+import { getBiomeAt, getTerrainHeight, vilasPertoDe, WATER_LEVEL } from '../engine/noise.ts';
 import { BIOME_TROPHIES, type PlayerState, type VehicleState } from '../shared/types.ts';
 
 interface MinimapProps {
@@ -14,6 +14,8 @@ interface MinimapProps {
   tamanho?: number;
   /** Alcance em blocos para cada lado. */
   alcance?: number;
+  /** Marca de local do jogador (📍 no mapa, presa na borda se longe). */
+  marca?: { x: number; z: number } | null;
   onClick?: () => void;
 }
 
@@ -43,6 +45,7 @@ export function Minimap({
   collectedTrophies,
   tamanho = 128,
   alcance = 130,
+  marca = null,
   onClick,
 }: MinimapProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -95,7 +98,23 @@ export function Minimap({
       ctx.fillStyle = '#ffffff';
       ctx.fillText(l.nome, rx, rz - 6);
     }
+    // Sinal da vilinha do bioma: casinha no minimapa (28/12).
+    for (const vila of vilasPertoDe(playerX, playerZ, range + 40)) {
+      const rx = (vila.x - playerX + range) * scale;
+      const rz = (vila.z - playerZ + range) * scale;
+      if (rx < 6 || rx > size - 6 || rz < 10 || rz > size - 4) continue;
+      ctx.font = `bold ${Math.max(10, size / 11)}px sans-serif`;
+      ctx.fillText('🏠', rx, rz + 4);
+      if (size >= 200) {
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillStyle = 'rgba(2,6,23,0.85)';
+        ctx.fillText('Vila', rx + 1, rz - 7);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText('Vila', rx, rz - 8);
+      }
+    }
     ctx.fillStyle = '#ffffff';
+    ctx.font = `bold ${Math.max(9, size / 14)}px sans-serif`;
     ctx.fillText('N', size / 2, 12);
     ctx.beginPath();
     ctx.moveTo(size / 2, 14); ctx.lineTo(size / 2 - 4, 21); ctx.lineTo(size / 2 + 4, 21);
@@ -122,7 +141,7 @@ export function Minimap({
       const rx = (v.x - playerX + range) * scale;
       const rz = (v.z - playerZ + range) * scale;
       if (rx < 2 || rx > size - 2 || rz < 2 || rz > size - 2) continue;
-      ctx.fillStyle = v.type === 'lancha' ? '#22d3ee' : '#facc15';
+      ctx.fillStyle = v.type === 'lancha' ? '#22d3ee' : v.type === 'barquinho' ? '#d97706' : '#facc15';
       ctx.fillRect(rx - 2.5, rz - 2.5, 5, 5);
     }
 
@@ -149,6 +168,24 @@ export function Minimap({
       }
     }
 
+    // Marca de local (28/12): pin 📍 com a distância; longe, fica
+    // preso na borda apontando a direção.
+    if (marca) {
+      const rx = Math.max(9, Math.min(size - 9, (marca.x - playerX + range) * scale));
+      const rz = Math.max(11, Math.min(size - 9, (marca.z - playerZ + range) * scale));
+      ctx.font = `bold ${Math.max(12, size / 9)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('📍', rx, rz + 4);
+      if (size >= 100) {
+        const dist = Math.round(Math.hypot(marca.x - playerX, marca.z - playerZ));
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillStyle = 'rgba(2,6,23,0.85)';
+        ctx.fillText(`${dist}m`, rx + 1, rz + 15);
+        ctx.fillStyle = '#fda4af';
+        ctx.fillText(`${dist}m`, rx, rz + 14);
+      }
+    }
+
     // Local Player Arrow
     ctx.save();
     ctx.translate(size / 2, size / 2);
@@ -165,7 +202,7 @@ export function Minimap({
     ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.restore();
-  }, [playerX, playerZ, playerYaw, players, vehicles, localPlayerId, collectedTrophies, tamanho, alcance]);
+  }, [playerX, playerZ, playerYaw, players, vehicles, localPlayerId, collectedTrophies, tamanho, alcance, marca]);
 
   // Tocar abre o mapa grande; ARRASTAR nao abre (e o toque fica so
   // no minimapa mesmo, sem roubar a area de girar a visao).
@@ -224,6 +261,9 @@ function desenharFundo(
       else if (wz >= 6 && wz <= 9 && wx >= -118 && wx <= 36) col = '#475569';
       else if (wx >= -2 && wx <= 1 && wz >= -110 && wz <= 122) col = wz <= -56 && wz >= -88 ? '#a16207' : '#475569';
       else if (biome === 'praia' && wx > 54) col = '#0284c7';
+      // Oceano entre biomas azul no mapa (28/12): onde o terreno
+      // esta debaixo da agua, o mapa mostra mar, nao areia.
+      if (getTerrainHeight(wx, wz) <= WATER_LEVEL) col = '#0284c7';
       ctx.fillStyle = col;
       ctx.fillRect((dx + range) * scale, (dz + range) * scale, step * scale + 0.9, step * scale + 0.9);
     }

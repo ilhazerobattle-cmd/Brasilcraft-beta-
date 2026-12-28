@@ -1279,6 +1279,13 @@ export default function App() {
   // intercepta sem mostrar. Prazo de 60 s para aceitar/recusar.
   const [pedidoTp, setPedidoTp] = useState<{ deNome: string; expiraEm: number } | null>(null);
   const [mapaAberto, setMapaAberto] = useState(false);
+  // Marca de local no mapa (28/12): 📍 guardado no aparelho.
+  const [marcaLocal, setMarcaLocal] = useState<{ x: number; z: number } | null>(() => {
+    try {
+      const raw = localStorage.getItem('brasilcraft_marca_local');
+      return raw ? (JSON.parse(raw) as { x: number; z: number }) : null;
+    } catch { return null; }
+  });
   const pedidoTpRef = useRef<{ deNome: string; expiraEm: number } | null>(null);
   pedidoTpRef.current = pedidoTp;
   const aguardandoTpRef = useRef<{ alvoNome: string; expiraEm: number } | null>(null);
@@ -3527,9 +3534,10 @@ export default function App() {
           handleEquipArmorSet(recipe.outputBlockId, true);
         } else if (info?.kind === 'armor' && info.armorSlot) {
           handleEquipArmor(info.armorSlot, recipe.outputBlockId);
-        } else {
-          ensureInHotbar(recipe.outputBlockId);
         }
+        // Bug de modificar (28/12): fabricar NÃO joga o item na
+        // barra nem faz aparecer na mão — fica guardado na mochila
+        // e ele põe na barra quando quiser.
       }
 
       if (recipe.spawnVehicle) {
@@ -5325,7 +5333,7 @@ export default function App() {
               <div data-minimapa-wrap="1" className="bc-minimapa-wrap pointer-events-auto"><div data-minimapa="1" className="bc-minimapa">
                 <Minimap playerX={hud.x} playerZ={hud.z} playerYaw={hud.yaw} players={hud.players}
                   vehicles={hud.vehicles} localPlayerId={localPlayerId} collectedTrophies={hud.collectedTrophies}
-                  tamanho={showTouchHud ? 88 : 116} onClick={() => setMapaAberto(true)} />
+                  tamanho={showTouchHud ? 100 : 128} marca={marcaLocal} onClick={() => setMapaAberto(true)} />
                 <div className="bc-coords mt-0.5 rounded-md bg-slate-950/85 px-1 py-0.5 text-center font-mono-hud text-[11px] font-bold text-white">X: {hud.x} Y: {hud.y} Z: {hud.z}</div>
               </div></div>
             </div>
@@ -5437,14 +5445,40 @@ export default function App() {
               collectedTrophies={hud.collectedTrophies}
               tamanho={340}
               alcance={260}
+              marca={marcaLocal}
               onClick={() => { setMapaAberto(false); retomarJogoComGesto(); }}
             />
-            <button
-              onClick={() => { setMapaAberto(false); retomarJogoComGesto(); }}
-              className="rounded-lg border border-white/20 bg-slate-900 px-4 py-2 text-sm font-bold text-white"
-            >
-              Fechar mapa
-            </button>
+            <div className="flex gap-2">
+              <button
+                data-marcar-local="1"
+                onClick={() => {
+                  const marca = { x: hud.x, z: hud.z };
+                  setMarcaLocal(marca);
+                  try { localStorage.setItem('brasilcraft_marca_local', JSON.stringify(marca)); } catch { /* cheio */ }
+                  showToast(`📍 Local marcado em X ${marca.x}, Z ${marca.z} — o pin fica no minimapa!`);
+                }}
+                className="rounded-lg border border-rose-300/50 bg-rose-950 px-4 py-2 text-sm font-bold text-white"
+              >
+                📍 Marcar aqui
+              </button>
+              {marcaLocal && (
+                <button
+                  onClick={() => {
+                    setMarcaLocal(null);
+                    try { localStorage.removeItem('brasilcraft_marca_local'); } catch { /* segue */ }
+                  }}
+                  className="rounded-lg border border-white/20 bg-slate-900 px-4 py-2 text-sm font-bold text-white"
+                >
+                  Apagar marca
+                </button>
+              )}
+              <button
+                onClick={() => { setMapaAberto(false); retomarJogoComGesto(); }}
+                className="rounded-lg border border-white/20 bg-slate-900 px-4 py-2 text-sm font-bold text-white"
+              >
+                Fechar mapa
+              </button>
+            </div>
           </div>
         </div>
       )}

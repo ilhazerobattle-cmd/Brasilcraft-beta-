@@ -711,10 +711,10 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-portal-tesouro',
     name: 'Portal do Tesouro',
-    description: 'Leva à Dimensão do Tesouro, cheia de ilhas, minérios e perigos. Coloque no chão para entrar.',
+    description: 'Abre com o Cristal do Portal minerado na caverna (Minério do Portal). Leva à Dimensão do Tesouro. Coloque no chão para entrar.',
     category: 'especiais',
     ingredients: [
-      { blockId: ITEM_IDS.TOPAZ, count: 4 },
+      { blockId: ITEM_IDS.CRISTAL_PORTAL, count: 4 },
       { blockId: ITEM_IDS.GOLD_INGOT, count: 4 },
     ],
     outputBlockId: BLOCK_IDS.PORTAL_TO_TESOURO,
@@ -723,11 +723,11 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
     id: 'rec-portal-sombria',
     name: 'Portal Sombrio',
-    description: 'Feito com a Chave Sombria do altar. Leva à Dimensão Sombria, com o Boitatá.',
+    description: 'Feito com a Chave Sombria do altar e Cristal do Portal minerado na caverna. Leva à Dimensão Sombria, com o Boitatá.',
     category: 'especiais',
     ingredients: [
       { blockId: ITEM_IDS.CHAVE_SOMBRIA, count: 1 },
-      { blockId: ITEM_IDS.TOPAZ, count: 8 },
+      { blockId: ITEM_IDS.CRISTAL_PORTAL, count: 8 },
     ],
     outputBlockId: BLOCK_IDS.PORTAL_TO_SOMBRIA,
     outputCount: 1,
@@ -1810,6 +1810,16 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   },
 
   // --- Barcos e lanchas (únicos veículos) ---
+  {
+    id: 'rec-barquinho',
+    name: 'Montar Barquinho de Madeira',
+    description: 'Barquinho simples pra atravessar o oceano entre os biomas. Só tabuas, igual Minecraft.',
+    category: 'veiculos',
+    ingredients: [
+      { blockId: BLOCK_IDS.WOOD_PLANKS, count: 5 },
+    ],
+    spawnVehicle: 'barquinho',
+  },
   {
     id: 'rec-lancha',
     name: 'Montar Lancha Copacabana',

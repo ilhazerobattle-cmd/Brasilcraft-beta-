@@ -93,6 +93,8 @@ export interface ChunkMeshGroup {
   cz: number;
   /** LOD: 0 = perto normal, 1 = meio low poly 2x2, 2 = anel de fora low poly 4x4 (lod-mundo 19/12). */
   lod?: number;
+  /** Cache da contagem de triangulos (orcamento de triangulos). */
+  triangulosCache?: number;
   /** Greedy meshing: faces iguais coletadas x retangulos emitidos. */
   statsGreedy?: { faces: number; quads: number };
 }

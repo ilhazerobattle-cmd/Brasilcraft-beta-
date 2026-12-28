@@ -630,14 +630,9 @@ export function GameModal({
         ? `Fabricado na grade: ${rec.name} x${vezes} receitas de uma vez!`
         : `Fabricado na grade: ${rec.name}!`,
     );
-    // Armadura/conjunto: quem equipa é o handleCraft (App), uma vez
-    // só. Equipar aqui de novo consumia um segundo conjunto.
-    if (rec.outputBlockId) {
-      const info = getItemInfo(rec.outputBlockId);
-      if (!info?.armorSet && !(info?.kind === 'armor' && info.armorSlot)) {
-        onAssignHotbarSlot(activeSlot, rec.outputBlockId);
-      }
-    }
+    // Bug de modificar (28/12): fabricar na grade NÃO troca o item
+    // da mão/barra — o fabricado fica na mochila. Armadura quem
+    // equipa é o handleCraft (App), uma vez só.
     if (rec.spawnVehicle) onClose();
   };
 

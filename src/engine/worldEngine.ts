@@ -2200,7 +2200,11 @@ export class BrasilWorldEngine {
   /** Teto de raio de chunks pelo aparelho (a escolha do jogador manda abaixo disso). */
   private tetoRaioAparelho(): number {
     if (BrasilWorldEngine.telaGrandePc()) return 7;
-    return this.nivelAparelho === 'fraco' ? 3 : this.nivelAparelho === 'medio' ? 4 : 7;
+    // Renderização (28/12, ele cobra faz tempo): celular fraco
+    // enxerga 4 chunks em vez de 3 — o anel de perto continua
+    // detalhado e o longe é LOD/impostor com orçamento de
+    // triângulos, então enxerga mais longe sem matar o FPS do G9.
+    return this.nivelAparelho === 'fraco' ? 4 : this.nivelAparelho === 'medio' ? 5 : 7;
   }
 
   private initRenderer() {
@@ -3662,6 +3666,7 @@ export class BrasilWorldEngine {
       if (vitrolaMira && this.alternarVitrola(vitrolaMira.x, vitrolaMira.y, vitrolaMira.z)) return;
       const mainInfo = getItemInfo(this.heldBlock);
       const comidaNaPrincipal = mainInfo?.kind === 'food' || mainInfo?.kind === 'potion';
+      if (this.abrirInterativoNaMira()) return;
       if (this.temItemDeColocarNaMao() && !comidaNaPrincipal) {
         // Coloca com mouse preso OU livre fixo (captura falhou no
         // Android): era isso que impedia a pontezinha agachado dele.
@@ -3736,7 +3741,7 @@ export class BrasilWorldEngine {
         if (
           e.button === 2 &&
           !comidaNaPrincipalUp &&
-          (this.temItemDeColocarNaMao() ||
+          ((this.temItemDeColocarNaMao() && (this.agachado || !this.findTargetedMesaKey() && !this.findTargetedBauKey() && !this.findTargetedFurnaceKey())) ||
             (!this.hasFoodInHands() && !this.findTargetedFurnaceKey() && !this.findTargetedBauKey() && !this.findTargetedMesaKey()))
         ) {
           this.placeBlockAtTarget();
@@ -3873,9 +3878,10 @@ export class BrasilWorldEngine {
       const vitrolaMira = this.vitrolaNaMira();
       if (vitrolaMira && this.alternarVitrola(vitrolaMira.x, vitrolaMira.y, vitrolaMira.z)) return;
       if (this.tentarAbrirLivro()) return;
-      // Tecla de colocar com bloco na mão coloca; baú abre no E ou
-      // clicando direto nele.
-      if (this.temItemDeColocarNaMao()) this.placeBlockAtTarget();
+      // Mirando na mesa/baú/fornalha abre mesmo com bloco na mão
+      // (28/12); agachado coloca encostado.
+      if (this.abrirInterativoNaMira()) { /* abriu a mesa/baú */ }
+      else if (this.temItemDeColocarNaMao()) this.placeBlockAtTarget();
       else {
         const camaVila = this.camaDaVilaNaMira();
         const bauKey = this.findTargetedBauKey();
@@ -6125,8 +6131,14 @@ export class BrasilWorldEngine {
     const loot: Record<number, number> = {};
     const por = (id: number, qtd: number) => { if (qtd > 0) loot[id] = (loot[id] || 0) + qtd; };
     const pegar = (lista: [number, number, number][]) => {
-      const [id, min, max] = lista[Math.floor(sorte() * lista.length)];
-      por(id, min + Math.floor(sorte() * (max - min + 1)));
+      // Sem repetir (28/12): item que já saiu neste baú não sai de
+      // novo — nem balde de água/lava, nem minério/gema repetido.
+      for (let tentativa = 0; tentativa < 10; tentativa++) {
+        const [id, min, max] = lista[Math.floor(sorte() * lista.length)];
+        if (loot[id]) continue;
+        por(id, min + Math.floor(sorte() * (max - min + 1)));
+        return;
+      }
     };
     const comum: [number, number, number][] = [
       [ITEM_IDS.PAO, 1, 3], [ITEM_IDS.PAO_DE_QUEIJO, 1, 2], [ITEM_IDS.COAL, 2, 6],
@@ -6138,6 +6150,9 @@ export class BrasilWorldEngine {
       [ITEM_IDS.IRON_INGOT, 1, 4], [ITEM_IDS.GOLD_INGOT, 1, 3], [ITEM_IDS.GOLD_COIN, 8, 26],
       [ITEM_IDS.POCAO_CURAR, 1, 1], [ITEM_IDS.ARCO, 1, 1], [ITEM_IDS.FLECHA, 6, 16],
       [ITEM_IDS.TOPAZ, 1, 2], [ITEM_IDS.AMETISTA, 1, 2], [ITEM_IDS.PAO_DE_QUEIJO, 2, 4],
+      // Balde de água/lava visível no baú (28/12), raro e uma vez só.
+      [ITEM_IDS.WATER_BUCKET, 1, 1], [ITEM_IDS.LAVA_BUCKET, 1, 1],
+      [ITEM_IDS.CRISTAL_PORTAL, 1, 2],
     ];
     const raro: [number, number, number][] = [
       [ITEM_IDS.DIAMOND, 1, 3], [ITEM_IDS.EMERALD, 1, 3], [ITEM_IDS.OPALA, 1, 2],
@@ -7352,6 +7367,7 @@ export class BrasilWorldEngine {
       }
       const vitrolaMira = this.vitrolaNaMira();
       if (vitrolaMira && this.alternarVitrola(vitrolaMira.x, vitrolaMira.y, vitrolaMira.z)) return;
+      if (this.abrirInterativoNaMira()) return;
       if (this.temItemDeColocarNaMao()) {
         this.placeBlockAtTarget();
         return;
@@ -7879,7 +7895,7 @@ export class BrasilWorldEngine {
       // VILA RICA (900+)
       [BLOCK_IDS.WOOD_PLANKS, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.GOLD_ORE, BLOCK_IDS.EMERALD_ORE, BLOCK_IDS.GLASS, BLOCK_IDS.PEDRA_CLARA, BLOCK_IDS.DIAMOND_ORE, BLOCK_IDS.CHEST],
       // VILA LENDARIA (1150+)
-      [BLOCK_IDS.BRASA_VIVA_ORE, BLOCK_IDS.DIAMOND_ORE, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.GOLD_EMERALD, BLOCK_IDS.OPALA_ORE, BLOCK_IDS.PORTAL_TO_SOMBRIA, BLOCK_IDS.WOOD_PLANKS, BLOCK_IDS.CHEST],
+      [BLOCK_IDS.BRASA_VIVA_ORE, BLOCK_IDS.DIAMOND_ORE, BLOCK_IDS.TIJOLO_PEDRA, BLOCK_IDS.GOLD_EMERALD, BLOCK_IDS.OPALA_ORE, BLOCK_IDS.MINERIO_PORTAL_ORE, BLOCK_IDS.WOOD_PLANKS, BLOCK_IDS.CHEST],
     ];
     const tabela = tabelas[fase];
     // Sem repetir (20/12): nunca renasce o mesmo bloco do anterior.
@@ -7912,10 +7928,23 @@ export class BrasilWorldEngine {
         [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.DIAMOND, 2], [ITEM_IDS.GOLD_INGOT, 5], [ITEM_IDS.MACA_DOURADA, 1], [ITEM_IDS.TOPAZ, 2], [ITEM_IDS.IRON_INGOT, 6], [ITEM_IDS.PAO_DE_QUEIJO, 4], [BLOCK_IDS.TOCHA, 8]],
         [[ITEM_IDS.WATER_BUCKET, 1], [ITEM_IDS.LAVA_BUCKET, 1], [ITEM_IDS.DIAMOND, 4], [ITEM_IDS.MACA_DOURADA, 2], [ITEM_IDS.TOPAZ, 3], [ITEM_IDS.GOLD_INGOT, 6], [ITEM_IDS.ESPADA_LENDARIA_BRASIL, 1], [ITEM_IDS.PAO_DE_QUEIJO, 4], [BLOCK_IDS.TOCHA, 12]],
       ];
-      // Sem repetir (20/12): nada do bau anterior volta neste, e
-      // dentro do mesmo bau cada item sai uma vez so.
-      let lista = (listas[this.obFase] ?? listas[0])
-        .filter(([itemId]) => !this.obUltimosItensBau.includes(itemId));
+      // Sem repetir (28/12, ele cobrou: balde de água, balde de
+      // lava e minérios repetindo muito): nada do baú anterior
+      // volta, e balde/minério/gema ficam fora dos últimos 3 baús.
+      const recentes = this.obUltimosItensBau.slice(0, 3);
+      const historico = this.obUltimosItensBau.slice(0, 9);
+      const naoRepetirMuito = new Set<number>([
+        ITEM_IDS.WATER_BUCKET, ITEM_IDS.LAVA_BUCKET, ITEM_IDS.BUCKET,
+        ITEM_IDS.COAL, ITEM_IDS.IRON_INGOT, ITEM_IDS.GOLD_INGOT,
+        ITEM_IDS.DIAMOND, ITEM_IDS.TOPAZ, ITEM_IDS.EMERALD,
+      ]);
+      let lista = (listas[this.obFase] ?? listas[0]).filter(([itemId]) =>
+        !recentes.includes(itemId) &&
+        !(naoRepetirMuito.has(itemId) && historico.includes(itemId)));
+      if (lista.length < 3) {
+        lista = (listas[this.obFase] ?? listas[0])
+          .filter(([itemId]) => !recentes.includes(itemId));
+      }
       if (lista.length < 3) lista = [...(listas[this.obFase] ?? listas[0])];
       const sorteados: number[] = [];
       for (let i = 0; i < 3 && lista.length; i++) {
@@ -7924,7 +7953,7 @@ export class BrasilWorldEngine {
         this.spawnDroppedItem(itemId, qtd, x + 0.5, y + 1.3 + i * 0.2, z + 0.5,
           (Math.random() - 0.5) * 0.4, 2.2, (Math.random() - 0.5) * 0.4, true);
       }
-      this.obUltimosItensBau = sorteados;
+      this.obUltimosItensBau = [...sorteados, ...this.obUltimosItensBau].slice(0, 9);
       this.callbacks.onPlayerStatusMsg?.('🎁 Baú do One Block! Itens sem repetir — pode vir balde de água e de lava pra farm de pedra!');
     } else {
       const spec = BLOCK_MINING[prevId];
@@ -9792,8 +9821,66 @@ export class BrasilWorldEngine {
     }
     return WORLD_Y_MIN;
   };
+  /**
+   * ORCAMENTO DE TRIANGULOS (28/12): teto de triangulos de chunk
+   * desenhados ao mesmo tempo, pelo aparelho/qualidade. Passou do
+   * teto (floresta densa, vila grande), os chunks normais mais
+   * LONGE rebaixam um nivel de LOD (normal -> low poly 2x2 -> 4x4)
+   * pela fila fatiada, sem buraco e sem mexer no chunk perto.
+   * A histerese do lodDesejado segura o nivel rebaixado ate o
+   * jogador aproximar, entao nao fica remontando. Perto (anel
+   * <= 1) nunca rebaixa: visual de perto nao muda.
+   */
+  private limiteTriangulos(): number {
+    if (this.isSoftwareGl || this.modoOtimizacao || this.autoNivel >= 2 || this.nivelAparelho === 'fraco') return 550_000;
+    if (this.autoNivel >= 1) return 750_000;
+    return this.configRender.graficos === 'alto' ? 1_500_000 : 1_100_000;
+  }
+  private triangulosDoChunk(cm: { group: THREE.Group; triangulosCache?: number }): number {
+    if (cm.triangulosCache !== undefined) return cm.triangulosCache;
+    let total = 0;
+    cm.group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      const geo = mesh.geometry as THREE.BufferGeometry | undefined;
+      if (!geo) return;
+      const idx = geo.getIndex();
+      const pos = geo.getAttribute('position');
+      total += Math.floor((idx ? idx.count : pos ? pos.count : 0) / 3);
+    });
+    cm.triangulosCache = total;
+    return total;
+  }
+  private aplicarOrcamentoTriangulos(cx: number, cz: number) {
+    if (this.dimension !== 'overworld' || this.servidor || this.pos.y < 14) return;
+    const limite = this.limiteTriangulos();
+    let total = 0;
+    const candidatos: { key: string; anel: number; lod: number; tris: number }[] = [];
+    for (const [key, cm] of this.chunkMeshes.entries()) {
+      const tris = this.triangulosDoChunk(cm as { group: THREE.Group; triangulosCache?: number });
+      total += tris;
+      const [mx, mz] = key.split(',').map(Number);
+      const anel = Math.max(Math.abs(mx - cx), Math.abs(mz - cz));
+      const lod = cm.lod ?? 0;
+      if (anel >= 2 && lod < 2) candidatos.push({ key, anel, lod, tris });
+    }
+    if (total <= limite) return;
+    // Mais longe e mais pesado primeiro; rebaixa so um nivel e so
+    // o bastante pra voltar pro teto (estimativa: low poly corta
+    // ~75% dos triangulos do normal, 4x4 corta ~75% do 2x2).
+    candidatos.sort((a, b) => b.anel - a.anel || b.tris - a.tris);
+    for (const c of candidatos) {
+      if (total <= limite) break;
+      if (this.remeshQueue.has(c.key)) continue;
+      const [mx, mz] = c.key.split(',').map(Number);
+      this.remeshQueue.set(c.key, {
+        cx: mx, cz: mz, etapa: 9, lodAlvo: c.lod + 1,
+        builder: null, genBuilder: null, dadosProntos: null,
+      });
+      total -= Math.floor(c.tris * 0.75);
+    }
+  }
   /** Contagem por nivel (prova/teste e diagnostico). */
-  public lodStats = (): { perto: number; meioLowPoly: number; foraLowPoly4: number; longe2d: number; raio: number; anelPerto: number; aneisLonge: number; filaChunks: number; filaRemesh: number } => {
+  public lodStats = (): { perto: number; meioLowPoly: number; foraLowPoly4: number; longe2d: number; raio: number; anelPerto: number; aneisLonge: number; filaChunks: number; filaRemesh: number; triangulos: number; limiteTriangulos: number } => {
     let perto = 0; let meio = 0; let fora = 0;
     for (const cm of this.chunkMeshes.values()) {
       if ((cm.lod ?? 0) === 2) fora++;
@@ -9802,6 +9889,9 @@ export class BrasilWorldEngine {
     }
     return {
       perto, meioLowPoly: meio, foraLowPoly4: fora, longe2d: this.impostoresLonge.size,
+      triangulos: [...this.chunkMeshes.values()].reduce(
+        (soma, cm) => soma + this.triangulosDoChunk(cm as { group: THREE.Group; triangulosCache?: number }), 0),
+      limiteTriangulos: this.limiteTriangulos(),
       raio: this.chunkRadius, anelPerto: this.anelPertoLod(), aneisLonge: this.aneisLongeLod(), filaChunks: this.chunkQueue.length, filaRemesh: this.remeshQueue.size,
     };
   };
@@ -9998,6 +10088,7 @@ export class BrasilWorldEngine {
         }
       }
     }
+    this.aplicarOrcamentoTriangulos(cx, cz);
     this.atualizarImpostoresLonge(cx, cz, raio);
   }
 
@@ -10478,6 +10569,16 @@ export class BrasilWorldEngine {
         'pantanal-brasileiro': ['onca', 'jacarePantanal', 'jacarePantanal', 'arara', 'anta', 'pato', 'veado', 'tucano', 'guardaChuvaBrejo'],
         'floresta-outono': ['veado', 'raposa', 'ovelha', 'moobloom', 'alpaca', 'galinha', 'rascal', 'cabra'],
         'floresta-tropical-profunda': ['macaco', 'arara', 'tucano', 'onca', 'anta', 'tamandua', 'glare', 'shade', 'veado', 'galinha'],
+        // Vida em TODOS os biomas (28/12): estes caíam na lista do
+        // cerrado por falta de lista própria.
+        'floresta-escura': ['veado', 'lobo', 'raposa', 'urso', 'galinha', 'glare', 'shade'],
+        betula: ['veado', 'ovelha', 'galinha', 'raposa', 'cavalo', 'moobloom'],
+        cerejeira: ['veado', 'ovelha', 'galinha', 'raposa', 'moobloom', 'alpaca'],
+        'selva-bambu': ['macaco', 'anta', 'tamandua', 'arara', 'tucano', 'onca', 'galinha'],
+        manguezal: ['pato', 'crab', 'anta', 'arara', 'veado', 'crocodilo'],
+        'campo-flores': ['ovelha', 'vaca', 'galinha', 'cavalo', 'moobloom', 'veado', 'alpaca'],
+        'mata-pinheiros': ['lobo', 'urso', 'veado', 'raposa', 'cabra', 'corujaNeve'],
+        'ilha-tropical': ['pato', 'galinha', 'crab', 'macaco', 'arara', 'porco'],
       };
       const lista = tipos[bioma] ?? tipos.cerrado;
       // Kit fauna450: ~35% dos ambientes sao especie ameacada do bioma
@@ -12738,6 +12839,38 @@ export class BrasilWorldEngine {
    * mira (bug: botar a fornalha do lado do baú abria o baú). Abrir
    * baú continua no toque/clique direto nele e no E/botão [E].
    */
+  /** Mesa/baú/fornalha/encantamento/fusão na mira abrem mesmo com
+   *  bloco na mão (28/12: ele não conseguia craftar na mesa porque
+   *  o clique colocava bloco em vez de abrir). Agachado continua
+   *  colocando encostado, igual ao Minecraft. */
+  private abrirInterativoNaMira(): boolean {
+    if (this.agachado) return false;
+    const bauKey = this.findTargetedBauKey();
+    if (bauKey) { this.abrirBau(bauKey); return true; }
+    const furnaceKey = this.findTargetedFurnaceKey();
+    if (furnaceKey) {
+      this.exitPointerLock();
+      this.callbacks.onOpenFurnace?.(furnaceKey);
+      return true;
+    }
+    if (this.findTargetedMesaKey()) {
+      this.exitPointerLock();
+      this.callbacks.onOpenMesa?.();
+      return true;
+    }
+    if (this.findTargetedEncantamentoKey()) {
+      this.exitPointerLock();
+      this.callbacks.onOpenEncantamento?.();
+      return true;
+    }
+    if (this.findTargetedFusaoKey()) {
+      this.exitPointerLock();
+      this.callbacks.onOpenFusao?.();
+      return true;
+    }
+    return false;
+  }
+
   private temItemDeColocarNaMao(): boolean {
     const main = getItemInfo(this.heldBlock);
     const off = getItemInfo(this.offhandItem);
@@ -15624,7 +15757,7 @@ export class BrasilWorldEngine {
   private upsertVehicle(v: VehicleState, snap = false) {
     // Só barcos e lanchas: carro/avião de save antigo ou de outro
     // cliente é ignorado sem erro (some do mundo).
-    if (v.type !== 'lancha' && v.type !== 'navio_explorador') return;
+    if (v.type !== 'barquinho' && v.type !== 'lancha' && v.type !== 'navio_explorador') return;
     const existing = this.vehicles.get(v.id);
     if (!existing) {
       const gy = !v.driverId ? this.getSurfaceY(v.x, v.z) : v.y;
@@ -19808,7 +19941,12 @@ export class BrasilWorldEngine {
       // mob-trap embaixo da caixa nao queima o mob enfraquecido).
       let underRoof = false;
       for (let ry = by + 2; ry <= Math.min(WORLD_HEIGHT - 2, by + 26); ry++) {
-        if (this.isSolidAt(bx, ry, bz)) { underRoof = true; break; }
+        // Folha de árvore não é teto (28/12: esqueleto embaixo de
+        // copa não pegava fogo no sol e ele cobrou). Teto de
+        // verdade (bloco sólido) continua protegendo.
+        if (this.isSolidAt(bx, ry, bz) && !ehFolhaArvore(this.getBlockAt(bx, ry, bz))) {
+          underRoof = true; break;
+        }
       }
       // Mob dentro da lava queima até morrer, igual ao Minecraft
       // (bosses são imunes: Boitatá é cobra de fogo).
@@ -20573,6 +20711,7 @@ export class BrasilWorldEngine {
           if (this.arremessarBolaGelo()) { /* bola de gelo no controle */ }
           else if (this.arcoNaMao()) this.comecarPuxarArco();
           else if (this.tentarAbrirLivro()) { /* livro aberto */ }
+          else if (this.abrirInterativoNaMira()) { /* abriu mesa/baú */ }
           else if (this.temItemDeColocarNaMao() && !comidaNaPrincipalPad) this.placeBlockAtTarget();
           else if (this.hasFoodInHands()) this.eatHeldFood();
           else {
@@ -21666,6 +21805,8 @@ export class BrasilWorldEngine {
     switch (type) {
       case 'navio_explorador':
         return { halfW: 1.85, halfL: 4.15, height: 2.75, radius: 3.6 };
+      case 'barquinho':
+        return { halfW: 0.85, halfL: 1.55, height: 1.0, radius: 1.6 };
       case 'lancha':
         return { halfW: 1.05, halfL: 2.25, height: 1.45, radius: 2.1 };
       default:

@@ -1,4 +1,4 @@
-import { BLOCK_IDS, ITEM_IDS, type BlockId } from '../shared/types.ts';
+import { BLOCK_IDS, ITEM_IDS, ehTroncoArvore, type BlockId } from '../shared/types.ts';
 
 export const CHUNK_SIZE = 16;
 /** Teto do mundo (Y máximo, exclusivo). A superfície continua onde
@@ -190,8 +190,8 @@ export const BIOME_CATALOG: Record<BiomeId, BiomeInfo> = {
   },
   pampa: {
     id: 'pampa',
-    name: 'Pampa',
-    subtitle: 'Campos do Sul e coxilhas',
+    name: 'Planície',
+    subtitle: 'Campo aberto de 500 metros, depois outro bioma',
     accent: '#65a30d',
     temperatura: 20, climaRotulo: 'Fresco', chanceChuva: 0.9, quedaNoite: 6,
     corCeu: '#9fd2f2', neblina: 0.0027, particula: 'nenhuma',
@@ -420,15 +420,14 @@ function longeDeEstrutura(x: number, z: number): boolean {
       if (Math.hypot(x - hx, z - hz) < 120) return false;
     }
   }
-  // Vilinha longe (>900, celula 176): mesma conta da geracao.
+  // Vilinha de bioma (celula 176): mesma conta da geracao. Nasce
+  // um pouco distante do spawn, igual Minecraft (nunca colada).
   const CELV = 176;
-  for (let celX = Math.floor((x - 200) / CELV); celX <= Math.floor((x + 200) / CELV); celX++) {
-    for (let celZ = Math.floor((z - 200) / CELV); celZ <= Math.floor((z + 200) / CELV); celZ++) {
-      if (hash2D(celX * 41 + 101, celZ * 37 - 53) > 0.42) continue;
-      const vx = celX * CELV + 40 + Math.floor(hash2D(celX * 3 + 7, celZ * 5 + 11) * 96);
-      const vz = celZ * CELV + 40 + Math.floor(hash2D(celX * 5 + 13, celZ * 3 + 17) * 96);
-      if (Math.hypot(vx, vz) <= 900) continue;
-      if (Math.hypot(x - vx, z - vz) < 160) return false;
+  for (let celX = Math.floor((x - 220) / CELV); celX <= Math.floor((x + 220) / CELV); celX++) {
+    for (let celZ = Math.floor((z - 220) / CELV); celZ <= Math.floor((z + 220) / CELV); celZ++) {
+      const vila = centroVilinhaBioma(celX, celZ);
+      if (!vila) continue;
+      if (Math.hypot(x - vila.x, z - vila.z) < 160) return false;
     }
   }
   return true;
@@ -587,6 +586,49 @@ const cacheBioma = new Map<number, BiomeId>();
 const chaveColuna = (x: number, z: number) =>
   (Math.floor(x) + 1048576) * 2097152 + (Math.floor(z) + 1048576);
 
+/**
+ * OCEANO ENTRE BIOMAS (28/12, pedido do Gilberto: "Oceano bioma
+ * separados... a pessoa vai ter que pegar um barquinho ou craftar
+ * e ir pro bioma que ele quiser"): canais de oceano de verdade
+ * cortam a terra firme longe do centro, igual ilhas/continentes
+ * do Minecraft — pra trocar de bioma, atravessa de barco.
+ * O canal e o contorno (nivel 0.5) de um ruido bem largo: ele
+ * fecha em volta das massas de terra, entao o oceano SEPARA de
+ * verdade, nao e so um riozinho. Perto do centro (mapa antigo,
+ * vilas, construcoes) nada muda: o canal so nasce alem de 430
+ * blocos e entra suave ate 560. Regioes fixas nomeadas (Polo
+ * Norte, Pantanal Brasileiro, Outono, Tropical, terras longes,
+ * Piramide, Vila do Deserto) ficam protegidas dentro delas.
+ * Devolve 0 = terra, 1 = fundo do oceano.
+ */
+const REGIOES_PROTEGIDAS_OCEANO: [number, number, number][] = [
+  [POLO_NORTE.x, POLO_NORTE.z, POLO_NORTE.raio + 30],
+  [PANTANAL_BRASILEIRO.x, PANTANAL_BRASILEIRO.z, PANTANAL_BRASILEIRO.raio + 30],
+  [FLORESTA_OUTONO.x, FLORESTA_OUTONO.z, FLORESTA_OUTONO.raio + 30],
+  [FLORESTA_TROPICAL.x, FLORESTA_TROPICAL.z, FLORESTA_TROPICAL.raio + 30],
+  [520, 640, 300], [-650, 520, 300], [-720, -380, 350], [680, -520, 300],
+  [PIRAMIDE_FARAO.x, PIRAMIDE_FARAO.z, 130],
+  [VILA_DESERTO.x, VILA_DESERTO.z, 90],
+];
+export function oceanoEntreBiomas(x: number, z: number): number {
+  const distCentro = Math.hypot(x, z);
+  if (distCentro < 430) return 0;
+  for (const [px, pz, raio] of REGIOES_PROTEGIDAS_OCEANO) {
+    if (Math.hypot(x - px, z - pz) < raio) return 0;
+  }
+  const canal = Math.abs(
+    fbm2D((x + seedOffsetX) * 0.0013 + 733.7, (z + seedOffsetZ) * 0.0013 - 411.3, 2) - 0.5,
+  );
+  // Miolo do canal fundo (canal < 0.022), margem suave ate 0.055:
+  // praia de areia encostando na agua dos dois lados.
+  let forca = canal >= 0.055 ? 0 : canal <= 0.022 ? 1 : 1 - (canal - 0.022) / 0.033;
+  forca = forca * forca * (3 - 2 * forca);
+  // Entra suave longe do centro (430 -> 560): sem paredao de agua
+  // colado no mapa antigo.
+  const entrada = Math.min(1, (distCentro - 430) / 130);
+  return forca * entrada * entrada * (3 - 2 * entrada);
+}
+
 export function getBiomeAt(x: number, z: number): BiomeId {
   x = Math.floor(x); z = Math.floor(z);
   const ck = chaveColuna(x, z);
@@ -619,6 +661,17 @@ function getBiomeAtSemCache(x: number, z: number): BiomeId {
   // Biomas novos 25/12: regioes fixas proprias, longe do centro.
   if (Math.hypot(x - FLORESTA_OUTONO.x, z - FLORESTA_OUTONO.z) < FLORESTA_OUTONO.raio) return 'floresta-outono';
   if (Math.hypot(x - FLORESTA_TROPICAL.x, z - FLORESTA_TROPICAL.z) < FLORESTA_TROPICAL.raio) return 'floresta-tropical-profunda';
+  // Fundo do canal do oceano entre biomas: mar de verdade (praia
+  // e o bioma do mar: coral, alga, peixe). A margem continua no
+  // bioma da terra, com areia na beira pela altura.
+  if (oceanoEntreBiomas(x, z) > 0.55) return 'praia';
+  // PLANÍCIE INICIAL DE 500 METROS (28/12, pedido dele): campo
+  // aberto de planície até 500 blocos do centro; passou de 500,
+  // aparece bioma diferente (clima macro abaixo, com pântano,
+  // manguezal e todos os outros). Vila/Capital/vulcão/deserto
+  // fixo/pântano fixo e a costa de praia continuam como estavam
+  // (retornaram acima); o canal do oceano também continua.
+  if (Math.hypot(x, z) <= 500 && !(x > 34 && Math.abs(z) < 430)) return 'pampa';
   // Keep main trophy & road landmarks predictable while adding seeded macro variation further out
   const distCore = Math.hypot(x, z);
   const warp = distCore > 145 ? (fbm2D((x + seedOffsetX) * 0.008, (z + seedOffsetZ) * 0.008, 2) - 0.5) * 40 : 0;
@@ -1001,7 +1054,68 @@ function getTerrainHeightSemCache(x: number, z: number): number {
     targetH = BASE_GROUND_Y + cone * (VOLCANO_PEAK_Y - BASE_GROUND_Y) + (n2 - 0.5) * 2;
   }
 
-  return Math.max(7, Math.min(WORLD_HEIGHT - 8, Math.round(lerp(BASE_GROUND_Y, targetH, blend))));
+  let altura = lerp(BASE_GROUND_Y, targetH, blend);
+  // Oceano entre biomas: o canal desce pra baixo da agua (fundo
+  // ~9-11, agua ate 14 = 3-5 blocos de profundidade pra navegar).
+  const oceano = oceanoEntreBiomas(x, z);
+  if (oceano > 0) {
+    const fundo = WATER_LEVEL - 4 - oceano * 2 + (n2 - 0.5) * 1.6;
+    altura = lerp(altura, Math.min(altura, fundo), oceano);
+  }
+  return Math.max(7, Math.min(WORLD_HEIGHT - 8, Math.round(altura)));
+}
+
+/**
+ * VILINHA EM CADA BIOMA (28/12, pedido do Gilberto: "cada bioma
+ * vai ter uma vila... quando eu nascer em um bioma a vila ser um
+ * pouco distante igual Minecraft, nao muito perto, e umas
+ * coisinhas de sinais onde tem vila").
+ * Uma vilinha por celula grande de 176 (sorteada), em qualquer
+ * bioma de terra firme alem de 380 blocos do centro — inclusive
+ * pantanal, manguezal, selva e floresta escura, que antes ficavam
+ * sem vila. Se o ponto sorteado cair no oceano entre biomas, ela
+ * procura terra firme em volta (deterministico: mesma celula,
+ * mesma vila, em qualquer chunk). Devolve null se nao tem vila
+ * na celula. O spawn fica a 160+ blocos dela (longeDeEstrutura).
+ */
+export function centroVilinhaBioma(
+  celX: number, celZ: number,
+): { x: number; z: number; biome: BiomeId } | null {
+  if (hash2D(celX * 41 + 101, celZ * 37 - 53) > 0.42) return null;
+  const bx = celX * 176 + 40 + Math.floor(hash2D(celX * 3 + 7, celZ * 5 + 11) * 96);
+  const bz = celZ * 176 + 40 + Math.floor(hash2D(celX * 5 + 13, celZ * 3 + 17) * 96);
+  const tentativas: [number, number][] = [
+    [0, 0], [28, 0], [-28, 0], [0, 28], [0, -28],
+    [28, 28], [-28, 28], [28, -28], [-28, -28], [52, 0], [-52, 0], [0, 52], [0, -52],
+  ];
+  for (const [ox, oz] of tentativas) {
+    const vx = bx + ox;
+    const vz = bz + oz;
+    if (Math.hypot(vx, vz) <= 380) continue;
+    if (Math.hypot(vx - PIRAMIDE_FARAO.x, vz - PIRAMIDE_FARAO.z) < 260) continue;
+    const biome = getBiomeAt(vx, vz);
+    if (biome === 'praia' || biome === 'deserto' || biome === 'vulcao' ||
+        biome === 'vila' || biome === 'polo-norte' || biome === 'ilha-tropical') continue;
+    const hv = getTerrainHeight(vx, vz);
+    if (hv <= WATER_LEVEL + 1 || hv > 30) continue;
+    return { x: vx, z: vz, biome };
+  }
+  return null;
+}
+
+/** Vilinhas perto de um ponto (sinal no minimapa). */
+export function vilasPertoDe(
+  x: number, z: number, raio: number,
+): { x: number; z: number; biome: BiomeId }[] {
+  const CEL = 176;
+  const achadas: { x: number; z: number; biome: BiomeId }[] = [];
+  for (let celX = Math.floor((x - raio) / CEL); celX <= Math.floor((x + raio) / CEL); celX++) {
+    for (let celZ = Math.floor((z - raio) / CEL); celZ <= Math.floor((z + raio) / CEL); celZ++) {
+      const vila = centroVilinhaBioma(celX, celZ);
+      if (vila && Math.hypot(vila.x - x, vila.z - z) <= raio) achadas.push(vila);
+    }
+  }
+  return achadas;
 }
 
 export type TreeKind = 'ipe_yellow' | 'ipe_purple' | 'pau_brasil' | 'coqueiro' | 'araucaria' | 'mangueira' | 'jatoba' | 'umbuzeiro' | 'carvalho_escuro' | 'betula' | 'cerejeira' | 'selva' | 'mangue' | 'pinheiro' | 'pantanal' | 'outono' | 'outono_vermelho' | 'tropical_gigante';
@@ -2005,6 +2119,9 @@ export function veioMinerioEm(wx: number, y: number, wz: number, biome: BiomeId)
     { tipo: BLOCK_IDS.OPALA_ORE, raio: 1.18, peso: 0.11 * triangulo(-50, 20) },
     { tipo: BLOCK_IDS.DIAMOND_ORE, raio: 1.15, peso: 0.07 * triangulo(-58, 22) },
     { tipo: BLOCK_IDS.BRASA_VIVA_ORE, raio: 1.2, peso: 0.06 * triangulo(-58, 20) },
+    // Minério do Portal (28/12): cristal roxo das cavernas fundas,
+    // a pessoa minera e pega o cristal pra abrir o portal.
+    { tipo: BLOCK_IDS.MINERIO_PORTAL_ORE, raio: 1.25, peso: 0.17 * triangulo(-24, 26) },
   ];
   const totalPeso = candidatos.reduce((a, c) => a + c.peso, 0);
   if (totalPeso <= 0) return BLOCK_IDS.STONE;
@@ -3323,33 +3440,28 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
     stampCasinhaTaipa(blocks, cx, cz, -186, 32);
   }
 
-  // 3c2. Vilinhas longe (mundo infinito, 16/12): andando pra
-  // muito longe (>900 blocos, alem das terras do mapa-grande) o
-  // mundo continua vivo — de vez em quando uma vilinha brasileira
-  // com 3-4 casinhas e lampiao, deterministica por celula grande
-  // (a mesma em qualquer chunk, sem costura). So longe: nada do
-  // mapa ja explorado/construido muda, e construcao salva do
-  // jogador continua por cima na carga.
+  // 3c2. Vilinha em cada bioma (28/12): 3-4 casinhas + pracinha
+  // com lampiao, deterministica por celula grande (a mesma em
+  // qualquer chunk, sem costura), em todo bioma de terra firme
+  // alem de 380 blocos. SINAIS onde tem vila: postes com lampiao
+  // e braco de madeira apontando pra vila, em volta dela a ~30
+  // blocos (8 direcoes, so onde tem terra firme) — andando pelo
+  // bioma voce acha o sinal e segue o braco ate a vilinha. O
+  // minimapa tambem marca a vila (vilasPertoDe).
   {
     const CEL = 176;
-    const celX0 = Math.floor((startX - 28) / CEL);
-    const celX1 = Math.floor((startX + CHUNK_SIZE + 28) / CEL);
-    const celZ0 = Math.floor((startZ - 28) / CEL);
-    const celZ1 = Math.floor((startZ + CHUNK_SIZE + 28) / CEL);
+    const celX0 = Math.floor((startX - 46) / CEL);
+    const celX1 = Math.floor((startX + CHUNK_SIZE + 46) / CEL);
+    const celZ0 = Math.floor((startZ - 46) / CEL);
+    const celZ1 = Math.floor((startZ + CHUNK_SIZE + 46) / CEL);
     for (let celX = celX0; celX <= celX1; celX++) {
       for (let celZ = celZ0; celZ <= celZ1; celZ++) {
-        if (hash2D(celX * 41 + 101, celZ * 37 - 53) > 0.42) continue;
-        const vx = celX * CEL + 40 + Math.floor(hash2D(celX * 3 + 7, celZ * 5 + 11) * 96);
-        const vz = celZ * CEL + 40 + Math.floor(hash2D(celX * 5 + 13, celZ * 3 + 17) * 96);
-        if (Math.hypot(vx, vz) <= 900) continue;
-        if (Math.hypot(vx - PIRAMIDE_FARAO.x, vz - PIRAMIDE_FARAO.z) < 260) continue; // piramide separada das vilas
-        const biomaVila = getBiomeAt(vx, vz);
-        if (biomaVila === 'praia' || biomaVila === 'deserto' || biomaVila === 'vulcao' ||
-            biomaVila === 'pantanal' || biomaVila === 'vila' || biomaVila === 'manguezal' ||
-            biomaVila === 'ilha-tropical' || biomaVila === 'selva-bambu' || biomaVila === 'polo-norte' ||
-            biomaVila === 'floresta-escura') continue;
+        const vila = centroVilinhaBioma(celX, celZ);
+        if (!vila) continue;
+        const vx = vila.x;
+        const vz = vila.z;
+        const biomaVila = vila.biome;
         const hv = getTerrainHeight(vx, vz);
-        if (hv <= WATER_LEVEL + 1 || hv > 30) continue;
         const giro = Math.floor(hash2D(celX * 7 + 23, celZ * 11 + 29) * 4);
         const casas: [number, number][] = [[0, 0], [11, 2], [-10, 5], [2, 12]];
         const quantas = 3 + (hash2D(celX * 13 + 31, celZ * 7 + 37) > 0.5 ? 1 : 0);
@@ -3376,6 +3488,21 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
         setLocal(blocks, cx, cz, vx + 3, hv + 1, vz + 7, BLOCK_IDS.CERCA, false);
         setLocal(blocks, cx, cz, vx + 3, hv + 2, vz + 7, BLOCK_IDS.CERCA, false);
         setLocal(blocks, cx, cz, vx + 3, hv + 3, vz + 7, BLOCK_IDS.LANTERN, false);
+        // Sinais da vila: poste alto com lampiao no topo (brilha
+        // de longe a noite) e braco de tabuas apontando pra vila.
+        for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]] as const) {
+          const sx2 = vx + dx * 30;
+          const sz2 = vz + dz * 30;
+          const hs = getTerrainHeight(sx2, sz2);
+          if (hs <= WATER_LEVEL || hs > 34) continue;
+          for (let i = 1; i <= 4; i++) {
+            setLocal(blocks, cx, cz, sx2, hs + i, sz2, BLOCK_IDS.CERCA, false);
+          }
+          setLocal(blocks, cx, cz, sx2, hs + 5, sz2, BLOCK_IDS.LANTERN, false);
+          // Braco apontando pra vila (direcao contraria ao poste).
+          setLocal(blocks, cx, cz, sx2 - dx, hs + 4, sz2 - dz, BLOCK_IDS.WOOD_PLANKS, false);
+          setLocal(blocks, cx, cz, sx2 - dx * 2, hs + 4, sz2 - dz * 2, BLOCK_IDS.WOOD_PLANKS, false);
+        }
       }
     }
   }
@@ -3471,6 +3598,116 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
   stampCachoeiraTropical(blocks, cx, cz, CACHOEIRA_TROPICAL.x, CACHOEIRA_TROPICAL.z, 1);
   stampCachoeiraTropical(blocks, cx, cz, CACHOEIRA_TROPICAL_2.x, CACHOEIRA_TROPICAL_2.z, 0.7);
 
+  // 5. SEM FLUTUAR (28/12, pedido dele: árvore e arbustinho morto
+  // flutuando): passada final no chunk pronto. Arbusto seco/flor/
+  // cogumelo sem chão embaixo desce até o chão ou some; tronco de
+  // árvore com ar embaixo ganha raiz até o chão (máx. 8) ou, se o
+  // buraco é fundo demais (boca de caverna/ravina), a árvore não
+  // nasce ali — tronco e copa da coluna somem juntos.
+  {
+    const idxDe = (lx: number, y: number, lz: number) =>
+      ((y - WORLD_Y_MIN) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+    const ehChao = (b: number) =>
+      b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER && b !== BLOCK_IDS.LAVA;
+    const plantinhas = new Set<number>([
+      BLOCK_IDS.ARBUSTO_SECO, BLOCK_IDS.XIQUE_XIQUE, BLOCK_IDS.FLOR_CAMPO,
+      BLOCK_IDS.COGUMELO_VERMELHO, BLOCK_IDS.COGUMELO_DOURADO,
+      BLOCK_IDS.COGUMELO_SOMBRIO, BLOCK_IDS.FOLHA_OUTONO,
+    ]);
+    for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+      for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+        for (let y = WORLD_HEIGHT - 1; y > WORLD_Y_MIN + 1; y--) {
+          const b = blocks[idxDe(lx, y, lz)];
+          if (plantinhas.has(b)) {
+            if (ehChao(blocks[idxDe(lx, y - 1, lz)])) continue;
+            // Desce até achar chão (máx. 10); sem chão, some.
+            let destino = -1;
+            for (let yy = y - 1; yy >= Math.max(WORLD_Y_MIN + 1, y - 10); yy--) {
+              if (ehChao(blocks[idxDe(lx, yy, lz)])) { destino = yy + 1; break; }
+            }
+            blocks[idxDe(lx, y, lz)] = BLOCK_IDS.AIR;
+            if (destino > 0 && blocks[idxDe(lx, destino, lz)] === BLOCK_IDS.AIR) {
+              blocks[idxDe(lx, destino, lz)] = b;
+            }
+          } else if (ehTroncoArvore(b) && !ehTroncoArvore(blocks[idxDe(lx, y - 1, lz)])) {
+            // Base do tronco: precisa de chão logo embaixo.
+            if (ehChao(blocks[idxDe(lx, y - 1, lz)])) continue;
+            let chaoY = -1;
+            for (let yy = y - 1; yy >= Math.max(WORLD_Y_MIN + 1, y - 8); yy--) {
+              if (ehChao(blocks[idxDe(lx, yy, lz)])) { chaoY = yy; break; }
+            }
+            if (chaoY >= 0) {
+              // Raiz: tronco desce até encostar no chão.
+              for (let yy = y - 1; yy > chaoY; yy--) blocks[idxDe(lx, yy, lz)] = b;
+            } else {
+              // Buraco fundo: árvore inteira da coluna não nasce.
+              for (let yy = y; yy < WORLD_HEIGHT; yy++) {
+                const bb = blocks[idxDe(lx, yy, lz)];
+                if (ehTroncoArvore(bb)) blocks[idxDe(lx, yy, lz)] = BLOCK_IDS.AIR;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 6. BECOZINHO DAS CAVERNAS SINALIZADO (28/12): ele gostou das
+  // cavernas e quer um becozinho pra ir pra lá. Na boca de cada
+  // descida em espiral: entrada limpa (árvore não tampa), dois
+  // postes de cerca com lampião e um caminhozinho de pedra
+  // quebrada apontando pra boca. Mesma conta determinística da
+  // descida, carimbado por último pra nada cobrir o sinal.
+  {
+    const CEL = 56;
+    const startX = cx * CHUNK_SIZE;
+    const startZ = cz * CHUNK_SIZE;
+    for (let celX = Math.floor((startX - 52) / CEL); celX <= Math.floor((startX + CHUNK_SIZE + 52) / CEL); celX++) {
+      for (let celZ = Math.floor((startZ - 52) / CEL); celZ <= Math.floor((startZ + CHUNK_SIZE + 52) / CEL); celZ++) {
+        if (hash2D(celX * 7 + 101, celZ * 7 + 57) > 0.82) continue;
+        const ex = celX * CEL + 8 + Math.floor(hash2D(celX * 13 + 3, celZ * 13 + 71) * 40);
+        const ez = celZ * CEL + 8 + Math.floor(hash2D(celX * 17 + 43, celZ * 17 + 19) * 40);
+        if (isProtectedFromCaves(ex, ez)) continue;
+        if (ex >= -58 && ex <= -38 && ez >= -58 && ez <= -38) continue;
+        if (ex >= -68 && ex <= -32 && ez >= 40 && ez <= 64) continue;
+        if (Math.hypot(ex, ez) < 46) continue;
+        if (Math.hypot(ex + 70, ez + 70) < 20) continue;
+        const biome = getBiomeAt(ex, ez);
+        if (biome === 'praia' || biome === 'pantanal' || biome === 'vulcao' || biome === 'vila') continue;
+        const h = getTerrainHeight(ex, ez);
+        if (h < 17) continue;
+        const ang = hash2D(celX * 23 + 5, celZ * 23 + 37) * Math.PI * 2;
+        // Boca limpa de novo (árvore nasceu depois da descida).
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            for (let dy = 0; dy <= 4; dy++) {
+              setLocal(blocks, cx, cz, ex + dx, h + dy, ez + dz, BLOCK_IDS.AIR);
+            }
+          }
+        }
+        // Postes com lampião dos dois lados da boca.
+        const px = Math.round(Math.cos(ang + Math.PI / 2) * 2);
+        const pz = Math.round(Math.sin(ang + Math.PI / 2) * 2);
+        for (const lado of [1, -1]) {
+          const postX = ex + px * lado;
+          const postZ = ez + pz * lado;
+          const postH = getTerrainHeight(postX, postZ);
+          setLocal(blocks, cx, cz, postX, postH + 1, postZ, BLOCK_IDS.CERCA);
+          setLocal(blocks, cx, cz, postX, postH + 2, postZ, BLOCK_IDS.CERCA);
+          setLocal(blocks, cx, cz, postX, postH + 3, postZ, BLOCK_IDS.LANTERN);
+        }
+        // Caminhozinho de pedra quebrada chegando na boca.
+        for (let i = 2; i <= 7; i++) {
+          const camX = Math.round(ex - Math.cos(ang) * i);
+          const camZ = Math.round(ez - Math.sin(ang) * i);
+          const camH = getTerrainHeight(camX, camZ);
+          if (camH <= WATER_LEVEL) continue;
+          setLocal(blocks, cx, cz, camX, camH, camZ, BLOCK_IDS.PEDRA_QUEBRADA);
+        }
+      }
+    }
+  }
+
   return blocks;
 }
 
@@ -3509,7 +3746,7 @@ function stampDescidaGigante(blocks: Uint16Array, cx: number, cz: number) {
     (wx >= -68 && wx <= -32 && wz >= 40 && wz <= 64); // mina abandonada
   for (let celX = Math.floor((startX - 52) / CEL); celX <= Math.floor((startX + CHUNK_SIZE + 52) / CEL); celX++) {
     for (let celZ = Math.floor((startZ - 52) / CEL); celZ <= Math.floor((startZ + CHUNK_SIZE + 52) / CEL); celZ++) {
-      if (hash2D(celX * 7 + 101, celZ * 7 + 57) > 0.93) continue; // descida gigante rara (17/12)
+      if (hash2D(celX * 7 + 101, celZ * 7 + 57) > 0.82) continue; // descida/becozinho da caverna (28/12: menos rara, ele quer achar a entrada)
       const ex = celX * CEL + 8 + Math.floor(hash2D(celX * 13 + 3, celZ * 13 + 71) * 40);
       const ez = celZ * CEL + 8 + Math.floor(hash2D(celX * 17 + 43, celZ * 17 + 19) * 40);
       if (areaIntocavel(ex, ez)) continue;
