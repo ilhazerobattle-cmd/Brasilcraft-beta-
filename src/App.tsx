@@ -4094,7 +4094,7 @@ export default function App() {
             onClick={() => atualizarAgora()}
             className="mt-2 w-full rounded-lg border border-emerald-300 bg-emerald-600 px-3 py-2 text-sm font-extrabold text-white"
           >
-            '⬇️ Atualizar APK (abre o download — instala por cima, o mundo fica)'
+            ⬇️ Atualizar APK (abre o download — instala por cima, o mundo fica)
           </button>
         </>
       ) : (

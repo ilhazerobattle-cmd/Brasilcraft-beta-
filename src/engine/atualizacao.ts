@@ -19,8 +19,8 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121320;
-export const VERSAO_ATUAL_MARCA = 'aves-voando · 27/12';
+export const VERSAO_ATUAL_CODIGO = 2026121321;
+export const VERSAO_ATUAL_MARCA = 'atualizar-fixo · 28/12';
 
 // Codigo REAL instalado, lido do Android pela ponte. Na quebrar-de-vez
 // a constante ficou 2026121231 com o APK/json em 2026121232: o jogo
@@ -122,10 +122,22 @@ export async function verificarAtualizacao(): Promise<EstadoAtualizacao> {
  *  download no navegador; ele instala por cima pelos Downloads,
  *  sem desinstalar (o mundo fica). */
 export function baixarEInstalarAtualizacao(apkUrl: string, _versionCodeEsperado = 0): boolean {
+  // BUG vc320: window.open dentro do WebView do APK nao fazia NADA
+  // (sem onCreateWindow) - apertava Atualizar e nao acontecia nada.
+  // Agora a ponte nativa abre o navegador de verdade; no navegador
+  // comum, link <a> clicado (window.open pode ser bloqueado).
   try {
-    window.open(apkUrl, '_blank');
+    const w = window as unknown as { BrasilcraftAndroid?: Record<string, unknown>; BrasilCraftAndroid?: Record<string, unknown> };
+    const ponte = w.BrasilcraftAndroid ?? w.BrasilCraftAndroid;
+    if (ponte && ponte.abrirUrlExterna != null) {
+      (ponte.abrirUrlExterna as (u: string) => void)(apkUrl);
+      return true;
+    }
+    const a = document.createElement('a');
+    a.href = apkUrl; a.target = '_blank'; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
     return true;
   } catch {
-    return false;
+    try { window.location.href = apkUrl; return true; } catch { return false; }
   }
 }

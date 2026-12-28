@@ -321,6 +321,21 @@ public class MainActivity extends Activity {
             } catch (Exception e) { return 0; }
         }
 
+        /** Abre URL no navegador do celular (download do APK novo).
+         *  window.open no WebView nao faz nada - era o bug do botao
+         *  Atualizar. So https. */
+        @JavascriptInterface
+        public void abrirUrlExterna(String url) {
+            if (url == null || !url.startsWith("https://")) return;
+            runOnUiThread(() -> {
+                try {
+                    android.content.Intent i = new android.content.Intent(
+                        android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
+                    startActivity(i);
+                } catch (Exception ignored) { }
+            });
+        }
+
         @JavascriptInterface
         public void setCursorHidden(boolean on) {
             cursorEscondido = on;

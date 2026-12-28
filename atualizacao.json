@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "aves-voando · 27/12",
-  "novidades": "Aves dos 450 animais agora VOAM de verdade: tesourao, arara, gaviao e as outras aves voam em circulo alto, pousam um pouco e fogem voando. Cor levantada pra ave escura aparecer. Colecao 450 no menu.",
-  "versionCode": 2026121320,
-  "versionName": "aves-voando"
+  "marca": "atualizar-fixo · 28/12",
+  "novidades": "Botao Atualizar arrumado: agora abre o download de verdade no APK (antes apertava e nao acontecia nada). Pontinho verde e aviso no lobby continuam, atualizacao manual, instala por cima sem apagar o mundo.",
+  "versionCode": 2026121321,
+  "versionName": "atualizar-fixo"
 }
