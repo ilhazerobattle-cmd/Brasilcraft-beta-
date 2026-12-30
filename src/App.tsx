@@ -4996,9 +4996,9 @@ export default function App() {
       {entered && !menuOpen && !chatOpen && !hud.inVehicle && (
         <div className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center">
           <div className="flex flex-col items-center">
-            <div className="relative h-5 w-5">
-              <div className="absolute left-1/2 top-0 h-5 w-0.5 -translate-x-1/2 bg-white/80" />
-              <div className="absolute left-0 top-1/2 h-0.5 w-5 -translate-y-1/2 bg-white/80" />
+            <div className="relative h-8 w-8 drop-shadow-[0_0_2px_rgba(0,0,0,0.95)]">
+              <div className="absolute left-1/2 top-0 h-8 w-[3px] -translate-x-1/2 border-x border-black/70 bg-white" />
+              <div className="absolute left-0 top-1/2 h-[3px] w-8 -translate-y-1/2 border-y border-black/70 bg-white" />
             </div>
             <IndicadorAtaqueJava recarga={hud.ataqueRecarga} />
           </div>
@@ -5234,7 +5234,98 @@ export default function App() {
 
       {/* Top HUD Bar */}
       {entered && (
-        <div className="bc-safe-x bc-safe-top pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 pb-2 sm:pb-3.5">
+        <div className="bc-safe-x bc-safe-top pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-col gap-1 pb-2 sm:pb-3.5">
+          {/* HUD vc324 (referencia do Gilberto, desenho proprio):
+              coracoes topo esquerda, chat/pausa/personagem topo
+              centro, fome topo direita. Minimapa, Loja/Missoes/
+              Amigos/Config e fileiras 123/456 continuam na
+              fileira de baixo, sem perder funcao. */}
+          <div data-hud-topo-vc324="1" className="flex items-start justify-between gap-2">
+            <div className="flex min-w-[180px] flex-col gap-0.5">
+              {!creativeMode && (
+                <div className="flex items-center gap-[1px]" title={`Vida: ${hud.hp}/${hud.maxHp}`} data-hud-coracoes="1">
+                  {Array.from({ length: 10 }).map((_, idx) => {
+                    const fracao = Math.max(0, Math.min(1, (hud.hp - idx * 2) / 2));
+                    const treme = hud.hp <= 6 && fracao > 0;
+                    return (
+                      <span key={idx} className={`relative inline-block h-[22px] w-[22px] ${treme ? 'fome-treme' : ''}`}
+                        style={treme ? { animationDelay: `${idx * 0.05}s` } : undefined}>
+                        <Heart className="absolute inset-0 h-full w-full fill-slate-900 text-black drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]" />
+                        {fracao > 0 && (
+                          <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${fracao * 100}%` }}>
+                            <Heart className="h-[22px] w-[22px] fill-red-600 text-red-950" />
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+              {!creativeMode && hud.defense > 0 && (
+                <div className="flex items-center gap-[1px]" title={`Armadura: ${hud.defense}`}>
+                  {Array.from({ length: 10 }).map((_, idx) => {
+                    const fracao = Math.max(0, Math.min(1, (hud.defense - idx * 2) / 2));
+                    return (
+                      <span key={idx} className="relative inline-block h-4 w-4">
+                        <Shield className="absolute inset-0 h-full w-full fill-slate-800 text-slate-600" />
+                        {fracao > 0 && (
+                          <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${fracao * 100}%` }}>
+                            <Shield className="h-4 w-4 fill-slate-200 text-slate-400" />
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <div className="pointer-events-auto flex items-start gap-1.5" data-hud-centro-vc324="1">
+              <button aria-label="Chat" title="Chat" data-hud-centro="chat"
+                onClick={() => { setChatOpen(true); if (engineRef.current) { engineRef.current.setChatFocused(true); engineRef.current.exitPointerLock(); } setTimeout(() => chatInputRef.current?.focus(), 20); }}
+                className="bc-botao-pedra flex h-11 w-11 items-center justify-center active:scale-95">
+                <MessageSquare className="h-6 w-6 text-white" />
+              </button>
+              <button aria-label="Pausa / Menu" title="Pausa / Menu" data-hud-centro="pausa"
+                onClick={handleToggleMenu}
+                className="bc-botao-pedra flex h-11 w-11 items-center justify-center active:scale-95">
+                <span className="flex gap-1.5"><span className="h-6 w-2 bg-white shadow-[1px_1px_0_rgba(0,0,0,0.8)]" /><span className="h-6 w-2 bg-white shadow-[1px_1px_0_rgba(0,0,0,0.8)]" /></span>
+              </button>
+              <button aria-label="Personagem" title="Personagem / Armadura" data-hud-centro="personagem"
+                onClick={() => openMenuTab('blocos')}
+                className="bc-botao-pedra flex h-11 w-11 items-center justify-center active:scale-95">
+                <User className="h-6 w-6 text-white" />
+              </button>
+            </div>
+            <div className="flex min-w-[180px] flex-col items-end gap-0.5">
+              {!creativeMode && (
+                <div className="flex items-center gap-[1px]" title={`Energia/Fome: ${hud.hunger}/${hud.maxHunger}`} data-hud-fome="1">
+                  {Array.from({ length: 10 }).map((_, idx) => {
+                    const fracao = Math.max(0, Math.min(1, (hud.hunger - idx * 2) / 2));
+                    const treme = hud.saturation <= 0 && hud.hunger < hud.maxHunger;
+                    return (
+                      <span key={idx} className={`relative inline-block h-[22px] w-[22px] ${treme ? 'fome-treme' : ''}`}
+                        style={treme ? { animationDelay: `${idx * 0.05}s` } : undefined}>
+                        <Drumstick className="absolute inset-0 h-full w-full fill-slate-900 text-black drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]" />
+                        {fracao > 0 && (
+                          <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${fracao * 100}%` }}>
+                            <Drumstick className="h-[22px] w-[22px] fill-amber-700 text-amber-950" />
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+              {(hud.underwater || hud.oxygen < hud.maxOxygen) && !creativeMode && (
+                <div className="flex items-center gap-px" title="Oxigenio">
+                  {Array.from({ length: 10 }).map((_, idx) => (
+                    <Droplets key={idx} className={`h-3 w-3 ${idx < bubblesCount ? 'fill-cyan-400 text-cyan-300' : 'text-slate-700'}`} />
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="flex items-start justify-between gap-2">
           {/* Top-Left: Biome, Clock/Phase, Coordinates, Seed/Mode */}
           <div className="bc-bioma pointer-events-auto flex max-w-[31vw] flex-col gap-0.5 lg:max-w-none rounded-md border border-white/15 bg-slate-950/88 px-2 py-1 shadow-lg sm:px-2 sm:py-1">
             <div className="flex flex-wrap items-center gap-1 text-[10px] font-medium text-slate-200 sm:text-[11px]">
@@ -5423,6 +5514,7 @@ export default function App() {
                 </button>
             </div>
           </div>
+          </div>
         </div>
       )}
 
@@ -5558,7 +5650,7 @@ export default function App() {
                 <Send className="h-3.5 w-3.5" />
               </button>
             </form>
-          ) : (
+          ) : showTouchHud ? null : (
             <button
               onClick={() => {
                 setChatOpen(true);
@@ -6060,79 +6152,6 @@ export default function App() {
             <div className="flex flex-col items-center gap-1">
               {/* Survival Hearts, Armor Defense, Shield Guard, Hunger & Underwater Oxygen */}
               <div className="pointer-events-none flex w-[min(96vw,520px)] flex-nowrap items-center gap-1 px-0.5 lg:w-[580px]">
-                {/* Criativo sem coracoes, igual Minecraft (fome, oxigenio
-                    e XP ja sumiam; escudo fica porque e botao do menu). */}
-                {!creativeMode && (
-                <div className="flex flex-col gap-0.5" title={`Vida: ${hud.hp}/${hud.maxHp}`}>
-                  {/* Armadura igual Minecraft: peitorais acima dos coracoes */}
-                  {hud.defense > 0 && (
-                    <div className="flex items-center gap-0.5">
-                      {Array.from({ length: 10 }).map((_, idx) => {
-                        const fracao = Math.max(0, Math.min(1, (hud.defense - idx * 2) / 2));
-                        return (
-                          <span key={idx} className="relative inline-block h-4 w-4 lg:h-[18px] lg:w-[18px]">
-                            <Shield className="absolute inset-0 h-full w-full fill-slate-800 text-slate-600" />
-                            {fracao > 0 && (
-                              <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${fracao * 100}%` }}>
-                                <Shield className="h-4 w-4 fill-slate-200 text-slate-400 lg:h-[18px] lg:w-[18px]" />
-                              </span>
-                            )}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-                  <div className="flex items-center gap-0.5">
-                  {Array.from({ length: 10 }).map((_, idx) => {
-                    // Meio coracao igual Minecraft: cada coracao vale 2.
-                    const fracao = Math.max(0, Math.min(1, (hud.hp - idx * 2) / 2));
-                    const treme = hud.hp <= 6 && fracao > 0;
-                    return (
-                      <span key={idx} className={`relative inline-block h-4 w-4 lg:h-[18px] lg:w-[18px] ${treme ? 'fome-treme' : ''}`}
-                        style={treme ? { animationDelay: `${idx * 0.05}s` } : undefined}>
-                        <Heart className="absolute inset-0 h-full w-full fill-slate-900 text-black drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]" />
-                        {fracao > 0 && (
-                          <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${fracao * 100}%` }}>
-                            <Heart className="h-4 w-4 fill-red-600 text-red-950 lg:h-[18px] lg:w-[18px]" />
-                          </span>
-                        )}
-                      </span>
-                    );
-                  })}
-                  </div>
-                </div>
-                )}
-
-                {!creativeMode && (
-                  <div className="ml-auto flex flex-col gap-0.5"
-                    title={`Energia/Fome: ${hud.hunger}/${hud.maxHunger} · Saturação ${hud.saturation.toFixed(1)}`}>
-                  <div className="flex items-center gap-px">
-                    {Array.from({ length: 10 }).map((_, idx) => {
-                      // Meia coxinha igual Minecraft: cada ícone vale 2.
-                      const fracao = Math.max(0, Math.min(1, (hud.hunger - idx * 2) / 2));
-                      const treme = hud.saturation <= 0 && hud.hunger < hud.maxHunger;
-                      return (
-                        <span
-                          key={idx}
-                          className={`relative inline-block h-4 w-4 lg:h-[18px] lg:w-[18px] ${treme ? 'fome-treme' : ''}`}
-                          style={treme ? { animationDelay: `${idx * 0.05}s` } : undefined}
-                        >
-                          <Drumstick className="absolute inset-0 h-full w-full fill-slate-900 text-black" />
-                          {fracao > 0 && (
-                            <span
-                              className="absolute inset-y-0 left-0 overflow-hidden"
-                              style={{ width: `${fracao * 100}%` }}
-                            >
-                              <Drumstick className="h-4 w-4 fill-amber-700 text-amber-950 lg:h-[18px] lg:w-[18px]" />
-                            </span>
-                          )}
-                        </span>
-                      );
-                    })}
-                  </div>
-                  </div>
-                )}
-
                 {hud.addonOceano && !creativeMode && (
                   <div
                     className="flex items-center gap-px"
@@ -6149,25 +6168,6 @@ export default function App() {
                             </span>
                           )}
                         </span>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {(hud.underwater || hud.oxygen < hud.maxOxygen) && !creativeMode && (
-                  <div
-                    className="flex items-center gap-px"
-                    title={`Oxigênio: ${Math.round((hud.oxygen / hud.maxOxygen) * 100)}%`}
-                  >
-                    {Array.from({ length: 10 }).map((_, idx) => {
-                      const filled = idx < bubblesCount;
-                      return (
-                        <Droplets
-                          key={idx}
-                          className={`h-[9px] w-[9px] lg:h-[11px] lg:w-[11px] ${
-                            filled ? 'fill-cyan-400 text-cyan-300' : 'text-slate-700'
-                          }`}
-                        />
                       );
                     })}
                   </div>
@@ -6204,7 +6204,7 @@ export default function App() {
                     style={{ textShadow: '1px 1px 0 rgba(0,0,0,0.95), -1px 1px 0 rgba(0,0,0,0.95), 1px -1px 0 rgba(0,0,0,0.95), -1px -1px 0 rgba(0,0,0,0.95)' }}>
                     {xpJogador.nivel}
                   </span>
-                  <div className="bc-xp-barra h-[5px] overflow-hidden border border-black/80 bg-slate-900/85">
+                  <div className="bc-xp-barra h-[7px] overflow-hidden border border-black/80 bg-[#223d10]/90">
                     <div className="h-full bg-lime-500 transition-[width] duration-300"
                       style={{ width: `${Math.min(100, (xpJogador.xp / xpProximoNivel(xpJogador.nivel)) * 100)}%` }} />
                   </div>

@@ -88,6 +88,8 @@ export function TouchGamepadHud({
   const stickPointerId = useRef<number | null>(null);
   const ultimoToqueEm = useRef(0);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const dpadRef = useRef<Set<string>>(new Set());
+  const [dpadAtivo, setDpadAtivo] = useState<Set<string>>(new Set());
   const [drag, setDrag] = useState<DragState | null>(null);
 
   if (!visible) return null;
@@ -114,6 +116,29 @@ export function TouchGamepadHud({
     setKnob({ x: 0, y: 0 });
     onMove(0, 0);
   };
+
+  // D-PAD vc324 (referencia do Gilberto): setas esquerda no lugar
+  // do analogico redondo, mesmo canal de toque nativo multi-dedo.
+  // Combinacao diagonal funciona (frente+lado juntos); centro
+  // losango = correr segurando.
+  const dpadMover = () => {
+    const d = dpadRef.current;
+    onMove((d.has('direita') ? 1 : 0) - (d.has('esquerda') ? 1 : 0),
+           (d.has('baixo') ? 1 : 0) - (d.has('cima') ? 1 : 0));
+    setDpadAtivo(new Set(d));
+  };
+  const dpadSegurar = (dir: string) => ({
+    onTouchStart: (e: React.TouchEvent) => { e.preventDefault(); e.stopPropagation(); dpadRef.current.add(dir); dpadMover(); },
+    onTouchEnd: (e: React.TouchEvent) => { e.preventDefault(); dpadRef.current.delete(dir); dpadMover(); },
+    onTouchCancel: () => { dpadRef.current.delete(dir); dpadMover(); },
+    onPointerDown: (e: React.PointerEvent) => { if (e.pointerType !== 'mouse') { dpadRef.current.add(dir); dpadMover(); } },
+    onPointerUp: (e: React.PointerEvent) => { if (e.pointerType !== 'mouse') { dpadRef.current.delete(dir); dpadMover(); } },
+    onPointerCancel: () => { dpadRef.current.delete(dir); dpadMover(); },
+    onMouseDown: (e: React.MouseEvent) => { e.preventDefault(); dpadRef.current.add(dir); dpadMover(); },
+    onMouseUp: () => { dpadRef.current.delete(dir); dpadMover(); },
+    onMouseLeave: () => { if (dpadRef.current.delete(dir)) dpadMover(); },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
 
   // MECANISMO NOVO (14/12, falha repetida no Moto G9: analogico so
   // pra frente, Quebrar/atacar mortos no toque): Pointer Events +
@@ -186,9 +211,9 @@ export function TouchGamepadHud({
   // HUD direita 19/12: quadradinhos um pouco pequenos, icone em cima
   // e rotulo embaixo, todos na direita (estilo da referencia dele).
   const btnPrimary =
-    'bc-acao flex h-[64px] w-[70px] touch-none select-none flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-sky-400/60 bg-slate-950/85 px-1 text-[12px] font-extrabold leading-none text-white shadow-[0_0_8px_rgba(56,189,248,0.35)] active:scale-95';
+    'bc-acao bc-botao-pedra flex h-[64px] w-[70px] touch-none select-none flex-col items-center justify-center gap-0.5 px-1 text-[12px] font-extrabold leading-none text-white active:scale-95';
   const btnSecondary =
-    'bc-acao flex h-[64px] w-[70px] touch-none select-none flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-sky-400/40 bg-slate-950/85 px-1 text-[12px] font-extrabold leading-none shadow-[0_0_8px_rgba(56,189,248,0.25)] active:scale-95';
+    'bc-acao bc-botao-pedra flex h-[64px] w-[70px] touch-none select-none flex-col items-center justify-center gap-0.5 px-1 text-[12px] font-extrabold leading-none text-white active:scale-95';
 
   return (
     <div className="bc-touch-hud pointer-events-none bc-safe-x fixed inset-x-0 bottom-[50px] z-20 flex items-end justify-between">
@@ -200,66 +225,39 @@ export function TouchGamepadHud({
           style={{ transform: `scale(${hudScale})`, transformOrigin: 'bottom left' }}
           className="relative"
         >
-          <div
-            ref={padRef}
-            onTouchStart={(e) => {
-              if (editMode) return;
-              e.preventDefault();
-              e.stopPropagation();
-              const t = e.changedTouches[0];
-              if (!t) return;
-              stickPointerId.current = t.identifier;
-              updateStick(t.clientX, t.clientY);
-            }}
-            onTouchMove={(e) => {
-              if (editMode) return;
-              e.preventDefault();
-              for (let i = 0; i < e.changedTouches.length; i++) {
-                const t = e.changedTouches[i];
-                if (t.identifier === stickPointerId.current) updateStick(t.clientX, t.clientY);
-              }
-            }}
-            onTouchEnd={(e) => {
-              for (let i = 0; i < e.changedTouches.length; i++) {
-                if (e.changedTouches[i].identifier === stickPointerId.current) {
-                  stickPointerId.current = null;
-                  resetStick();
-                }
-              }
-            }}
-            onTouchCancel={() => { stickPointerId.current = null; resetStick(); }}
-            onMouseDown={(e) => {
-              if (editMode) return;
-              e.preventDefault();
-              stickPointerId.current = -1;
-              updateStick(e.clientX, e.clientY);
-            }}
-            onMouseMove={(e) => {
-              if (stickPointerId.current !== -1 || e.buttons === 0) return;
-              updateStick(e.clientX, e.clientY);
-            }}
-            onMouseUp={() => { if (stickPointerId.current === -1) { stickPointerId.current = null; resetStick(); } }}
-            onMouseLeave={() => { if (stickPointerId.current === -1) { stickPointerId.current = null; resetStick(); } }}
-            onContextMenu={(e) => e.preventDefault()}
-            data-hud-analogico="1" className="bc-analogico pointer-events-auto relative flex h-[124px] w-[124px] touch-none select-none items-center justify-center rounded-full border-2 border-sky-400 bg-slate-950/70 shadow-[0_0_16px_rgba(56,189,248,0.55)]"
-          >
-            <div className="pointer-events-none absolute inset-2.5 rounded-full border border-sky-400/40" />
-            <ChevronUp className="pointer-events-none absolute left-1/2 top-1 h-5 w-5 -translate-x-1/2 text-sky-200" />
-            <ChevronDown className="pointer-events-none absolute bottom-1 left-1/2 h-5 w-5 -translate-x-1/2 text-sky-200" />
-            <ChevronLeft className="pointer-events-none absolute left-1 top-1/2 h-5 w-5 -translate-y-1/2 text-sky-200" />
-            <ChevronRight className="pointer-events-none absolute right-1 top-1/2 h-5 w-5 -translate-y-1/2 text-sky-200" />
-            <div
-              className="pointer-events-none h-[52px] w-[52px] rounded-full border-2 border-sky-300 bg-sky-500/90 shadow-[0_0_14px_rgba(56,189,248,0.9)]"
-              style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
-            />
+          <div data-hud-dpad="1" className="bc-dpad pointer-events-auto relative grid grid-cols-3 gap-1 touch-none select-none" style={{ width: 168 }}>
+            <span />
+            <button {...dpadSegurar('cima')} aria-label="Andar para frente" data-dpad="cima"
+              className={`bc-dpad-btn flex h-[54px] items-center justify-center ${dpadAtivo.has('cima') ? 'brightness-125' : ''}`}>
+              <span className="block h-0 w-0 border-x-[13px] border-b-[20px] border-x-transparent border-b-neutral-900" />
+            </button>
+            <span />
+            <button {...dpadSegurar('esquerda')} aria-label="Andar para esquerda" data-dpad="esquerda"
+              className={`bc-dpad-btn flex h-[54px] items-center justify-center ${dpadAtivo.has('esquerda') ? 'brightness-125' : ''}`}>
+              <span className="block h-0 w-0 border-y-[13px] border-r-[20px] border-y-transparent border-r-neutral-900" />
+            </button>
+            <button {...segurar((h) => onVirtualKey('boost', h))} aria-label="Correr (segurar)" data-dpad="centro"
+              className="bc-dpad-btn flex h-[54px] items-center justify-center">
+              <span className="block h-5 w-5 rotate-45 border-[3px] border-neutral-900" />
+            </button>
+            <button {...dpadSegurar('direita')} aria-label="Andar para direita" data-dpad="direita"
+              className={`bc-dpad-btn flex h-[54px] items-center justify-center ${dpadAtivo.has('direita') ? 'brightness-125' : ''}`}>
+              <span className="block h-0 w-0 border-y-[13px] border-l-[20px] border-y-transparent border-l-neutral-900" />
+            </button>
+            <span />
+            <button {...dpadSegurar('baixo')} aria-label="Andar para tras" data-dpad="baixo"
+              className={`bc-dpad-btn flex h-[54px] items-center justify-center ${dpadAtivo.has('baixo') ? 'brightness-125' : ''}`}>
+              <span className="block h-0 w-0 border-x-[13px] border-t-[20px] border-x-transparent border-t-neutral-900" />
+            </button>
+            <span />
             {editMode && (
               <div
                 onPointerDown={startDrag('stick')}
                 onPointerMove={moveDrag}
                 onPointerUp={endDrag}
                 onPointerCancel={endDrag}
-                className="pointer-events-auto absolute -inset-1 flex touch-none items-center justify-center rounded-full border-2 border-dashed border-amber-400/80 bg-amber-400/10"
-                title="Arraste para mover o analógico"
+                className="pointer-events-auto absolute -inset-1 flex touch-none items-center justify-center rounded-2xl border-2 border-dashed border-amber-400/80 bg-amber-400/10"
+                title="Arraste para mover o D-pad"
               >
                 <span className="flex items-center gap-1 rounded bg-slate-950/90 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
                   <Move className="h-[15px] w-[15px]" /> Mover
@@ -306,18 +304,30 @@ export function TouchGamepadHud({
                   </button>
                 )}
                 <button
-                  {...segurar(onBreakHold)} aria-label="Quebrar / atacar"
-                  className="bc-acao-grande flex h-[72px] w-[72px] touch-none select-none flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-sky-400 bg-slate-950/85 text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.6)] active:scale-95"
-                >
-                  <Swords className="h-[30px] w-[30px]" />
-                  <span className="text-[12px] font-extrabold leading-none">Atacar</span>
-                </button>
-                <button
                   {...tocar(() => onAction('place'))}
                   className={`${btnPrimary} border-emerald-400/40 bg-slate-950/90 text-emerald-300`}
                 >
                   <Box className="h-[17px] w-[17px]" />
                   <span className="text-center">Colocar<br/>Bloco</span>
+                </button>
+                {/* PULO PRESO (15/12): soltar SEMPRE limpa a tecla virtual.
+                    Antes, apertar Subir na agua e soltar ja fora dela
+                    nao limpava nada (o handler de soltar olhava o estado
+                    novo) e o personagem ficava pulando sozinho a cada
+                    pouso. */}
+                <button
+                  {...segurar((h) => { if (h) { if (isFlying || underwater) onVirtualKey('jump', true); else onAction('jump'); } else onVirtualKey('jump', false); })}
+                  className="bc-acao-grande bc-botao-pedra flex h-[72px] w-[72px] touch-none select-none flex-col items-center justify-center gap-0.5 text-white active:scale-95"
+                >
+                  <ChevronsUp className="h-[30px] w-[30px]" />
+                  <span className="text-[12px] font-extrabold leading-none">{isFlying || underwater ? 'Subir' : 'Pular'}</span>
+                </button>
+                <button
+                  {...segurar(onBreakHold)} aria-label="Quebrar / atacar" data-acao="atacar"
+                  className="bc-acao-grande bc-botao-pedra flex h-[72px] w-[72px] touch-none select-none flex-col items-center justify-center gap-0.5 text-white active:scale-95"
+                >
+                  <Swords className="h-[30px] w-[30px]" />
+                  <span className="text-[12px] font-extrabold leading-none">Atacar</span>
                 </button>
                 <button
                   {...tocar(() => onAction('swap'))}
@@ -339,7 +349,7 @@ export function TouchGamepadHud({
                   // tocar de novo levanta. O motor alterna no aperto; soltar não faz nada.
                   <button
                     {...segurar((h) => onVirtualKey('down', h))}
-                    className={`${btnPrimary} ${
+                    data-acao="agachar" className={`${btnPrimary} ${
                       agachado
                         ? hasShield
                           ? 'border-cyan-300 bg-cyan-500/90 text-slate-950'
@@ -357,18 +367,6 @@ export function TouchGamepadHud({
                 >
                   <Zap className="h-[17px] w-[17px] text-amber-300" />
                   <span>Correr</span>
-                </button>
-                {/* PULO PRESO (15/12): soltar SEMPRE limpa a tecla virtual.
-                    Antes, apertar Subir na agua e soltar ja fora dela
-                    nao limpava nada (o handler de soltar olhava o estado
-                    novo) e o personagem ficava pulando sozinho a cada
-                    pouso. */}
-                <button
-                  {...segurar((h) => { if (h) { if (isFlying || underwater) onVirtualKey('jump', true); else onAction('jump'); } else onVirtualKey('jump', false); })}
-                  className="bc-acao-grande flex h-[72px] w-[72px] touch-none select-none flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-sky-400 bg-slate-950/85 text-white shadow-[0_0_14px_rgba(56,189,248,0.6)] active:scale-95"
-                >
-                  <ChevronsUp className="h-[30px] w-[30px]" />
-                  <span className="text-[12px] font-extrabold leading-none">{isFlying || underwater ? 'Subir' : 'Pular'}</span>
                 </button>
                 {creativeMode && (
                   <button

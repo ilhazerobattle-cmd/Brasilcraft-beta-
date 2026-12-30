@@ -580,6 +580,8 @@ interface ChunkFilaItem {
   builder: ChunkMeshBuilder | null;
   genBuilder: ChunkGenBuilder | null;
   dadosProntos: Uint16Array | null;
+  /** vc324: estimativa de triangulos da malha (fila por orcamento). */
+  triangulosEstimados?: number;
 }
 
 // Dano por segundo enquanto o mob queima ao sol
@@ -10192,8 +10194,69 @@ export class BrasilWorldEngine {
     return true;
   }
 
+  /**
+   * FILA POR ORCAMENTO DE TRIANGULOS (vc324, 29/12): alem do
+   * orcamento de tempo (ms), cada frame admite so uma quantidade
+   * de triangulos de chunk novo (guia: ~60 mil/frame; no aparelho
+   * fraco/G9, metade). Chunk pesado (floresta densa, vila) espera
+   * o frame seguinte e o leve atras dele (oceano, planicie) entra
+   * na frente — a travessia nao trava esperando o pesado nem
+   * recebe varios pesados de uma vez. Perto (anel <= 1) nunca
+   * espera: buraco no pe e pior. Visual igual ao vc323.
+   */
+  public filaTriangulosStats = {
+    orcamentoFrame: 0, gastosUltimoFrame: 0, admitidosUltimoFrame: 0,
+    pesadosEsperaramUltimoFrame: 0, maxGastosFrame: 0, totalAdmitidos: 0,
+    totalPesadosEsperaram: 0,
+  };
+  private orcamentoTriangulosFrame(): number {
+    let base = this.isSoftwareGl ? 20_000
+      : this.nivelAparelho === 'fraco' ? 30_000
+      : this.nivelAparelho === 'forte' ? 60_000 : 45_000;
+    if (this.modoOtimizacao || this.autoNivel >= 1) base *= 0.7;
+    // Frame ja pesado: admite menos triangulo novo neste frame.
+    if (this.frameMsEma > 42) base *= 0.5;
+    else if (this.frameMsEma > 32) base *= 0.75;
+    return Math.round(base);
+  }
+  /** Estimativa barata (uma varredura, cache no item): faces
+   *  expostas x 2 triangulos x fator do greedy meshing. Sem dados
+   *  gerados ainda devolve null (a geracao fatiada continua). */
+  private estimarTriangulosChunk(item: ChunkFilaItem): number | null {
+    if (item.triangulosEstimados !== undefined) return item.triangulosEstimados;
+    const data = this.chunkData.get(this.chunkKey(item.cx, item.cz));
+    if (!data) return null;
+    const altura = Math.floor(data.length / (CHUNK_SIZE * CHUNK_SIZE));
+    let faces = 0;
+    for (let y = 0; y < altura; y++) {
+      const baseY = y * CHUNK_SIZE * CHUNK_SIZE;
+      for (let z = 0; z < CHUNK_SIZE; z++) {
+        const baseZ = baseY + z * CHUNK_SIZE;
+        for (let x = 0; x < CHUNK_SIZE; x++) {
+          if (data[baseZ + x] === BLOCK_IDS.AIR) continue;
+          if (x === 0 || data[baseZ + x - 1] === BLOCK_IDS.AIR) faces++;
+          if (x === CHUNK_SIZE - 1 || data[baseZ + x + 1] === BLOCK_IDS.AIR) faces++;
+          if (z === 0 || data[baseZ - CHUNK_SIZE + x] === BLOCK_IDS.AIR) faces++;
+          if (z === CHUNK_SIZE - 1 || data[baseZ + CHUNK_SIZE + x] === BLOCK_IDS.AIR) faces++;
+          if (y === 0 || data[baseY - CHUNK_SIZE * CHUNK_SIZE + z * CHUNK_SIZE + x] === BLOCK_IDS.AIR) faces++;
+          if (y === altura - 1 || data[baseY + CHUNK_SIZE * CHUNK_SIZE + z * CHUNK_SIZE + x] === BLOCK_IDS.AIR) faces++;
+        }
+      }
+    }
+    const lod = item.lodAlvo ?? 0;
+    const fatorLod = lod === 2 ? 0.06 : lod === 1 ? 0.22 : 0.45;
+    item.triangulosEstimados = Math.max(24, Math.round(faces * 2 * fatorLod));
+    return item.triangulosEstimados;
+  }
+
   private processChunkQueue(maxMs = 4) {
     const start = performance.now();
+    const orcamentoTris = this.orcamentoTriangulosFrame();
+    let gastosTris = 0;
+    let admitidos = 0;
+    let pesadosEsperaram = 0;
+    const anelDe = (i: ChunkFilaItem) => Math.max(
+      Math.abs(i.cx - this.lastCenterCx), Math.abs(i.cz - this.lastCenterCz));
     // Remesh do que ja esta na tela primeiro (fluido/bloco editado
     // aparece logo), depois chunk novo. Tudo dentro do orcamento:
     // nenhum frame monta chunk inteiro de uma vez.
@@ -10212,19 +10275,63 @@ export class BrasilWorldEngine {
         if (!rebaixando || this.chunkQueue.length === 0) { remesh = item; break; }
       }
       if (remesh) {
+        // Remesh longe tambem respeita o orcamento de triangulos
+        // do frame (perto/edicao nunca espera).
+        const est = this.estimarTriangulosChunk(remesh);
+        if (gastosTris > 0 && anelDe(remesh) > 1 && est !== null &&
+            gastosTris + est > orcamentoTris) {
+          // Remesh pesado espera; chunk novo leve ainda entra.
+          pesadosEsperaram++;
+          remesh = undefined;
+        }
+      }
+      if (remesh) {
         if (this.avancarItemFila(remesh, restante, true)) {
-          this.remeshQueue.delete(this.chunkKey(remesh.cx, remesh.cz));
+          const key = this.chunkKey(remesh.cx, remesh.cz);
+          this.remeshQueue.delete(key);
+          const cm = this.chunkMeshes.get(key);
+          if (cm) gastosTris += this.triangulosDoChunk(cm as { group: THREE.Group; triangulosCache?: number });
+          admitidos++;
         }
         continue;
       }
-      const next = this.chunkQueue[0];
-      if (!next) break;
+      if (this.chunkQueue.length === 0) break;
+      // Escolhe o proximo que CABE no orcamento de triangulos
+      // restante do frame: pesado na frente espera, leve atras
+      // (ate um anel alem) entra. Primeiro do frame sempre entra
+      // (pesado sozinho nao fica faminto) e perto nunca espera.
+      const anelCabeca = anelDe(this.chunkQueue[0]);
+      let escolhido = -1;
+      for (let idx = 0; idx < this.chunkQueue.length; idx++) {
+        const item = this.chunkQueue[idx];
+        if (this.chunkMeshes.has(this.chunkKey(item.cx, item.cz))) { escolhido = idx; break; }
+        if (anelDe(item) > anelCabeca + 1) break;
+        if (gastosTris === 0 || anelDe(item) <= 1) { escolhido = idx; break; }
+        const est = this.estimarTriangulosChunk(item);
+        if (est === null || gastosTris + est <= orcamentoTris) { escolhido = idx; break; }
+        pesadosEsperaram++;
+      }
+      if (escolhido < 0) break;
+      const next = this.chunkQueue[escolhido];
       if (this.chunkMeshes.has(this.chunkKey(next.cx, next.cz))) {
-        this.chunkQueue.shift();
+        this.chunkQueue.splice(escolhido, 1);
         continue;
       }
-      if (this.avancarItemFila(next, restante, false)) this.chunkQueue.shift();
+      if (this.avancarItemFila(next, restante, false)) {
+        this.chunkQueue.splice(escolhido, 1);
+        const cm = this.chunkMeshes.get(this.chunkKey(next.cx, next.cz));
+        if (cm) gastosTris += this.triangulosDoChunk(cm as { group: THREE.Group; triangulosCache?: number });
+        admitidos++;
+      }
     }
+    const st = this.filaTriangulosStats;
+    st.orcamentoFrame = orcamentoTris;
+    st.gastosUltimoFrame = gastosTris;
+    st.admitidosUltimoFrame = admitidos;
+    st.pesadosEsperaramUltimoFrame = pesadosEsperaram;
+    st.maxGastosFrame = Math.max(st.maxGastosFrame, gastosTris);
+    st.totalAdmitidos += admitidos;
+    st.totalPesadosEsperaram += pesadosEsperaram;
   }
 
   /**
