@@ -141,6 +141,28 @@ public class MainActivity extends Activity {
                     }
                 }
             }
+            // Artefato do Actions e o APK: conteudo fica em
+            // assets/public dentro dele. Extrai essa parte.
+            if (!new File(destino, "index.html").exists()) {
+                File[] filhos = destino.listFiles();
+                if (filhos != null) for (File filho : filhos) {
+                    if (filho.getName().endsWith(".apk")) {
+                        try (ZipInputStream zipApk = new ZipInputStream(new FileInputStream(filho))) {
+                            ZipEntry e2;
+                            while ((e2 = zipApk.getNextEntry()) != null) {
+                                if (!e2.getName().startsWith("assets/public/") || e2.isDirectory()) continue;
+                                File f2 = new File(destino, e2.getName().substring("assets/public/".length()));
+                                if (!f2.getCanonicalPath().startsWith(base)) continue;
+                                f2.getParentFile().mkdirs();
+                                try (OutputStream out = new FileOutputStream(f2)) {
+                                    byte[] buf = new byte[65536]; int n;
+                                    while ((n = zipApk.read(buf)) > 0) out.write(buf, 0, n);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             // Artefato pode vir com pasta dist/ dentro: normaliza.
             File raiz = destino;
             if (!new File(raiz, "index.html").exists()
@@ -191,7 +213,7 @@ public class MainActivity extends Activity {
                             melhorCodigo = codigo;
                             melhorUrl = conteudo != null && conteudo.startsWith("https://")
                                 ? conteudo
-                                : "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-Conteudo.zip";
+                                : "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip";
                         }
                         if (melhorCodigo > 0) break;
                     } catch (Exception ignored) { /* tenta a proxima / offline */ }
