@@ -237,20 +237,7 @@ export function LobbyNovo(props: LobbyNovoProps) {
           <span className="text-[17px] text-[#fde047] [text-shadow:1px_1px_0_#92400e]">★</span>
         </div>
 
-        {props.atualizacaoDisponivel && props.onAtualizarApk && (
-          <div className="pointer-events-auto mt-[10px] flex w-[330px] items-center gap-[8px] rounded-md border-2 border-emerald-300 bg-emerald-700/95 px-[10px] py-[8px] shadow">
-            <span className="flex-1 text-[13px] font-black leading-tight text-white">
-              ✨ Versão nova{props.marcaAtualizacao ? `: ${props.marcaAtualizacao}` : ''}!
-            </span>
-            <button
-              {...toqueImediato(props.onAtualizarApk)}
-              className="rounded-md border-2 border-black/70 bg-gradient-to-b from-[#22c55e] to-[#15803d] px-[12px] py-[8px] text-[14px] font-black uppercase text-white shadow active:translate-y-[2px]"
-            >
-              ⬇️ Atualizar APK
-            </button>
-          </div>
-        )}
-
+        
         <div className="mt-[10px] flex w-[330px] flex-col gap-[6px]">
           {/* OFFLINE x ONLINE (19/12): escolha clara logo no lobby.
               Offline joga sem internet no mundo salvo; online e o
@@ -288,13 +275,7 @@ export function LobbyNovo(props: LobbyNovoProps) {
           <button {...toqueImediato(props.onConfiguracao)} className={botaoPedra}>
             <Settings className="h-[22px] w-[22px] text-[#e5e7eb]" />
             Configuração
-            {props.atualizacaoDisponivel && (
-              <span
-                className="absolute right-[8px] top-[8px] h-[13px] w-[13px] rounded-full border-2 border-black bg-emerald-400 shadow"
-                aria-label="Atualização disponível"
-              />
-            )}
-          </button>
+                      </button>
           <button {...toqueImediato(props.onSair)} className={botaoPedra}>
             <LogOut className="h-[22px] w-[22px] text-[#fecaca]" />
             Sair
