@@ -69,7 +69,8 @@ public class MainActivity extends Activity {
     // O endereco carregado e SEMPRE file:///android_asset/public/...
     // e o conteudo baixado entra por interceptacao: a origem nao
     // muda, entao o mundo salvo (localStorage) fica intacto.
-    private static final long CONTEUDO_EMBUTIDO = 2026121327L;
+    private static final long CONTEUDO_EMBUTIDO = 2026121333L;
+    private volatile boolean conteudoTrocouNaConferencia = false;
     private volatile File conteudoDir = null;
     private volatile boolean atualizandoConteudo = false;
 
@@ -170,6 +171,15 @@ public class MainActivity extends Activity {
                 raiz = new File(destino, "dist");
             }
             if (!new File(raiz, "index.html").exists()) return false;
+            // vc333 tela-preta: conteudo baixado so vale se o JS que o
+            // index.html pede existir de verdade na pasta extraida.
+            try {
+                String html = new String(java.nio.file.Files.readAllBytes(
+                    new File(raiz, "index.html").toPath()), "UTF-8");
+                java.util.regex.Matcher mm = java.util.regex.Pattern
+                    .compile("src=\"\\./(assets/[^\"]+\\.js)\"").matcher(html);
+                if (!mm.find() || !new File(raiz, mm.group(1)).isFile()) return false;
+            } catch (Exception e) { return false; }
             File novo = dirConteudo(codigo);
             apagarRecursivo(novo);
             if (!raiz.renameTo(novo)) return false;
@@ -220,7 +230,8 @@ public class MainActivity extends Activity {
                 }
                 long atual = Math.max(CONTEUDO_EMBUTIDO, conteudoBaixadoCodigo());
                 if (melhorCodigo > atual && melhorUrl != null) {
-                    baixarEExtrairConteudo(melhorUrl, melhorCodigo);
+                    conteudoTrocouNaConferencia =
+                        baixarEExtrairConteudo(melhorUrl, melhorCodigo);
                 }
             } catch (Exception ignored) {
             } finally {
@@ -1202,12 +1213,17 @@ public class MainActivity extends Activity {
             }
         }
 
-        // AUTOMATICA ao abrir (igual Fortaleza): confere/baixa
-        // sozinho e so entao carrega; offline/falha carrega a
-        // ultima baixada ou a do APK. Sem fechar, sem loop: a
-        // conferencia roda uma vez por abertura.
+        // AUTOMATICA ao abrir (vc333 tela-preta): carrega NA HORA o
+        // conteudo do APK/ultimo baixado e confere por tras. Antes
+        // esperava baixar pra carregar: internet lenta = tela preta
+        // por ate um minuto no celular. Se baixar conteudo novo,
+        // recarrega uma vez so, sem fechar o app.
+        webView.loadUrl("file:///android_asset/public/index.html");
         conferirAtualizacaoAutomatica(() -> {
-            if (webView != null) webView.loadUrl("file:///android_asset/public/index.html");
+            if (conteudoTrocouNaConferencia && webView != null) {
+                conteudoTrocouNaConferencia = false;
+                webView.loadUrl("file:///android_asset/public/index.html");
+            }
         });
     }
 
