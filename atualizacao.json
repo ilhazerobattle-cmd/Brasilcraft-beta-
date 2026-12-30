@@ -1,8 +1,8 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
   "conteudoUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "tela-preta-arrumada · 30/12",
-  "novidades": "Tela preta arrumada: o jogo abre na hora e atualiza por trás, sem ficar preto esperando baixar. Presente de 1000 moedas, skins Ano Novo e configuração do mundo continuam.",
-  "versionCode": 2026121333,
-  "versionName": "tela-preta-arrumada"
+  "marca": "moedas-na-base · 30/12",
+  "novidades": "As 1000 moedas do presente ficam só na base (lobby), fora do inventário e do mundo. Casa de farinha agro na vila e virada de ano automática com contagem e fogos.",
+  "versionCode": 2026121334,
+  "versionName": "moedas-na-base"
 }

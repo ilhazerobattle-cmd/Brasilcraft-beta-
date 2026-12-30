@@ -627,6 +627,19 @@ export default function App() {
   const [draftConfig, setDraftConfig] = useState<ConfigMundoTipo>(CONFIG_MUNDO_PADRAO);
   const configMundoAtualRef = useRef<ConfigMundoTipo>(CONFIG_MUNDO_PADRAO);
   const [presente2027Tick, setPresente2027Tick] = useState(0);
+  // Virada de ano automática (vc334): contagem nos últimos 60s do ano
+  // e fogos por 60s depois da meia-noite, no lobby e dentro do mundo.
+  // Teste: abrir com ?virada=10 conta 10s e solta os fogos.
+  const [viradaAgora, setViradaAgora] = useState(() => Date.now());
+  const viradaAlvoRef = useRef<number | null>(null);
+  useEffect(() => {
+    try {
+      const t = Number(new URLSearchParams(window.location.search).get('virada'));
+      if (t > 0 && t <= 3600) viradaAlvoRef.current = Date.now() + t * 1000;
+    } catch { /* sem teste */ }
+    const id = window.setInterval(() => setViradaAgora(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, []);
   const [mundoEditandoAddons, setMundoEditandoAddons] = useState<string | null>(null);
   const [activeWorldName, setActiveWorldName] = useState('Meu Mundo Brasil');
   const [activeWorldId, setActiveWorldId] = useState<string | null>(null);
@@ -3096,10 +3109,59 @@ export default function App() {
   // CLIQUE-MINECRAFT (18/12): moedas do lobby sem parsear o save
   // inteiro a cada render do App (recalcula so quando fecha loja/
   // recarga ou volta pro lobby).
-  const moedasLobby = useMemo(
-    () => (entered ? 0 : moedasNoSaveLobby()),
+  // Moedas da BASE (vc334, pedido do Gilberto): o presente de 1000
+  // fica só na base/lobby (saldo fora do mundo), nunca no inventário.
+  const chaveMoedasBase = `brasilcraft_moedas_base_${(playerName.trim() || 'Brasuca10').toLowerCase()}`;
+  const lerMoedasBase = useCallback(() => {
+    try { return Math.max(0, Math.floor(Number(localStorage.getItem(chaveMoedasBase)) || 0)); }
+    catch { return 0; }
+  }, [chaveMoedasBase]);
+  const somarMoedasBase = useCallback((delta: number) => {
+    try {
+      const novo = Math.max(0, lerMoedasBase() + delta);
+      localStorage.setItem(chaveMoedasBase, String(novo));
+      return novo;
+    } catch { return lerMoedasBase(); }
+  }, [chaveMoedasBase, lerMoedasBase]);
+  // Migração vc334: quem já resgatou na vc332/333 recebeu no inventário
+  // do save; move até 1000 de lá pra base, uma vez só.
+  useEffect(() => {
+    const clean = (playerName.trim() || 'Brasuca10').toLowerCase();
+    try {
+      if (!localStorage.getItem(`brasilcraft_ano_novo_2027_${clean}`)) return;
+      if (localStorage.getItem(`brasilcraft_ano_novo_2027_base_${clean}`)) return;
+      let restante = 1000; let movido = 0;
+      for (const mundo of savedWorlds) {
+        if (restante <= 0) break;
+        const chave = `brasilcraft_save_${mundo.id}_${clean}`;
+        let dados: Record<string, any> = {};
+        try { dados = JSON.parse(localStorage.getItem(chave) || '{}') || {}; } catch { continue; }
+        const inv = dados.inventory;
+        if (!inv || typeof inv !== 'object') continue;
+        const tem = Math.max(0, Math.floor(Number(inv[MOEDA_OURO_ID]) || 0));
+        const tirar = Math.min(tem, restante);
+        if (tirar > 0) {
+          inv[MOEDA_OURO_ID] = tem - tirar;
+          dados.inventory = inv;
+          localStorage.setItem(chave, JSON.stringify(dados));
+          restante -= tirar; movido += tirar;
+        }
+      }
+      if (movido > 0) somarMoedasBase(movido);
+      localStorage.setItem(`brasilcraft_ano_novo_2027_base_${clean}`, String(movido));
+      setPresente2027Tick((t) => t + 1);
+    } catch { /* tenta de novo na próxima abertura */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [entered, lojaAberta, recargaAberta, moedasNoSaveLobby],
+  }, [playerName, savedWorlds.length]);
+  const moedasBase = useMemo(() => {
+    void presente2027Tick;
+    return entered ? 0 : lerMoedasBase();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entered, lojaAberta, recargaAberta, presente2027Tick, lerMoedasBase]);
+  const moedasLobby = useMemo(
+    () => (entered ? 0 : moedasBase + moedasNoSaveLobby()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [entered, lojaAberta, recargaAberta, moedasBase, moedasNoSaveLobby],
   );
 
   // Presente de Feliz Ano Novo 2027 (vc332): 1000 moedas de ouro,
@@ -3117,10 +3179,15 @@ export default function App() {
       if (localStorage.getItem(chave)) { showToast('🎆 Você já resgatou o presente de 2027!'); return; }
       localStorage.setItem(chave, '1');
     } catch { /* segue */ }
-    ajustarInventarioSaveLobby({ [MOEDA_OURO_ID]: 1000 });
+    // vc334: cai na BASE (lobby), não no inventário nem dentro do mundo.
+    somarMoedasBase(1000);
+    try {
+      localStorage.setItem(
+        `brasilcraft_ano_novo_2027_base_${(playerName.trim() || 'Brasuca10').toLowerCase()}`, '1000');
+    } catch { /* segue */ }
     setPresente2027Tick((t) => t + 1);
-    showToast('🎆 Feliz Ano Novo 2027! +1000 moedas de ouro 🎁');
-  }, [ajustarInventarioSaveLobby, playerName, showToast]);
+    showToast('🎆 Feliz Ano Novo 2027! +1000 moedas na base 🎁');
+  }, [somarMoedasBase, playerName, showToast]);
 
   // --- Loja "EM BREVE" ---
   // Antes de retirar: o jogador precisa ter as moedas de ouro do pedido.
@@ -3130,12 +3197,28 @@ export default function App() {
     // No lobby as moedas moram no save, não no estado (que nasce vazio).
     const moedas = enteredRef.current
       ? inventoryRef.current[MOEDA_OURO_ID] || 0
-      : moedasNoSaveLobby();
+      : lerMoedasBase() + moedasNoSaveLobby();
     if (moedas < pedido.preco) {
       return `Você precisa de ${pedido.preco} moedas de ouro para retirar "${item.nome}" (você tem ${moedas}).`;
     }
     return null;
-  }, [moedasNoSaveLobby]);
+  }, [lerMoedasBase, moedasNoSaveLobby]);
+
+  // Cobrar na loja: primeiro as moedas da base (lobby), depois o save.
+  const cobrarMoedasLoja = useCallback((preco: number) => {
+    if (creativeRef.current) return;
+    const daBase = Math.min(lerMoedasBase(), preco);
+    if (daBase > 0) somarMoedasBase(-daBase);
+    const resto = preco - daBase;
+    if (resto > 0) {
+      setInventory((prev) => ({
+        ...prev,
+        [MOEDA_OURO_ID]: Math.max(0, (prev[MOEDA_OURO_ID] || 0) - resto),
+      }));
+      ajustarInventarioSaveLobby({ [MOEDA_OURO_ID]: -resto });
+    }
+    setPresente2027Tick((t) => t + 1);
+  }, [ajustarInventarioSaveLobby, lerMoedasBase, somarMoedasBase]);
 
   // Retirar: dá o item no inventário e cobra as moedas de ouro.
   // Skin de Natal (tipo 'skin'): não vai para o inventário — desbloqueia
@@ -3149,32 +3232,17 @@ export default function App() {
           setSkin(preset);
           engineRef.current?.updateLocalLook(playerName, preset);
         }
-        if (!creativeRef.current) {
-          setInventory((prev) => ({
-            ...prev,
-            [MOEDA_OURO_ID]: Math.max(0, (prev[MOEDA_OURO_ID] || 0) - pedido.preco),
-          }));
-          ajustarInventarioSaveLobby({ [MOEDA_OURO_ID]: -pedido.preco });
-        }
+        cobrarMoedasLoja(pedido.preco);
         showToast(`Skin "${item.nome}" desbloqueada e vestida! 🎅`);
         return;
       }
-      setInventory((prev) => {
-        const next = { ...prev, [item.itemId]: (prev[item.itemId] || 0) + 1 };
-        if (!creativeRef.current) {
-          next[MOEDA_OURO_ID] = Math.max(0, (prev[MOEDA_OURO_ID] || 0) - pedido.preco);
-        }
-        return next;
-      });
-      ajustarInventarioSaveLobby(
-        creativeRef.current
-          ? { [item.itemId]: 1 }
-          : { [item.itemId]: 1, [MOEDA_OURO_ID]: -pedido.preco },
-      );
+      setInventory((prev) => ({ ...prev, [item.itemId]: (prev[item.itemId] || 0) + 1 }));
+      ajustarInventarioSaveLobby({ [item.itemId]: 1 });
+      cobrarMoedasLoja(pedido.preco);
       ensureInHotbar(item.itemId);
       showToast(`"${item.nome}" no inventário!`);
     },
-    [ajustarInventarioSaveLobby, ensureInHotbar, playerName, showToast],
+    [ajustarInventarioSaveLobby, cobrarMoedasLoja, ensureInHotbar, playerName, showToast],
   );
 
   // Recarga via Pix: o jogador resgatou moedas de ouro confirmadas pelo dono.
@@ -6354,6 +6422,41 @@ export default function App() {
         </div>
       )}
 
+      {(() => {
+        const agora = new Date(viradaAgora);
+        const alvo = viradaAlvoRef.current
+          ?? new Date(agora.getFullYear() + 1, 0, 1, 0, 0, 0).getTime();
+        const faltaMs = alvo - viradaAgora;
+        const anoNovo = viradaAlvoRef.current ? agora.getFullYear() + 1 : new Date(alvo).getFullYear();
+        if (faltaMs > 60000 || faltaMs < -60000) return null;
+        const contando = faltaMs > 0;
+        const segundos = Math.ceil(faltaMs / 1000);
+        const fogos = Array.from({ length: 90 }, (_, i) => ({
+          left: (i * 37) % 100, top: (i * 53) % 55,
+          delay: (i % 18) * 0.35, cor: ['#facc15', '#38bdf8', '#f472b6', '#4ade80', '#ffffff'][i % 5],
+          tam: 6 + (i % 4) * 4,
+        }));
+        return (
+          <div className="pointer-events-none fixed inset-0 z-[90] flex items-start justify-center overflow-hidden">
+            {!contando && fogos.map((f, i) => (
+              <span key={i} className="bc-fogo-virada absolute rounded-full"
+                style={{ left: `${f.left}%`, top: `${f.top}%`, width: f.tam, height: f.tam,
+                  background: f.cor, boxShadow: `0 0 ${f.tam * 2}px ${f.cor}`,
+                  animationDelay: `${f.delay}s` }} />
+            ))}
+            <div className="mt-[12vh] rounded-2xl border border-amber-300/70 bg-slate-950/80 px-6 py-4 text-center shadow-2xl">
+              <div className="text-sm font-bold text-amber-200">
+                {contando ? `🎆 Contagem pra virada de ${anoNovo} 🎆` : `🎆 FELIZ ANO NOVO ${anoNovo}! 🎆`}
+              </div>
+              <div className="font-display text-6xl font-extrabold text-white" style={{ textShadow: '0 0 24px #f59e0b' }}>
+                {contando ? segundos : anoNovo}
+              </div>
+              {!contando && <div className="text-xs font-bold text-amber-100">Feliz Ano Novo, Brasilcraft! 🎁</div>}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Lobby novo igual a imagem do Gilberto (logo, plaquinha,
           botoes grandes, moedas, SKIN com personagem em cima) */}
       {!entered && lobbyView === 'home' && (
@@ -6614,7 +6717,7 @@ export default function App() {
                       <div className="text-xs font-bold text-amber-100">
                         🎆 Feliz Ano Novo 2027! 🎁
                         <span className="block text-[11px] font-semibold text-amber-200/90">
-                          Presente do Brasilcraft: 1000 moedas de ouro, uma vez por jogador.
+                          Presente do Brasilcraft: 1000 moedas na base (lobby), fora do inventário. Saldo da base: {moedasBase} 🪙
                         </span>
                       </div>
                       <button

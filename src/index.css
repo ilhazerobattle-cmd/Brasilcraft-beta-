@@ -210,3 +210,11 @@ button {
   [data-hud-centro-vc324] button { width: 34px !important; height: 34px !important; }
   .bc-dpad { transform: scale(0.82); transform-origin: bottom left; }
 }
+
+/* Fogos da virada de ano (vc334): bolinhas leves, só CSS. */
+@keyframes bc-fogo-virada {
+  0% { transform: scale(0.2); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: scale(2.6) translateY(26px); opacity: 0; }
+}
+.bc-fogo-virada { animation: bc-fogo-virada 1.6s ease-out infinite; }

@@ -1651,6 +1651,42 @@ export function blocosMuralhaVila(): BlocoMuralha[] {
   return blocos;
 }
 
+// Casa de farinha agro (vc334): galpão aberto leve na Vila Brasilis —
+// postes de tronco, telhado de telha, forno, baú e plantio de mandioca
+// do lado. Sem modelo pesado: só blocos que o jogo já tem.
+function stampCasaFarinha(blocks: Uint16Array, cx: number, cz: number) {
+  const hx = 13, hz = -21, w = 8, d = 6, y0 = BASE_GROUND_Y + 1;
+  for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) {
+    setLocal(blocks, cx, cz, hx + dx, y0 - 1, hz + dz, BLOCK_IDS.WOOD_PLANKS);
+    for (let y = 0; y < 4; y++) setLocal(blocks, cx, cz, hx + dx, y0 + y, hz + dz, BLOCK_IDS.AIR);
+  }
+  for (const [px, pz] of [[0,0],[w-1,0],[0,d-1],[w-1,d-1],[3,0],[3,d-1]]) {
+    for (let y = 0; y < 3; y++) setLocal(blocks, cx, cz, hx + px, y0 + y, hz + pz, BLOCK_IDS.LOG_PAU_BRASIL);
+  }
+  // parede do fundo (norte) de tábuas, frente aberta igual casa de farinha
+  for (let dx = 0; dx < w; dx++) for (let y = 0; y < 3; y++) {
+    if (!(y === 1 && (dx === 2 || dx === 5))) setLocal(blocks, cx, cz, hx + dx, y0 + y, hz, BLOCK_IDS.WOOD_PLANKS);
+    else setLocal(blocks, cx, cz, hx + dx, y0 + y, hz, BLOCK_IDS.GLASS);
+  }
+  for (let layer = 0; layer <= 1; layer++) {
+    for (let dx = -1 + layer; dx <= w - layer; dx++) {
+      for (let dz = -1 + layer; dz <= d - layer; dz++) {
+        setLocal(blocks, cx, cz, hx + dx, y0 + 3 + layer, hz + dz, BLOCK_IDS.CLAY_TILE);
+      }
+    }
+  }
+  setLocal(blocks, cx, cz, hx + 1, y0, hz + 1, BLOCK_IDS.FURNACE); // forno de torrar
+  setLocal(blocks, cx, cz, hx + 2, y0, hz + 1, BLOCK_IDS.GRILL);
+  setLocal(blocks, cx, cz, hx + w - 2, y0, hz + 1, BLOCK_IDS.CHEST); // baú da farinha
+  setLocal(blocks, cx, cz, hx + w - 2, y0, hz + d - 2, BLOCK_IDS.MESA_CONSTRUCAO);
+  setLocal(blocks, cx, cz, hx + 3, y0 + 2, hz + 2, BLOCK_IDS.LANTERN);
+  // roça de mandioca do lado (agro)
+  for (let dx = 0; dx < 4; dx++) for (let dz = 0; dz < 3; dz++) {
+    setLocal(blocks, cx, cz, hx - 5 + dx, y0 - 1, hz + dz, BLOCK_IDS.TERRA_ARADA);
+    setLocal(blocks, cx, cz, hx - 5 + dx, y0, hz + dz, BLOCK_IDS.CROP_MANDIOCA);
+  }
+}
+
 function stampMuralhaVila(blocks: Uint16Array, cx: number, cz: number) {
   const startX = cx * CHUNK_SIZE;
   const startZ = cz * CHUNK_SIZE;
@@ -2995,6 +3031,7 @@ function* generateChunkVoxelsSteps(cx: number, cz: number): Generator<void, Uint
     stampHouse(blocks, cx, cz, -16, -20, 6, 5, BLOCK_IDS.WOOD_PLANKS, BASE_GROUND_Y + 1);
     stampHouse(blocks, cx, cz, 14, 12, 6, 5, BLOCK_IDS.BRICK_BAIANO, BASE_GROUND_Y + 1);
     stampHouse(blocks, cx, cz, 22, -12, 6, 6, BLOCK_IDS.WOOD_PLANKS, BASE_GROUND_Y + 1);
+    stampCasaFarinha(blocks, cx, cz); // casa de farinha agro (vc334)
 
     // Decorative Ipê-Amarelo trees at Praça entrance
     stampTree(blocks, cx, cz, -8, BASE_GROUND_Y, 2, 'ipe_yellow');
