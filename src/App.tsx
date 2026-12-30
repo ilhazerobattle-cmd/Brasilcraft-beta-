@@ -4092,6 +4092,25 @@ export default function App() {
   // aplica na hora e fica salvo neste aparelho.
   const painelConfiguracoes = (
   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    {/* vc326: botoes que sairam do HUD perto do minimapa moram aqui
+        (Configuracoes / tres pontinhos), sem perder funcao. */}
+    <div className="rounded-xl border-2 border-sky-400/60 bg-slate-950/80 p-3 sm:col-span-2" data-config-atalhos-vc326="1">
+      <div className="text-sm font-extrabold text-white">🧭 Loja, Missões e mais</div>
+      <p className="mt-0.5 text-[11px] text-slate-400">Saíram da tela pra deixar o HUD limpo — ficam aqui nas Configurações.</p>
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <button onClick={() => setLojaAberta(true)} data-config-atalho="loja" className="min-h-[48px] rounded-xl border border-amber-400/60 bg-slate-900 px-3 py-2 text-sm font-extrabold text-amber-200">🛒 Loja</button>
+        <button onClick={() => showToast(`🏆 Missão: ${hud.questLabel}`)} data-config-atalho="missoes" className="min-h-[48px] rounded-xl border border-amber-400/60 bg-slate-900 px-3 py-2 text-sm font-extrabold text-amber-200">🏆 Missões</button>
+        <button onClick={() => setAmizadeAberta(true)} data-config-atalho="amigos" className="min-h-[48px] rounded-xl border border-cyan-400/60 bg-slate-900 px-3 py-2 text-sm font-extrabold text-cyan-200">👥 Amigos</button>
+        <button onClick={handleToggleMenu} data-config-atalho="menu" className="min-h-[48px] rounded-xl border border-emerald-400/60 bg-slate-900 px-3 py-2 text-sm font-extrabold text-emerald-200">☰ Menu</button>
+        {euSouDono ? (
+          <button onClick={() => setPainelDonoAberto(true)} data-config-atalho="dono" className="min-h-[48px] rounded-xl border border-amber-400 bg-amber-500 px-3 py-2 text-sm font-extrabold text-slate-950">👑 Painel do Dono</button>
+        ) : (
+          <button onClick={toggleMute} data-config-atalho="som" className="min-h-[48px] rounded-xl border border-sky-400/60 bg-slate-900 px-3 py-2 text-sm font-extrabold text-sky-200">{muted ? '🔇 Som: desligado' : '🔊 Som: ligado'}</button>
+        )}
+        <button onClick={requestLandscapeFullscreen} data-config-atalho="tela-cheia" className="min-h-[48px] rounded-xl border border-cyan-400/60 bg-slate-900 px-3 py-2 text-sm font-extrabold text-cyan-200">⛶ Tela cheia</button>
+      </div>
+      <p className="mt-2 text-[11px] text-slate-400">🎮 Gráficos ficam aqui embaixo, em Configuração de Renderização.</p>
+    </div>
     {/* Atualizacao MANUAL: so baixa quando ele aperta o botao */}
     <div className="rounded-xl border-2 border-cyan-400/60 bg-slate-950/80 p-3 sm:col-span-2">
       <div className="text-sm font-extrabold text-white">🔄 Atualização (manual)</div>
@@ -5416,21 +5435,7 @@ export default function App() {
             {/* HUD novo 19/12 (print do Gilberto): Loja/Missões/Amigos/
                 Config. + minimapa quadrado no topo direito. */}
             <div className="flex items-start justify-end gap-1.5">
-              {([
-                { rotulo: 'Loja', Icone: ShoppingCart, cor: 'text-amber-400', acao: () => setLojaAberta(true) },
-                { rotulo: 'Missões', Icone: ClipboardCheck, cor: 'text-amber-300', acao: () => showToast(`🏆 Missão: ${hud.questLabel}`) },
-                { rotulo: 'Amigos', Icone: Users, cor: 'text-cyan-300', acao: () => setAmizadeAberta(true) },
-                { rotulo: 'Config.', Icone: Settings, cor: 'text-slate-200', acao: () => openMenuTab('configuracoes') },
-              ] as const).map(({ rotulo, Icone, cor, acao }) => (
-                <button key={rotulo} onClick={acao} aria-label={rotulo} data-hud-novo={rotulo}
-                  className="relative flex h-[48px] w-[48px] flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-sky-400/80 bg-slate-950/85 px-0.5 py-1 shadow-[0_0_10px_rgba(56,189,248,0.45)] active:scale-95 sm:h-[54px] sm:w-[54px]">
-                  <Icone className={`h-5 w-5 sm:h-6 sm:w-6 ${cor}`} />
-                  <span className="text-[10px] font-extrabold leading-none text-white sm:text-[11px]">{rotulo}</span>
-                  {rotulo === 'Config.' && estadoAtualizacao.tipo === 'nova' && (
-                    <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-black bg-emerald-400" aria-label="Atualização disponível" />
-                  )}
-                </button>
-              ))}
+              {/* vc326 HUD limpo: Loja/Missoes/Amigos/Config sairam da tela, ficam nas Configuracoes (pausa/tres pontinhos). */}
               <div data-minimapa-wrap="1" className="bc-minimapa-wrap pointer-events-auto"><div data-minimapa="1" className="bc-minimapa">
                 <Minimap playerX={hud.x} playerZ={hud.z} playerYaw={hud.yaw} players={hud.players}
                   vehicles={hud.vehicles} localPlayerId={localPlayerId} collectedTrophies={hud.collectedTrophies}
@@ -5441,9 +5446,8 @@ export default function App() {
             {/* Botoes LA EM CIMA em fileiras (correcao dele 19/12
                 21:23: "eu quero la em cima, em fileira em cima e em
                 baixo"): grade order-first na mesma linha do topo, a
-                esquerda do Loja/Missoes/Amigos/Config. - fileira de
-                cima 1 voz, 2 camera, 3 picareta; fileira de baixo
-                4 menu, 5 dono (sem dono: som), 6 tela cheia. */}
+                esquerda do Loja/Missoes/Amigos/Config. - vc326: so voz, camera (trocar visao) e martelinho ficam;
+                menu/dono/som/tela cheia foram pras Configuracoes. */}
             <div data-hud-util="1" className="bc-hud-util order-first grid shrink-0 grid-cols-3 gap-1.5">
                 <button
                   onClick={handleToggleVoice}
@@ -5482,45 +5486,6 @@ export default function App() {
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-[10px] font-semibold text-white hover:bg-slate-900 shrink-0"
                 >
                   <Hammer className="h-4 w-4 text-amber-400" />
-                </button>
-                <button
-                  onClick={handleToggleMenu}
-                  title="Menu"
-                  aria-label="Menu"
-                  data-hud-util-botao="menu"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-[10px] font-semibold text-white hover:bg-slate-900 shrink-0"
-                >
-                  <Menu className="h-4 w-4 text-emerald-400" />
-                </button>
-                {euSouDono ? (
-                  <button
-                    onClick={() => setPainelDonoAberto(true)}
-                    title="Painel do Dono: banir, arrumar o mundo, mover casas e liberar pedidos"
-                    aria-label="Painel do Dono"
-                    data-hud-util-botao="dono"
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-400 bg-amber-500 text-[10px] font-bold text-slate-950 hover:bg-amber-400 shrink-0"
-                  >
-                    <Crown className="h-4 w-4" />
-                  </button>
-                ) : (
-                  <button
-                    onClick={toggleMute}
-                    title={muted ? 'Som desligado (tocar pra ligar)' : 'Som ligado (tocar pra desligar)'}
-                    aria-label="Som"
-                    data-hud-util-botao="som"
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-[10px] font-semibold text-white hover:bg-slate-900 shrink-0"
-                  >
-                    {muted ? <VolumeX className="h-4 w-4 text-rose-300" /> : <Volume2 className="h-4 w-4 text-sky-300" />}
-                  </button>
-                )}
-                <button
-                  onClick={requestLandscapeFullscreen}
-                  title="Tela cheia"
-                  aria-label="Tela cheia"
-                  data-hud-util-botao="tela-cheia"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-slate-950/88 text-[10px] font-semibold text-white hover:bg-slate-900 shrink-0"
-                >
-                  <Maximize2 className="h-4 w-4 text-cyan-300" />
                 </button>
             </div>
           </div>

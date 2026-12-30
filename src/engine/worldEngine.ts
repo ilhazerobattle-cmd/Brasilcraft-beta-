@@ -9786,8 +9786,11 @@ export class BrasilWorldEngine {
     // ate 2 tambem no fraco/G9 (5x5 chunks 3D de verdade, ~48
     // blocos); low poly so do anel 3 pra fora. So sofrendo de
     // verdade (sem GPU/otimizacao/auto nivel 2) encolhe pra 3x3.
-    if (this.isSoftwareGl || this.modoOtimizacao || this.autoNivel >= 2) return 1;
-    if (this.nivelAparelho === 'fraco' || this.autoNivel >= 1) return 2;
+    // vc326: frente caminhando bonita — anel normal 3D ate 2 SEMPRE
+    // (mesmo otimizacao/auto nivel 2 no G9); so sem GPU encolhe.
+    // O alivio vem de resolucao/raio longe, nao de achatar a frente.
+    if (this.isSoftwareGl) return 1;
+    if (this.nivelAparelho === 'fraco' || this.autoNivel >= 1 || this.modoOtimizacao) return 2;
     return Math.max(2, Math.min(3, this.chunkRadius - 2));
   }
   private aneisLongeLod(): number {
@@ -9868,7 +9871,7 @@ export class BrasilWorldEngine {
       const [mx, mz] = key.split(',').map(Number);
       const anel = Math.max(Math.abs(mx - cx), Math.abs(mz - cz));
       const lod = cm.lod ?? 0;
-      if (anel >= 3 && lod < 2) candidatos.push({ key, anel, lod, tris }); // vc325: perto (anel<=2) nunca rebaixa
+      if ((anel >= 4 && lod < 2) || (anel === 3 && lod < 1)) candidatos.push({ key, anel, lod, tris }); // vc326: anel<=2 nunca rebaixa, anel 3 no maximo 2x2
     }
     if (total <= limite) return;
     // Mais longe e mais pesado primeiro; rebaixa so um nivel e so
@@ -10283,7 +10286,7 @@ export class BrasilWorldEngine {
         // Remesh longe tambem respeita o orcamento de triangulos
         // do frame (perto/edicao nunca espera).
         const est = this.estimarTriangulosChunk(remesh);
-        if (gastosTris > 0 && anelDe(remesh) > 1 && est !== null &&
+        if (gastosTris > 0 && anelDe(remesh) > 2 && est !== null &&
             gastosTris + est > orcamentoTris) {
           // Remesh pesado espera; chunk novo leve ainda entra.
           pesadosEsperaram++;
@@ -10311,7 +10314,7 @@ export class BrasilWorldEngine {
         const item = this.chunkQueue[idx];
         if (this.chunkMeshes.has(this.chunkKey(item.cx, item.cz))) { escolhido = idx; break; }
         if (anelDe(item) > anelCabeca + 1) break;
-        if (gastosTris === 0 || anelDe(item) <= 1) { escolhido = idx; break; }
+        if (gastosTris === 0 || anelDe(item) <= 2) { escolhido = idx; break; } // vc326: frente/perto nunca espera orcamento
         const est = this.estimarTriangulosChunk(item);
         if (est === null || gastosTris + est <= orcamentoTris) { escolhido = idx; break; }
         pesadosEsperaram++;

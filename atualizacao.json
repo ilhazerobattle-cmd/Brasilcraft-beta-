@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "mesa-perto-3d · 29/12",
-  "novidades": "Bloco perto agora e 3D solido de verdade (sem aparecer 2D/flat perto): renderizacao perto maior, imagem 2D so bem longe. Mesa de Construcao faz com 4 tabuas no craft basico e equipamento e todo o resto so nela aberta. HUD nova e fila de chunks por triangulos da versao anterior continuam.",
-  "versionCode": 2026121325,
-  "versionName": "mesa-perto-3d"
+  "marca": "hud-limpo · 29/12",
+  "novidades": "HUD limpo: Loja, Missoes, Amigos e Config. sairam de perto do minimapa e ficam nas Configuracoes (pausa/tres pontinhos), junto de menu, som, tela cheia e graficos. Na tela ficam so microfone, trocar visao, martelinho e chat.",
+  "versionCode": 2026121326,
+  "versionName": "hud-limpo"
 }
