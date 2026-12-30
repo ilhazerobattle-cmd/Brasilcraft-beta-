@@ -1,8 +1,8 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
   "conteudoUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "atualizacao-automatica · 29/12",
-  "novidades": "Atualizacao automatica igual Fortaleza Royale: ao abrir confere, baixa a versao nova e atualiza sozinho sem fechar, sem pontinho. Offline abre a ultima baixada. Mundo salvo fica.",
-  "versionCode": 2026121327,
-  "versionName": "atualizacao-automatica"
+  "marca": "segurar-quebrar · 29/12",
+  "novidades": "Segurar pra quebrar normal: toque longo nao copia mais o nome do bloco nem abre menu Copiar - so racha e quebra. Soltar cancela, ferramenta certa quebra mais rapido.",
+  "versionCode": 2026121328,
+  "versionName": "segurar-quebrar"
 }

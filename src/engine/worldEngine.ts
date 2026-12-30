@@ -3005,6 +3005,11 @@ export class BrasilWorldEngine {
       this.isTouch = true;
       this.lastTouchAt = performance.now();
       this.setInputSource('toque');
+      // vc328: sem preventDefault o WebView tratava o dedo parado
+      // (segurar pra quebrar) como toque longo de texto: selecionava
+      // o nome do bloco/HUD e abria o menu Copiar. Segurar aqui e
+      // so quebrar - nada de selecao, callout nem mouse sintetico.
+      e.preventDefault();
     }
     if (this.menuOpen || this.chatFocused) return;
     if (this.lookTouchId === null && e.changedTouches.length > 0) {
