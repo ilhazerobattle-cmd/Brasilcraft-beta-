@@ -1,6 +1,6 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "conteudoUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-Conteudo.zip",
+  "conteudoUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
   "marca": "atualizacao-automatica · 29/12",
   "novidades": "Atualizacao automatica igual Fortaleza Royale: ao abrir confere, baixa a versao nova e atualiza sozinho sem fechar, sem pontinho. Offline abre a ultima baixada. Mundo salvo fica.",
   "versionCode": 2026121327,
