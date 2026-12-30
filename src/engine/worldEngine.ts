@@ -689,6 +689,17 @@ export class BrasilWorldEngine {
   private escalaDinamica = 1;
   private ultimoFrameRealMs = 0;
   private frameContador = 0;
+  // vc331 passo fixo (pedido 30/12, pra todos os celulares): a
+  // simulacao do jogador (movimento/pulo/gravidade/colisao) roda
+  // sempre em passos de 1/60s com acumulador. A 30 fps sao 2
+  // passos por frame, a 60 fps 1, a 120 fps 1 a cada 2 frames:
+  // a velocidade e a altura do pulo ficam iguais mesmo com o FPS
+  // oscilando. Teto de 5 passos por frame (cobre ate ~12 fps);
+  // tempo alem disso e descartado (camera lenta por um instante)
+  // em vez de empilhar passos e travar o celular fraco na
+  // espiral da morte.
+  private acumuladorPassoFixo = 0;
+  public passoFixoStats = { passo: 1 / 60, passosUltimoFrame: 0, acumulador: 0, tempoDescartado: 0 };
   private ambienceAcc = 0;
   private ultimoSobeDesce = 999;
   private ultimoLavaSobe = 999;
@@ -16079,6 +16090,8 @@ export class BrasilWorldEngine {
       const sprintingNow = !this.menuOpen && !this.chatFocused && (this.keyHeld('boost') || this.gpBoost);
 
       if (this.activeVehicleId) {
+        this.acumuladorPassoFixo = 0;
+        this.passoFixoStats.passosUltimoFrame = 0;
         this.shieldBlocking = false;
         this.updateActiveVehicle(dt, elapsed);
         const activeVeh = this.vehicles.get(this.activeVehicleId);
@@ -16090,19 +16103,39 @@ export class BrasilWorldEngine {
         }
       } else {
         soundEngine.stopVehicleAudio();
-        // Colisão firme: subdivide o passo do jogador para nenhum
-        // deslocamento passar de ~0,3 bloco por vez. Sem isto, voar/
-        // correr muito rápido ou cair de muito alto atravessava bloco
-        // fino num quadro só ("passando nos blocos como se não fossem
-        // nada" — relato do Gilberto).
-        const desloc = this.vel.length() * dt;
-        const subPassos = Math.max(1, Math.min(10, Math.ceil(desloc / 0.3)));
-        for (let i = 0; i < subPassos; i++) {
-          // Camera/personagem so no ultimo subpasso: posicionar a
-          // camera e animar o rig a cada subpasso (correndo/caindo
-          // eram 2-10x no mesmo frame) era lag nas tres visoes.
-          this.updateFootPlayer(dt / subPassos, elapsed, i === subPassos - 1, dt);
+        // vc331 passo fixo 1/60 com acumulador (ver campo acima):
+        // movimento/pulo iguais em qualquer FPS, sem espiral.
+        const PASSO_FIXO = 1 / 60;
+        const MAX_PASSOS = 5;
+        this.acumuladorPassoFixo += Math.min(dtBruto, MAX_PASSOS * PASSO_FIXO);
+        let passos = 0;
+        while (this.acumuladorPassoFixo >= PASSO_FIXO && passos < MAX_PASSOS) {
+          this.acumuladorPassoFixo -= PASSO_FIXO;
+          passos++;
+          const ultimoPasso = this.acumuladorPassoFixo < PASSO_FIXO || passos === MAX_PASSOS;
+          // Colisão firme dentro do passo fixo: subdivide para
+          // nenhum deslocamento passar de ~0,3 bloco por vez
+          // (cair de muito alto atravessava bloco fino).
+          const desloc = this.vel.length() * PASSO_FIXO;
+          const subPassos = Math.max(1, Math.min(10, Math.ceil(desloc / 0.3)));
+          for (let i = 0; i < subPassos; i++) {
+            // Camera/personagem so no ultimo subpasso do ultimo
+            // passo do frame: animar a cada passo era lag.
+            this.updateFootPlayer(
+              PASSO_FIXO / subPassos, elapsed,
+              ultimoPasso && i === subPassos - 1, dt,
+            );
+          }
         }
+        if (this.acumuladorPassoFixo >= PASSO_FIXO) {
+          // Frame muito pesado: descarta o excesso em vez de
+          // empilhar (espiral da morte no celular fraco).
+          const excesso = this.acumuladorPassoFixo - (this.acumuladorPassoFixo % PASSO_FIXO);
+          this.passoFixoStats.tempoDescartado += excesso;
+          this.acumuladorPassoFixo %= PASSO_FIXO;
+        }
+        this.passoFixoStats.passosUltimoFrame = passos;
+        this.passoFixoStats.acumulador = this.acumuladorPassoFixo;
         // Escudo defende só quando o jogador está agachado (igual
         // Minecraft Bedrock), sem roubar o botão de colocar bloco.
         this.shieldBlocking =
