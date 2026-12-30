@@ -131,7 +131,7 @@ import { claimNick, resetarSenhaNick } from './engine/lobbyClient.ts';
 import { ehErroDeConexaoNick, getDeviceToken, hashSenhaNick, loadLockedNick, type LockedNick, saveLockedNick } from './engine/nick.ts';
 import {
   VERSAO_ATUAL_MARCA,
-  baixarEInstalarAtualizacao,
+  aplicarAtualizacaoAutomatica,
   verificarAtualizacao,
   type EstadoAtualizacao,
 } from './engine/atualizacao.ts';
@@ -479,6 +479,12 @@ export default function App() {
       setEstadoAtualizacao((anterior) =>
         anterior.tipo === 'nova' && estado.tipo !== 'nova' ? anterior : estado,
       );
+      // AUTOMATICA (29/12): achou versao nova, baixa e recarrega
+      // sozinho, sem pontinho nem botao. Salva antes; mundo fica.
+      if (estado.tipo === 'nova') {
+        try { salvarRef.current(); } catch { /* segue */ }
+        aplicarAtualizacaoAutomatica(estado.info);
+      }
     } finally {
       conferindoRef.current = false;
     }
@@ -503,7 +509,7 @@ export default function App() {
     // pelos Downloads, sem desinstalar e sem fechar o jogo.
     if (estadoAtualizacao.tipo !== 'nova') return;
     salvarRef.current(); // salva tudo antes: nada se perde
-    baixarEInstalarAtualizacao(estadoAtualizacao.info.apkUrl, estadoAtualizacao.info.versionCode);
+    aplicarAtualizacaoAutomatica(estadoAtualizacao.info);
   };
   // Progresso da tela de atualização: lê a ponte nativa a cada 400 ms.
   // Estado "preparando" = APK novo ainda não ficou pronto no GitHub
@@ -4113,13 +4119,12 @@ export default function App() {
     </div>
     {/* Atualizacao MANUAL: so baixa quando ele aperta o botao */}
     <div className="rounded-xl border-2 border-cyan-400/60 bg-slate-950/80 p-3 sm:col-span-2">
-      <div className="text-sm font-extrabold text-white">🔄 Atualização (manual)</div>
+      <div className="text-sm font-extrabold text-white">🔄 Atualização automática</div>
       <p className="mt-0.5 text-[11px] text-slate-400">
-        Versão atual: <b className="text-cyan-200">{VERSAO_ATUAL_MARCA}</b>. O jogo
-        NÃO baixa nem instala sozinho. Se tiver versão nova, o pontinho verde
-        avisa aqui e tu aperta Atualizar quando quiser — aí abre o download
-        no navegador e tu instala por cima pelos Downloads, sem desinstalar
-        e sem apagar teu mundo.
+        Versão atual: <b className="text-cyan-200">{VERSAO_ATUAL_MARCA}</b>. Igual
+        o Fortaleza Royale: ao abrir, o jogo confere, baixa a versão nova e
+        atualiza sozinho, sem fechar e sem apagar teu mundo. Sem internet,
+        abre a última versão baixada.
       </p>
       {estadoAtualizacao.tipo === 'nova' ? (
         <>
@@ -4127,12 +4132,9 @@ export default function App() {
             ✨ Nova versão disponível: {estadoAtualizacao.info.marca}
             {estadoAtualizacao.info.novidades ? ` — ${estadoAtualizacao.info.novidades}` : ''}
           </p>
-          <button
-            onClick={() => atualizarAgora()}
-            className="mt-2 w-full rounded-lg border border-emerald-300 bg-emerald-600 px-3 py-2 text-sm font-extrabold text-white"
-          >
-            ⬇️ Atualizar APK (abre o download — instala por cima, o mundo fica)
-          </button>
+          <p className="mt-1 text-[12px] font-semibold text-cyan-100">
+            ⬇️ Baixando e atualizando sozinho… o jogo recarrega já na versão nova.
+          </p>
         </>
       ) : (
         <p className="mt-1 text-[12px] font-semibold text-slate-200">
@@ -6315,7 +6317,7 @@ export default function App() {
           moedas={moedasLobby}
           skin={skin}
           armor={armor}
-          atualizacaoDisponivel={estadoAtualizacao.tipo === 'nova'}
+          atualizacaoDisponivel={false}
           marcaAtualizacao={estadoAtualizacao.tipo === 'nova' ? estadoAtualizacao.info.marca : undefined}
           onAtualizarApk={() => atualizarAgora()}
           semRede={semRede}
