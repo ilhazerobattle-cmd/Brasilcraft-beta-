@@ -72,7 +72,7 @@ export interface InfoAtualizacao {
 }
 
 export const URL_CONTEUDO_PADRAO =
-  'https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-Conteudo.zip';
+  'https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip';
 
 /** Pede pra ponte nativa baixar o conteudo novo e recarregar o
  *  jogo sozinha (uma vez por sessao e por versao: sem loop). */
