@@ -3473,14 +3473,20 @@ export class BrasilWorldEngine {
       this.pointerLockTimer = null;
       if (!this.pointerLocked) this.falhouPointerLock(geracao);
     }, 900);
-    try {
-      const r = el.requestPointerLock();
-      if (r && typeof (r as Promise<void>).catch === 'function') {
-        (r as Promise<void>).catch(() => this.falhouPointerLock(geracao));
+    // vc330 mouse cru: unadjustedMovement desliga a aceleracao do
+    // sistema — mesma distancia da mao gira igual, rapido ou devagar.
+    // Navegador sem suporte rejeita: cai pro pointer lock normal.
+    const tentar = (cru: boolean) => {
+      try {
+        const r = cru ? el.requestPointerLock({ unadjustedMovement: true }) : el.requestPointerLock();
+        if (r && typeof (r as Promise<void>).catch === 'function') {
+          (r as Promise<void>).catch(() => { if (cru) tentar(false); else this.falhouPointerLock(geracao); });
+        }
+      } catch {
+        if (cru) tentar(false); else this.falhouPointerLock(geracao);
       }
-    } catch {
-      this.falhouPointerLock(geracao);
-    }
+    };
+    tentar(true);
   }
 
   public exitPointerLock(force = false) {

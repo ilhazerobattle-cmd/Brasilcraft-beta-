@@ -1,8 +1,8 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
   "conteudoUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "sol-queima · 29/12",
-  "novidades": "Zumbi e esqueleto queimam e morrem no sol de verdade: dia ceu aberto pega fogo e morre em poucos segundos, dropando item. Sombra, agua, chuva e noite protegem.",
-  "versionCode": 2026121329,
-  "versionName": "sol-queima"
+  "marca": "mouse-cru · 30/12",
+  "novidades": "Mouse sem aceleracao: mesma distancia da mao gira a camera igual, rapido ou devagar. Cursor escondido no centro.",
+  "versionCode": 2026121330,
+  "versionName": "mouse-cru"
 }
