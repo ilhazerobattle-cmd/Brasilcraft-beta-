@@ -63,6 +63,7 @@ import type { EstruturaPlanta } from './shared/construcoes.ts';
 import type { PreviaEstruturaInfo } from './engine/worldEngine.ts';
 import { LojaEmBreve } from './components/LojaEmBreve.tsx';
 import { AddonsMundo } from './components/AddonsMundo.tsx';
+import { ConfigMundo } from './components/ConfigMundo.tsx';
 import { ADDON_OCEANO_ID, addonLiberadoPara } from './engine/addons.ts';
 import { PainelDono } from './components/PainelDono.tsx';
 import { PainelAmizade } from './components/PainelAmizade.tsx';
@@ -196,6 +197,8 @@ import {
   quantoCabe,
   tamanhoDaPilha,
   type HatStyle,
+  CONFIG_MUNDO_PADRAO,
+  type ConfigMundo as ConfigMundoTipo,
   type SavedWorldMeta,
   type ShipwreckInfo,
   type ShirtStyle,
@@ -621,6 +624,9 @@ export default function App() {
   // Addons/textura do mundo novo (addon-oceano · 15/12)
   const [draftAddons, setDraftAddons] = useState<string[]>([]);
   const [draftTextura, setDraftTextura] = useState('padrao');
+  const [draftConfig, setDraftConfig] = useState<ConfigMundoTipo>(CONFIG_MUNDO_PADRAO);
+  const configMundoAtualRef = useRef<ConfigMundoTipo>(CONFIG_MUNDO_PADRAO);
+  const [presente2027Tick, setPresente2027Tick] = useState(0);
   const [mundoEditandoAddons, setMundoEditandoAddons] = useState<string | null>(null);
   const [activeWorldName, setActiveWorldName] = useState('Meu Mundo Brasil');
   const [activeWorldId, setActiveWorldId] = useState<string | null>(null);
@@ -1970,7 +1976,7 @@ export default function App() {
       onPlayerDeath: (causa) => {
         // Caixãozinho da morte: os itens ficam onde a pessoa caiu,
         // para voltar e pegar. Criativo não perde nada.
-        if (!creativeRef.current) {
+        if (!creativeRef.current && !configMundoAtualRef.current.manterInventario) {
           const itens: Record<number, number> = {};
           for (const [id, qtd] of Object.entries(inventoryRef.current)) {
             if (qtd > 0) itens[Number(id)] = qtd;
@@ -2337,7 +2343,7 @@ export default function App() {
   }, [showToast]);
 
   const enterWorldAgora = useCallback(
-    (world: { mode: 'offline' | 'online'; seed: string; id: string; name: string; gameMode?: GameMode; servidor?: 'bedwars' | 'oneblock'; addons?: string[]; textura?: string; sementeV2?: boolean }) => {
+    (world: { mode: 'offline' | 'online'; seed: string; id: string; name: string; gameMode?: GameMode; servidor?: 'bedwars' | 'oneblock'; addons?: string[]; textura?: string; sementeV2?: boolean; config?: ConfigMundoTipo }) => {
       criarEngineRef.current?.();
       soundEngine.unlockAudio();
       pararMusicaLobby();
@@ -2351,6 +2357,7 @@ export default function App() {
         return;
       }
       const targetMode: GameMode = world.gameMode || draftGameMode;
+      configMundoAtualRef.current = world.config ?? CONFIG_MUNDO_PADRAO;
       setPlayerName(clean);
       setActiveWorldName(world.name);
       setActiveWorldId(world.id);
@@ -2513,6 +2520,23 @@ export default function App() {
         }));
         showToast(`Você recebeu ${ouroPresente} moedas de ouro do dono!`);
       }
+      // Baú bônus (vc332): só na primeira entrada neste mundo.
+      if (world.config?.bauBonus) {
+        try {
+          const chaveBau = `brasilcraft_bau_bonus_${world.id}_${clean.toLowerCase()}`;
+          if (!localStorage.getItem(chaveBau)) {
+            localStorage.setItem(chaveBau, '1');
+            setInventory((prev) => ({
+              ...prev,
+              [BLOCK_IDS.TOCHA]: (prev[BLOCK_IDS.TOCHA] || 0) + 8,
+              [ITEM_IDS.PAO]: (prev[ITEM_IDS.PAO] || 0) + 3,
+              [ITEM_IDS.MACA]: (prev[ITEM_IDS.MACA] || 0) + 2,
+            }));
+            ensureInHotbar(BLOCK_IDS.TOCHA);
+            showToast('🎁 Baú bônus: 8 tochas, 3 pães e 2 maçãs!');
+          }
+        } catch { /* storage cheio */ }
+      }
       if (engineRef.current) {
         engineRef.current.configureWorld({
           mode: world.mode,
@@ -2525,6 +2549,7 @@ export default function App() {
             (id) => world.mode === 'online' || addonLiberadoPara(clean, id),
           ),
           textura: world.textura ?? 'padrao',
+          config: world.config ?? CONFIG_MUNDO_PADRAO,
           spawnDaSemente: Boolean(world.sementeV2) && !world.servidor,
         });
         engineRef.current.setTimeConfig(timePreset);
@@ -2657,12 +2682,13 @@ export default function App() {
       addons: draftAddons.filter((id) =>
         addonLiberadoPara(playerName.trim() || 'Brasuca10', id)),
       textura: draftTextura,
+      config: draftConfig,
     };
     setSavedWorlds((prev) => [newWorld, ...prev.slice(0, 11)]);
     // Proximo mundo ja nasce com outra semente sorteada.
     setDraftSeed(generateRandomSeed());
     enterWorld(newWorld);
-  }, [draftAddons, draftGameMode, draftSeed, draftTextura, draftWorldName, enterWorld, playMode, playerName, savedWorlds.length, showToast]);
+  }, [draftAddons, draftConfig, draftGameMode, draftSeed, draftTextura, draftWorldName, enterWorld, playMode, playerName, savedWorlds.length, showToast]);
 
   const handleDeleteWorld = useCallback((id: string) => {
     try {
@@ -3075,6 +3101,26 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [entered, lojaAberta, recargaAberta, moedasNoSaveLobby],
   );
+
+  // Presente de Feliz Ano Novo 2027 (vc332): 1000 moedas de ouro,
+  // uma vez por jogador neste aparelho, resgatado no lobby.
+  const presente2027Resgatado = (() => {
+    void presente2027Tick;
+    try {
+      return Boolean(localStorage.getItem(
+        `brasilcraft_ano_novo_2027_${(playerName.trim() || 'Brasuca10').toLowerCase()}`));
+    } catch { return false; }
+  })();
+  const resgatarPresente2027 = useCallback(() => {
+    const chave = `brasilcraft_ano_novo_2027_${(playerName.trim() || 'Brasuca10').toLowerCase()}`;
+    try {
+      if (localStorage.getItem(chave)) { showToast('🎆 Você já resgatou o presente de 2027!'); return; }
+      localStorage.setItem(chave, '1');
+    } catch { /* segue */ }
+    ajustarInventarioSaveLobby({ [MOEDA_OURO_ID]: 1000 });
+    setPresente2027Tick((t) => t + 1);
+    showToast('🎆 Feliz Ano Novo 2027! +1000 moedas de ouro 🎁');
+  }, [ajustarInventarioSaveLobby, playerName, showToast]);
 
   // --- Loja "EM BREVE" ---
   // Antes de retirar: o jogador precisa ter as moedas de ouro do pedido.
@@ -6563,6 +6609,26 @@ export default function App() {
                       📴 Sem internet agora — o modo Online volta quando a internet voltar. Toca em <b>Jogar Offline</b> e entra no teu mundo salvo, sem servidor e sem login.
                     </div>
                   )}
+                  <div className="rounded-xl border border-amber-300/60 bg-gradient-to-r from-amber-500/25 via-yellow-400/15 to-sky-500/20 px-3 py-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-amber-100">
+                        🎆 Feliz Ano Novo 2027! 🎁
+                        <span className="block text-[11px] font-semibold text-amber-200/90">
+                          Presente do Brasilcraft: 1000 moedas de ouro, uma vez por jogador.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={presente2027Resgatado}
+                        onClick={resgatarPresente2027}
+                        className={presente2027Resgatado
+                          ? 'rounded-lg bg-slate-700 px-3 py-2 text-xs font-bold text-slate-300'
+                          : 'rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-white hover:bg-amber-400'}
+                      >
+                        {presente2027Resgatado ? '✅ Resgatado' : '🎁 Resgatar 1000 moedas'}
+                      </button>
+                    </div>
+                  </div>
                   {/* Offline vs Online Selector */}
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -6695,6 +6761,7 @@ export default function App() {
                         setDraftTextura(textura);
                       }}
                     />
+                    <ConfigMundo config={draftConfig} onChange={setDraftConfig} />
                     {playMode === 'online' && (
                       <div className="mt-2.5 flex flex-col gap-1 sm:flex-row sm:items-center">
                         <span className="text-[11px] font-semibold text-sky-300 whitespace-nowrap">
@@ -6772,6 +6839,13 @@ export default function App() {
                             onChange={(addons, textura) => {
                               setSavedWorlds((prev) => prev.map((w) =>
                                 w.id === mundo.id ? { ...w, addons, textura } : w));
+                            }}
+                          />
+                          <ConfigMundo
+                            config={mundo.config ?? CONFIG_MUNDO_PADRAO}
+                            onChange={(config) => {
+                              setSavedWorlds((prev) => prev.map((w) =>
+                                w.id === mundo.id ? { ...w, config } : w));
                             }}
                           />
                         </div>

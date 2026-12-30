@@ -1,8 +1,8 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
   "conteudoUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "passo-fixo · 30/12",
-  "novidades": "Passo fixo pra todos os celulares: movimento e pulo na mesma velocidade mesmo com o FPS oscilando.",
-  "versionCode": 2026121331,
-  "versionName": "passo-fixo"
+  "marca": "ano-novo-2027 · 30/12",
+  "novidades": "Feliz Ano Novo 2027: presente de 1000 moedas no lobby, skins novas da coleção Ano Novo e configuração do mundo igual Minecraft (dificuldade, manter inventário, ciclo de dia, clima e baú bônus).",
+  "versionCode": 2026121332,
+  "versionName": "ano-novo-2027"
 }

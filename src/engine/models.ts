@@ -366,6 +366,38 @@ function createShirtTexture(style: ShirtStyle): THREE.CanvasTexture {
     ctx.fillStyle = '#facc15';
     ctx.fillRect(50, 12, 8, 8);
     ctx.fillRect(52, 20, 4, 4);
+  } else if (style === 'ano_novo') {
+    // Coleção FELIZ ANO NOVO 2027 (imagem do Gilberto): jaqueta
+    // branca aberta, camiseta preta com fogos dourados no peito,
+    // bandeirinha do Brasil no ombro e faixas douradas.
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(20, 0, 24, 64); // camiseta preta no meio
+    // fogos dourados no peito
+    ctx.strokeStyle = '#facc15'; ctx.lineWidth = 3;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath(); ctx.moveTo(32, 30);
+      ctx.lineTo(32 + Math.cos(a) * 11, 30 + Math.sin(a) * 11); ctx.stroke();
+    }
+    ctx.fillStyle = '#fde047'; ctx.fillRect(29, 27, 6, 6);
+    // bandeirinha do Brasil no ombro
+    ctx.fillStyle = '#16a34a'; ctx.fillRect(48, 10, 13, 9);
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.moveTo(54, 11); ctx.lineTo(60, 14); ctx.lineTo(54, 18); ctx.lineTo(49, 14); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#1d4ed8'; ctx.fillRect(52, 13, 4, 4);
+    // faixas douradas e pretas na barra
+    ctx.fillStyle = '#eab308'; ctx.fillRect(0, 50, 64, 5);
+    ctx.fillStyle = '#111111'; ctx.fillRect(0, 56, 64, 4);
+    ctx.fillStyle = '#eab308'; ctx.fillRect(0, 61, 64, 3);
+    // foguinhos nas mangas
+    ctx.strokeStyle = '#eab308'; ctx.lineWidth = 2;
+    for (const cx of [8, 56]) for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      ctx.beginPath(); ctx.moveTo(cx, 34);
+      ctx.lineTo(cx + Math.cos(a) * 6, 34 + Math.sin(a) * 6); ctx.stroke();
+    }
   } else if (style === 'camiseta_azul') {
     ctx.fillStyle = '#2563eb';
     ctx.fillRect(0, 0, 64, 64);
@@ -1121,6 +1153,22 @@ export function createCharacterModel(name: string, skin: SkinConfig, showNamepla
       const brim = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.26), new THREE.MeshLambertMaterial({ color: '#facc15'}));
       brim.position.set(0, -0.01, 0.28);
       hatGroup.add(crown, brim);
+    } else if (hatStyle === 'bone_ano_novo') {
+      // Boné branco da coleção Ano Novo: faixa dourada e coroinha.
+      const branco = new THREE.MeshLambertMaterial({ color: '#f8fafc' });
+      const dourado = new THREE.MeshStandardMaterial({ color: '#facc15', metalness: 0.6, roughness: 0.3 });
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.2, 0.54), branco);
+      crown.position.y = 0.06;
+      const faixa = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.07, 0.56), dourado);
+      faixa.position.y = -0.02;
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.28), branco);
+      brim.position.set(0, -0.05, 0.3);
+      hatGroup.add(crown, faixa, brim);
+      for (let i = -1; i <= 1; i++) {
+        const ponta = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, 0.05), dourado);
+        ponta.position.set(i * 0.13, 0.1, 0.28);
+        hatGroup.add(ponta);
+      }
     } else if (hatStyle === 'palha') {
       const strawMat = new THREE.MeshLambertMaterial({ color: '#e7c676'});
       const bandMat = new THREE.MeshLambertMaterial({ color: '#dc2626'});

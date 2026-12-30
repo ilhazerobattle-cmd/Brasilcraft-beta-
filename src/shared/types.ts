@@ -3894,6 +3894,16 @@ export interface ArmorLoadout {
   boots: number;
 }
 
+export interface ConfigMundo {
+  dificuldade: 'pacifico' | 'facil' | 'normal' | 'dificil';
+  manterInventario: boolean;
+  cicloDia: boolean;
+  clima: boolean;
+  bauBonus: boolean;
+}
+export const CONFIG_MUNDO_PADRAO: ConfigMundo = {
+  dificuldade: 'normal', manterInventario: false, cicloDia: true, clima: true, bauBonus: false,
+};
 export interface SavedWorldMeta {
   id: string;
   name: string;
@@ -3908,6 +3918,8 @@ export interface SavedWorldMeta {
   /** Mundo criado com semente aleatoria (16/12): nasce num bioma
    *  da semente. Mundo antigo sem a marca mantem o spawn de sempre. */
   sementeV2?: boolean;
+  /** Configuração do mundo igual Minecraft (vc332). */
+  config?: ConfigMundo;
 }
 
 export interface ShipwreckChestLoot {
@@ -3938,8 +3950,8 @@ export interface FurnaceState {
   smeltProgress: number;
 }
 
-export type HatStyle = 'none' | 'bone' | 'palha' | 'cangaceiro' | 'piloto' | 'gorro_natal' | 'chef' | 'capacete' | 'coroa' | 'touca_aventureiro';
-export type ShirtStyle = 'selecao' | 'floral' | 'rubronegro' | 'explorador' | 'aviador' | 'branca' | 'papai_noel' | 'mamae_noel' | 'blusa_verde' | 'vestido_floral' | 'jaqueta_vaqueira' | 'blusa_saia' | 'blusa_rosa' | 'camiseta_azul' | 'camisa_xadrez' | 'moletom_verde' | 'aventureiro' | 'inscrito';
+export type HatStyle = 'none' | 'bone' | 'palha' | 'cangaceiro' | 'piloto' | 'gorro_natal' | 'chef' | 'capacete' | 'coroa' | 'touca_aventureiro' | 'bone_ano_novo';
+export type ShirtStyle = 'selecao' | 'floral' | 'rubronegro' | 'explorador' | 'aviador' | 'branca' | 'papai_noel' | 'mamae_noel' | 'blusa_verde' | 'vestido_floral' | 'jaqueta_vaqueira' | 'blusa_saia' | 'blusa_rosa' | 'camiseta_azul' | 'camisa_xadrez' | 'moletom_verde' | 'aventureiro' | 'inscrito' | 'ano_novo';
 export type HairStyle = 'curto' | 'longo' | 'cacheado' | 'coque';
 
 export interface SkinConfig {
@@ -3961,11 +3973,11 @@ export const SKIN_PRESETS: SkinConfig[] = [
     // shorts azul escuro, mochila verde nas costas, meia branca e
     // sapato preto. A touca, a mochila, as alcas, o shorts e a meia
     // sao desenhados no modelo em src/engine/models.ts quando a
-    // camisa e 'aventureiro' e o chapeu e 'touca_aventureiro'.
+    // camisa e 'aventureiro' e o chapeu e 'touca_aventureiro' | 'bone_ano_novo'.
     presetName: 'Aventureiro da Touca Branca',
     skinTone: '#f2c49b',
     hairColor: '#f8fafc',
-    hatStyle: 'touca_aventureiro',
+    hatStyle: 'touca_aventureiro' | 'bone_ano_novo',
     shirtStyle: 'aventureiro',
     pantsColor: '#1e40af',
   },
@@ -4093,6 +4105,13 @@ export const SKIN_PRESETS: SkinConfig[] = [
     shirtStyle: 'moletom_verde',
     pantsColor: '#1f2937',
   },
+  // Skins novas vc332 (Ano Novo 2027 + Brasil), grátis no lobby.
+  { presetName: '🎆 FELIZ ANO NOVO 2027', skinTone: '#f2c49b', hairColor: '#2b1a12', hatStyle: 'bone_ano_novo', shirtStyle: 'ano_novo', pantsColor: '#f8fafc' },
+  { presetName: '🎇 FELIZ ANO NOVO 2027 (Ela)', skinTone: '#f2c49b', hairColor: '#2b1a12', hatStyle: 'none', shirtStyle: 'ano_novo', pantsColor: '#f8fafc', genero: 'feminino', cabelo: 'longo' },
+  { presetName: '👨‍🍳 Chef da Vila', skinTone: '#d99e6c', hairColor: '#221712', hatStyle: 'chef', shirtStyle: 'branca', pantsColor: '#374151' },
+  { presetName: '⛏️ Minerador Raiz', skinTone: '#b07246', hairColor: '#1f1916', hatStyle: 'capacete', shirtStyle: 'camisa_xadrez', pantsColor: '#78350f' },
+  { presetName: '🌴 Jangadeiro do Ceará', skinTone: '#a9713f', hairColor: '#111111', hatStyle: 'palha', shirtStyle: 'floral', pantsColor: '#0ea5e9' },
+  { presetName: '💃 Festa Junina', skinTone: '#e8b68c', hairColor: '#221712', hatStyle: 'palha', shirtStyle: 'vestido_floral', pantsColor: '#dc2626', genero: 'feminino', cabelo: 'cacheado' },
 ];
 
 /**

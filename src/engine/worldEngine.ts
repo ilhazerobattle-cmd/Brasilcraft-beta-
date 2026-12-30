@@ -916,6 +916,9 @@ export class BrasilWorldEngine {
   // salvo (offline) ou da config do servidor (online, mundo:config).
   public addonsDoMundo: string[] = [];
   public texturaDoMundo = 'padrao';
+  public configMundo: { dificuldade: string; manterInventario: boolean; cicloDia: boolean; clima: boolean; bauBonus: boolean } = {
+    dificuldade: 'normal', manterInventario: false, cicloDia: true, clima: true, bauBonus: false,
+  };
   public sede = 20;
   public maxSede = 20;
   private sedeTimer = 0;
@@ -6591,11 +6594,13 @@ export class BrasilWorldEngine {
     addons?: string[];
     textura?: string;
     spawnDaSemente?: boolean;
+    config?: { dificuldade: string; manterInventario: boolean; cicloDia: boolean; clima: boolean; bauBonus: boolean };
   }) {
     // Fila de props da entrada anterior nao vale pra este mundo.
     this.propsGeracao++;
     this.propsFila = [];
     this.aplicarConfigMundo(opts.addons ?? [], opts.textura ?? 'padrao', false);
+    if (opts.config) this.setConfigMundo(opts.config);
     this.playMode = opts.mode;
     this.servidor = null;
     this.servidorOnlinePendente = opts.servidor ?? null;
@@ -6760,6 +6765,17 @@ export class BrasilWorldEngine {
         ? `🏜️ Caverna seca v4: ${this.aguasCavernaRemovidas} águas de caverna removidas do teu mundo!`
         : '🏠 Versão telhado-hytale-3: painel do telhado arrumado — trocar estilo/material com a prévia aberta atualiza a prévia e o custo na hora, botões maiores pra dedo e custo visível no painel.',
     );
+    this.pushHudSnapshot(true);
+  }
+
+  /** Configuração do mundo igual Minecraft (vc332): dificuldade vale
+   * no dano de mob, ciclo de dia e clima ligam/desligam de verdade. */
+  public setConfigMundo(config: { dificuldade: string; manterInventario: boolean; cicloDia: boolean; clima: boolean; bauBonus: boolean }) {
+    this.configMundo = { ...config };
+    this.autoTime = config.cicloDia;
+    if (!config.cicloDia) this.manualTimeOfDay = 0.38;
+    this.autoWeather = config.clima;
+    if (!config.clima) this.setWeather('sol', false);
     this.pushHudSnapshot(true);
   }
 
@@ -13988,6 +14004,14 @@ export class BrasilWorldEngine {
 
   private applyPlayerDamage(rawDmg: number, deathReason: string, soundKind: 'hurt' | 'fall' = 'hurt') {
     if (this.creativeMode || this.modoEspectador || this.morto) return;
+    // Dificuldade do mundo (vc332): só dano de mob/criatura muda;
+    // queda, lava, afogamento e TNT continuam iguais.
+    if (soundKind === 'hurt' && !/lava|queim|afog|cacto|TNT|sede|Maldição|vazio|submerso/i.test(deathReason)) {
+      const dif = this.configMundo.dificuldade;
+      if (dif === 'pacifico') return;
+      if (dif === 'facil') rawDmg = Math.max(1, Math.round(rawDmg * 0.5));
+      if (dif === 'dificil') rawDmg = Math.round(rawDmg * 1.5);
+    }
     // Efeitos do Totem: absorcao segura o dano por 5 s e a
     // resistencia ao fogo ignora lava/queimadura por 40 s.
     if (performance.now() < this.totemAbsorcaoAte && rawDmg > 0) return;
