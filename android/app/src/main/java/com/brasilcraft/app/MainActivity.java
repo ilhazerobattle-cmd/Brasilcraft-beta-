@@ -43,6 +43,9 @@ import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.content.SharedPreferences;
+import java.io.ByteArrayOutputStream;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -58,6 +61,153 @@ public class MainActivity extends Activity {
     // carregar, pra diagnostico nao depender de chute.
     private MouseBridge ponteMouse;
     private static final int MIC_PERMISSION_REQUEST = 1001;
+
+    // ===== ATUALIZACAO AUTOMATICA igual Fortaleza (vc327, 29/12) =====
+    // Ao abrir: confere atualizacao.json hospedado, baixa o CONTEUDO
+    // novo (zip do jogo web) sozinho e carrega sem fechar o app.
+    // Offline/falha: abre a ultima versao baixada ou a do APK.
+    // O endereco carregado e SEMPRE file:///android_asset/public/...
+    // e o conteudo baixado entra por interceptacao: a origem nao
+    // muda, entao o mundo salvo (localStorage) fica intacto.
+    private static final long CONTEUDO_EMBUTIDO = 2026121327L;
+    private volatile File conteudoDir = null;
+    private volatile boolean atualizandoConteudo = false;
+
+    private SharedPreferences prefsAtualizacao() {
+        return getSharedPreferences("brasilcraft-atualizacao", MODE_PRIVATE);
+    }
+    private long conteudoBaixadoCodigo() {
+        return prefsAtualizacao().getLong("conteudoCodigo", 0);
+    }
+    private File dirConteudo(long codigo) {
+        return new File(getFilesDir(), "conteudo-" + codigo);
+    }
+    private void prepararConteudoBaixado() {
+        long codigo = conteudoBaixadoCodigo();
+        if (codigo > CONTEUDO_EMBUTIDO) {
+            File d = dirConteudo(codigo);
+            if (new File(d, "index.html").exists()) conteudoDir = d;
+        }
+    }
+    private String baixarTexto(String url, int timeoutMs) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(timeoutMs); c.setReadTimeout(timeoutMs);
+        c.setRequestProperty("Cache-Control", "no-cache");
+        try (InputStream in = c.getInputStream()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192]; int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        } finally { c.disconnect(); }
+    }
+    private static long extrairLong(String json, String chave) {
+        try {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\"" + chave + "\"\\s*:\\s*(\\d+)").matcher(json);
+            return m.find() ? Long.parseLong(m.group(1)) : 0;
+        } catch (Exception e) { return 0; }
+    }
+    private static String extrairTexto(String json, String chave) {
+        try {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\"" + chave + "\"\\s*:\\s*\"([^\"]+)\"").matcher(json);
+            return m.find() ? m.group(1) : null;
+        } catch (Exception e) { return null; }
+    }
+    private boolean baixarEExtrairConteudo(String url, long codigo) {
+        File tmp = new File(getCacheDir(), "conteudo-novo.zip");
+        File destino = new File(getFilesDir(), "conteudo-novo-tmp");
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(10000); c.setReadTimeout(60000);
+            c.setInstanceFollowRedirects(true);
+            try (InputStream in = c.getInputStream();
+                 OutputStream out = new FileOutputStream(tmp)) {
+                byte[] buf = new byte[65536]; int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            } finally { c.disconnect(); }
+            apagarRecursivo(destino); destino.mkdirs();
+            String base = destino.getCanonicalPath();
+            try (ZipInputStream zip = new ZipInputStream(new FileInputStream(tmp))) {
+                ZipEntry e;
+                while ((e = zip.getNextEntry()) != null) {
+                    File f = new File(destino, e.getName());
+                    if (!f.getCanonicalPath().startsWith(base)) continue;
+                    if (e.isDirectory()) { f.mkdirs(); continue; }
+                    f.getParentFile().mkdirs();
+                    try (OutputStream out = new FileOutputStream(f)) {
+                        byte[] buf = new byte[65536]; int n;
+                        while ((n = zip.read(buf)) > 0) out.write(buf, 0, n);
+                    }
+                }
+            }
+            // Artefato pode vir com pasta dist/ dentro: normaliza.
+            File raiz = destino;
+            if (!new File(raiz, "index.html").exists()
+                    && new File(raiz, "dist/index.html").exists()) {
+                raiz = new File(destino, "dist");
+            }
+            if (!new File(raiz, "index.html").exists()) return false;
+            File novo = dirConteudo(codigo);
+            apagarRecursivo(novo);
+            if (!raiz.renameTo(novo)) return false;
+            long antigo = conteudoBaixadoCodigo();
+            prefsAtualizacao().edit().putLong("conteudoCodigo", codigo).apply();
+            conteudoDir = novo;
+            if (antigo > 0 && antigo != codigo) apagarRecursivo(dirConteudo(antigo));
+            return true;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            try { tmp.delete(); } catch (Exception ignored) {}
+            apagarRecursivo(destino);
+        }
+    }
+    private void apagarRecursivo(File f) {
+        try {
+            if (f == null || !f.exists()) return;
+            File[] filhos = f.listFiles();
+            if (filhos != null) for (File filho : filhos) apagarRecursivo(filho);
+            f.delete();
+        } catch (Exception ignored) {}
+    }
+    /** Confere e baixa sozinho; chama aoTerminar na thread de UI. */
+    private void conferirAtualizacaoAutomatica(Runnable aoTerminar) {
+        if (atualizandoConteudo) { if (aoTerminar != null) aoTerminar.run(); return; }
+        atualizandoConteudo = true;
+        new Thread(() -> {
+            try {
+                String[] urls = {
+                    "https://raw.githubusercontent.com/ilhazerobattle-cmd/Brasilcraft-beta-/main/atualizacao.json",
+                    "https://brasilcraft-servidor.onrender.com/atualizacao.json"
+                };
+                long melhorCodigo = 0; String melhorUrl = null;
+                for (String u : urls) {
+                    try {
+                        String json = baixarTexto(u + "?t=" + System.currentTimeMillis(), 5000);
+                        long codigo = extrairLong(json, "versionCode");
+                        String conteudo = extrairTexto(json, "conteudoUrl");
+                        if (codigo > melhorCodigo) {
+                            melhorCodigo = codigo;
+                            melhorUrl = conteudo != null && conteudo.startsWith("https://")
+                                ? conteudo
+                                : "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-Conteudo.zip";
+                        }
+                        if (melhorCodigo > 0) break;
+                    } catch (Exception ignored) { /* tenta a proxima / offline */ }
+                }
+                long atual = Math.max(CONTEUDO_EMBUTIDO, conteudoBaixadoCodigo());
+                if (melhorCodigo > atual && melhorUrl != null) {
+                    baixarEExtrairConteudo(melhorUrl, melhorCodigo);
+                }
+            } catch (Exception ignored) {
+            } finally {
+                atualizandoConteudo = false;
+                if (aoTerminar != null) runOnUiThread(aoTerminar);
+            }
+        }).start();
+    }
+
 
     // Mouse igual ao Minecraft no APK: o WebView nao prende o mouse como
     // o Chrome (pointer lock falha em silencio) e o cursor e desenhado
@@ -334,6 +484,23 @@ public class MainActivity extends Activity {
                     startActivity(i);
                 } catch (Exception ignored) { }
             });
+        }
+
+        /** JS achou versao nova com o jogo aberto: baixa o conteudo
+         *  e recarrega sozinho (sem fechar o app, mundo fica). */
+        @JavascriptInterface
+        public void atualizarConteudoAgora(String url, long codigo) {
+            if (url == null || !url.startsWith("https://") || codigo <= 0) return;
+            if (codigo <= Math.max(CONTEUDO_EMBUTIDO, conteudoBaixadoCodigo())) return;
+            if (atualizandoConteudo) return;
+            atualizandoConteudo = true;
+            new Thread(() -> {
+                boolean ok = baixarEExtrairConteudo(url, codigo);
+                atualizandoConteudo = false;
+                if (ok) runOnUiThread(() -> {
+                    if (webView != null) webView.loadUrl("file:///android_asset/public/index.html");
+                });
+            }).start();
         }
 
         @JavascriptInterface
@@ -959,10 +1126,38 @@ public class MainActivity extends Activity {
             getWindow().getDecorView().setOnCapturedPointerListener(listenerCapturado);
         }
 
+        prepararConteudoBaixado();
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return false;
+            }
+
+            // Conteudo baixado entra no MESMO endereco do asset:
+            // origem igual, mundo salvo intacto.
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                try {
+                    File dir = conteudoDir;
+                    String url = request.getUrl().toString();
+                    String prefixo = "file:///android_asset/public/";
+                    if (dir != null && url.startsWith(prefixo)) {
+                        String rel = android.net.Uri.decode(url.substring(prefixo.length()).split("[?#]")[0]);
+                        File f = new File(dir, rel);
+                        if (f.isFile() && f.getCanonicalPath().startsWith(dir.getCanonicalPath())) {
+                            String mime = "application/octet-stream";
+                            if (rel.endsWith(".html")) mime = "text/html";
+                            else if (rel.endsWith(".js")) mime = "text/javascript";
+                            else if (rel.endsWith(".css")) mime = "text/css";
+                            else if (rel.endsWith(".json")) mime = "application/json";
+                            else if (rel.endsWith(".png")) mime = "image/png";
+                            else if (rel.endsWith(".txt")) mime = "text/plain";
+                            else if (rel.endsWith(".svg")) mime = "image/svg+xml";
+                            return new WebResourceResponse(mime, "UTF-8", new FileInputStream(f));
+                        }
+                    }
+                } catch (Exception ignored) {}
+                return super.shouldInterceptRequest(view, request);
             }
 
             @Override
@@ -985,7 +1180,13 @@ public class MainActivity extends Activity {
             }
         }
 
-        webView.loadUrl("file:///android_asset/public/index.html");
+        // AUTOMATICA ao abrir (igual Fortaleza): confere/baixa
+        // sozinho e so entao carrega; offline/falha carrega a
+        // ultima baixada ou a do APK. Sem fechar, sem loop: a
+        // conferencia roda uma vez por abertura.
+        conferirAtualizacaoAutomatica(() -> {
+            if (webView != null) webView.loadUrl("file:///android_asset/public/index.html");
+        });
     }
 
     @Override
