@@ -1,7 +1,7 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "fila-chunks · 29/12",
-  "novidades": "HUD nova igual a referencia: coracoes no topo esquerdo, fome no topo direito, chat/pausa/personagem no topo centro, mira +, D-pad na esquerda, hotbar embaixo com barra de XP e botoes de pular/atacar/agachar na direita. Minimapa, Loja/Missoes/Amigos/Config e fileiras de cima continuam. E chunk novo entra por orcamento de triangulos por frame: pesado espera, leve entra, sem travar na travessia.",
-  "versionCode": 2026121324,
-  "versionName": "fila-chunks"
+  "marca": "mesa-perto-3d · 29/12",
+  "novidades": "Bloco perto agora e 3D solido de verdade (sem aparecer 2D/flat perto): renderizacao perto maior, imagem 2D so bem longe. Mesa de Construcao faz com 4 tabuas no craft basico e equipamento e todo o resto so nela aberta. HUD nova e fila de chunks por triangulos da versao anterior continuam.",
+  "versionCode": 2026121325,
+  "versionName": "mesa-perto-3d"
 }

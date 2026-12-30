@@ -786,6 +786,8 @@ export default function App() {
   menuOpenRef.current = menuOpen;
   // Mesa de Construção aberta no mundo: grade 3x3 (sem mesa, 2x2).
   const [mesaAberta, setMesaAberta] = useState(false);
+  const mesaAbertaRef = useRef(false);
+  mesaAbertaRef.current = mesaAberta;
   const [mesaEncantamentoAberta, setMesaEncantamentoAberta] = useState(false);
   const [lojaAberta, setLojaAberta] = useState(false);
   const [lojaBedWarsAberta, setLojaBedWarsAberta] = useState<false | 'equipamentos' | 'blocos'>(false);
@@ -3504,6 +3506,14 @@ export default function App() {
 
   const handleCraft = useCallback(
     (recipe: CraftingRecipe, vezes = 1) => {
+      // vc325: equipamento e todo o resto SO na Mesa de Construcao
+      // aberta no mundo. Excecao basica preservada: tabuas e a
+      // propria mesa (4 tabuas) no craft basico sem mesa.
+      const RECEITAS_BASICAS = ['rec-madeira', 'rec-madeira-coqueiro', 'rec-bambu-tabuas', 'rec-mesa-construcao'];
+      if (!mesaAbertaRef.current && !RECEITAS_BASICAS.includes(recipe.id)) {
+        showToast('🪵 Isso só faz na Mesa de Construção: 4 tábuas fazem a mesa, coloca no chão e abre ela!');
+        return false;
+      }
       // Craft em massa: pilha de 64 troncos na grade faz 256 madeiras
       // de uma vez (sobra ocupa outros quadradinhos de 64 na mochila).
       const curr = inventoryRef.current;

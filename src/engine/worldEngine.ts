@@ -9782,7 +9782,12 @@ export class BrasilWorldEngine {
     // otimizacao/sem GPU): o anel normal encolhe pra 3x3 e o meio
     // low poly comeca mais cedo — distancia adapta ao aparelho.
     // Histerese evita ficar remontando quando o nivel oscila.
-    if (this.isSoftwareGl || this.modoOtimizacao || this.autoNivel >= 1 || this.nivelAparelho === 'fraco') return 1; // fraco: 3x3 normal, resto low poly
+    // vc325: bloco perto aparecendo 2D/flat — anel normal solido
+    // ate 2 tambem no fraco/G9 (5x5 chunks 3D de verdade, ~48
+    // blocos); low poly so do anel 3 pra fora. So sofrendo de
+    // verdade (sem GPU/otimizacao/auto nivel 2) encolhe pra 3x3.
+    if (this.isSoftwareGl || this.modoOtimizacao || this.autoNivel >= 2) return 1;
+    if (this.nivelAparelho === 'fraco' || this.autoNivel >= 1) return 2;
     return Math.max(2, Math.min(3, this.chunkRadius - 2));
   }
   private aneisLongeLod(): number {
@@ -9805,7 +9810,7 @@ export class BrasilWorldEngine {
     // ponto, so sobe de volta ao aproximar — ir e voltar na borda
     // nao fica remontando nem piscando (a malha velha fica na tela
     // ate a nova ficar pronta, e rebaixar nao fura a fila da frente).
-    if (novo) return anel >= perto + 2 ? 2 : 1;
+    if (novo) return anel >= perto + 3 ? 2 : 1; // vc325: 4x4 so bem longe
     if (atual === 2) return anel <= perto + 1 ? 1 : 2;
     if (atual === 1) return anel >= perto + 3 ? 2 : 1;
     return anel >= perto + 2 ? 1 : 0;
@@ -9863,7 +9868,7 @@ export class BrasilWorldEngine {
       const [mx, mz] = key.split(',').map(Number);
       const anel = Math.max(Math.abs(mx - cx), Math.abs(mz - cz));
       const lod = cm.lod ?? 0;
-      if (anel >= 2 && lod < 2) candidatos.push({ key, anel, lod, tris });
+      if (anel >= 3 && lod < 2) candidatos.push({ key, anel, lod, tris }); // vc325: perto (anel<=2) nunca rebaixa
     }
     if (total <= limite) return;
     // Mais longe e mais pesado primeiro; rebaixa so um nivel e so
@@ -9926,7 +9931,7 @@ export class BrasilWorldEngine {
           }
           const temMalhaReal = [[0, 0], [1, 0], [0, 1], [1, 1]].some(
             ([ox, oz]) => this.chunkMeshes.has(this.chunkKey(bx + ox, bz + oz)));
-          if (minAnel > raio && maxAnel <= raioTotal + 1 && !temMalhaReal) {
+          if (minAnel > Math.max(raio, 3) && maxAnel <= raioTotal + 1 && !temMalhaReal) { // vc325: imagem 2D so anel>=4, nunca perto
             desejados.add(this.chunkKey(bx, bz));
           }
         }

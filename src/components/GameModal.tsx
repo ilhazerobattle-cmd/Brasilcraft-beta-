@@ -317,7 +317,7 @@ export function GameModal({
   // Craft basico sem mesa (20/12, igual Minecraft): a grade 2x2 da
   // aba Criacao so faz tabua e a Mesa de Construcao (4 tabuas).
   // Mesa nao vem pronta no inventario; o resto e so na mesa aberta.
-  const RECEITAS_BASICAS = ['rec-madeira', 'rec-madeira-coqueiro', 'rec-mesa-construcao'];
+  const RECEITAS_BASICAS = ['rec-madeira', 'rec-madeira-coqueiro', 'rec-bambu-tabuas', 'rec-mesa-construcao'];
 
   if (!open) return null;
 
