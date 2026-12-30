@@ -1,7 +1,13 @@
-// Atualizacao MANUAL dentro do jogo (pedido do Gilberto 15/12:
-// "Tira essa atualizacao automatico ta muito ruim"). O jogo so
-// confere se tem versao nova pro pontinho verde; NUNCA baixa nem
-// instala sozinho. So baixa quando ELE aperta Atualizar.
+// Atualizacao AUTOMATICA igual Fortaleza Royale (pedido do
+// Gilberto 29/12: "Bota atualizacao automatico igual do Fortaleza
+// Royale" - supera o manual de 15/12). Ao abrir, o app confere a
+// versao hospedada, baixa o CONTEUDO novo (o jogo web) sozinho e
+// carrega sem fechar e sem pontinho/botao. Offline abre a ultima
+// versao baixada (ou a que veio no APK). O mundo salvo fica: o
+// endereco carregado e sempre o mesmo, so o conteudo troca por
+// baixo (ponte nativa intercepta). Limite honesto: o APK nativo
+// (icone/permissoes/codigo Android) nao se troca sozinho - isso
+// so muda instalando APK novo por cima, raro.
 //
 // Como funciona: o jogo lê o arquivo atualizacao.json do repositório
 // (pela internet) e compara o versionCode de lá com o desta versão.
@@ -19,8 +25,8 @@
 // NÃO existe (o passo do workflow nunca entrou no GitHub e o link
 // dava 404 — bug relatado pelo Gilberto); não voltar para ela.
 
-export const VERSAO_ATUAL_CODIGO = 2026121326;
-export const VERSAO_ATUAL_MARCA = 'hud-limpo · 29/12';
+export const VERSAO_ATUAL_CODIGO = 2026121327;
+export const VERSAO_ATUAL_MARCA = 'atualizacao-automatica · 29/12';
 
 // Codigo REAL instalado, lido do Android pela ponte. Na quebrar-de-vez
 // a constante ficou 2026121231 com o APK/json em 2026121232: o jogo
@@ -61,7 +67,29 @@ export interface InfoAtualizacao {
   versionCode: number;
   marca: string;
   apkUrl: string;
+  conteudoUrl?: string;
   novidades?: string;
+}
+
+export const URL_CONTEUDO_PADRAO =
+  'https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-Conteudo.zip';
+
+/** Pede pra ponte nativa baixar o conteudo novo e recarregar o
+ *  jogo sozinha (uma vez por sessao e por versao: sem loop). */
+export function aplicarAtualizacaoAutomatica(info: InfoAtualizacao): boolean {
+  try {
+    const chave = `bc-auto-atualizou-${info.versionCode}`;
+    if (sessionStorage.getItem(chave)) return false;
+    const w = window as unknown as { BrasilcraftAndroid?: Record<string, unknown>; BrasilCraftAndroid?: Record<string, unknown> };
+    const ponte = w.BrasilcraftAndroid ?? w.BrasilCraftAndroid;
+    if (ponte && ponte.atualizarConteudoAgora != null) {
+      sessionStorage.setItem(chave, '1');
+      (ponte.atualizarConteudoAgora as (u: string, c: number) => void)(
+        info.conteudoUrl || URL_CONTEUDO_PADRAO, info.versionCode);
+      return true;
+    }
+  } catch { /* navegador comum: sem ponte, segue na versao atual */ }
+  return false;
 }
 
 export type EstadoAtualizacao =
@@ -105,6 +133,10 @@ export async function verificarAtualizacao(): Promise<EstadoAtualizacao> {
             typeof dados.apkUrl === 'string' && dados.apkUrl.startsWith('https://')
               ? dados.apkUrl
               : URL_APK_PADRAO,
+          conteudoUrl:
+            typeof dados.conteudoUrl === 'string' && dados.conteudoUrl.startsWith('https://')
+              ? dados.conteudoUrl
+              : URL_CONTEUDO_PADRAO,
           novidades: typeof dados.novidades === 'string' ? dados.novidades : undefined,
         };
       }
