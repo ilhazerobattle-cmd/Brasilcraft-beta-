@@ -507,6 +507,8 @@ interface NightMobEntity {
   attackCd: number;
   hitFlashUntil: number;
   burnTimer: number;
+  /** vc329: ultimo instante (relogio real) do dano de fogo. */
+  ultimoFogoMs?: number;
   // Aggro so de perto (Gilberto 18/12): true so depois de detectar
   // o jogador no raio curto; afastou alem do raio de perda, volta
   // false e o mob para de perseguir/atacar (sem aggro infinito).
@@ -585,7 +587,7 @@ interface ChunkFilaItem {
 }
 
 // Dano por segundo enquanto o mob queima ao sol
-const MOB_BURN_DPS = 2.2;
+const MOB_BURN_DPS = 2.5; // vc329: zumbi 20hp morre em ~8s reais de sol, esqueleto 16hp em ~6,5s
 
 // Duração de um dia completo (dia + noite) em segundos reais.
 // 1200 s = 20 min, igual à escala do Minecraft: cada hora do relógio dura 50 s.
@@ -20051,67 +20053,78 @@ export class BrasilWorldEngine {
 
       // Zumbis e esqueletos pegam fogo ao sol, quando estão expostos (fora de caverna, sem teto, fora d'água).
       // Aranha e boss não queimam.
-      const terrainY = getTerrainHeight(Math.floor(m.x), Math.floor(m.z));
+      // vc329 (Gilberto cobrou de novo 29/12: "ja pedi pra botar o
+      // zumbi e esqueleto morrer no sol"): o dano de fogo agora e
+      // pelo RELOGIO REAL. Antes era pelo dt do frame (cortado em
+      // 0,05s): em celular fraco/headless a 5 FPS o zumbi levava
+      // ~36s reais pra morrer e parecia que nao morria no sol.
+      // Dia ceu aberto sem teto solido = fogo; sombra/teto, agua,
+      // chuva e noite protegem. Folha de arvore nao e teto.
       const burnKind = m.kind === 'zombie' || m.kind === 'skeleton';
       const bx = Math.floor(m.x);
       const bz = Math.floor(m.z);
       const by = Math.floor(m.y);
-      const inWater = m.y <= WATER_LEVEL || this.getBlockAt(bx, by + 1, bz) === BLOCK_IDS.WATER;
-      // Teto em qualquer altura acima protege do sol (camara da
-      // mob-trap embaixo da caixa nao queima o mob enfraquecido).
+      const inWater = m.y <= WATER_LEVEL + 0.5
+        || this.getBlockAt(bx, by, bz) === BLOCK_IDS.WATER
+        || this.getBlockAt(bx, by + 1, bz) === BLOCK_IDS.WATER
+        || this.getBlockAt(bx, by + 2, bz) === BLOCK_IDS.WATER;
       let underRoof = false;
       for (let ry = by + 2; ry <= Math.min(WORLD_HEIGHT - 2, by + 26); ry++) {
-        // Folha de árvore não é teto (28/12: esqueleto embaixo de
-        // copa não pegava fogo no sol e ele cobrou). Teto de
-        // verdade (bloco sólido) continua protegendo.
         if (this.isSolidAt(bx, ry, bz) && !ehFolhaArvore(this.getBlockAt(bx, ry, bz))) {
           underRoof = true; break;
         }
       }
-      // Mob dentro da lava queima até morrer, igual ao Minecraft
-      // (bosses são imunes: Boitatá é cobra de fogo).
+      const chovendo = this.weather === 'chuva' || this.weather === 'tempestade';
+      // Mob dentro da lava queima ate morrer, igual ao Minecraft
+      // (bosses sao imunes: Boitata e cobra de fogo).
       const naLavaMob =
         m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss' &&
         m.kind !== 'vultrox' && m.kind !== 'sombra' &&
         (this.getBlockAt(bx, by, bz) === BLOCK_IDS.LAVA ||
           this.getBlockAt(bx, by + 1, bz) === BLOCK_IDS.LAVA);
-      const fogoEncanto = (m.fogoAte || 0) > nowMs && !inWater
+      const fogoEncanto = (m.fogoAte || 0) > nowMs && !inWater && !chovendo
         && m.kind !== 'boss' && m.kind !== 'finalboss' && m.kind !== 'goldboss'
         && m.kind !== 'vultrox' && m.kind !== 'sombra';
-      const onFire = naLavaMob || fogoEncanto || (burnKind && dayLight > 0.5 && m.y >= terrainY - 1 && !inWater && !underRoof);
+      const solQueima = burnKind && dayLight > 0.45 && !inWater && !underRoof && !chovendo;
+      const onFire = naLavaMob || fogoEncanto || solQueima;
       m.rig.setBurning(onFire);
       if (onFire) {
-        m.burnTimer += dt;
+        const dtRealFogo = m.ultimoFogoMs
+          ? Math.min(2, Math.max(0, (nowMs - m.ultimoFogoMs) / 1000))
+          : dt;
+        m.ultimoFogoMs = nowMs;
+        m.burnTimer += dtRealFogo;
         m.hitFlashUntil = nowMs + 120;
-        // Na lava o dano e continuo e forte ate morrer queimado
-        // (zumbi, esqueleto, aranha e outros hostis; bosses imunes).
-        m.hp -= (naLavaMob ? MOB_BURN_DPS * 2.5 : MOB_BURN_DPS) * dt;
+        m.hp -= (naLavaMob ? MOB_BURN_DPS * 2.5 : MOB_BURN_DPS) * dtRealFogo;
         if (m.hp <= 0) {
           this.scene.remove(m.rig.group); descartarGrupo(m.rig.group);
           this.mobs.splice(i, 1);
-          // Morreu queimado: dropa igual ao Minecraft (carne ja sai
-          // assada de quem queimou na lava).
-          const dropId =
-            m.kind === 'skeleton' ? ITEM_IDS.BONE
-            : m.kind === 'spider' ? ITEM_IDS.STRING
-            : Math.random() < 0.45 ? ITEM_IDS.IRON_INGOT : ITEM_IDS.COAL;
-          this.spawnDroppedItem(dropId, 1, m.x, m.y + 0.8, m.z, 0, 3.2, 0, true);
-          if (m.kind === 'skeleton' && Math.random() < 0.25) {
-            this.spawnDroppedItem(ITEM_IDS.ARCO, 1, m.x - 0.2, m.y + 0.9, m.z, -0.6, 3.8, 0.2, true);
-          }
-          if ((m.kind === 'zombie' || m.kind === 'spider') && Math.random() < 0.65) {
+          // Morreu queimado: drop garantido igual ao Minecraft
+          // (esqueleto osso+flecha, zumbi carne; na lava ja assada).
+          if (m.kind === 'skeleton') {
+            this.spawnDroppedItem(ITEM_IDS.BONE, 1, m.x, m.y + 0.8, m.z, 0, 3.2, 0, true);
+            this.spawnDroppedItem(ITEM_IDS.FLECHA, 2, m.x + 0.2, m.y + 0.9, m.z, 0.6, 3.6, 0.2, true);
+            if (Math.random() < 0.25) {
+              this.spawnDroppedItem(ITEM_IDS.ARCO, 1, m.x - 0.2, m.y + 0.9, m.z, -0.6, 3.8, 0.2, true);
+            }
+          } else if (m.kind === 'zombie') {
             this.spawnDroppedItem(
               naLavaMob ? ITEM_IDS.COOKED_MEAT : ITEM_IDS.RAW_MEAT,
-              1, m.x + 0.2, m.y + 0.8, m.z, 0.8, 3.4, 0.4, true,
+              1, m.x, m.y + 0.8, m.z, 0, 3.2, 0, true,
             );
-          }
-          if (m.kind === 'spider' && Math.random() < 0.5) {
-            this.spawnDroppedItem(ITEM_IDS.OLHO_ARANHA, 1, m.x - 0.2, m.y + 0.9, m.z, -0.6, 3.6, 0.2, true);
+            if (Math.random() < 0.3) {
+              this.spawnDroppedItem(ITEM_IDS.IRON_INGOT, 1, m.x + 0.2, m.y + 0.9, m.z, 0.6, 3.6, 0.2, true);
+            }
+          } else if (m.kind === 'spider') {
+            this.spawnDroppedItem(ITEM_IDS.STRING, 1, m.x, m.y + 0.8, m.z, 0, 3.2, 0, true);
+            if (Math.random() < 0.5) {
+              this.spawnDroppedItem(ITEM_IDS.OLHO_ARANHA, 1, m.x - 0.2, m.y + 0.9, m.z, -0.6, 3.6, 0.2, true);
+            }
           }
           continue;
         }
       } else {
-        // Saiu do sol: a queimadura apaga aos poucos
+        m.ultimoFogoMs = undefined;
         m.burnTimer = Math.max(0, m.burnTimer - dt * 0.5);
       }
 

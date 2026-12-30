@@ -5922,12 +5922,12 @@ export function createNightMobModel(kind: NightMobKind): NightMobRig {
   fire.visible = false;
   const fireOuter = new THREE.MeshBasicMaterial({ color: '#f97316', transparent: true, opacity: 0.8, depthWrite: false });
   const fireInner = new THREE.MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: 0.9, depthWrite: false });
-  const flameGeo = new THREE.ConeGeometry(0.2, 0.65, 6);
+  const flameGeo = new THREE.ConeGeometry(0.34, 1.05, 6); // vc329: chama grande, visivel de longe no sol
   const flames: THREE.Mesh[] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
     const flame = new THREE.Mesh(flameGeo, i % 2 === 0 ? fireOuter : fireInner);
-    flame.position.set(Math.cos(a) * 0.3, 0.85 + (i % 3) * 0.28, Math.sin(a) * 0.3);
+    flame.position.set(Math.cos(a) * 0.34, 0.75 + (i % 3) * 0.42, Math.sin(a) * 0.34);
     fire.add(flame);
     flames.push(flame);
   }

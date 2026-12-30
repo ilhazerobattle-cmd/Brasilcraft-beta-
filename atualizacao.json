@@ -1,8 +1,8 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
   "conteudoUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "segurar-quebrar · 29/12",
-  "novidades": "Segurar pra quebrar normal: toque longo nao copia mais o nome do bloco nem abre menu Copiar - so racha e quebra. Soltar cancela, ferramenta certa quebra mais rapido.",
-  "versionCode": 2026121328,
-  "versionName": "segurar-quebrar"
+  "marca": "sol-queima · 29/12",
+  "novidades": "Zumbi e esqueleto queimam e morrem no sol de verdade: dia ceu aberto pega fogo e morre em poucos segundos, dropando item. Sombra, agua, chuva e noite protegem.",
+  "versionCode": 2026121329,
+  "versionName": "sol-queima"
 }
