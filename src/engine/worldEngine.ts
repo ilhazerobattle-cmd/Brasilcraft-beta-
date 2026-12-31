@@ -688,10 +688,15 @@ export class BrasilWorldEngine {
   private fpsVisivelFrames = 0;
   private fpsVisivelTempo = 0;
   private fpsJanelasBoas = 0;
-  // Resolução dinâmica temporária (1 = cheia): baixa em degraus suaves
-  // quando o FPS real cai e volta quando sobra fôlego. Nunca muda a
-  // escala salva pelo jogador nas Configurações.
+  // Resolução dinâmica temporária (1 = cheia, vc337 pixel duro): começa
+  // SEMPRE nítida (1, sem borrado inicial); quando o FPS real cai, desenha
+  // menor e estica com pixel de borda dura (image-rendering: pixelated,
+  // estilo Pixelfps) em vez de borrar; quando o FPS recupera, a escala
+  // volta degrau a degrau até 1. Vale também no Modo de Otimização.
+  // Nunca muda a escala salva pelo jogador nas Configurações.
   private escalaDinamica = 1;
+  // Conferência no teste/print: escala atual, pixel duro ligado ou não.
+  public resolucaoDinamicaStats = { escala: 1, pixelDuro: false, dpr: 1, modoOtimizacao: false, autoNivel: 0 };
   private ultimoFrameRealMs = 0;
   private frameContador = 0;
   // vc331 passo fixo (pedido 30/12, pra todos os celulares): a
@@ -4260,6 +4265,16 @@ export class BrasilWorldEngine {
     // Sem filtro de saturação em nenhum nível (ver initRenderer): a cor
     // natural vem da fonte e não muda quando a qualidade automática cai.
     this.renderer.domElement.style.filter = 'none';
+    // vc337 pixel duro: escala dinâmica abaixo de 1 estica o canvas com
+    // borda dura (pixel quadrado, cara de Minecraft), nunca borrado.
+    // Escala cheia volta ao normal (sem efeito no nítido inicial).
+    const pixelDuro = this.escalaDinamica < 0.99;
+    this.renderer.domElement.style.imageRendering = pixelDuro ? 'pixelated' : 'auto';
+    this.resolucaoDinamicaStats = {
+      escala: this.escalaDinamica, pixelDuro,
+      dpr: this.renderer.getPixelRatio(),
+      modoOtimizacao: this.modoOtimizacao, autoNivel: this.autoNivel,
+    };
     if (this.sunLight) {
       // Otimizado-live 17/12: a sombra NAO desliga mais no nivel 2.
       // Ligar/desligar castShadow muda o shader de todos os materiais
@@ -5035,7 +5050,7 @@ export class BrasilWorldEngine {
         if (el) el.textContent = `${this.fpsVisivel} FPS`;
       }
     }
-    if (this.modoOtimizacao || this.menuOpen || dtReal <= 0) return;
+    if (this.menuOpen || dtReal <= 0) return; // vc337: dinâmica vale no otimizado também
     dtReal = Math.min(dtReal, 0.5); // teto só para a qualidade automática
     // Reacao rapida em travamento, sem prender no borrao: o gatilho
     // antigo (frame >24 ms) disparava a 24 FPS e derrubava ate 0.5, e
@@ -5053,11 +5068,12 @@ export class BrasilWorldEngine {
       // (autoNivel tira 1 anel de chunk por nível, névoa esconde) e
       // só depois mexe na resolução. Borrar era o que ele odiava e
       // não resolvia: o peso era chunk/entidade desenhando.
-      if (this.autoNivel < 2) {
+      const piso = this.modoOtimizacao ? 0.6 : 0.7;
+      if (!this.modoOtimizacao && this.autoNivel < 2) {
         this.autoNivel++;
         this.aplicarQualidade();
-      } else if (this.escalaDinamica > 0.85) {
-        this.escalaDinamica = Math.max(0.85, this.escalaDinamica - 0.05);
+      } else if (this.escalaDinamica > piso) {
+        this.escalaDinamica = Math.max(piso, this.escalaDinamica - 0.1);
         this.aplicarQualidade();
       }
     }
@@ -5068,21 +5084,22 @@ export class BrasilWorldEngine {
     this.fpsFrames = 0;
     this.fpsTempo = 0;
     const alvo = this.configRender.fpsMaximo > 0 ? this.configRender.fpsMaximo : 60;
+    const pisoEscala = this.modoOtimizacao ? 0.6 : 0.7;
     if (fps < 18) {
       // Travando de verdade: distância mínima automática de uma vez
-      // (raio -2), resolução só um tiquinho. Sem virar borrão.
-      this.autoNivel = 2;
-      this.escalaDinamica = Math.min(this.escalaDinamica, 0.85);
+      // (raio -2) e um degrau de resolução com pixel duro (vc337).
+      if (!this.modoOtimizacao) this.autoNivel = 2;
+      this.escalaDinamica = Math.max(pisoEscala, Math.min(this.escalaDinamica - 0.1, 0.8));
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
     } else if (fps < 25) { // fps-mobile 21/12: reage antes de despencar (era 22)
       // Abaixo de 22 FPS encurta um anel; entre 22 e 25 segura
       // (histerese). Resolução é o último recurso, piso 0.85.
-      if (this.autoNivel < 2) this.autoNivel++;
-      else if (this.escalaDinamica > 0.85) this.escalaDinamica = Math.max(0.85, this.escalaDinamica - 0.05);
+      if (!this.modoOtimizacao && this.autoNivel < 2) this.autoNivel++;
+      else if (this.escalaDinamica > pisoEscala) this.escalaDinamica = Math.max(pisoEscala, this.escalaDinamica - 0.1);
       this.fpsJanelasBoas = 0;
       this.aplicarQualidade();
-    } else if (fps < 30 && this.frameMsEma > 36 && this.autoNivel < 1) {
+    } else if (!this.modoOtimizacao && fps < 30 && this.frameMsEma > 36 && this.autoNivel < 1) {
       // FPS médio ok mas frame engasgando: um anel a menos resolve
       // o pico sem borrar nada.
       this.autoNivel = 1;
@@ -5097,7 +5114,7 @@ export class BrasilWorldEngine {
       if (this.fpsJanelasBoas >= 4) {
         // Volta o nitido em degraus com FPS que o aparelho alcanca:
         // primeiro resolucao, depois nivel.
-        if (this.escalaDinamica < 1) this.escalaDinamica = Math.min(1, this.escalaDinamica + 0.05);
+        if (this.escalaDinamica < 1) this.escalaDinamica = Math.min(1, this.escalaDinamica + 0.1); // vc337: recupera degrau a degrau
         else if (this.autoNivel > 0) this.autoNivel--;
         this.fpsJanelasBoas = 0;
         this.aplicarQualidade();

@@ -1,8 +1,8 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
   "conteudoUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "engrenagem-mundo · 31/12",
-  "novidades": "Engrenagem de criar/editar mundo igual Minecraft, layout original: coordenadas, dias, comandos, manter inventário, textura, mods/addons, dificuldade, ciclo, clima e baú bônus. Toggles salvam neste mundo. Atualização automática, mundo preservado.",
-  "versionCode": 2026121336,
-  "versionName": "engrenagem-mundo"
+  "marca": "resolucao-dinamica · 31/12",
+  "novidades": "Resolução dinâmica com pixel duro: começa nítido, se o FPS cair desenha menor com pixel quadrado (sem borrado) e volta sozinho quando o FPS recupera. Vale no modo otimizado também. Atualização automática, mundo preservado.",
+  "versionCode": 2026121337,
+  "versionName": "resolucao-dinamica"
 }
