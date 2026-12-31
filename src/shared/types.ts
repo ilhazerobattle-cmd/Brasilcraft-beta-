@@ -4009,9 +4009,13 @@ export interface ConfigMundo {
   cicloDia: boolean;
   clima: boolean;
   bauBonus: boolean;
+  coordenadas?: boolean;
+  dias?: boolean;
+  comandos?: boolean;
+  criadoEm?: number;
 }
 export const CONFIG_MUNDO_PADRAO: ConfigMundo = {
-  dificuldade: 'normal', manterInventario: false, cicloDia: true, clima: true, bauBonus: false,
+  dificuldade: 'normal', manterInventario: false, cicloDia: true, clima: true, bauBonus: false, coordenadas: true, dias: true, comandos: true,
 };
 export interface SavedWorldMeta {
   id: string;

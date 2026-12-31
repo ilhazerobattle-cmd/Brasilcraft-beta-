@@ -262,6 +262,7 @@ export interface HudSnapshot {
   worldMode: 'offline' | 'online';
   worldSeed: string;
   timeOfDay: number;
+  diaMundo: number;
   timePhase: string;
   pointerLocked: boolean;
   /** Mouse preso/capturado ou livre ja virando a visao (aviso some). */
@@ -927,8 +928,8 @@ export class BrasilWorldEngine {
   // salvo (offline) ou da config do servidor (online, mundo:config).
   public addonsDoMundo: string[] = [];
   public texturaDoMundo = 'padrao';
-  public configMundo: { dificuldade: string; manterInventario: boolean; cicloDia: boolean; clima: boolean; bauBonus: boolean } = {
-    dificuldade: 'normal', manterInventario: false, cicloDia: true, clima: true, bauBonus: false,
+  public configMundo: { dificuldade: string; manterInventario: boolean; cicloDia: boolean; clima: boolean; bauBonus: boolean; coordenadas?: boolean; dias?: boolean; comandos?: boolean; criadoEm?: number } = {
+    dificuldade: 'normal', manterInventario: false, cicloDia: true, clima: true, bauBonus: false, coordenadas: true, dias: true, comandos: true,
   };
   public sede = 20;
   public maxSede = 20;
@@ -6695,7 +6696,7 @@ export class BrasilWorldEngine {
     addons?: string[];
     textura?: string;
     spawnDaSemente?: boolean;
-    config?: { dificuldade: string; manterInventario: boolean; cicloDia: boolean; clima: boolean; bauBonus: boolean };
+    config?: { dificuldade: string; manterInventario: boolean; cicloDia: boolean; clima: boolean; bauBonus: boolean; coordenadas?: boolean; dias?: boolean; comandos?: boolean; criadoEm?: number };
   }) {
     // Fila de props da entrada anterior nao vale pra este mundo.
     this.propsGeracao++;
@@ -6871,7 +6872,7 @@ export class BrasilWorldEngine {
 
   /** Configuração do mundo igual Minecraft (vc332): dificuldade vale
    * no dano de mob, ciclo de dia e clima ligam/desligam de verdade. */
-  public setConfigMundo(config: { dificuldade: string; manterInventario: boolean; cicloDia: boolean; clima: boolean; bauBonus: boolean }) {
+  public setConfigMundo(config: { dificuldade: string; manterInventario: boolean; cicloDia: boolean; clima: boolean; bauBonus: boolean; coordenadas?: boolean; dias?: boolean; comandos?: boolean; criadoEm?: number }) {
     this.configMundo = { ...config };
     this.autoTime = config.cicloDia;
     if (!config.cicloDia) this.manualTimeOfDay = 0.38;
@@ -22649,6 +22650,7 @@ export class BrasilWorldEngine {
       worldMode: this.playMode,
       worldSeed: this.worldSeed,
       timeOfDay: t,
+      diaMundo: Math.max(1, Math.floor((Date.now() - (this.configMundo.criadoEm || Date.now())) / (DAY_CYCLE_SEC * 1000)) + 1),
       timePhase: this.getTimePhaseLabel(t),
       pointerLocked: this.pointerLocked,
       mouseCaptured: this.mouseCaptured,

@@ -31,7 +31,7 @@ export function AddonsMundo({
     <div className="mt-2.5 space-y-2.5">
       <div>
         <div className="mb-1 flex items-center gap-1.5 text-[11px] font-bold text-fuchsia-300">
-          <Puzzle className="h-3.5 w-3.5" /> Addons deste mundo
+          <Puzzle className="h-3.5 w-3.5" /> Mods / Addons deste mundo
         </div>
         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
           {CATALOGO_ADDONS.map((addon) => {

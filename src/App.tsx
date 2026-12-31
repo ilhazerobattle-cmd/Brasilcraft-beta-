@@ -625,6 +625,8 @@ export default function App() {
   const [draftAddons, setDraftAddons] = useState<string[]>([]);
   const [draftTextura, setDraftTextura] = useState('padrao');
   const [draftConfig, setDraftConfig] = useState<ConfigMundoTipo>(CONFIG_MUNDO_PADRAO);
+  const [configMundoAtual, setConfigMundoAtual] = useState<ConfigMundoTipo>(CONFIG_MUNDO_PADRAO);
+  const [engrenagemNovoAberta, setEngrenagemNovoAberta] = useState(false);
   const configMundoAtualRef = useRef<ConfigMundoTipo>(CONFIG_MUNDO_PADRAO);
   const [presente2027Tick, setPresente2027Tick] = useState(0);
   // Virada de ano automática (vc334): contagem nos últimos 60s do ano
@@ -1033,6 +1035,10 @@ export default function App() {
     setComandosAtivados((prev) => {
       const next = !prev;
       try { localStorage.setItem('brasilcraft_comandos', next ? '1' : '0'); } catch { /* sem storage */ }
+      comandosAtivadosRef.current = next;
+      const cfg = { ...configMundoAtualRef.current, comandos: next };
+      configMundoAtualRef.current = cfg; setConfigMundoAtual(cfg);
+      if (activeWorldId) setSavedWorlds((prev) => prev.map((w) => w.id === activeWorldId ? { ...w, config: { ...CONFIG_MUNDO_PADRAO, ...(w.config ?? {}), comandos: next } } : w));
       showToast(next
         ? '⌨️ Comandos no mundo ATIVADOS: /darouro, /tpa e os outros voltaram.'
         : '⌨️ Comandos no mundo DESATIVADOS: comando digitado no chat não executa.');
@@ -1075,6 +1081,7 @@ export default function App() {
     worldMode: 'offline',
     worldSeed: 'BRASIL2026',
     timeOfDay: 0.38,
+    diaMundo: 1,
     timePhase: 'Manhã',
     pointerLocked: false,
     mouseCaptured: false,
@@ -2372,7 +2379,11 @@ export default function App() {
         return;
       }
       const targetMode: GameMode = world.gameMode || draftGameMode;
-      configMundoAtualRef.current = world.config ?? CONFIG_MUNDO_PADRAO;
+      const configEntrada = { ...CONFIG_MUNDO_PADRAO, ...(world.config ?? {}), criadoEm: (world as SavedWorldMeta).createdAt || world.config?.criadoEm };
+      configMundoAtualRef.current = configEntrada;
+      setConfigMundoAtual(configEntrada);
+      comandosAtivadosRef.current = configEntrada.comandos !== false;
+      setComandosAtivados(configEntrada.comandos !== false);
       setPlayerName(clean);
       setActiveWorldName(world.name);
       setActiveWorldId(world.id);
@@ -2564,7 +2575,7 @@ export default function App() {
             (id) => world.mode === 'online' || addonLiberadoPara(clean, id),
           ),
           textura: world.textura ?? 'padrao',
-          config: world.config ?? CONFIG_MUNDO_PADRAO,
+          config: configEntrada,
           spawnDaSemente: Boolean(world.sementeV2) && !world.servidor,
         });
         engineRef.current.setTimeConfig(timePreset);
@@ -5516,6 +5527,7 @@ export default function App() {
               <span className="font-mono-hud text-amber-200">
                 {timeLabel} ({hud.timePhase})
               </span>
+              {configMundoAtual.dias !== false && <span data-dia-mundo="1" className="font-bold text-sky-200">📅 Dia {hud.diaMundo}</span>}
             </div>
             <div className="mt-0.5 hidden items-center gap-1 text-[9px] font-semibold text-orange-200 lg:flex lg:text-[10px]">
               <span>
@@ -5532,9 +5544,9 @@ export default function App() {
               </div>
             )}
             <div className="hidden flex-wrap items-center gap-x-2 gap-y-0 text-[9px] text-slate-400 lg:flex lg:text-[10px]">
-              <span className="font-mono-hud text-slate-200">
+{configMundoAtual.coordenadas !== false && <span data-coordenadas="1" className="font-mono-hud text-slate-200">
                 X {hud.x} · Y {hud.y} · Z {hud.z}
-              </span>
+              </span>}
               <button
                 onClick={() => openMenuTab('mapa')}
                 className="flex items-center gap-1 font-mono-hud text-amber-300 hover:text-amber-200"
@@ -5589,7 +5601,7 @@ export default function App() {
                 <Minimap playerX={hud.x} playerZ={hud.z} playerYaw={hud.yaw} players={hud.players}
                   vehicles={hud.vehicles} localPlayerId={localPlayerId} collectedTrophies={hud.collectedTrophies}
                   tamanho={showTouchHud ? 100 : 128} marca={marcaLocal} onClick={() => setMapaAberto(true)} />
-                <div className="bc-coords mt-0.5 rounded-md bg-slate-950/85 px-1 py-0.5 text-center font-mono-hud text-[11px] font-bold text-white">X: {hud.x} Y: {hud.y} Z: {hud.z}</div>
+                {configMundoAtual.coordenadas !== false && <div data-coordenadas="1" className="bc-coords mt-0.5 rounded-md bg-slate-950/85 px-1 py-0.5 text-center font-mono-hud text-[11px] font-bold text-white">X: {hud.x} Y: {hud.y} Z: {hud.z}</div>}
               </div></div>
             </div>
             {/* Botoes LA EM CIMA em fileiras (correcao dele 19/12
@@ -6888,6 +6900,10 @@ export default function App() {
                     <div className="mt-1.5 text-[11px] font-semibold text-amber-200/90">
                       🌱 Semente só com números, igual Minecraft. Nasce longe das vilas, num bioma da semente. Mesma semente = mesmo mundo. Semente rara é bem difícil de cair no sorteio.
                     </div>
+                    <button type="button" data-engrenagem-novo="1" onClick={() => setEngrenagemNovoAberta((v) => !v)} className="mt-2.5 flex w-full items-center justify-between rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-left text-xs font-bold text-white">
+                      <span>⚙️ Configuração do mundo</span><span>{engrenagemNovoAberta ? 'Fechar' : 'Abrir'}</span>
+                    </button>
+                    {engrenagemNovoAberta && (<>
                     <AddonsMundo
                       nick={playerName.trim() || 'Brasuca10'}
                       addons={draftAddons}
@@ -6898,6 +6914,7 @@ export default function App() {
                       }}
                     />
                     <ConfigMundo config={draftConfig} onChange={setDraftConfig} />
+                    </>)}
                     {playMode === 'online' && (
                       <div className="mt-2.5 flex flex-col gap-1 sm:flex-row sm:items-center">
                         <span className="text-[11px] font-semibold text-sky-300 whitespace-nowrap">
@@ -6943,9 +6960,9 @@ export default function App() {
                                 mundoEditandoAddons === w.id ? null : w.id,
                               )}
                               className="rounded-md border border-fuchsia-400/50 bg-fuchsia-500/15 px-2 py-1 text-[11px] font-bold text-fuchsia-200 hover:bg-fuchsia-500/30"
-                              title="Addons e textura deste mundo"
+                              title="⚙️ Configuração do mundo"
                             >
-                              🧩
+                              ⚙️
                             </button>
                             {savedWorlds.length > 1 && (
                               <button
@@ -6966,7 +6983,7 @@ export default function App() {
                       return (
                         <div className="rounded-xl border border-fuchsia-400/30 bg-slate-950/80 p-3">
                           <div className="text-xs font-bold text-white">
-                            🧩 Addons e textura — {mundo.name}
+                            ⚙️ Configuração do mundo — {mundo.name}
                           </div>
                           <AddonsMundo
                             nick={playerName.trim() || 'Brasuca10'}
@@ -6978,7 +6995,7 @@ export default function App() {
                             }}
                           />
                           <ConfigMundo
-                            config={mundo.config ?? CONFIG_MUNDO_PADRAO}
+                            config={{ ...CONFIG_MUNDO_PADRAO, ...(mundo.config ?? {}) }}
                             onChange={(config) => {
                               setSavedWorlds((prev) => prev.map((w) =>
                                 w.id === mundo.id ? { ...w, config } : w));
