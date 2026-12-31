@@ -5,6 +5,10 @@ import {
   BLOCK_DEFS,
   BLOCK_IDS,
   BLOCK_MINING,
+  caixasColisaoBloco,
+  classificarConferenciaBloco,
+  topoColisaoBloco,
+  type CaixaColisaoBloco,
   CROP_BY_BLOCK,
   CROP_BY_SEED,
   CROPS,
@@ -901,6 +905,13 @@ export class BrasilWorldEngine {
   /** Modo espectador do dono (15/12): voa invisível, atravessa bloco,
    *  mob/NPC/player não veem nem atacam; sair volta pro mesmo lugar. */
   public modoEspectador = false;
+  /** Conferência do dono (vc335): marca desencontro aparência x
+   *  colisão perto do jogador. Só liga com autorização do App
+   *  (dono confirmado pelo servidor); comum/sem servidor nunca vê. */
+  public conferenciaDono = false;
+  public conferenciaResumo = { invisiveis: 0, semColisao: 0, formas: 0, lista: [] as string[] };
+  private conferenciaGrupo: THREE.Group | null = null;
+  private conferenciaTimer = 0;
   private antesEspectador: { x: number; y: number; z: number; yaw: number; pitch: number; isFlying: boolean } | null = null;
   private lastSpaceTapAt = 0;
   public hp = 20;
@@ -3988,6 +3999,96 @@ export class BrasilWorldEngine {
     }
     this.pushHudSnapshot(true);
     return this.modoEspectador;
+  }
+
+  /** Liga/desliga a conferência de blocos. `autorizado` vem do App
+   *  (euSouDono = servidor confirmou); sem ele, nunca liga. */
+  public setConferenciaDono(ligar: boolean, autorizado: boolean): boolean {
+    this.conferenciaDono = Boolean(ligar && autorizado);
+    if (!this.conferenciaDono && this.conferenciaGrupo) {
+      this.conferenciaGrupo.visible = false;
+    }
+    if (this.conferenciaDono) this.atualizarConferenciaDono(true);
+    return this.conferenciaDono;
+  }
+
+  /** Caixas de colisão na célula, com orientação de porta/portão
+   *  pelos vizinhos (mesma regra do desenho no chunkMesher). */
+  private caixasColisaoEm(bx: number, by: number, bz: number, id: number): CaixaColisaoBloco[] | null {
+    if (id === BLOCK_IDS.PORTA || id === BLOCK_IDS.PORTA_CIMA) {
+      const paredeX = Boolean(BLOCK_DEFS[this.getBlockAt(bx + 1, by, bz)] && !BLOCK_DEFS[this.getBlockAt(bx + 1, by, bz)].transparent) ||
+        Boolean(BLOCK_DEFS[this.getBlockAt(bx - 1, by, bz)] && !BLOCK_DEFS[this.getBlockAt(bx - 1, by, bz)].transparent);
+      return paredeX ? [[0.02, 0, 0.42, 0.98, 1, 0.58]] : [[0.42, 0, 0.02, 0.58, 1, 0.98]];
+    }
+    if (id === BLOCK_IDS.PORTAO) {
+      const cercaX = [this.getBlockAt(bx + 1, by, bz), this.getBlockAt(bx - 1, by, bz)]
+        .some((v) => v === BLOCK_IDS.CERCA || v === BLOCK_IDS.PORTAO || v === BLOCK_IDS.PORTAO_ABERTO);
+      return cercaX ? [[0.04, 0.05, 0.44, 0.96, 1.5, 0.56]] : [[0.44, 0.05, 0.04, 0.56, 1.5, 0.96]];
+    }
+    return caixasColisaoBloco(id);
+  }
+
+  /** Varre perto do jogador e desenha as marcações:
+   *  vermelho = invisível que barra · amarelo = visível sem colisão
+   *  fora do propósito · ciano = caixa da forma corrigida (vc335). */
+  public atualizarConferenciaDono(forcar = false) {
+    if (!this.conferenciaDono) return;
+    const agora = performance.now();
+    if (!forcar && agora - this.conferenciaTimer < 600) return;
+    this.conferenciaTimer = agora;
+    if (!this.conferenciaGrupo) {
+      this.conferenciaGrupo = new THREE.Group();
+      this.scene.add(this.conferenciaGrupo);
+    }
+    const grupo = this.conferenciaGrupo;
+    for (const filho of [...grupo.children]) {
+      grupo.remove(filho);
+      const linha = filho as THREE.LineSegments;
+      linha.geometry?.dispose();
+      (linha.material as THREE.Material)?.dispose();
+    }
+    grupo.visible = true;
+    const cx = Math.floor(this.pos.x), cy = Math.floor(this.pos.y), cz = Math.floor(this.pos.z);
+    const raio = 10;
+    let invisiveis = 0, semColisao = 0, formas = 0;
+    const lista: string[] = [];
+    const aresta = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, cor: number) => {
+      const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(
+        Math.max(0.02, x1 - x0), Math.max(0.02, y1 - y0), Math.max(0.02, z1 - z0)));
+      const linha = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
+        color: cor, transparent: true, opacity: 0.95, depthTest: false,
+      }));
+      linha.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      linha.renderOrder = 999;
+      grupo.add(linha);
+    };
+    for (let bx = cx - raio; bx <= cx + raio; bx++) {
+      for (let bz = cz - raio; bz <= cz + raio; bz++) {
+        for (let by = cy - 4; by <= cy + 5; by++) {
+          const id = this.getBlockAt(bx, by, bz);
+          if (!id) continue;
+          const classe = classificarConferenciaBloco(id);
+          if (classe === 'invisivel') {
+            invisiveis++;
+            aresta(bx, by, bz, bx + 1, by + 1, bz + 1, 0xff2222);
+            if (lista.length < 8) lista.push(`🔴 invisível id ${id} em ${bx},${by},${bz}`);
+          } else if (classe === 'sem-colisao') {
+            semColisao++;
+            aresta(bx, by, bz, bx + 1, by + 1, bz + 1, 0xffcc00);
+            if (lista.length < 8) lista.push(`🟡 sem colisão ${BLOCK_DEFS[id]?.name ?? id} em ${bx},${by},${bz}`);
+          } else {
+            const caixas = this.caixasColisaoEm(bx, by, bz, id);
+            if (caixas) {
+              formas++;
+              for (const c of caixas) {
+                aresta(bx + c[0], by + c[1], bz + c[2], bx + c[3], by + c[4], bz + c[5], 0x22d3ee);
+              }
+            }
+          }
+        }
+      }
+    }
+    this.conferenciaResumo = { invisiveis, semColisao, formas, lista };
   }
 
   public setTouchShieldHeld(held: boolean) {
@@ -16034,6 +16135,7 @@ export class BrasilWorldEngine {
       const dt = Math.min(0.05, dtBruto);
       const elapsed = this.clock.elapsedTime;
       this.frameContador++;
+      if (this.conferenciaDono) this.atualizarConferenciaDono();
       // Mao: balanco decai sempre (todas as visoes) — sem bater sozinha.
       this.handSwing = Math.max(0, this.handSwing - Math.min(0.25, dtBruto) * 4.5);
       const agoraRealMs = performance.now();
@@ -22028,8 +22130,9 @@ export class BrasilWorldEngine {
     for (let bx = Math.floor(x - r); bx <= Math.floor(x + r); bx++) {
       for (let bz = Math.floor(z - r); bz <= Math.floor(z + r); bz++) {
         for (let by = Math.floor(yMax); by >= Math.floor(yMax) - 2; by--) {
-          if (this.isSolidAt(bx, by, bz) && by + 1 <= yMax + 0.001) {
-            if (melhor === null || by + 1 > melhor) melhor = by + 1;
+          const topoForma = by + topoColisaoBloco(this.getBlockAt(bx, by, bz));
+          if (this.isSolidAt(bx, by, bz) && topoForma <= yMax + 0.001) {
+            if (melhor === null || topoForma > melhor) melhor = topoForma;
             break;
           }
         }
@@ -22044,7 +22147,12 @@ export class BrasilWorldEngine {
     const by = Math.floor(this.pos.y - 0.02);
     for (let bx = Math.floor(x - r); bx <= Math.floor(x + r); bx++) {
       for (let bz = Math.floor(z - r); bz <= Math.floor(z + r); bz++) {
-        if (this.isSolidAt(bx, by, bz)) return true;
+        const idChao = this.getBlockAt(bx, by, bz);
+        if (!BLOCK_DEFS[idChao]?.solid) continue;
+        const caixas = this.caixasColisaoEm(bx, by, bz, idChao);
+        if (!caixas) return true;
+        if (caixas.some((c) => x + r > bx + c[0] && x - r < bx + c[3] &&
+          z + r > bz + c[2] && z - r < bz + c[5] && c[4] >= 0.98)) return true;
       }
     }
     return false;
@@ -22063,7 +22171,17 @@ export class BrasilWorldEngine {
     for (let bx = minBx; bx <= maxBx; bx++) {
       for (let by = minBy; by <= maxBy; by++) {
         for (let bz = minBz; bz <= maxBz; bz++) {
-          if (this.isSolidAt(bx, by, bz)) return true;
+          const idBloco = this.getBlockAt(bx, by, bz);
+          if (!BLOCK_DEFS[idBloco]?.solid) continue;
+          const caixas = this.caixasColisaoEm(bx, by, bz, idBloco);
+          if (!caixas) return true; // cubo cheio de sempre
+          // Forma menor que o cubo: só barra onde há desenho
+          // (vc335 — antes a parte vazia era parede invisível).
+          for (const c of caixas) {
+            if (x + r > bx + c[0] && x - r < bx + c[3] &&
+              y + 1.72 > by + c[1] && y + 0.02 < by + c[4] &&
+              z + r > bz + c[2] && z - r < bz + c[5]) return true;
+          }
         }
       }
     }
@@ -22093,7 +22211,7 @@ export class BrasilWorldEngine {
       for (let by = minBy; by <= maxBy; by++) {
         for (let bz = minBz; bz <= maxBz; bz++) {
           if (this.isSolidAt(bx, by, bz)) {
-            const top = by + 1;
+            const top = by + topoColisaoBloco(this.getBlockAt(bx, by, bz));
             if (highest === null || top > highest) highest = top;
           }
         }

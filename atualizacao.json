@@ -1,8 +1,8 @@
 {
   "apkUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
   "conteudoUrl": "https://nightly.link/ilhazerobattle-cmd/Brasilcraft-beta-/workflows/build-apk.yml/main/BrasilCraft-APK.zip",
-  "marca": "moedas-na-base · 30/12",
-  "novidades": "As 1000 moedas do presente ficam só na base (lobby), fora do inventário e do mundo. Casa de farinha agro na vila e virada de ano automática com contagem e fogos.",
-  "versionCode": 2026121334,
-  "versionName": "moedas-na-base"
+  "marca": "blocos-conferencia · 31/12",
+  "novidades": "Conferência de blocos só do dono confirmado no Painel do Dono: marca invisível/sem colisão e a caixa da forma. Colisão da cama, baú, porta, portão, cerca, alçapão, cacto, funil e carrinho acompanha o desenho, sem parede invisível. Atualização automática igual Fortaleza, mundo preservado.",
+  "versionCode": 2026121335,
+  "versionName": "blocos-conferencia"
 }

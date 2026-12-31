@@ -3757,6 +3757,115 @@ BLOCK_MINING[BLOCK_IDS.ALCAPAO] = {
   hardness: 0.8, preferredTool: 'axe', minPickaxeTier: 0,
 };
 
+// ---------------------------------------------------------------------------
+// Conferência do dono (vc335): aparência x colisão.
+// Caixa local [x0,y0,z0,x1,y1,z1] das formas que NÃO ocupam o cubo
+// inteiro no desenho (chunkMesher). Antes a colisão do jogador era o
+// cubo cheio: cama/baú/porta/alçapão/cacto etc. barravam onde não há
+// desenho — o "bloco invisível" que o Gilberto relatou. Bloco sem
+// caixa aqui continua cubo cheio. Atravessável de propósito (planta,
+// tocha, portal, placa, fio, rede, água/lava...) NÃO entra: continua
+// sem colisão, igual Minecraft.
+// ---------------------------------------------------------------------------
+export type CaixaColisaoBloco = [number, number, number, number, number, number];
+export function caixasColisaoBloco(id: number): CaixaColisaoBloco[] | null {
+  switch (id) {
+    case BLOCK_IDS.CACTO: return [[0.0625, 0, 0.0625, 0.9375, 1, 0.9375]];
+    case BLOCK_IDS.MANDACARU: return [[0.1, 0, 0.1, 0.9, 1, 0.9]];
+    case BLOCK_IDS.XIQUE_XIQUE: return [[0.14, 0, 0.14, 0.86, 0.74, 0.86]];
+    case BLOCK_IDS.CARRINHO_MINA:
+    case BLOCK_IDS.CARRINHO_BAU: return [[0.08, 0, 0.08, 0.92, 0.72, 0.92]];
+    case BLOCK_IDS.TRAVE_POSTE: return [[0.28, 0, 0.28, 0.72, 1, 0.72]];
+    case BLOCK_IDS.TRAVE_TRAVESSAO: return [[0.28, 0, 0.28, 0.72, 0.44, 0.72]];
+    case BLOCK_IDS.TERRA_ARADA: return [[0, 0, 0, 1, 0.9375, 1]];
+    // Cerca: mourão + travessas; 1,5 de altura igual Minecraft
+    // (não pula por cima), mas sem parede invisível nos cantos.
+    case BLOCK_IDS.CERCA: return [
+      [0.375, 0, 0.375, 0.625, 1.5, 0.625],
+      [0, 0.45, 0.4375, 1, 0.62, 0.5625],
+      [0, 0.8, 0.4375, 1, 1.5, 0.5625],
+      [0.4375, 0.45, 0, 0.5625, 0.62, 1],
+      [0.4375, 0.8, 0, 0.5625, 1.5, 1],
+    ];
+    case BLOCK_IDS.BED:
+    case BLOCK_IDS.BED_CABECEIRA: return [[0.02, 0, 0.02, 0.98, 0.5625, 0.98]];
+    case BLOCK_IDS.ALCAPAO: return [[0, 0.8, 0, 1, 1, 1]];
+    case BLOCK_IDS.CHEST: return [[0.04, 0, 0.04, 0.96, 0.9, 0.96]];
+    case BLOCK_IDS.MESA_FUSAO: return [[0.04, 0, 0.04, 0.96, 0.9, 0.96]];
+    default: break;
+  }
+  if (ehFunil(id)) {
+    // Boca (paredes) + corpo + caninho: o miolo oco não barra.
+    return [
+      [0, 0.62, 0, 1, 1, 0.14], [0, 0.62, 0.86, 1, 1, 1],
+      [0, 0.62, 0.14, 0.14, 1, 0.86], [0.86, 0.62, 0.14, 1, 1, 0.86],
+      [0.18, 0.3, 0.18, 0.82, 0.64, 0.82],
+      [0.36, 0, 0.36, 0.64, 0.32, 0.64],
+    ];
+  }
+  if (ehCabecaPistao(id)) {
+    const dir = (id - BLOCK_IDS.CABECA_PISTAO_N) % 4;
+    // Painel na ponta + braço (mesma forma do desenho).
+    if (dir === 0) return [[0, 0, 0, 1, 1, 0.22], [0.34, 0.34, 0.22, 0.66, 0.66, 1]];
+    if (dir === 1) return [[0, 0, 0.78, 1, 1, 1], [0.34, 0.34, 0, 0.66, 0.66, 0.78]];
+    if (dir === 2) return [[0.78, 0, 0, 1, 1, 1], [0, 0.34, 0.34, 0.78, 0.66, 0.66]];
+    return [[0, 0, 0, 0.22, 1, 1], [0.22, 0.34, 0.34, 1, 0.66, 0.66]];
+  }
+  const pistao = infoPistao(id);
+  if (pistao?.esticado) {
+    // Caixa encurtada + braço saindo (cubo cheio barrava o vazio).
+    const d = pistao.direcao;
+    if (d === 0) return [[0, 0, 0.28, 1, 1, 1], [0.34, 0.34, 0, 0.66, 0.66, 0.28]];
+    if (d === 1) return [[0, 0, 0, 1, 1, 0.72], [0.34, 0.34, 0.72, 0.66, 0.66, 1]];
+    if (d === 2) return [[0, 0, 0, 0.72, 1, 1], [0.72, 0.34, 0.34, 1, 0.66, 0.66]];
+    return [[0.28, 0, 0, 1, 1, 1], [0, 0.34, 0.34, 0.28, 0.66, 0.66]];
+  }
+  return null;
+}
+
+/** Topo real da forma (pra pisar na cama/baú/alçapão na altura certa). */
+export function topoColisaoBloco(id: number): number {
+  const caixas = caixasColisaoBloco(id);
+  if (!caixas) return 1;
+  return Math.max(...caixas.map((c) => c[4]));
+}
+
+/** Sem colisão DE PROPÓSITO (decorativo/atravessável igual Minecraft). */
+export function atravessavelDeProposito(id: number): boolean {
+  const def = BLOCK_DEFS[id];
+  if (!def) return false;
+  if (def.liquid) return true;
+  return ([
+    BLOCK_IDS.AIR, BLOCK_IDS.PORTAL_TO_OVERWORLD, BLOCK_IDS.PORTAL_TO_TESOURO,
+    BLOCK_IDS.PORTAL_TO_SOMBRIA, BLOCK_IDS.PORTAO_ABERTO, BLOCK_IDS.BROTO,
+    BLOCK_IDS.TRILHO, BLOCK_IDS.TEIA, BLOCK_IDS.PORTA_ABERTA,
+    BLOCK_IDS.PORTA_ABERTA_CIMA, BLOCK_IDS.CANA_ACUCAR_BLOCO,
+    BLOCK_IDS.ARBUSTO_SECO, BLOCK_IDS.FRUTA_BRILHANTE, BLOCK_IDS.REDE_GOL,
+    BLOCK_IDS.REDE_GOL_TETO, BLOCK_IDS.CORAL, BLOCK_IDS.ALGA_MARINHA,
+    BLOCK_IDS.ESTRELA_DO_MAR, BLOCK_IDS.BAMBU_GRANDE, BLOCK_IDS.FLOR_CAMPO,
+    BLOCK_IDS.FLOR_PANTANAL, BLOCK_IDS.COGUMELO_VERMELHO, BLOCK_IDS.CIPO,
+    BLOCK_IDS.PLANTA_DOURADA, BLOCK_IDS.COGUMELO_DOURADO,
+    BLOCK_IDS.PLANTA_SOMBRIA, BLOCK_IDS.COGUMELO_SOMBRIO,
+  ] as number[]).includes(id) || ehTocha(id) || ehPlacaPressao(id) ||
+    ehFioBrasaViva(id) || Boolean(CROP_BY_BLOCK[id]);
+}
+
+export type ConferenciaBloco = 'ok' | 'invisivel' | 'sem-colisao';
+/**
+ * Classifica o desencontro aparência x colisão:
+ * - 'invisivel': sólido sem definição (não desenha, mas barra) ou
+ *   forma menor que o cubo cuja colisão ainda fosse o cubo cheio.
+ *   Com as caixas por forma da vc335, forma conhecida vira 'ok'.
+ * - 'sem-colisao': desenhado, não sólido e fora da lista de propósito.
+ */
+export function classificarConferenciaBloco(id: number): ConferenciaBloco {
+  if (id === BLOCK_IDS.AIR) return 'ok';
+  const def = BLOCK_DEFS[id];
+  if (!def) return 'invisivel';
+  if (!def.solid) return atravessavelDeProposito(id) ? 'ok' : 'sem-colisao';
+  return 'ok';
+}
+
 export const PLACEABLE_BLOCKS: BlockId[] = [
   BLOCK_IDS.GRASS,
   BLOCK_IDS.DIRT,

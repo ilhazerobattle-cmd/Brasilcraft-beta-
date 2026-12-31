@@ -112,6 +112,10 @@ interface PainelDonoProps {
   /** Modo espectador ligado? (voa invisível vendo os jogadores) */
   espectador: boolean;
   onAlternarEspectador: () => void;
+  /** Conferência de blocos (vc335): marca invisível/sem colisão. */
+  conferencia: boolean;
+  conferenciaResumo: { invisiveis: number; semColisao: number; formas: number; lista: string[] };
+  onAlternarConferencia: () => void;
   /** Evento ativo valendo moedas de ouro (null = nenhum). */
   evento: EventoAtivo | null;
   onCriarEvento: (nome: string, premio: number, tipo?: 'normal' | 'guerra-gelo') => string;
@@ -131,6 +135,9 @@ export function PainelDono({
   onLimparSpawnDe,
   espectador,
   onAlternarEspectador,
+  conferencia,
+  conferenciaResumo,
+  onAlternarConferencia,
   evento,
   onCriarEvento,
   onEncerrarEvento,
@@ -329,6 +336,35 @@ export function PainelDono({
             >
               {espectador ? '👁️ Sair do espectador' : '👁️ Entrar no espectador'}
             </button>
+          </div>
+
+          {/* Conferência de blocos invisíveis (vc335, só dono) */}
+          <div>
+            <h3 className="mb-2 text-sm font-bold text-white">🔍 Conferência de blocos</h3>
+            <p className="mb-2 text-xs text-slate-300">
+              Marca perto de ti: <b className="text-red-300">vermelho</b> = invisível que barra,
+              <b className="text-amber-300"> amarelo</b> = visível sem colisão,
+              <b className="text-cyan-300"> ciano</b> = caixa da forma (cama, baú, porta, alçapão…)
+              onde a colisão acompanha o desenho. Planta, tocha, portal e placa
+              atravessam de propósito e não são marcados. Só tu vês isto.
+            </p>
+            <button
+              onClick={onAlternarConferencia}
+              data-conferencia-dono="1"
+              className={`rounded-lg border px-4 py-2 text-sm font-bold text-white ${conferencia ? 'border-rose-300 bg-rose-600' : 'border-cyan-300 bg-cyan-600'}`}
+            >
+              {conferencia ? '🔍 Desligar conferência' : '🔍 Ligar conferência de blocos'}
+            </button>
+            {conferencia && (
+              <div className="mt-2 rounded-lg border border-cyan-400/40 bg-cyan-500/10 p-3 text-xs text-cyan-100" data-conferencia-resumo="1">
+                Perto de ti: {conferenciaResumo.invisiveis} invisível(is) ·{' '}
+                {conferenciaResumo.semColisao} sem colisão ·{' '}
+                {conferenciaResumo.formas} forma(s) com caixa certa.
+                {conferenciaResumo.lista.map((linha) => (
+                  <div key={linha} className="mt-1 font-semibold">{linha}</div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Evento valendo moedas de ouro */}

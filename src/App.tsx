@@ -827,6 +827,8 @@ export default function App() {
   const [painelDonoAberto, setPainelDonoAberto] = useState(false);
   const [eventoAtivo, setEventoAtivo] = useState<EventoAtivo | null>(() => lerEventoAtivo());
   const [espectador, setEspectador] = useState(false);
+  const [conferencia, setConferencia] = useState(false);
+  const [conferenciaResumo, setConferenciaResumo] = useState({ invisiveis: 0, semColisao: 0, formas: 0, lista: [] as string[] });
   // Mover clicando (jeito novo do Gilberto — sem digitar coordenada):
   // o dono toca na casa/cama no mundo e empurra com as setinhas.
   const [modoMover, setModoMover] = useState<'nenhum' | 'casa' | 'cama'>('nenhum');
@@ -3277,6 +3279,32 @@ export default function App() {
     return msg;
   }, [souIIBERTOX, showToast, mensagemSistemaChat]);
 
+  // Conferência de blocos (vc335): só dono confirmado pelo servidor.
+  const alternarConferencia = useCallback((): string => {
+    if (!souIIBERTOX) return 'Só o dono confirmado pelo servidor pode usar a conferência de blocos.';
+    const engine = engineRef.current;
+    if (!engine) return 'Entra no mundo primeiro pra conferir os blocos.';
+    const ligado = engine.setConferenciaDono(!engine.conferenciaDono, souIIBERTOX);
+    setConferencia(ligado);
+    setConferenciaResumo({ ...engine.conferenciaResumo });
+    setPainelDonoAberto(false);
+    const msg = ligado
+      ? '🔍 Conferência LIGADA: vermelho invisível, amarelo sem colisão, ciano caixa da forma. Só tu vês.'
+      : '🔍 Conferência desligada.';
+    showToast(msg);
+    return msg;
+  }, [souIIBERTOX, showToast]);
+
+  // Resumo da conferência atualiza enquanto ligada (painel reaberto).
+  useEffect(() => {
+    if (!conferencia) return undefined;
+    const t = window.setInterval(() => {
+      const engine = engineRef.current;
+      if (engine) setConferenciaResumo({ ...engine.conferenciaResumo });
+    }, 800);
+    return () => window.clearInterval(t);
+  }, [conferencia]);
+
   const anunciarEvento = useCallback((texto: string) => {
     mensagemSistemaChat(texto);
     showToast(texto);
@@ -5249,7 +5277,12 @@ export default function App() {
           )}
         </div>
       )}
-      {entered && espectador && (
+      {entered && conferencia && euSouDono && (
+          <div data-conferencia-faixa="1" className="pointer-events-none fixed left-1/2 top-14 z-30 -translate-x-1/2 rounded-full border border-cyan-300/60 bg-slate-950/85 px-3 py-1 text-[11px] font-extrabold text-cyan-100">
+            🔍 Conferência: {conferenciaResumo.invisiveis} invisível · {conferenciaResumo.semColisao} sem colisão · {conferenciaResumo.formas} forma certa
+          </div>
+        )}
+        {entered && espectador && (
         <button
           type="button"
           onClick={() => alternarEspectador()}
@@ -7685,6 +7718,9 @@ export default function App() {
         onLimparSpawnDe={handleLimparSpawnDe}
         espectador={espectador}
         onAlternarEspectador={alternarEspectador}
+        conferencia={conferencia && euSouDono}
+        conferenciaResumo={conferenciaResumo}
+        onAlternarConferencia={alternarConferencia}
         evento={eventoAtivo}
         onCriarEvento={criarEventoDono}
         onEncerrarEvento={encerrarEventoDono}
